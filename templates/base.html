@@ -10,11 +10,18 @@
 <header class="topbar">
   <a class="brand" href="{% url 'dashboard' %}">Forex CRM</a>
   <nav>
+    {% if user.is_authenticated and user.is_staff %}
     <a href="{% url 'dashboard' %}" class="{% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">Dashboard</a>
+    <a href="{% url 'staff_clients' %}" class="{% if request.resolver_match.url_name == 'staff_clients' or request.resolver_match.url_name == 'staff_client_detail' %}active{% endif %}">Clients</a>
+    <a href="{% url 'staff_kyc_queue' %}" class="{% if request.resolver_match.url_name == 'staff_kyc_queue' %}active{% endif %}">KYC queue</a>
     <a href="{% url 'group_mapping' %}" class="{% if request.resolver_match.url_name == 'group_mapping' %}active{% endif %}">Group mapping</a>
     <a href="{% url 'product_settings' %}" class="{% if request.resolver_match.url_name == 'product_settings' %}active{% endif %}">Products</a>
     <a href="{% url 'leverage_settings' %}" class="{% if request.resolver_match.url_name == 'leverage_settings' %}active{% endif %}">Leverage</a>
     <a href="{% url 'admin:index' %}">Admin</a>
+    {% elif user.is_authenticated %}
+    <a href="{% url 'client_home' %}" class="{% if request.resolver_match.url_name == 'client_home' %}active{% endif %}">My accounts</a>
+    <a href="{% url 'client_kyc' %}" class="{% if request.resolver_match.url_name == 'client_kyc' %}active{% endif %}">Verification (KYC)</a>
+    {% endif %}
   </nav>
   <div class="user">
     {% if user.is_authenticated %}

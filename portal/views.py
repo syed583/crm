@@ -2,7 +2,7 @@ from pathlib import Path
 
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
+from clients.decorators import staff_required
 from django.db.models import Count, Q, Sum
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
@@ -15,7 +15,7 @@ from .forms import GroupFilterForm, GroupMappingFormSet, LeverageFormSet, Produc
 PAGE_SIZE = 60
 
 
-@login_required
+@staff_required
 def dashboard(request):
     groups = MT5Group.objects.filter(present_in_last_import=True)
     mappings = GroupMapping.objects.filter(group__present_in_last_import=True)
@@ -65,7 +65,7 @@ def _filtered_mappings(form):
     return qs
 
 
-@login_required
+@staff_required
 def group_mapping(request):
     filter_form = GroupFilterForm(request.GET or None)
     qs = _filtered_mappings(filter_form)
@@ -111,7 +111,7 @@ def group_mapping(request):
     })
 
 
-@login_required
+@staff_required
 def leverage_settings(request):
     if request.method == "POST":
         formset = LeverageFormSet(request.POST, queryset=LeverageOption.objects.all())
@@ -124,7 +124,7 @@ def leverage_settings(request):
     return render(request, "portal/leverage.html", {"formset": formset})
 
 
-@login_required
+@staff_required
 def product_settings(request):
     if request.method == "POST":
         formset = ProductFormSet(request.POST, queryset=ProductTier.objects.all())
@@ -137,7 +137,7 @@ def product_settings(request):
     return render(request, "portal/products.html", {"formset": formset})
 
 
-@login_required
+@staff_required
 @require_POST
 def run_import(request):
     source = request.POST.get("source", "json")

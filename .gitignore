@@ -16,3 +16,6 @@ Thumbs.db
 bases/
 db.sqlite3
 .claude/settings.local.json
+
+# Uploaded KYC documents (local development)
+media/

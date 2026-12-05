@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}KYC queue - Forex CRM{% endblock %}
+{% block content %}
+<h1>KYC review queue</h1>
+<p class="muted">Clients who submitted documents, oldest first. Automatic checks (OCR, face match, liveness; PRD 5D) are not built yet, so every case is reviewed here.</p>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Client</th><th>Country</th><th>Submitted</th><th class="r">Documents</th><th></th></tr></thead>
+  {% for c in clients %}<tr><td><strong>{{ c.full_name|default:c.user.username }}</strong><br><span class="muted small">{{ c.email }}</span></td><td>{{ c.country }}</td><td>{{ c.kyc_submitted_at|date:"j M Y H:i" }}</td><td class="r">{{ c.documents.count }}</td><td><a class="btn" href="{% url 'staff_client_detail' c.pk %}">Review</a></td></tr>
+  {% empty %}<tr><td colspan="5" class="muted">Nothing waiting.</td></tr>{% endfor %}
+</table></div>
+{% endblock %}

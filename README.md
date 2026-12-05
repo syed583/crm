@@ -80,7 +80,9 @@ Layout:
 
 - `crm/` project settings and URL routes
 - `mt5/` MT5 data: groups, group mappings, leverage options, product tiers, import runs, and the importer
-- `portal/` the web pages: dashboard, group mapping, products, leverage
+- `portal/` staff settings pages: dashboard, group mapping, products, leverage
+- `clients/` clients, KYC documents, MT5 trading accounts, audit log; client pages and staff client pages
+- `mt5/manager_service.py` the only place the CRM writes to MT5 (create account, reset password, read balance), with a fake backend for local use
 - `templates/`, `static/` HTML and CSS
 - `mt5_probe/` the step-1 read-only probe, reused by the CRM for live sync
 
@@ -125,10 +127,28 @@ Open http://127.0.0.1:8765 and log in with the admin user. The Django admin is a
 
 On import, the CRM suggests a kind from the top-level folder (`real`, `demo`, `coverage`) and a book from the name suffix (`-A`, `-B`, or a split such as `10A90B`). These are suggestions only and are changed on the page.
 
+
+### Clients, KYC and account opening (PRD 5A)
+
+- **Register** at `/register/`: name, email, username, password, country, phone, the client's own currency and date of birth. No deposit. The client is logged in straight away.
+- **Client home** (`/client/`): KYC status, live and demo accounts with balance and equity, buttons to open accounts, refresh a balance, or reset the trading or investor password.
+- **KYC** (`/client/kyc/`): upload passport, national ID, driving licence, selfie or proof of address (JPEG, PNG or PDF, 10 MB max). The first upload records the client's consent to biometric processing. The client then clicks **Submit for review**. Files are stored under `media/` and are served only to staff through a logged download view. Automatic checks (OCR, face match, liveness; PRD 5D) are not built yet, so every case goes to the review queue.
+- **Staff**: **Clients** list with search, **KYC queue**, and a **client detail** page to view documents, accept or reject each one, approve or reject KYC with a reason, open live or demo accounts for the client, reset passwords and see the audit trail.
+- **Opening an account**: a live account needs approved KYC; a demo account does not. The choices offered are the groups marked *open for new accounts* with the matching kind on the Group mapping page, and the active leverage options. The CRM calls the Manager API `UserAdd`, records the MT5 login, and shows the login, password and investor password **once**. Passwords are never stored. Every reveal and reset is written to the audit log.
+- **Extra accounts**: a verified client can open more live accounts, each with its own leverage.
+
+#### Test mode versus the real server
+
+`CRM_MT5_FAKE=1` in `.env` (the default in `.env.example`) uses an in-memory fake MT5 backend: accounts get logins from 900001 upward and nothing touches the real server. Pages show a "Test mode" banner. Set `CRM_MT5_FAKE=0` to create real accounts through the Manager API with the credentials in `.env`. Accounts remember which backend created them, so a fake account cannot be reset against the real server by mistake.
+
+`CRM_MT5_SERVER_NAME` is the server name shown to clients next to their login (what they type into the MT5 terminal).
+
+Note: the MT5 server currently has no group under `demo`, so until the broker creates one and it is mapped as Demo, the demo button tells the client to contact support.
+
 ### Tests
 
 ```powershell
 .venv\Scripts\python manage.py test
 ```
 
-Runs the importer and page tests plus the probe tests (19 in total, no server needed).
+Runs the probe, importer, settings-page and client-flow tests (25 in total, no server needed).

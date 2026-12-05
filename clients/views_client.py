@@ -1,0 +1,158 @@
+"""The client's own pages: register, home, KYC upload, open account, credentials, password reset."""
+
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth import login
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from mt5.manager_service import ManagerServiceError, using_fake_backend
+
+from .decorators import client_required
+from .forms import KYCUploadForm, OpenAccountForm, RegisterForm
+from .models import Client, TradingAccount, log
+from .services import AccountRuleError, open_account, refresh_account, reset_password, submit_kyc
+
+ONE_TIME_KEY = "one_time_credentials"
+
+
+@login_required
+def post_login(request):
+    """Send staff to the dashboard and clients to their home page."""
+    if request.user.is_staff:
+        return redirect("dashboard")
+    return redirect("client_home")
+
+
+def register(request):
+    if request.user.is_authenticated:
+        return redirect("post_login")
+    form = RegisterForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        user = form.save()
+        log("client_registered", actor=user, client=user.client, request=request)
+        login(request, user)
+        messages.success(request, "Welcome. Next step: complete KYC, or open a demo account right away.")
+        return redirect("client_home")
+    return render(request, "clients/register.html", {"form": form})
+
+
+@client_required
+def home(request):
+    client = request.client
+    accounts = client.accounts.select_related("group", "product")
+    return render(request, "clients/home.html", {
+        "client": client,
+        "accounts": accounts,
+        "live_accounts": [a for a in accounts if a.kind == TradingAccount.Kind.LIVE],
+        "demo_accounts": [a for a in accounts if a.kind == TradingAccount.Kind.DEMO],
+        "documents": client.documents.all(),
+        "server_name": settings.CRM_MT5_SERVER_NAME,
+        "fake_backend": using_fake_backend(),
+    })
+
+
+@client_required
+def kyc(request):
+    client = request.client
+    form = KYCUploadForm(request.POST or None, request.FILES or None)
+    if request.method == "POST":
+        if "submit_for_review" in request.POST:
+            try:
+                submit_kyc(client, request=request)
+                messages.success(request, "Your documents were sent for review.")
+            except AccountRuleError as exc:
+                messages.error(request, str(exc))
+            return redirect("client_kyc")
+        if form.is_valid():
+            if not client.biometric_consent_at:
+                if not form.cleaned_data.get("consent"):
+                    form.add_error("consent", "Consent is required before we can check your documents.")
+                else:
+                    client.biometric_consent_at = timezone.now()
+                    client.save(update_fields=["biometric_consent_at"])
+                    log("biometric_consent", actor=request.user, client=client, request=request)
+            if not form.errors:
+                doc = form.save(commit=False)
+                doc.client = client
+                doc.original_name = getattr(form.cleaned_data["file"], "name", "")[:255]
+                doc.save()
+                if client.kyc_status in (Client.KYC.NOT_STARTED, Client.KYC.REJECTED):
+                    pass  # stays until the client clicks "Submit for review"
+                log("kyc_document_uploaded", actor=request.user, client=client, request=request,
+                    detail=doc.get_doc_type_display())
+                messages.success(request, f"{doc.get_doc_type_display()} uploaded.")
+                return redirect("client_kyc")
+    return render(request, "clients/kyc.html", {
+        "client": client, "form": form, "documents": client.documents.all(),
+        "needs_consent": client.biometric_consent_at is None,
+    })
+
+
+@client_required
+def open_account_view(request, kind):
+    client = request.client
+    if kind not in (TradingAccount.Kind.LIVE, TradingAccount.Kind.DEMO):
+        return redirect("client_home")
+    if kind == TradingAccount.Kind.LIVE and not client.can_open_live:
+        messages.error(request, "A live account needs approved KYC first.")
+        return redirect("client_kyc")
+    form = OpenAccountForm(request.POST or None, kind=kind)
+    if request.method == "POST" and form.is_valid():
+        try:
+            account, created = open_account(
+                client, form.cleaned_data["mapping"], form.cleaned_data["leverage"], kind, actor=None, request=request)
+        except (AccountRuleError, ManagerServiceError) as exc:
+            messages.error(request, f"The account could not be opened: {exc}")
+        else:
+            request.session[ONE_TIME_KEY] = {
+                "account_id": account.pk, "login": created.login,
+                "master": created.master_password, "investor": created.investor_password,
+            }
+            return redirect("client_account_created", pk=account.pk)
+    return render(request, "clients/open_account.html", {
+        "client": client, "form": form, "kind": kind, "kind_label": dict(TradingAccount.Kind.choices)[kind],
+    })
+
+
+@client_required
+def account_created(request, pk):
+    """Shows the MT5 login and passwords exactly once, then forgets them."""
+    account = get_object_or_404(TradingAccount, pk=pk, client=request.client)
+    creds = request.session.pop(ONE_TIME_KEY, None)
+    if not creds or creds.get("account_id") != account.pk:
+        messages.info(request, "The passwords were shown once already. Use Reset password if you need new ones.")
+        return redirect("client_home")
+    log("credentials_shown", actor=request.user, client=request.client, account=account, request=request)
+    return render(request, "clients/account_created.html", {
+        "account": account, "creds": creds, "server_name": settings.CRM_MT5_SERVER_NAME,
+    })
+
+
+@client_required
+@require_POST
+def account_reset_password(request, pk):
+    account = get_object_or_404(TradingAccount, pk=pk, client=request.client)
+    investor = request.POST.get("which") == "investor"
+    try:
+        new = reset_password(account, actor=request.user, request=request, investor=investor)
+    except ManagerServiceError as exc:
+        messages.error(request, f"Password reset failed: {exc}")
+        return redirect("client_home")
+    return render(request, "clients/password_reset.html", {
+        "account": account, "password": new, "investor": investor, "server_name": settings.CRM_MT5_SERVER_NAME,
+    })
+
+
+@client_required
+@require_POST
+def account_refresh(request, pk):
+    account = get_object_or_404(TradingAccount, pk=pk, client=request.client)
+    try:
+        refresh_account(account)
+        messages.success(request, f"Balance for {account.login} refreshed.")
+    except ManagerServiceError as exc:
+        messages.error(request, f"Could not read the account from MT5: {exc}")
+    return redirect("client_home")

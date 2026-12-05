@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Verification - Forex CRM{% endblock %}
+{% block content %}
+<h1>Identity verification (KYC)</h1>
+<p class="muted">Status: <strong>{{ client.get_kyc_status_display }}</strong>{% if client.kyc_status == 'rejected' %}. Reason: {{ client.kyc_reject_reason }}{% endif %}</p>
+
+<div class="cols">
+  <div class="card">
+    <h2>Upload a document</h2>
+    <p class="muted small">Upload your national ID, passport or driving licence, a selfie, and proof of address. JPEG, PNG or PDF, up to 10 MB each.</p>
+    <form method="post" enctype="multipart/form-data" class="stack">{% csrf_token %}
+      <label>Document type {{ form.doc_type }}{{ form.doc_type.errors }}</label>
+      <label>File {{ form.file }}{{ form.file.errors }}</label>
+      <label>Expiry date (if printed on it) {{ form.expires_on }}{{ form.expires_on.errors }}</label>
+      {% if needs_consent %}<label class="check">{{ form.consent }} {{ form.consent.label }}</label>{{ form.consent.errors }}{% endif %}
+      <button class="primary">Upload</button>
+    </form>
+  </div>
+  <div class="card">
+    <h2>Your documents</h2>
+    {% if documents %}
+    <table class="plain">
+      {% for d in documents %}<tr><td>{{ d.get_doc_type_display }}</td><td class="muted small">{{ d.uploaded_at|date:"j M Y H:i" }}</td><td>{{ d.get_status_display }}</td><td class="muted small">{{ d.review_note }}</td></tr>{% endfor %}
+    </table>
+    {% if client.kyc_status != 'pending' and client.kyc_status != 'approved' %}
+    <form method="post" style="margin-top:12px">{% csrf_token %}<button name="submit_for_review" value="1" class="primary">Submit for review</button></form>
+    {% elif client.kyc_status == 'pending' %}<p class="muted small">Our team is reviewing your documents.</p>{% endif %}
+    {% else %}<p class="muted">Nothing uploaded yet.</p>{% endif %}
+  </div>
+</div>
+{% endblock %}

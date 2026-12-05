@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Open a {{ kind_label|lower }} account - Forex CRM{% endblock %}
+{% block content %}
+<div class="card narrow wide">
+  <h1>Open a {{ kind_label|lower }} account</h1>
+  {% if form.has_choices %}
+  <p class="muted">Accounts are in USD. Choose the account type and the leverage.</p>
+  <form method="post" class="stack">{% csrf_token %}
+    <label>Account type {{ form.mapping }}{{ form.mapping.errors }}</label>
+    <label>Leverage {{ form.leverage }}{{ form.leverage.errors }}</label>
+    <button class="primary">Create {{ kind_label|lower }} account</button>
+  </form>
+  {% else %}
+  <div class="msg error">No {{ kind_label|lower }} account type is available right now. Please contact support.</div>
+  <p class="muted small">(For staff: mark at least one group with kind "{{ kind_label }}" as open for new accounts on the Group mapping page, and keep at least one leverage option active.)</p>
+  {% endif %}
+  <p><a href="{% url 'client_home' %}">Back</a></p>
+</div>
+{% endblock %}

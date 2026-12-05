@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Account created - Forex CRM{% endblock %}
+{% block content %}
+<div class="card narrow wide">
+  <h1>Your {{ account.get_kind_display|lower }} account is ready</h1>
+  <div class="msg">Copy these details now. For your security the passwords are shown <strong>once</strong> and are not stored.</div>
+  <table class="plain creds">
+    <tr><th>Server</th><td><code>{{ server_name }}</code></td></tr>
+    <tr><th>Login</th><td><code>{{ creds.login }}</code></td></tr>
+    <tr><th>Password</th><td><code>{{ creds.master }}</code></td></tr>
+    <tr><th>Investor password <span class="muted small">(read-only access)</span></th><td><code>{{ creds.investor }}</code></td></tr>
+    <tr><th>Leverage</th><td>1:{{ account.leverage }}</td></tr>
+    <tr><th>Currency</th><td>{{ account.currency }}</td></tr>
+  </table>
+  <p><a class="btn primary" href="{% url 'client_home' %}">I have saved these details</a></p>
+</div>
+{% endblock %}

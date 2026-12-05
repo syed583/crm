@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'mt5',
     'portal',
+    'clients',
 ]
 
 MIDDLEWARE = [
@@ -125,7 +126,7 @@ STATIC_URL = 'static/'
 STATICFILES_DIRS = [BASE_DIR / 'static']
 
 LOGIN_URL = 'login'
-LOGIN_REDIRECT_URL = 'dashboard'
+LOGIN_REDIRECT_URL = 'post_login'
 LOGOUT_REDIRECT_URL = 'login'
 
 # Where the step-1 probe writes its verified group list. The import command reads it.
@@ -140,3 +141,12 @@ MAILERS = {
         'BACKEND': 'django.core.mail.backends.console.EmailBackend',
     },
 }
+
+# Uploaded KYC documents. Never served as public static files; see clients.views_staff.document_download.
+MEDIA_ROOT = BASE_DIR / 'media'
+MEDIA_URL = '/media/'
+
+# 1 = use the in-memory fake MT5 backend (local development and tests). 0 = real Manager API.
+CRM_MT5_FAKE = os.environ.get('CRM_MT5_FAKE', '0')
+# The server name clients type into the MT5 terminal (shown with their login details).
+CRM_MT5_SERVER_NAME = os.environ.get('CRM_MT5_SERVER_NAME', 'ask support for the server name')

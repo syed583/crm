@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}{{ client }} - Forex CRM{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>{{ client.full_name|default:client.user.username }}</h1>
+  <p class="muted">{{ client.email }} &middot; {{ client.phone|default:"no phone" }} &middot; {{ client.country }} &middot; shows USD and {{ client.national_currency }} &middot; registered {{ client.created_at|date:"j M Y" }}</p></div>
+  <div><span class="tag big {% if client.kyc_status == 'approved' %}ok-tag{% elif client.kyc_status == 'pending' %}warn{% elif client.kyc_status == 'rejected' %}bad{% endif %}">KYC: {{ client.get_kyc_status_display }}</span></div>
+</div>
+{% if fake_backend %}<div class="msg">Test mode: accounts are created on a local test backend, not on the real MT5 server.</div>{% endif %}
+
+{% if creds %}
+<div class="card creds-box">
+  <h2>One-time credentials for {{ creds.login }}</h2>
+  <p class="muted small">Shown once to you, logged in the audit trail. Pass them to the client through a secure channel.</p>
+  <table class="plain creds">
+    <tr><th>Login</th><td><code>{{ creds.login }}</code></td></tr>
+    {% if creds.master %}<tr><th>Password</th><td><code>{{ creds.master }}</code></td></tr>{% endif %}
+    {% if creds.investor %}<tr><th>Investor password</th><td><code>{{ creds.investor }}</code></td></tr>{% endif %}
+  </table>
+</div>
+{% endif %}
+
+<div class="cols">
+  <div class="card">
+    <h2>KYC documents</h2>
+    {% if documents %}
+    <table class="plain">
+      {% for d in documents %}
+      <tr><td><a href="{% url 'staff_document' d.pk %}" target="_blank">{{ d.get_doc_type_display }}</a><br><span class="muted small">{{ d.uploaded_at|date:"j M Y H:i" }}{% if d.expires_on %} &middot; expires {{ d.expires_on }}{% endif %}</span></td>
+        <td><form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="review_document"><input type="hidden" name="doc_id" value="{{ d.pk }}">
+          <select name="status">{% for v, l in doc_statuses %}<option value="{{ v }}" {% if d.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+          <input type="text" name="review_note" value="{{ d.review_note }}" placeholder="note" size="14"> <button class="small-btn">Save</button></form></td></tr>
+      {% endfor %}
+    </table>
+    {% else %}<p class="muted">No documents uploaded.</p>{% endif %}
+    {% if client.kyc_status == 'pending' or client.kyc_status == 'rejected' or client.kyc_status == 'approved' %}
+    <h3>Decision</h3>
+    <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="review_kyc">
+      <label>{{ review_form.decision }}</label>
+      <label>Reason (for rejection) {{ review_form.reason }}{{ review_form.reason.errors }}</label>
+      <button class="primary">Record decision</button>
+    </form>
+    {% if client.kyc_reviewed_at %}<p class="muted small">Last decision {{ client.kyc_reviewed_at|date:"j M Y H:i" }} by {{ client.kyc_reviewed_by|default:"-" }}.</p>{% endif %}
+    {% else %}<p class="muted small">The client has not submitted documents for review yet.</p>{% endif %}
+  </div>
+
+  <div class="card">
+    <h2>Open an account for this client</h2>
+    <h3>Live</h3>
+    {% if not client.can_open_live %}<p class="muted small">Needs approved KYC.</p>
+    {% elif live_form.has_choices %}
+    <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="open_live">
+      <label>Type {{ live_form.mapping }}</label><label>Leverage {{ live_form.leverage }}</label><button class="primary">Open live account</button></form>
+    {% else %}<p class="muted small">No live group is open for new accounts. Set one on <a href="{% url 'group_mapping' %}?kind=live">Group mapping</a>.</p>{% endif %}
+    <h3>Demo</h3>
+    {% if demo_form.has_choices %}
+    <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="open_demo">
+      <label>Type {{ demo_form.mapping }}</label><label>Leverage {{ demo_form.leverage }}</label><button>Open demo account</button></form>
+    {% else %}<p class="muted small">No demo group is open for new accounts. The server currently has no group mapped as Demo.</p>{% endif %}
+  </div>
+</div>
+
+<div class="card" style="margin-top:12px">
+  <h2>MT5 accounts</h2>
+  {% if accounts %}
+  <table class="grid">
+    <thead><tr><th>Login</th><th>Type</th><th>Group</th><th>Product</th><th>Leverage</th><th class="r">Balance</th><th class="r">Equity</th><th>Synced</th><th>Backend</th><th>Opened</th><th></th></tr></thead>
+    {% for a in accounts %}<tr>
+      <td><strong>{{ a.login }}</strong></td><td>{{ a.get_kind_display }}</td><td class="small">{{ a.group.name }}</td><td>{{ a.product|default:"-" }}</td><td>1:{{ a.leverage }}</td>
+      <td class="r">{{ a.last_balance|floatformat:2|default:"-" }}</td><td class="r">{{ a.last_equity|floatformat:2|default:"-" }}</td>
+      <td class="muted small">{{ a.last_synced_at|date:"j M H:i"|default:"never" }}</td><td>{{ a.backend }}</td>
+      <td class="muted small">{{ a.created_at|date:"j M Y" }} {% if a.created_by %}by {{ a.created_by }}{% else %}by client{% endif %}</td>
+      <td class="nowrap">
+        <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="refresh"><input type="hidden" name="account_id" value="{{ a.pk }}"><button class="small-btn">Refresh</button></form>
+        <form method="post" class="inline-form" onsubmit="return confirm('Reset the trading password for {{ a.login }}?');">{% csrf_token %}<input type="hidden" name="action" value="reset_password"><input type="hidden" name="account_id" value="{{ a.pk }}"><button class="small-btn" name="which" value="main">Reset password</button></form>
+      </td></tr>{% endfor %}
+  </table>
+  {% else %}<p class="muted">No accounts.</p>{% endif %}
+</div>
+
+<div class="card" style="margin-top:12px">
+  <h2>Audit trail</h2>
+  <table class="plain small">
+    {% for e in audit %}<tr><td class="muted nowrap">{{ e.at|date:"j M H:i" }}</td><td>{{ e.action }}</td><td>{{ e.actor|default:"-" }}</td><td class="muted">{{ e.detail }}</td></tr>{% empty %}<tr><td class="muted">Nothing yet.</td></tr>{% endfor %}
+  </table>
+</div>
+{% endblock %}

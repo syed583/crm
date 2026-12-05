@@ -9,7 +9,7 @@ from mt5.tests.test_importer import SAMPLE
 
 class PortalViewTests(TestCase):
     def setUp(self):
-        self.user = get_user_model().objects.create_user("tester", password="x" * 12)
+        self.user = get_user_model().objects.create_user("tester", password="x" * 12, is_staff=True)
         self.client.force_login(self.user)
         import_groups(SAMPLE, "json")
         self.gold = ProductTier.objects.create(name="Gold")

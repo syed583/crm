@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}My accounts - Forex CRM{% endblock %}
+{% block content %}
+<h1>Welcome, {{ client.user.first_name|default:client.user.username }}</h1>
+{% if fake_backend %}<div class="msg">Test mode: accounts are created on a local test backend, not on the real MT5 server.</div>{% endif %}
+
+<div class="tiles">
+  <div class="tile {% if client.kyc_status != 'approved' %}warn{% endif %}">
+    <div class="num small-num">{{ client.get_kyc_status_display }}</div><div class="lbl">Identity verification (KYC)</div>
+    {% if client.kyc_status == 'rejected' and client.kyc_reject_reason %}<div class="small bad">{{ client.kyc_reject_reason }}</div>{% endif %}
+    {% if client.kyc_status != 'approved' %}<a class="small" href="{% url 'client_kyc' %}">{% if client.kyc_status == 'pending' %}View documents{% else %}Upload documents{% endif %}</a>{% endif %}
+  </div>
+  <div class="tile"><div class="num">{{ live_accounts|length }}</div><div class="lbl">Live accounts</div></div>
+  <div class="tile"><div class="num">{{ demo_accounts|length }}</div><div class="lbl">Demo accounts</div></div>
+</div>
+
+<div class="actions">
+  {% if client.can_open_live %}
+    <a class="btn primary" href="{% url 'client_open_account' 'live' %}">Open a live account</a>
+  {% else %}
+    <span class="btn disabled" title="Complete KYC first">Open a live account (after KYC)</span>
+  {% endif %}
+  <a class="btn" href="{% url 'client_open_account' 'demo' %}">Open a demo account</a>
+</div>
+
+<div class="card">
+  <h2>Your MT5 accounts</h2>
+  {% if accounts %}
+  <table class="grid">
+    <thead><tr><th>Login</th><th>Type</th><th>Product</th><th>Leverage</th><th>Ccy</th><th class="r">Balance</th><th class="r">Equity</th><th>Server</th><th></th></tr></thead>
+    {% for a in accounts %}
+    <tr>
+      <td><strong>{{ a.login }}</strong></td>
+      <td>{{ a.get_kind_display }}</td>
+      <td>{{ a.product|default:a.group.short_name }}</td>
+      <td>1:{{ a.leverage }}</td>
+      <td>{{ a.currency }}</td>
+      <td class="r">{% if a.last_balance is not None %}{{ a.last_balance|floatformat:2 }}{% else %}<span class="muted">-</span>{% endif %}</td>
+      <td class="r">{% if a.last_equity is not None %}{{ a.last_equity|floatformat:2 }}{% else %}<span class="muted">-</span>{% endif %}</td>
+      <td>{{ server_name }}</td>
+      <td class="nowrap">
+        <form method="post" action="{% url 'client_account_refresh' a.pk %}" class="inline-form">{% csrf_token %}<button class="small-btn">Refresh</button></form>
+        <form method="post" action="{% url 'client_account_reset_password' a.pk %}" class="inline-form" onsubmit="return confirm('Reset the trading password for {{ a.login }}? The old password stops working.');">{% csrf_token %}<button class="small-btn" name="which" value="main">Reset password</button></form>
+        <form method="post" action="{% url 'client_account_reset_password' a.pk %}" class="inline-form" onsubmit="return confirm('Reset the investor (read-only) password for {{ a.login }}?');">{% csrf_token %}<button class="small-btn" name="which" value="investor">Reset investor pw</button></form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="muted small">Passwords are shown once when an account is opened or reset and are not stored by the CRM. Every reveal is logged.</p>
+  {% else %}
+  <p class="muted">No accounts yet.</p>
+  {% endif %}
+</div>
+{% endblock %}

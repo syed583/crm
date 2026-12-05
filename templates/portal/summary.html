@@ -11,6 +11,12 @@
   <div class="tile"><div class="num {% if totals.profit < 0 %}bad{% else %}ok{% endif %}">{{ totals.profit|floatformat:2 }}</div><div class="lbl">Profit (Manager: "Profit")</div></div>
   <div class="tile"><div class="num {% if totals.full < 0 %}bad{% else %}ok{% endif %}">{{ totals.full|floatformat:2 }}</div><div class="lbl">Profit full (profit + swap {{ totals.swap|floatformat:2 }})</div></div>
 </div>
+<h2 style="margin-top:6px">A-book / B-book by actual routing <span class="muted small">(each open position classed by whether its opening deal went to an LP gateway; this is what a risk system sees, independent of group names)</span></h2>
+<div class="tiles">
+  <div class="tile" style="background:#eef5ff"><div class="num {% if routing.A.profit < 0 %}bad{% else %}ok{% endif %}">{{ routing.A.profit|floatformat:2 }}</div><div class="lbl"><strong>A-book by routing</strong>: {{ routing.A.positions }} positions hedged at the LP, {{ routing.A.lots|floatformat:2 }} lots</div></div>
+  <div class="tile" style="background:#fff5ee"><div class="num {% if routing.B.profit > 0 %}bad{% else %}ok{% endif %}">{{ routing.B.profit|floatformat:2 }}</div><div class="lbl"><strong>B-book by routing</strong>: {{ routing.B.positions }} positions executed in-house, {{ routing.B.lots|floatformat:2 }} lots. Broker live P/L on these: <strong>{% widthratio routing.B.profit -1 1 %}</strong></div></div>
+  {% if routing.unknown.positions %}<div class="tile"><div class="num">{{ routing.unknown.profit|floatformat:2 }}</div><div class="lbl">{{ routing.unknown.positions }} positions whose opening deal was not found (older than the history window)</div></div>{% endif %}
+</div>
 <div class="table-wrap"><table class="grid"><thead><tr><th>Symbol</th><th class="r">Positions</th><th class="r">Accounts</th><th class="r">Buy lots</th><th class="r">Sell lots</th><th class="r">Net lots</th><th class="r">Profit</th><th class="r">Swap</th><th class="r">Profit full</th><th>Groups (profit)</th></tr></thead>
 {% for r in rows %}<tr><td><strong>{{ r.symbol }}</strong></td><td class="r">{{ r.positions }}</td><td class="r">{{ r.accounts }}</td><td class="r">{{ r.buy }}</td><td class="r">{{ r.sell }}</td><td class="r"><strong>{{ r.net }}</strong></td>
   <td class="r {% if r.profit < 0 %}bad{% else %}ok{% endif %}"><strong>{{ r.profit|floatformat:2 }}</strong></td><td class="r">{{ r.swap|floatformat:2 }}</td><td class="r {% if r.full < 0 %}bad{% else %}ok{% endif %}">{{ r.full|floatformat:2 }}</td>
@@ -19,7 +25,22 @@
 <tr><td><strong>Total</strong></td><td class="r"><strong>{{ totals.positions }}</strong></td><td class="r">{{ accounts }}</td><td class="r">{{ totals.buy }}</td><td class="r">{{ totals.sell }}</td><td class="r"><strong>{{ totals.net }}</strong></td><td class="r"><strong>{{ totals.profit|floatformat:2 }}</strong></td><td class="r">{{ totals.swap|floatformat:2 }}</td><td class="r"><strong>{{ totals.full|floatformat:2 }}</strong></td><td></td></tr>
 </table></div>
 <div class="card" style="margin-top:12px"><h2>Groups that hold the open positions <span class="muted small">(your Manager login must have access to every one of these for its Summary to match)</span></h2>
-<table class="grid"><thead><tr><th>Group</th><th class="r">Accounts in market</th><th class="r">Positions</th><th class="r">Profit</th><th>Symbols</th></tr></thead>
-{% for g in groups %}<tr><td><strong>{{ g.group }}</strong></td><td class="r">{{ g.accounts }}</td><td class="r">{{ g.positions }}</td><td class="r {% if g.profit < 0 %}bad{% else %}ok{% endif %}">{{ g.profit|floatformat:2 }}</td><td class="small">{{ g.symbols }}</td></tr>{% endfor %}</table>
+<p class="muted small">To reconcile with another system (your Risk Manager, the Manager terminal): untick groups until the running total equals that system's figure. The unticked groups are the ones it does not include.</p>
+<p><strong>Running total of ticked groups: <span id="rt-total">0.00</span></strong> <span class="muted small">(<span id="rt-count">0</span> groups) &middot; A by routing <span id="rt-a">0.00</span> &middot; B by routing <span id="rt-b">0.00</span></span></p>
+<table class="grid" id="rt-table"><thead><tr><th><input type="checkbox" id="rt-all" checked></th><th>Group</th><th class="r">Accounts in market</th><th class="r">Positions</th><th class="r">Profit</th><th class="r">A (LP)</th><th class="r">B (in-house)</th><th>Symbols</th></tr></thead>
+{% for g in groups %}<tr><td><input type="checkbox" class="rt" data-p="{{ g.profit }}" data-a="{{ g.a }}" data-b="{{ g.b }}" checked></td><td><strong>{{ g.group }}</strong></td><td class="r">{{ g.accounts }}</td><td class="r">{{ g.positions }}</td><td class="r {% if g.profit < 0 %}bad{% else %}ok{% endif %}">{{ g.profit|floatformat:2 }}</td><td class="r">{{ g.a|floatformat:2 }}</td><td class="r">{{ g.b|floatformat:2 }}</td><td class="small">{{ g.symbols }}</td></tr>{% endfor %}</table>
+<script>
+(function(){
+  function f(n){ return Number(n).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+  function recalc(){ var t = 0, a = 0, b = 0, n = 0; document.querySelectorAll('input.rt').forEach(function(c){ if (c.checked) { t += parseFloat(c.dataset.p); a += parseFloat(c.dataset.a); b += parseFloat(c.dataset.b); n++; } });
+    document.getElementById('rt-total').textContent = f(t); document.getElementById('rt-a').textContent = f(a); document.getElementById('rt-b').textContent = f(b); document.getElementById('rt-count').textContent = n; }
+  document.querySelectorAll('input.rt').forEach(function(c){ c.addEventListener('change', recalc); });
+  document.getElementById('rt-all').addEventListener('change', function(){ document.querySelectorAll('input.rt').forEach(function(c){ c.checked = this.checked; }.bind(this)); recalc(); });
+  recalc();
+})();
+</script>
+<div style="margin-top:12px"><h2>Every open position with its routing</h2>
+<div class="table-wrap"><table class="grid"><thead><tr><th>Login</th><th>Group</th><th>Ticket</th><th>Symbol</th><th>Side</th><th class="r">Lots</th><th class="r">Profit</th><th>Book by routing</th><th>Gateway</th></tr></thead>
+{% for r in pos_rows %}<tr><td>{{ r.login }}</td><td class="small">{{ r.group }}</td><td>{{ r.ticket }}</td><td>{{ r.symbol }}</td><td>{{ r.side }}</td><td class="r">{{ r.lots }}</td><td class="r {% if r.profit < 0 %}bad{% else %}ok{% endif %}">{{ r.profit|floatformat:2 }}</td><td>{% if r.book == 'A' %}<span class="tag" style="background:#eef5ff">A (LP)</span>{% elif r.book == 'B' %}<span class="tag" style="background:#fff5ee">B (in-house)</span>{% else %}<span class="muted">unknown</span>{% endif %}</td><td class="small">{{ r.gateway }}</td></tr>{% endfor %}</table></div></div>
 <p class="muted small">In MT5 Administrator: Managers, open the manager login your terminal uses, Groups tab, add these groups (or the whole <code>real\*</code> tree). Or log the Manager terminal in with the same manager login the CRM uses, which sees all groups.</p></div>
 {% endblock %}

@@ -10,6 +10,7 @@
     <input type="hidden" name="next" value="{{ request.get_full_path }}">
     <button name="source" value="json" class="secondary" title="Re-read docs/{{ json_path }}">Import from verified JSON</button>
     <button name="source" value="live" class="secondary" title="Read-only connection to the MT5 server using the credentials in .env">Sync live from MT5</button>
+    <a class="btn" href="{% url 'book_check' %}" title="Which groups are really hedged with the LP">Book check</a>
   </form>
 </div>
 

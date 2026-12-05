@@ -78,6 +78,7 @@ class DealInfo:
     commission: float
     comment: str
     position_id: int = 0
+    gateway: str = ""   # LP / gateway name when the deal was hedged (A-book); empty for B-book
 
     @property
     def when(self):
@@ -299,6 +300,13 @@ class FakeManagerService(ManagerService):
         acc = _FAKE_ACCOUNTS.get(login, {"deals": []})
         return [d for d in acc.get("deals", []) if from_ts <= d.time <= to_ts]
 
+    def deals_in_group(self, group: str, from_ts: int, to_ts: int) -> list[DealInfo]:
+        out = []
+        for login, acc in _FAKE_ACCOUNTS.items():
+            if self._mask_match(group, acc["group"]):
+                out.extend(d for d in acc.get("deals", []) if from_ts <= d.time <= to_ts)
+        return out
+
 
 # ---------------------------------------------------------------- live backend
 
@@ -509,7 +517,12 @@ class LiveManagerService(ManagerService):
         return out
 
     def deals(self, login: int, from_ts: int, to_ts: int) -> list[DealInfo]:
-        rows = self.manager.DealRequest(int(login), int(from_ts), int(to_ts))
+        return self._deals_from(self.manager.DealRequest(int(login), int(from_ts), int(to_ts)))
+
+    def deals_in_group(self, group: str, from_ts: int, to_ts: int) -> list[DealInfo]:
+        return self._deals_from(self.manager.DealRequestByGroup(group, int(from_ts), int(to_ts)))
+
+    def _deals_from(self, rows) -> list[DealInfo]:
         if rows is False or rows is None:
             return []
         out = []
@@ -522,7 +535,8 @@ class LiveManagerService(ManagerService):
                 symbol=str(getattr(d, "Symbol", "")), volume_lots=vol_lots, price=float(getattr(d, "Price", 0) or 0),
                 profit=float(getattr(d, "Profit", 0) or 0), swap=float(getattr(d, "Storage", 0) or 0),
                 commission=float(getattr(d, "Commission", 0) or 0), comment=str(getattr(d, "Comment", "")),
-                position_id=int(getattr(d, "PositionID", 0) or 0)))
+                position_id=int(getattr(d, "PositionID", 0) or 0),
+                gateway=(str(getattr(d, "Gateway", "") or "").strip() or str(getattr(d, "ExternalID", "") or "").strip())))
         return out
 
 

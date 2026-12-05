@@ -2,7 +2,7 @@
 {% block title %}Books live{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Books and LP, live</h1><p class="muted">Read from MT5 now: open positions per group, client floating P/L, and the broker's live P/L on the B-book (the opposite of the clients' floating P/L). A-book positions are hedged with the LP, so the LP accounts below carry that side.</p></div>
-<div><a class="btn" href="{% url 'books_live' %}">Refresh</a> <a class="btn" href="{% url 'reports' %}">Reports</a></div></div>
+<div><a class="btn" href="{% url 'books_live' %}">Refresh</a> <a class="btn" href="{% url 'book_check' %}">Book check</a> <a class="btn" href="{% url 'reports' %}">Reports</a></div></div>
 {% if error %}<div class="msg error">{{ error }}</div>{% endif %}
 <div class="tiles">
   {% for name, b in book_totals %}<div class="tile {% if name == 'B-book' and b.floating > 0 %}warn{% endif %}"><div class="num">{{ b.floating|floatformat:2 }}</div><div class="lbl">{{ name }}: clients' floating P/L ({{ b.positions }} positions, net {{ b.net_lots|floatformat:2 }} lots){% if b.broker_pnl is not None %}<br><strong>Broker live P/L {{ b.broker_pnl|floatformat:2 }}</strong>{% endif %}</div></div>{% endfor %}

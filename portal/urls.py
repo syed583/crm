@@ -1,7 +1,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
 
-from . import books, livepnl, reports, views
+from . import bookcheck, books, livepnl, reports, views
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
@@ -13,6 +13,8 @@ urlpatterns = [
     path("reports/accounts/", reports.client_accounts, name="client_accounts"),
     path("reports/money.csv", reports.money_csv, name="money_csv"),
     path("books/live/", books.books_live, name="books_live"),
+    path("books/check/", bookcheck.book_check, name="book_check"),
+    path("books/check/apply/", bookcheck.book_apply, name="book_apply"),
     path("reports/live-pnl/", livepnl.live_pnl, name="live_pnl"),
     path("reports/live-pnl.json", livepnl.live_pnl_json, name="live_pnl_json"),
     path("reports/volume/", reports.volume_by_book, name="volume_by_book"),

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Live P/L{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Live P/L <span class="muted small" id="stamp"></span></h1>
+<p class="muted">Balance, credit, equity, floating profit and open positions straight from MT5, refreshed every <span id="every">{{ interval }}</span> s. Floating P/L is the clients' unrealised profit (negative = clients losing).</p></div>
+<div>
+  <a class="btn {% if scope == 'crm' %}primary{% endif %}" href="?scope=crm&every={{ interval }}">CRM clients</a>
+  <a class="btn {% if scope == 'all' %}primary{% endif %}" href="?scope=all&every={{ interval }}">All MT5 users in the market</a>
+  <button id="pause" class="btn">Pause</button>
+</div></div>
+<div id="err" class="msg error" style="display:none"></div>
+<div class="tiles">
+  <div class="tile"><div class="num" id="t_accounts">-</div><div class="lbl">Accounts (<span id="t_in_market">-</span> in the market, <span id="t_positions">-</span> positions)</div></div>
+  <div class="tile"><div class="num" id="t_balance">-</div><div class="lbl">Balance</div></div>
+  <div class="tile"><div class="num" id="t_credit">-</div><div class="lbl">Credit</div></div>
+  <div class="tile"><div class="num" id="t_equity">-</div><div class="lbl">Equity</div></div>
+  <div class="tile" id="tile_float"><div class="num" id="t_floating">-</div><div class="lbl">Clients' floating P/L (<span id="t_lots">-</span> lots open)</div></div>
+</div>
+<div class="card"><h2>Per account <span class="muted small">(sorted by floating P/L size)</span></h2>
+<div class="table-wrap"><table class="grid"><thead><tr><th>Client</th><th>Login</th><th>Group</th><th>Product</th><th class="r">Balance</th><th class="r">Credit</th><th class="r">Equity</th><th class="r">Margin</th><th class="r">Free margin</th><th class="r">Margin level</th><th class="r">Open pos.</th><th class="r">Lots</th><th class="r">Floating P/L</th></tr></thead>
+<tbody id="rows"><tr><td colspan="13" class="muted">Loading from MT5...</td></tr></tbody></table></div></div>
+<div class="card" style="margin-top:12px"><h2>Open positions <span class="muted small">(largest first)</span></h2>
+<div class="table-wrap"><table class="grid"><thead><tr><th>Client</th><th>Login</th><th>Ticket</th><th>Symbol</th><th>Side</th><th class="r">Lots</th><th class="r">Open</th><th class="r">Current</th><th class="r">Swap</th><th class="r">Profit</th></tr></thead>
+<tbody id="pos"><tr><td colspan="10" class="muted">Loading...</td></tr></tbody></table></div></div>
+<script>
+(function(){
+  var scope = "{{ scope }}", every = {{ interval }} * 1000, paused = false, timer = null;
+  function f(n){ return (n === null || n === undefined) ? '-' : Number(n).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+  function cls(n){ return n < 0 ? 'bad' : (n > 0 ? 'ok' : ''); }
+  function esc(s){ return String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  function render(d){
+    document.getElementById('stamp').textContent = 'updated ' + d.at + (d.truncated ? ' (first 400 logins)' : '');
+    var e = document.getElementById('err'); if (d.error) { e.textContent = d.error; e.style.display = ''; } else { e.style.display = 'none'; }
+    var t = d.totals || {};
+    ['accounts','in_market','positions'].forEach(function(k){ document.getElementById('t_' + k).textContent = t[k] === undefined ? '-' : t[k]; });
+    ['balance','credit','equity','floating','lots'].forEach(function(k){ document.getElementById('t_' + k).textContent = f(t[k]); });
+    document.getElementById('tile_float').className = 'tile' + (t.floating > 0 ? ' warn' : '');
+    var rows = d.rows.map(function(r){
+      if (r.error) { return '<tr><td>' + esc(r.client) + '</td><td>' + r.login + '</td><td colspan="11" class="bad">' + esc(r.error) + '</td></tr>'; }
+      var client = r.in_crm ? '<a href="/clients/' + r.client_id + '/">' + esc(r.client) + '</a>' : '<span class="muted">not in CRM</span>';
+      var login = r.account_id ? '<a href="/accounts/' + r.account_id + '/">' + r.login + '</a>' : r.login;
+      var ml = r.margin_level === null ? '-' : f(r.margin_level) + '%';
+      return '<tr class="' + (r.positions ? '' : 'muted') + '"><td>' + client + '</td><td>' + login + '</td><td class="small">' + esc(r.group) + '</td><td>' + esc(r.product) + '</td>' +
+        '<td class="r">' + f(r.balance) + '</td><td class="r">' + f(r.credit) + '</td><td class="r">' + f(r.equity) + '</td><td class="r">' + f(r.margin) + '</td><td class="r">' + f(r.margin_free) + '</td>' +
+        '<td class="r ' + (r.margin_level !== null && r.margin_level < 100 ? 'bad' : '') + '">' + ml + '</td><td class="r">' + r.positions + '</td><td class="r">' + f(r.lots) + '</td>' +
+        '<td class="r ' + cls(r.floating) + '"><strong>' + f(r.floating) + '</strong></td></tr>';
+    });
+    document.getElementById('rows').innerHTML = rows.length ? rows.join('') : '<tr><td colspan="13" class="muted">No accounts.</td></tr>';
+    var pos = d.positions.map(function(p){ return '<tr><td>' + esc(p.client) + '</td><td>' + p.login + '</td><td>' + p.ticket + '</td><td>' + esc(p.symbol) + '</td><td>' + p.side + '</td><td class="r">' + f(p.lots) + '</td><td class="r">' + p.open + '</td><td class="r">' + p.current + '</td><td class="r">' + f(p.swap) + '</td><td class="r ' + cls(p.profit) + '"><strong>' + f(p.profit) + '</strong></td></tr>'; });
+    document.getElementById('pos').innerHTML = pos.length ? pos.join('') : '<tr><td colspan="10" class="muted">No open positions right now.</td></tr>';
+  }
+  function tick(){ if (paused) return; fetch('/reports/live-pnl.json?scope=' + scope, {credentials: 'same-origin'}).then(function(r){ return r.json(); }).then(render).catch(function(e){ var el = document.getElementById('err'); el.textContent = 'Could not reach the CRM: ' + e; el.style.display = ''; }); }
+  document.getElementById('pause').onclick = function(){ paused = !paused; this.textContent = paused ? 'Resume' : 'Pause'; if (!paused) tick(); };
+  tick(); timer = setInterval(tick, every);
+})();
+</script>
+{% endblock %}

@@ -49,6 +49,16 @@ class BooksTests(TestCase):
         self.assertEqual(row["client_result"], 150.0)  # equity 450 (fake equity = balance + credit; floating not in fake equity) - 0 - 300
         self.assertEqual(r.context["totals"]["floating"], 150.0)
 
+    def test_live_pnl_feed(self):
+        self.assertEqual(self.client.get(reverse("live_pnl")).status_code, 200)
+        d = self.client.get(reverse("live_pnl_json"), {"scope": "crm"}).json()
+        self.assertEqual(d["totals"]["floating"], 150.0)
+        self.assertEqual(d["rows"][0]["login"], self.acc.login)
+        self.assertEqual(d["rows"][0]["positions"], 1)
+        self.assertEqual(d["positions"][0]["symbol"], "EURUSD")
+        d = self.client.get(reverse("live_pnl_json"), {"scope": "all"}).json()
+        self.assertEqual(d["totals"]["accounts"], 1)
+
     def test_client_reconcile_action(self):
         r = self.client.post(reverse("staff_client_detail", args=[self.c.pk]), {"action": "reconcile"}, follow=True)
         rows = r.context["reconcile"]

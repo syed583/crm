@@ -56,6 +56,7 @@ class PositionInfo:
     profit: float
     swap: float
     opened_at: int     # unix time
+    login: int = 0
 
     @property
     def opened(self):
@@ -179,6 +180,9 @@ class ManagerService:
     def positions(self, login: int) -> list[PositionInfo]:
         raise NotImplementedError
 
+    def positions_in_group(self, group: str) -> list[PositionInfo]:
+        raise NotImplementedError
+
     def deals(self, login: int, from_ts: int, to_ts: int) -> list[DealInfo]:
         raise NotImplementedError
 
@@ -191,6 +195,7 @@ class ManagerService:
 _FAKE_ACCOUNTS: dict[int, dict] = {}
 _FAKE_NEXT_LOGIN = [900001]
 _FAKE_NEXT_DEAL = [5000000]
+_FAKE_POSITIONS: dict[int, list] = {}  # tests may seed open positions here
 
 
 class FakeManagerService(ManagerService):
@@ -244,7 +249,14 @@ class FakeManagerService(ManagerService):
         return "Fake-Test-Server"
 
     def positions(self, login: int) -> list[PositionInfo]:
-        return []
+        return list(_FAKE_POSITIONS.get(login, []))
+
+    def positions_in_group(self, group: str) -> list[PositionInfo]:
+        out = []
+        for login, acc in _FAKE_ACCOUNTS.items():
+            if acc["group"] == group:
+                out.extend(_FAKE_POSITIONS.get(login, []))
+        return out
 
     def deals(self, login: int, from_ts: int, to_ts: int) -> list[DealInfo]:
         acc = _FAKE_ACCOUNTS.get(login, {"deals": []})
@@ -372,7 +384,12 @@ class LiveManagerService(ManagerService):
             return ""
 
     def positions(self, login: int) -> list[PositionInfo]:
-        rows = self.manager.PositionRequest(int(login))
+        return self._positions_from(self.manager.PositionRequest(int(login)))
+
+    def positions_in_group(self, group: str) -> list[PositionInfo]:
+        return self._positions_from(self.manager.PositionRequestByGroup(group))
+
+    def _positions_from(self, rows) -> list[PositionInfo]:
         if rows is False or rows is None:
             return []
         out = []
@@ -380,7 +397,7 @@ class LiveManagerService(ManagerService):
             vol = float(getattr(p, "VolumeExt", 0) or getattr(p, "Volume", 0) or 0)
             vol_lots = vol / 100000000.0 if getattr(p, "VolumeExt", None) else vol / 10000.0
             out.append(PositionInfo(
-                ticket=int(getattr(p, "Position", 0)), symbol=str(getattr(p, "Symbol", "")),
+                ticket=int(getattr(p, "Position", 0)), symbol=str(getattr(p, "Symbol", "")), login=int(getattr(p, "Login", 0) or 0),
                 side="buy" if int(getattr(p, "Action", 0)) == 0 else "sell", volume_lots=vol_lots,
                 price_open=float(getattr(p, "PriceOpen", 0) or 0), price_current=float(getattr(p, "PriceCurrent", 0) or 0),
                 profit=float(getattr(p, "Profit", 0) or 0), swap=float(getattr(p, "Storage", 0) or 0),

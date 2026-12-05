@@ -66,7 +66,11 @@
 </div>
 
 <div class="card" style="margin-top:12px">
-  <h2>MT5 accounts</h2>
+  <div class="page-head"><h2>MT5 accounts</h2>
+  <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="reconcile"><button class="small-btn">Match all with MT5 now</button></form></div>
+  {% if reconcile %}<table class="plain small" style="margin-bottom:10px"><tr><th>Login</th><th>On MT5?</th><th>MT5 group</th><th>MT5 leverage</th><th class="r">MT5 balance</th><th>Last login</th><th>Result</th></tr>
+    {% for r in reconcile %}<tr><td>{{ r.login }}</td><td>{% if r.found %}yes{% else %}<span class="bad">no</span>{% endif %}</td><td>{{ r.group_mt5 }}</td><td>{% if r.leverage_mt5 %}1:{{ r.leverage_mt5 }}{% endif %}</td><td class="r">{{ r.balance_mt5|floatformat:2|default:"-" }}</td><td class="muted">{{ r.last_seen|default:"never" }}</td>
+    <td>{% if r.ok %}<span class="ok">match</span>{% else %}<span class="bad">mismatch{% if r.mismatch %}: {{ r.mismatch|join:", " }}{% endif %}</span>{% endif %}</td></tr>{% endfor %}</table>{% endif %}
   {% if accounts %}
   <table class="grid">
     <thead><tr><th>Login</th><th>Type</th><th>Group</th><th>Product</th><th>Leverage</th><th class="r">Balance</th><th class="r">Equity</th><th>Synced</th><th>Backend</th><th>Opened</th><th></th></tr></thead>

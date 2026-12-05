@@ -1,0 +1,50 @@
+from django.contrib.auth import get_user_model
+from django.test import TestCase, override_settings
+from django.urls import reverse
+
+from clients.models import Client
+from clients.services import open_account
+from clients.tests import make_owner
+from mt5.importer import import_groups
+from mt5.manager_service import _FAKE_POSITIONS, PositionInfo
+from mt5.models import GroupMapping, LeverageOption
+from mt5.tests.test_importer import SAMPLE
+
+
+@override_settings(CRM_MT5_FAKE="1")
+class BooksTests(TestCase):
+    def setUp(self):
+        import_groups(SAMPLE, "json")
+        lev = LeverageOption.objects.create(value=100)
+        self.m = GroupMapping.objects.get(group__name=SAMPLE["groups"][0]["name"])
+        self.m.kind, self.m.book, self.m.open_for_new_accounts = "live", "B", True
+        self.m.save()
+        self.staff = make_owner(get_user_model().objects.create_user("staff", password="s" * 12, is_staff=True))
+        u = get_user_model().objects.create_user("alice", password="p" * 12, first_name="Alice", email="a@x.io")
+        self.c = Client.objects.create(user=u, country="AE", kyc_status="approved")
+        self.acc, _ = open_account(self.c, self.m, lev, "live", actor=self.staff)
+        _FAKE_POSITIONS[self.acc.login] = [PositionInfo(ticket=1, symbol="EURUSD", side="buy", volume_lots=2.0, price_open=1.1, price_current=1.11,
+                                                        profit=150.0, swap=0, opened_at=0, login=self.acc.login)]
+        self.client.force_login(self.staff)
+
+    def tearDown(self):
+        _FAKE_POSITIONS.clear()
+
+    def test_books_page_b_book_pnl(self):
+        r = self.client.get(reverse("books_live"))
+        self.assertEqual(r.status_code, 200)
+        totals = dict(r.context["book_totals"])
+        self.assertEqual(totals["B-book"]["floating"], 150.0)
+        self.assertEqual(totals["B-book"]["broker_pnl"], -150.0)
+        self.assertEqual(r.context["symbols"][0][0], "EURUSD")
+
+    def test_client_reconcile_action(self):
+        r = self.client.post(reverse("staff_client_detail", args=[self.c.pk]), {"action": "reconcile"}, follow=True)
+        rows = r.context["reconcile"]
+        self.assertEqual(len(rows), 1)
+        self.assertTrue(rows[0]["ok"])
+        self.assertContains(r, "match")
+        # sales role cannot see books
+        sales = get_user_model().objects.create_user("sales", password="s" * 12, is_staff=True)
+        self.client.force_login(sales)
+        self.assertEqual(self.client.get(reverse("books_live")).status_code, 302)

@@ -103,6 +103,27 @@ def client_detail(request, pk):
                                                        "master": None if request.POST.get("which") == "investor" else new,
                                                        "investor": new if request.POST.get("which") == "investor" else None}
                 return redirect("staff_client_detail", pk=pk)
+        elif action == "reconcile":
+            from .services import compare_account
+            results = []
+            try:
+                from mt5.manager_service import get_manager_service
+                with get_manager_service() as svc:
+                    for acc in client.accounts.all():
+                        info = svc.user_info(acc.login) if acc.backend == svc.backend else None
+                        rows = compare_account(acc, info) if info else []
+                        core_ok = bool(info) and all(r["same"] for r in rows if r["field"] in ("Login", "Group", "Leverage"))
+                        results.append({"login": acc.login, "found": bool(info), "group_mt5": info.group if info else "", "leverage_mt5": info.leverage if info else "",
+                                        "balance_mt5": info.balance if info else None, "last_seen": info.last_seen if info else None, "ok": core_ok,
+                                        "mismatch": [r["field"] for r in rows if not r["same"] and r["field"] in ("Group", "Leverage", "Name", "Email")]})
+                        if info:
+                            acc.last_balance, acc.last_equity, acc.last_credit = info.balance, info.equity, info.credit
+                            acc.save(update_fields=["last_balance", "last_equity", "last_credit"])
+                request.session["reconcile_results"] = [{**r, "last_seen": r["last_seen"].isoformat() if r["last_seen"] else None} for r in results]
+                log("client_reconciled", actor=request.user, client=client, request=request, detail=f"{len(results)} account(s)")
+            except ManagerServiceError as exc:
+                messages.error(request, f"Could not reach MT5: {exc}")
+            return redirect("staff_client_detail", pk=pk)
         elif action == "refresh":
             account = get_object_or_404(TradingAccount, pk=request.POST.get("account_id"), client=client)
             try:
@@ -140,6 +161,7 @@ def client_detail(request, pk):
         "expiring_soon": soon,
         "lead_obj": getattr(client, "lead", None),
         "client_activity_url": f"/clients/{client.pk}/activity/",
+        "reconcile": request.session.pop("reconcile_results", None),
         "documents": client.documents.all(),
         "accounts": client.accounts.select_related("group", "product"),
         "audit": AuditLog.objects.filter(client=client).select_related("actor")[:30],

@@ -77,6 +77,7 @@ class DealInfo:
     swap: float
     commission: float
     comment: str
+    position_id: int = 0
 
     @property
     def when(self):
@@ -258,6 +259,32 @@ class FakeManagerService(ManagerService):
                 out.extend(_FAKE_POSITIONS.get(login, []))
         return out
 
+    def open_position(self, login: int, symbol: str, side: str, lots: float, comment: str = "") -> int:
+        import time
+        _FAKE_NEXT_DEAL[0] += 1
+        ticket = _FAKE_NEXT_DEAL[0]
+        acc = _FAKE_ACCOUNTS.setdefault(login, {"name": "", "email": "", "group": "", "leverage": 100, "balance": 0.0, "credit": 0.0, "deals": []})
+        _FAKE_POSITIONS.setdefault(login, []).append(PositionInfo(ticket=ticket, symbol=symbol, side=side, volume_lots=lots, price_open=1.0,
+                                                                   price_current=1.0, profit=0.0, swap=0.0, opened_at=int(time.time()), login=login))
+        acc["deals"].append(DealInfo(ticket=ticket, time=int(time.time()), action=0 if side == "buy" else 1, entry=0, symbol=symbol, volume_lots=lots,
+                                     price=1.0, profit=0.0, swap=0.0, commission=0.0, comment=comment, position_id=ticket))
+        return ticket
+
+    def close_position(self, login: int, ticket: int, comment: str = "") -> bool:
+        import time
+        rows = _FAKE_POSITIONS.get(login, [])
+        for p in rows:
+            if p.ticket == ticket:
+                rows.remove(p)
+                acc = _FAKE_ACCOUNTS.setdefault(login, {"name": "", "email": "", "group": "", "leverage": 100, "balance": 0.0, "credit": 0.0, "deals": []})
+                acc["balance"] = round(acc["balance"] + p.profit, 2)
+                _FAKE_NEXT_DEAL[0] += 1
+                acc["deals"].append(DealInfo(ticket=_FAKE_NEXT_DEAL[0], time=int(time.time()), action=1 if p.side == "buy" else 0, entry=1, symbol=p.symbol,
+                                             volume_lots=p.volume_lots, price=p.price_current, profit=p.profit, swap=p.swap, commission=0.0, comment=comment,
+                                             position_id=ticket))
+                return True
+        return False
+
     def deals(self, login: int, from_ts: int, to_ts: int) -> list[DealInfo]:
         acc = _FAKE_ACCOUNTS.get(login, {"deals": []})
         return [d for d in acc.get("deals", []) if from_ts <= d.time <= to_ts]
@@ -389,6 +416,59 @@ class LiveManagerService(ManagerService):
     def positions_in_group(self, group: str) -> list[PositionInfo]:
         return self._positions_from(self.manager.PositionRequestByGroup(group))
 
+    def _dealer_request(self, login: int, symbol: str, side: str, lots: float, comment: str, position: int = 0) -> int:
+        """Send a market request on behalf of a login through the dealer channel.
+
+        Guarded by CRM_COPIER_EXECUTE=1: without it the call is refused so nothing trades by accident.
+        The result arrives through a sink; we wait up to 10 seconds for it."""
+        import threading
+
+        if os.environ.get("CRM_COPIER_EXECUTE", "0") != "1":
+            raise ManagerServiceError("Live trade execution is disabled (set CRM_COPIER_EXECUTE=1 after supervised testing on test accounts).")
+        M = self.sdk
+        done = threading.Event()
+        result: dict = {}
+
+        class Sink:
+            def OnDealerResult(self_inner, request):
+                result["retcode"] = int(getattr(request, "ResultRetcode", -1) or -1)
+                result["deal"] = int(getattr(request, "ResultDeal", 0) or 0)
+                result["order"] = int(getattr(request, "ResultOrder", 0) or 0)
+                result["comment"] = str(getattr(request, "ResultComment", ""))
+                done.set()
+
+            def OnDealerAnswer(self_inner, request):
+                self_inner.OnDealerResult(request)
+
+        req = M.MTRequest(self.manager)
+        req.Action = int(M.MTRequest.EnTradeActions.TA_REQUEST)
+        req.Login = int(login)
+        req.Symbol = symbol
+        req.Type = int(M.MTOrder.EnOrderType.OP_BUY) if side == "buy" else int(M.MTOrder.EnOrderType.OP_SELL)
+        req.Volume = int(round(lots * 10000))
+        req.TypeFill = int(M.MTOrder.EnOrderFilling.ORDER_FILL_IOC)
+        req.Comment = comment[:31]
+        if position:
+            req.Position = int(position)
+        ok = self.manager.DealerSend(req, Sink())
+        if not ok:
+            raise ManagerServiceError("DealerSend refused: " + self._last_error())
+        if not done.wait(10):
+            raise ManagerServiceError("No dealer answer within 10 seconds")
+        if result.get("retcode") not in (0, 10009):  # TRADE_RETCODE_DONE
+            raise ManagerServiceError(f"Trade rejected: retcode {result.get('retcode')} {result.get('comment')}")
+        return result.get("order") or result.get("deal") or 0
+
+    def open_position(self, login: int, symbol: str, side: str, lots: float, comment: str = "") -> int:
+        return self._dealer_request(login, symbol, side, lots, comment)
+
+    def close_position(self, login: int, ticket: int, comment: str = "") -> bool:
+        pos = next((p for p in self.positions(login) if p.ticket == ticket), None)
+        if pos is None:
+            return False
+        self._dealer_request(login, pos.symbol, "sell" if pos.side == "buy" else "buy", pos.volume_lots, comment, position=ticket)
+        return True
+
     def _positions_from(self, rows) -> list[PositionInfo]:
         if rows is False or rows is None:
             return []
@@ -417,7 +497,8 @@ class LiveManagerService(ManagerService):
                 action=int(getattr(d, "Action", 0)), entry=int(getattr(d, "Entry", 0) or 0),
                 symbol=str(getattr(d, "Symbol", "")), volume_lots=vol_lots, price=float(getattr(d, "Price", 0) or 0),
                 profit=float(getattr(d, "Profit", 0) or 0), swap=float(getattr(d, "Storage", 0) or 0),
-                commission=float(getattr(d, "Commission", 0) or 0), comment=str(getattr(d, "Comment", ""))))
+                commission=float(getattr(d, "Commission", 0) or 0), comment=str(getattr(d, "Comment", "")),
+                position_id=int(getattr(d, "PositionID", 0) or 0)))
         return out
 
 

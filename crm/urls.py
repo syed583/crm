@@ -10,4 +10,5 @@ urlpatterns = [
     path("", include("support.urls")),
     path("", include("promotions.urls")),
     path("", include("ib.urls")),
+    path("", include("trading.urls")),
 ]

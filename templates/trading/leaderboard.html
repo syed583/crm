@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ contest.name }} leaderboard{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ contest.name }}: leaderboard</h1><p class="muted">{{ contest.get_status_display }} &middot; return on equity since joining, net of deposits and withdrawals. {% if contest.prize_text %}Prizes: {{ contest.prize_text }}{% endif %}</p></div>
+<div><a class="btn" href="{% if staff_view %}{% url 'staff_contests' %}{% else %}{% url 'client_contests' %}{% endif %}">Back</a></div></div>
+<div class="card"><table class="grid"><thead><tr><th>#</th><th>Trader</th>{% if staff_view %}<th>Client</th><th>Login</th>{% endif %}<th class="r">Start equity</th><th class="r">Equity now</th><th class="r">Return</th><th>Updated</th></tr></thead>
+{% for e in rows %}<tr class="{% if e.pk in my_entry_ids %}unmapped{% endif %}"><td>{{ forloop.counter }}</td><td><strong>{{ e.display_name }}</strong>{% if e.pk in my_entry_ids %} (you){% endif %}</td>{% if staff_view %}<td><a href="{% url 'staff_client_detail' e.client.pk %}">{{ e.client }}</a></td><td>{{ e.account.login }}</td>{% endif %}<td class="r">{{ e.start_equity|floatformat:2 }}</td><td class="r">{{ e.last_equity|floatformat:2|default:"-" }}</td><td class="r {% if e.last_return_pct < 0 %}bad{% else %}ok{% endif %}"><strong>{{ e.last_return_pct|floatformat:2 }}%</strong></td><td class="muted small">{{ e.last_updated|date:"j M H:i"|default:"-" }}</td></tr>
+{% empty %}<tr><td colspan="8" class="muted">Nobody has joined yet.</td></tr>{% endfor %}</table></div>
+{% endblock %}

@@ -22,7 +22,10 @@
     <a href="{% url 'staff_tickets' %}" class="{% if n == 'staff_tickets' or n == 'staff_ticket' %}active{% endif %}">Support</a>
     <a href="{% url 'reports' %}" class="{% if n == 'reports' or n == 'volume_by_book' %}active{% endif %}">Reports</a>
     {% if can_money %}<a href="{% url 'books_live' %}" class="{% if n == 'books_live' %}active{% endif %}">Books</a>
-    <a href="{% url 'staff_ibs' %}" class="{% if n == 'staff_ibs' or n == 'staff_ib_detail' %}active{% endif %}">IB</a>{% endif %}
+    <a href="{% url 'staff_ibs' %}" class="{% if n == 'staff_ibs' or n == 'staff_ib_detail' %}active{% endif %}">IB</a>
+    <a href="{% url 'staff_strategies' %}" class="{% if n == 'staff_strategies' %}active{% endif %}">Copy</a>
+    <a href="{% url 'staff_pamm' %}" class="{% if n == 'staff_pamm' %}active{% endif %}">PAMM</a>{% endif %}
+    <a href="{% url 'staff_contests' %}" class="{% if n == 'staff_contests' or n == 'staff_leaderboard' %}active{% endif %}">Contests</a>
     {% if can_money %}<a href="{% url 'staff_mt5_check' %}" class="{% if n == 'staff_mt5_check' or n == 'staff_mt5_reconcile' %}active{% endif %}">MT5</a>
     <a href="{% url 'group_mapping' %}" class="{% if n == 'group_mapping' %}active{% endif %}">Groups</a>{% endif %}
     {% if is_owner %}<a href="{% url 'settings_general' %}" class="{% if n == 'settings_general' or n == 'staff_users' or n == 'product_settings' or n == 'leverage_settings' or n == 'pipeline_settings' or n == 'templates_settings' or n == 'scoring_settings' or n == 'assignment_settings' %}active{% endif %}">Settings</a>{% endif %}
@@ -32,6 +35,9 @@
     <a href="{% url 'client_money' %}" class="{% if request.resolver_match.url_name == 'client_money' %}active{% endif %}">Deposit / Withdraw</a>
     <a href="{% url 'client_kyc' %}" class="{% if request.resolver_match.url_name == 'client_kyc' %}active{% endif %}">Verification (KYC)</a>
     <a href="{% url 'client_offers' %}" class="{% if request.resolver_match.url_name == 'client_offers' %}active{% endif %}">Offers</a>
+    <a href="{% url 'client_strategies' %}" class="{% if request.resolver_match.url_name == 'client_strategies' %}active{% endif %}">Copy trading</a>
+    <a href="{% url 'client_pamm' %}" class="{% if request.resolver_match.url_name == 'client_pamm' %}active{% endif %}">PAMM</a>
+    <a href="{% url 'client_contests' %}" class="{% if request.resolver_match.url_name == 'client_contests' or request.resolver_match.url_name == 'client_leaderboard' %}active{% endif %}">Competitions</a>
     <a href="{% url 'client_partner' %}" class="{% if request.resolver_match.url_name == 'client_partner' %}active{% endif %}">Partner</a>
     <a href="{% url 'client_tickets' %}" class="{% if request.resolver_match.url_name == 'client_tickets' or request.resolver_match.url_name == 'client_ticket' %}active{% endif %}">Support</a>
     <a href="{% url 'client_profile' %}" class="{% if request.resolver_match.url_name == 'client_profile' or request.resolver_match.url_name == 'twofactor_setup' %}active{% endif %}">Profile</a>

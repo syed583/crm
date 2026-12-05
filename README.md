@@ -192,10 +192,22 @@ Every account row on the client and account pages has a **Check on MT5** link to
 
 **Not in this build**: multi-tenant data isolation and white-label domains, telephony (PRD 8 decision), automatic KYC checks (OCR, face match, liveness), payment-provider webhooks, affiliate/IB programme, calendar sync, multi-language UI. Each is a separate piece of work listed in the PRD phases.
 
+### Client extras: profile, offers, partner programme, competitions, copy trading, PAMM
+
+- **My profile**: details, preferred contact channel, marketing consents, verification and 2FA status, account manager.
+- **Offers** (`/client/offers/`): deposit bonuses defined by the Owner under Settings. Automatic offers are added as credit or bonus the moment a deposit is approved; claim offers wait for the client to press Claim. Rules: percent, minimum deposit, cap, product, once per client, KYC required, start and end.
+- **Partner programme (IB)** (`/client/partner/`): a client applies, Finance activates them with a plan (USD per closed lot and/or % of deposits) and a payout account. Their link `/register/?ref=CODE` attributes new clients. Deposits by referred clients record the share immediately; closed trades are scanned from MT5 by `python manage.py run_ib_commissions` (schedule daily) or the Run button on the IB page, which also pays pending commissions into the IB's MT5 account. Nothing is counted twice.
+- **Competitions** (`/client/competitions/`): the Owner creates contests (period, live/demo, minimum equity, prizes). Clients join with an account; the leaderboard ranks return on equity since joining, net of deposits and withdrawals, refreshed from MT5. Names are shown as nickname or first name only.
+- **Copy trading** (`/client/copy-trading/`): a client offers a live account as a strategy (approved by Finance); followers copy it proportionally to equity or by a fixed ratio with a lot cap. The engine `python manage.py run_copier` mirrors new and closed master deals onto followers. It runs as a **dry run** (events recorded, nothing traded) until `CRM_COPIER_EXECUTE=1` is set. Test it on the fake backend, then on test accounts with that flag, before offering it to clients. Performance fees are settled per period from followers' net closed profit to the strategy account (`run_trading_jobs --settle-fees`).
+- **PAMM** (`/client/pamm/`): balance-based pooled funds. Investing moves money from the investor's account into the manager's master account and issues units at the current value per unit; redeeming returns units times the current value, minus the manager's fee on profit. Works on a plain MT5 server because trades are not split; the manager trades the pooled balance.
+- **Books live** (`/books/live/`, Owner/Finance): LP accounts, open positions per group, net lots per symbol, clients' floating P/L and the broker's live P/L on B-book groups. The client page has "Match all with MT5 now" to compare each account with the server.
+
+Scheduled jobs for a server: `run_ib_commissions` (daily), `run_trading_jobs` (every few minutes; add `--settle-fees` monthly), `run_copier` (continuously, as a service).
+
 ### Tests
 
 ```powershell
 .venv\Scripts\python manage.py test
 ```
 
-Runs the probe, importer, settings-page and client-flow tests (48 in total, no server needed).
+Runs the probe, importer, settings-page and client-flow tests (59 in total, no server needed).

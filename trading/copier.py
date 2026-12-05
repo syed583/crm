@@ -1,0 +1,98 @@
+"""Copy-trading engine: mirrors a strategy account's new and closed deals onto its followers.
+
+Run with ``python manage.py run_copier`` (loops) or ``--once``. By default it is a DRY RUN: it records what it would
+do as CopyEvents with executed=False. Live execution needs CRM_COPIER_EXECUTE=1 and should first be tested with the
+fake backend and then on test accounts under supervision. Closing follows the master: when the master closes a
+position, the follower position opened for it is closed.
+"""
+
+from __future__ import annotations
+
+import os
+import time
+
+from django.utils import timezone
+
+from mt5.manager_service import ManagerServiceError, get_manager_service
+
+from .models import CopyEvent, Strategy, Subscription
+
+
+def _follower_lots(sub: Subscription, master_lots: float, master_equity: float, follower_equity: float) -> float:
+    if sub.mode == Subscription.Mode.RATIO:
+        lots = master_lots * float(sub.ratio)
+    else:
+        lots = master_lots * (follower_equity / master_equity) if master_equity > 0 else 0.0
+    lots = min(lots, float(sub.max_lot))
+    return max(round(lots, 2), 0.0)
+
+
+def run_once(execute: bool | None = None) -> dict:
+    """Process new master deals for every active subscription. Returns counters."""
+    execute = (os.environ.get("CRM_COPIER_EXECUTE", "0") == "1") if execute is None else execute
+    out = {"strategies": 0, "subscriptions": 0, "opened": 0, "closed": 0, "skipped": 0, "errors": 0, "dry_run": not execute}
+    now = int(time.time())
+    try:
+        with get_manager_service() as svc:
+            for strategy in Strategy.objects.filter(status=Strategy.Status.ACTIVE).select_related("account"):
+                if strategy.account.backend != svc.backend:
+                    continue
+                subs = list(strategy.subscriptions.filter(status=Subscription.Status.ACTIVE, account__backend=svc.backend).select_related("account"))
+                if not subs:
+                    continue
+                out["strategies"] += 1
+                deals = sorted(svc.deals(strategy.account.login, now - 86400, now + 86400), key=lambda d: d.ticket)
+                master_state = svc.account_state(strategy.account.login)
+                for sub in subs:
+                    out["subscriptions"] += 1
+                    new = [d for d in deals if d.ticket > sub.last_master_deal and d.action in (0, 1)]
+                    for d in new:
+                        side = "buy" if d.action == 0 else "sell"
+                        if d.entry == 0:  # master opened
+                            f_state = svc.account_state(sub.account.login)
+                            lots = _follower_lots(sub, d.volume_lots, master_state.equity, f_state.equity)
+                            ev, created = CopyEvent.objects.get_or_create(subscription=sub, master_deal=d.ticket, action="open", defaults={
+                                "symbol": d.symbol, "side": side, "master_lots": d.volume_lots, "follower_lots": lots})
+                            if not created or lots <= 0:
+                                out["skipped"] += 1
+                            elif execute:
+                                try:
+                                    ev.follower_ticket = svc.open_position(sub.account.login, d.symbol, side, lots, comment=f"copy:{d.position_id or d.ticket}")
+                                    ev.executed, ev.result = True, "opened"
+                                    out["opened"] += 1
+                                except ManagerServiceError as exc:
+                                    ev.result = str(exc)[:255]
+                                    out["errors"] += 1
+                                ev.save()
+                            else:
+                                ev.result = "dry run"
+                                ev.save()
+                        else:  # master closed (fully or partly): close the follower position opened for that master position
+                            opener = CopyEvent.objects.filter(subscription=sub, action="open", executed=True,
+                                                              follower_ticket__isnull=False).filter(
+                                master_deal__in=[x.ticket for x in deals if x.position_id == d.position_id and x.entry == 0] or [-1]).first()
+                            ev, created = CopyEvent.objects.get_or_create(subscription=sub, master_deal=d.ticket, action="close", defaults={
+                                "symbol": d.symbol, "side": side, "master_lots": d.volume_lots, "follower_lots": opener.follower_lots if opener else 0.0})
+                            if not created:
+                                out["skipped"] += 1
+                            elif opener is None:
+                                ev.result = "no follower position to close"
+                                ev.save()
+                                out["skipped"] += 1
+                            elif execute:
+                                try:
+                                    ok = svc.close_position(sub.account.login, opener.follower_ticket, comment=f"copy close:{d.ticket}")
+                                    ev.executed, ev.result = ok, "closed" if ok else "follower position not found"
+                                    out["closed" if ok else "skipped"] += 1
+                                except ManagerServiceError as exc:
+                                    ev.result = str(exc)[:255]
+                                    out["errors"] += 1
+                                ev.save()
+                            else:
+                                ev.result = "dry run"
+                                ev.save()
+                        sub.last_master_deal = max(sub.last_master_deal, d.ticket)
+                    sub.save(update_fields=["last_master_deal"])
+    except ManagerServiceError as exc:
+        out["error"] = str(exc)
+    return out

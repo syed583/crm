@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     'support',
     'promotions',
     'ib',
+    'trading',
 ]
 
 MIDDLEWARE = [

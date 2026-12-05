@@ -1,0 +1,22 @@
+{% load dict_extras %}{% extends "base.html" %}
+{% block title %}Competitions{% endblock %}
+{% block content %}
+<h1>Trading competitions</h1>
+<div class="cols">
+{% for c in contests %}
+  <div class="card"><h2>{{ c.name }} <span class="tag {% if c.status == 'running' %}ok-tag{% elif c.status == 'open' %}warn{% endif %}">{{ c.get_status_display }}</span></h2>
+    <p class="muted">{{ c.starts_at|date:"j M Y H:i" }} to {{ c.ends_at|date:"j M Y H:i" }} &middot; {{ c.get_account_kind_display|lower }}{% if c.min_equity %} &middot; min equity {{ c.min_equity }}{% endif %}</p>
+    {% if c.description %}<p>{{ c.description|linebreaksbr }}</p>{% endif %}
+    {% if c.prize_text %}<p><strong>Prizes:</strong> {{ c.prize_text }}</p>{% endif %}
+    <p><a class="btn" href="{% url 'client_leaderboard' c.pk %}">Leaderboard</a></p>
+    {% with e=mine|get_item:c.pk %}{% endwith %}
+    {% if c.pk in mine %}<p class="ok">You take part with account {{ mine|get_item:c.pk|get_attr:"account" }}.</p>
+    {% elif c.is_joinable %}
+    <form method="post" class="filters">{% csrf_token %}<input type="hidden" name="contest_id" value="{{ c.pk }}">
+      <select name="account_id">{% for a in accounts %}{% if c.account_kind == 'any' or a.kind == c.account_kind %}<option value="{{ a.pk }}">{{ a.login }} ({{ a.get_kind_display }})</option>{% endif %}{% endfor %}</select>
+      <input type="text" name="nickname" placeholder="nickname (optional)" size="14"><button class="primary">Join</button></form>
+    {% endif %}
+  </div>
+{% empty %}<div class="card"><p class="muted">No competitions right now.</p></div>{% endfor %}
+</div>
+{% endblock %}

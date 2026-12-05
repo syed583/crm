@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}PAMM{% endblock %}
+{% block content %}
+<h1>PAMM funds</h1>
+<p class="muted">Invest money with a fund manager. Your money moves into the fund's account and you receive units at the current value per unit. Redeem any time: you get your units' current value, minus the manager's fee on profit.</p>
+<div class="card"><h2>Open funds</h2>
+  {% if funds %}<table class="grid"><thead><tr><th>Fund</th><th>Manager</th><th class="r">Fund equity</th><th class="r">Value per unit</th><th class="r">Fee</th><th class="r">Minimum</th><th>Invest</th></tr></thead>
+  {% for f in funds %}<tr><td><strong>{{ f.name }}</strong><br><span class="muted small">{{ f.description|truncatechars:120 }}</span></td><td>{{ f.manager.user.first_name }}</td><td class="r">{{ f.last_equity|floatformat:2 }}</td><td class="r">{{ f.last_nav|floatformat:4 }}</td><td class="r">{{ f.performance_fee_pct }}%</td><td class="r">{{ f.min_investment }}</td>
+    <td><form method="post" class="filters">{% csrf_token %}<input type="hidden" name="action" value="invest"><input type="hidden" name="fund_id" value="{{ f.pk }}"><select name="account_id">{% for a in accounts %}<option value="{{ a.pk }}">{{ a.login }}</option>{% endfor %}</select><input type="text" name="amount" placeholder="USD" size="7"><button class="primary small-btn">Invest</button></form></td></tr>{% endfor %}</table>
+  {% else %}<p class="muted">No open funds.</p>{% endif %}</div>
+<div class="cols" style="margin-top:12px">
+  <div class="card"><h2>Your investments</h2>{% if my_investments %}<table class="plain small">{% for i in my_investments %}<tr><td>{{ i.fund.name }}</td><td class="r">{{ i.amount }}</td><td>{{ i.units }} units @ {{ i.nav_in|floatformat:4 }}</td><td>{{ i.get_status_display }}{% if i.redeemed_amount %} ({{ i.redeemed_amount }}){% endif %}</td><td>{% if i.status == 'active' %}<form method="post" class="inline-form" onsubmit="return confirm('Redeem this investment now?');">{% csrf_token %}<input type="hidden" name="action" value="redeem"><input type="hidden" name="investment_id" value="{{ i.pk }}"><button class="small-btn">Redeem</button></form>{% endif %}</td></tr>{% endfor %}</table>{% else %}<p class="muted">None.</p>{% endif %}</div>
+  <div class="card"><h2>Run a fund</h2>
+    {% if my_funds %}<table class="plain small">{% for f in my_funds %}<tr><td>{{ f.name }} ({{ f.master_account.login }})</td><td>{{ f.get_status_display }}</td><td>{{ f.total_units }} units</td></tr>{% endfor %}</table>{% endif %}
+    <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="create">
+      <label>Master account <select name="account_id">{% for a in accounts %}<option value="{{ a.pk }}">{{ a.login }}</option>{% endfor %}</select></label>
+      <label>Name <input type="text" name="name" required maxlength="60"></label><label>Description <textarea name="description" rows="2"></textarea></label>
+      <div class="two"><label>Performance fee % <input type="text" name="fee" value="20"></label><label>Minimum investment <input type="text" name="min_investment" value="100"></label></div>
+      <button>Submit for approval</button></form></div>
+</div>
+{% endblock %}

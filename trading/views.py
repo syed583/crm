@@ -1,0 +1,222 @@
+from decimal import Decimal, InvalidOperation
+
+from django import forms
+from django.contrib import messages
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+
+from clients.decorators import client_required, staff_required
+from clients.models import TradingAccount
+from clients.services import AccountRuleError
+from core.decorators import money_role_required, role_required
+from mt5.manager_service import ManagerServiceError
+
+from .copier import run_once
+from .models import Contest, ContestEntry, CopyEvent, PammFund, PammInvestment, Strategy, Subscription
+from .services import (create_strategy, follow, invest, join_contest, redeem, refresh_contest, refresh_strategy_stats, settle_fees,
+                       unfollow, update_nav)
+
+ContestFormSet = forms.modelformset_factory(Contest, fields=["name", "description", "starts_at", "ends_at", "account_kind", "min_equity", "prize_text", "status"],
+                                            extra=1, can_delete=True,
+                                            widgets={"description": forms.Textarea(attrs={"rows": 2, "cols": 28}),
+                                                     "starts_at": forms.DateTimeInput(attrs={"type": "datetime-local"}),
+                                                     "ends_at": forms.DateTimeInput(attrs={"type": "datetime-local"})})
+
+
+def _dec(v, default="0"):
+    try:
+        return Decimal(str(v or default))
+    except InvalidOperation:
+        return Decimal(default)
+
+
+def _stale(ts, minutes=5):
+    return ts is None or (timezone.now() - ts).total_seconds() > minutes * 60
+
+
+# ------------------------------------------------------------------ competitions
+
+@client_required
+def contests(request):
+    client = request.client
+    active = Contest.objects.exclude(status="draft")
+    if request.method == "POST":
+        contest = get_object_or_404(Contest, pk=request.POST.get("contest_id"))
+        account = get_object_or_404(TradingAccount, pk=request.POST.get("account_id"), client=client)
+        try:
+            join_contest(contest, client, account, nickname=request.POST.get("nickname", ""), request=request)
+            messages.success(request, f"You joined {contest.name} with account {account.login}.")
+        except (AccountRuleError, ManagerServiceError) as exc:
+            messages.error(request, str(exc))
+        return redirect("client_contests")
+    mine = {e.contest_id: e for e in client.contest_entries.select_related("contest")}
+    return render(request, "trading/contests.html", {"contests": active, "mine": mine, "accounts": client.accounts.filter(status="active")})
+
+
+def _leaderboard_ctx(contest):
+    if contest.status != "finished" and _stale(contest.entries.order_by("-last_updated").values_list("last_updated", flat=True).first()):
+        refresh_contest(contest)
+    return {"contest": contest, "rows": contest.leaderboard()}
+
+
+@client_required
+def leaderboard(request, pk):
+    contest = get_object_or_404(Contest, pk=pk)
+    ctx = _leaderboard_ctx(contest)
+    ctx["my_entry_ids"] = set(request.client.contest_entries.values_list("pk", flat=True))
+    return render(request, "trading/leaderboard.html", ctx)
+
+
+@staff_required
+def staff_contests(request):
+    if request.method == "POST" and request.POST.get("action") == "refresh":
+        for c in Contest.objects.exclude(status="finished"):
+            refresh_contest(c)
+        messages.success(request, "Leaderboards refreshed.")
+        return redirect("staff_contests")
+    return render(request, "trading/staff_contests.html", {"contests": Contest.objects.all()})
+
+
+@staff_required
+def staff_leaderboard(request, pk):
+    contest = get_object_or_404(Contest, pk=pk)
+    ctx = _leaderboard_ctx(contest)
+    ctx["staff_view"] = True
+    return render(request, "trading/leaderboard.html", ctx)
+
+
+@role_required("Owner")
+def contest_settings(request):
+    if request.method == "POST":
+        fs = ContestFormSet(request.POST, queryset=Contest.objects.all())
+        if fs.is_valid():
+            fs.save()
+            messages.success(request, "Competitions saved.")
+            return redirect("contest_settings")
+    else:
+        fs = ContestFormSet(queryset=Contest.objects.all())
+    return render(request, "sales/formset.html", {"formset": fs, "title": "Competitions",
+                  "help_text": "Ranking is return on equity since joining, net of deposits and withdrawals made through the CRM. Leaderboards refresh from MT5 when viewed (every 5 minutes) or with the Refresh button."})
+
+
+# ------------------------------------------------------------------ social trading
+
+@client_required
+def strategies(request):
+    client = request.client
+    if _stale(Strategy.objects.order_by("-stats_updated").values_list("stats_updated", flat=True).first(), 15):
+        refresh_strategy_stats()
+    if request.method == "POST":
+        action = request.POST.get("action")
+        try:
+            if action == "follow":
+                s = get_object_or_404(Strategy, pk=request.POST.get("strategy_id"), status="active", public=True)
+                acc = get_object_or_404(TradingAccount, pk=request.POST.get("account_id"), client=client)
+                follow(s, client, acc, mode=request.POST.get("mode", "equity"), ratio=_dec(request.POST.get("ratio"), "1"),
+                       max_lot=_dec(request.POST.get("max_lot"), "5"), request=request)
+                messages.success(request, f"Account {acc.login} now copies {s.name}.")
+            elif action == "unfollow":
+                sub = get_object_or_404(Subscription, pk=request.POST.get("subscription_id"), client=client)
+                unfollow(sub, actor=request.user, request=request)
+                messages.success(request, "Copying stopped. Open positions stay open; close them yourself if you wish.")
+            elif action == "create":
+                acc = get_object_or_404(TradingAccount, pk=request.POST.get("account_id"), client=client)
+                create_strategy(client, acc, name=request.POST.get("name", ""), description=request.POST.get("description", ""),
+                                fee_pct=_dec(request.POST.get("fee"), "20"), request=request)
+                messages.success(request, "Strategy submitted. It appears to others once approved.")
+        except (AccountRuleError, ManagerServiceError) as exc:
+            messages.error(request, str(exc))
+        return redirect("client_strategies")
+    return render(request, "trading/strategies.html", {
+        "strategies": Strategy.objects.filter(status="active", public=True).select_related("account", "client__user"),
+        "my_subs": client.subscriptions.select_related("strategy", "account").order_by("-started_at"),
+        "my_strategies": client.strategies.select_related("account"),
+        "accounts": client.accounts.filter(kind="live", status="active"),
+    })
+
+
+@money_role_required
+def staff_strategies(request):
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action in ("approve", "pause"):
+            s = get_object_or_404(Strategy, pk=request.POST.get("strategy_id"))
+            s.status = Strategy.Status.ACTIVE if action == "approve" else Strategy.Status.PAUSED
+            s.save(update_fields=["status"])
+            messages.success(request, f"{s.name}: {s.get_status_display()}.")
+        elif action == "copier_once":
+            r = run_once()
+            messages.success(request, f"Copier pass ({'dry run' if r['dry_run'] else 'LIVE'}): opened {r['opened']}, closed {r['closed']}, skipped {r['skipped']}, errors {r['errors']} {r.get('error', '')}")
+        elif action == "settle":
+            res = settle_fees(actor=request.user)
+            messages.success(request, f"Settled {sum(1 for s in res if s.ok)} subscription(s), fees {sum(s.fee for s in res)}.")
+        elif action == "stats":
+            messages.success(request, f"{refresh_strategy_stats()} strategies refreshed.")
+        return redirect("staff_strategies")
+    import os
+    return render(request, "trading/staff_strategies.html", {
+        "strategies": Strategy.objects.select_related("account", "client__user"),
+        "subs": Subscription.objects.select_related("strategy", "account", "client__user")[:200],
+        "events": CopyEvent.objects.select_related("subscription__account")[:100],
+        "execute": os.environ.get("CRM_COPIER_EXECUTE", "0") == "1",
+    })
+
+
+# ------------------------------------------------------------------ PAMM
+
+@client_required
+def pamm(request):
+    client = request.client
+    if request.method == "POST":
+        action = request.POST.get("action")
+        try:
+            if action == "invest":
+                fund = get_object_or_404(PammFund, pk=request.POST.get("fund_id"), status="open")
+                acc = get_object_or_404(TradingAccount, pk=request.POST.get("account_id"), client=client)
+                inv = invest(fund, client, acc, _dec(request.POST.get("amount")), request=request)
+                messages.success(request, f"Invested {inv.amount} in {fund.name} ({inv.units} units at NAV {inv.nav_in:.4f}).")
+            elif action == "redeem":
+                inv = get_object_or_404(PammInvestment, pk=request.POST.get("investment_id"), client=client, status="active")
+                inv = redeem(inv, actor=request.user, request=request)
+                messages.success(request, f"Redeemed {inv.redeemed_amount} to account {inv.source_account.login} (fee {inv.redeemed_fee}).")
+            elif action == "create":
+                acc = get_object_or_404(TradingAccount, pk=request.POST.get("account_id"), client=client, kind="live")
+                if hasattr(acc, "pamm_fund"):
+                    raise AccountRuleError("This account already runs a fund.")
+                PammFund.objects.create(manager=client, master_account=acc, name=request.POST.get("name", "")[:60],
+                                        description=request.POST.get("description", "")[:2000], performance_fee_pct=_dec(request.POST.get("fee"), "20"),
+                                        min_investment=_dec(request.POST.get("min_investment"), "100"))
+                messages.success(request, "Fund submitted for approval.")
+        except (AccountRuleError, ManagerServiceError) as exc:
+            messages.error(request, str(exc))
+        return redirect("client_pamm")
+    funds = PammFund.objects.filter(status="open").select_related("master_account", "manager__user")
+    for f in funds:
+        if _stale(f.nav_updated, 15):
+            try:
+                update_nav(f)
+            except ManagerServiceError:
+                pass
+    return render(request, "trading/pamm.html", {
+        "funds": funds, "my_investments": client.pamm_investments.select_related("fund"), "my_funds": client.pamm_funds.select_related("master_account"),
+        "accounts": client.accounts.filter(kind="live", status="active"),
+    })
+
+
+@money_role_required
+def staff_pamm(request):
+    if request.method == "POST":
+        f = get_object_or_404(PammFund, pk=request.POST.get("fund_id"))
+        action = request.POST.get("action")
+        if action in ("open", "close"):
+            f.status = PammFund.Status.OPEN if action == "open" else PammFund.Status.CLOSED
+            f.save(update_fields=["status"])
+            messages.success(request, f"{f.name}: {f.get_status_display()}.")
+        elif action == "nav":
+            try:
+                messages.success(request, f"{f.name}: NAV {update_nav(f):.4f}")
+            except ManagerServiceError as exc:
+                messages.error(request, str(exc))
+        return redirect("staff_pamm")
+    return render(request, "trading/staff_pamm.html", {"funds": PammFund.objects.select_related("master_account", "manager__user"),
+                                                       "investments": PammInvestment.objects.select_related("fund", "client__user", "source_account")[:200]})

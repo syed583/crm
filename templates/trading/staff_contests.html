@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Competitions{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Competitions</h1></div><div>{% if is_owner %}<a class="btn" href="{% url 'contest_settings' %}">Create / edit</a>{% endif %} <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="refresh"><button>Refresh leaderboards</button></form></div></div>
+<div class="table-wrap"><table class="grid"><thead><tr><th>Name</th><th>Status</th><th>Period</th><th>Accounts</th><th class="r">Entries</th><th></th></tr></thead>
+{% for c in contests %}<tr><td><strong>{{ c.name }}</strong></td><td>{{ c.get_status_display }}</td><td class="small">{{ c.starts_at|date:"j M H:i" }} to {{ c.ends_at|date:"j M H:i" }}</td><td>{{ c.get_account_kind_display }}</td><td class="r">{{ c.entries.count }}</td><td><a class="btn small-btn" href="{% url 'staff_leaderboard' c.pk %}">Leaderboard</a></td></tr>
+{% empty %}<tr><td colspan="6" class="muted">No competitions yet.</td></tr>{% endfor %}</table></div>
+{% endblock %}

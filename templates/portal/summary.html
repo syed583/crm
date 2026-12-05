@@ -1,5 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Summary (as in MT5 Manager){% endblock %}
+{% block title %}Summary (as in MT5 Manager)<div class="card" style="margin-top:12px"><h2>Groups that hold the open positions <span class="muted small">(your Manager login must have access to every one of these for its Summary to match)</span></h2>
+<table class="grid"><thead><tr><th>Group</th><th class="r">Accounts in market</th><th class="r">Positions</th><th class="r">Profit</th><th>Symbols</th></tr></thead>
+{% for g in groups %}<tr><td><strong>{{ g.group }}</strong></td><td class="r">{{ g.accounts }}</td><td class="r">{{ g.positions }}</td><td class="r {% if g.profit < 0 %}bad{% else %}ok{% endif %}">{{ g.profit|floatformat:2 }}</td><td class="small">{{ g.symbols }}</td></tr>{% endfor %}</table>
+<p class="muted small">In MT5 Administrator: Managers, open the manager login your terminal uses, Groups tab, add these groups (or the whole <code>real\*</code> tree). Or log the Manager terminal in with the same manager login the CRM uses, which sees all groups.</p></div>
+{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Summary, per symbol <span class="muted small">laid out like the MT5 Manager "Summary" tab</span></h1>
 <p class="muted">Every open client position on the server, grouped by symbol. <strong>Profit</strong> is the Manager's "Profit" column; <strong>Profit full</strong> adds swap, the Manager's "Profit full". Open the Summary tab in MT5 Manager next to this page: the symbols and figures should match row by row. A row that is missing in the Manager means the manager login used there cannot see the groups listed for that symbol.</p></div>
@@ -18,4 +22,8 @@
 {% empty %}<tr><td colspan="10" class="muted">No open positions.</td></tr>{% endfor %}
 <tr><td><strong>Total</strong></td><td class="r"><strong>{{ totals.positions }}</strong></td><td class="r">{{ accounts }}</td><td class="r">{{ totals.buy }}</td><td class="r">{{ totals.sell }}</td><td class="r"><strong>{{ totals.net }}</strong></td><td class="r"><strong>{{ totals.profit|floatformat:2 }}</strong></td><td class="r">{{ totals.swap|floatformat:2 }}</td><td class="r"><strong>{{ totals.full|floatformat:2 }}</strong></td><td></td></tr>
 </table></div>
+<div class="card" style="margin-top:12px"><h2>Groups that hold the open positions <span class="muted small">(your Manager login must have access to every one of these for its Summary to match)</span></h2>
+<table class="grid"><thead><tr><th>Group</th><th class="r">Accounts in market</th><th class="r">Positions</th><th class="r">Profit</th><th>Symbols</th></tr></thead>
+{% for g in groups %}<tr><td><strong>{{ g.group }}</strong></td><td class="r">{{ g.accounts }}</td><td class="r">{{ g.positions }}</td><td class="r {% if g.profit < 0 %}bad{% else %}ok{% endif %}">{{ g.profit|floatformat:2 }}</td><td class="small">{{ g.symbols }}</td></tr>{% endfor %}</table>
+<p class="muted small">In MT5 Administrator: Managers, open the manager login your terminal uses, Groups tab, add these groups (or the whole <code>real\*</code> tree). Or log the Manager terminal in with the same manager login the CRM uses, which sees all groups.</p></div>
 {% endblock %}

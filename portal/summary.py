@@ -42,6 +42,12 @@ def summary(request):
                      "groups": sorted(((g, round(v, 2)) for g, v in s["groups"].items()), key=lambda x: -abs(x[1]))})
     rows.sort(key=lambda r: -abs(r["profit"]))
     ctx["rows"] = rows
+    by_group = defaultdict(lambda: {"positions": 0, "profit": 0.0, "logins": set(), "symbols": set()})
+    for p in positions:
+        g = by_group[login_group.get(p.login, "?")]
+        g["positions"] += 1; g["profit"] += p.profit; g["logins"].add(p.login); g["symbols"].add(p.symbol)
+    ctx["groups"] = sorted(({"group": k, "positions": v["positions"], "profit": round(v["profit"], 2), "accounts": len(v["logins"]),
+                             "symbols": ", ".join(sorted(v["symbols"]))} for k, v in by_group.items()), key=lambda r: -abs(r["profit"]))
     ctx["totals"] = {k: round(sum(r[k] for r in rows), 2) for k in ("positions", "buy", "sell", "net", "profit", "swap", "full")}
     ctx["accounts"] = len({p.login for p in positions})
     return render(request, "portal/summary.html", ctx)

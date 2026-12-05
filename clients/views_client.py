@@ -300,3 +300,49 @@ def accounts_live_json(request):
     except ManagerServiceError as exc:
         out["error"] = str(exc)
     return JsonResponse(out)
+
+
+@client_required
+def my_summary(request):
+    """One page for the client: all accounts combined, live from MT5, plus 30-day totals."""
+    import time as _time
+    from collections import defaultdict
+    from mt5.manager_service import get_manager_service
+    client = request.client
+    accounts = list(client.accounts.filter(status="active").select_related("group", "product"))
+    now = int(_time.time())
+    rows, per_symbol, error = [], defaultdict(lambda: {"positions": 0, "buy": 0.0, "sell": 0.0, "profit": 0.0, "swap": 0.0}), ""
+    totals = {"balance": 0.0, "credit": 0.0, "equity": 0.0, "floating": 0.0, "positions": 0, "closed": 0.0, "swap": 0.0, "commission": 0.0,
+              "deposits": 0.0, "withdrawals": 0.0, "trades": 0}
+    try:
+        with get_manager_service() as svc:
+            states = svc.account_states([a.login for a in accounts if a.backend == svc.backend])
+            for a in accounts:
+                st = states.get(a.login)
+                if st is None:
+                    rows.append({"account": a, "error": "unavailable"})
+                    continue
+                pos = svc.positions(a.login)
+                deals = svc.deals(a.login, now - 30 * 86400, now + 86400)
+                trades = [d for d in deals if d.action in (0, 1) and d.entry in (1, 2, 3)]
+                r = {"account": a, "balance": st.balance, "credit": st.credit, "equity": st.equity, "margin_free": st.margin_free,
+                     "floating": round(sum(p.profit for p in pos), 2), "positions": len(pos), "trades": len(trades),
+                     "closed": round(sum(d.profit for d in trades), 2), "swap": round(sum(d.swap for d in deals if d.action in (0, 1)), 2),
+                     "commission": round(sum(d.commission for d in deals if d.action in (0, 1)), 2),
+                     "deposits": round(sum(d.profit for d in deals if d.action == 2 and d.profit > 0), 2),
+                     "withdrawals": round(-sum(d.profit for d in deals if d.action == 2 and d.profit < 0), 2)}
+                rows.append(r)
+                for k in ("balance", "credit", "equity", "floating", "positions", "closed", "swap", "commission", "deposits", "withdrawals", "trades"):
+                    totals[k] += r[k]
+                for p in pos:
+                    s = per_symbol[p.symbol]
+                    s["positions"] += 1; s["buy" if p.side == "buy" else "sell"] += p.volume_lots; s["profit"] += p.profit; s["swap"] += p.swap
+                a.last_balance, a.last_equity, a.last_credit, a.last_synced_at = st.balance, st.equity, st.credit, timezone.now()
+                a.save(update_fields=["last_balance", "last_equity", "last_credit", "last_synced_at"])
+    except ManagerServiceError as exc:
+        error = str(exc)
+    symbols = sorted(({"symbol": k, **v, "net": round(v["buy"] - v["sell"], 2)} for k, v in per_symbol.items()), key=lambda s: -abs(s["profit"]))
+    totals = {k: (round(v, 2) if isinstance(v, float) else v) for k, v in totals.items()}
+    totals["result"] = round(totals["closed"] + totals["swap"] + totals["commission"], 2)
+    return render(request, "clients/summary.html", {"client": client, "rows": rows, "symbols": symbols, "totals": totals, "error": error,
+                                                     "national_currency": client.national_currency})

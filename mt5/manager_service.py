@@ -78,7 +78,12 @@ class DealInfo:
     commission: float
     comment: str
     position_id: int = 0
-    gateway: str = ""   # LP / gateway name when the deal was hedged (A-book); empty for B-book
+    gateway: str = ""      # LP / gateway name when the deal was hedged (A-book); empty for B-book
+    external_id: str = ""  # LP ticket, also only present on hedged deals
+
+    @property
+    def hedged(self) -> bool:
+        return bool(self.gateway or self.external_id)
 
     @property
     def when(self):
@@ -536,7 +541,7 @@ class LiveManagerService(ManagerService):
                 profit=float(getattr(d, "Profit", 0) or 0), swap=float(getattr(d, "Storage", 0) or 0),
                 commission=float(getattr(d, "Commission", 0) or 0), comment=str(getattr(d, "Comment", "")),
                 position_id=int(getattr(d, "PositionID", 0) or 0),
-                gateway=(str(getattr(d, "Gateway", "") or "").strip() or str(getattr(d, "ExternalID", "") or "").strip())))
+                gateway=str(getattr(d, "Gateway", "") or "").strip(), external_id=str(getattr(d, "ExternalID", "") or "").strip()))
         return out
 
 

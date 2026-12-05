@@ -41,9 +41,10 @@ def check_groups(days: int = 90, only_with_accounts: bool = True) -> dict:
             for g in groups.order_by("name"):
                 m = mappings.get(g.pk)
                 deals = [d for d in svc.deals_in_group(g.name, frm, now + 86400) if d.action in (0, 1)]
-                hedged = [d for d in deals if d.gateway]
+                hedged = [d for d in deals if d.hedged]
                 for d in hedged:
-                    out["gateways"][d.gateway] = out["gateways"].get(d.gateway, 0) + 1
+                    name = d.gateway or "(external ticket only)"
+                    out["gateways"][name] = out["gateways"].get(name, 0) + 1
                 pct = round(100.0 * len(hedged) / len(deals), 1) if deals else None
                 out["rows"].append({"group": g.name, "mapping_id": m.pk if m else None, "accounts": g.account_count,
                                     "book": (m.get_book_display() if m and m.book else "not set") if m else "not set", "book_code": m.book if m else "",

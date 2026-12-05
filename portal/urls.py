@@ -10,6 +10,7 @@ urlpatterns = [
     path("settings/products/", views.product_settings, name="product_settings"),
     path("settings/import/", views.run_import, name="run_import"),
     path("reports/", reports.reports, name="reports"),
+    path("reports/accounts/", reports.client_accounts, name="client_accounts"),
     path("reports/money.csv", reports.money_csv, name="money_csv"),
     path("books/live/", books.books_live, name="books_live"),
     path("reports/volume/", reports.volume_by_book, name="volume_by_book"),

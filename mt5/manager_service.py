@@ -218,8 +218,9 @@ class FakeManagerService(ManagerService):
 
     def account_state(self, login: int) -> AccountState:
         acc = _FAKE_ACCOUNTS.setdefault(login, {"balance": 0.0, "credit": 0.0, "deals": []})
-        return AccountState(balance=acc["balance"], equity=acc["balance"] + acc["credit"], credit=acc["credit"],
-                            margin=0.0, margin_free=acc["balance"] + acc["credit"])
+        floating = sum(p.profit for p in _FAKE_POSITIONS.get(login, []))
+        equity = acc["balance"] + acc["credit"] + floating
+        return AccountState(balance=acc["balance"], equity=equity, credit=acc["credit"], margin=0.0, margin_free=equity, profit=floating)
 
     def balance_operation(self, login: int, amount: float, action: int, comment: str) -> int:
         acc = _FAKE_ACCOUNTS.setdefault(login, {"balance": 0.0, "credit": 0.0, "deals": []})

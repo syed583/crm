@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Client accounts{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Client accounts: money and P/L</h1>
+<p class="muted">Deposits, withdrawals and bonus/credit come from the CRM's completed transactions. Balance, credit, equity, floating P/L and closed P/L ({{ days }} days) come from MT5{% if live %}, read live just now{% else %}, as of the last sync. Press <strong>Refresh live</strong> to read them from the server now{% endif %}. Client result = equity minus credit minus net deposits: positive means the client is up.</p></div>
+<div><a class="btn primary" href="?live=1&days={{ days }}">Refresh live from MT5</a> <a class="btn" href="{% url 'reports' %}">Reports</a></div></div>
+{% if error %}<div class="msg error">{{ error }}</div>{% endif %}
+<div class="tiles">
+  <div class="tile"><div class="num">{{ totals.deposits|floatformat:2 }}</div><div class="lbl">Deposits</div></div>
+  <div class="tile"><div class="num">{{ totals.withdrawals|floatformat:2 }}</div><div class="lbl">Withdrawals</div></div>
+  <div class="tile"><div class="num">{{ totals.balance|floatformat:2 }}</div><div class="lbl">Balance</div></div>
+  <div class="tile"><div class="num">{{ totals.credit|floatformat:2 }}</div><div class="lbl">Credit</div></div>
+  <div class="tile"><div class="num">{{ totals.equity|floatformat:2 }}</div><div class="lbl">Equity</div></div>
+  <div class="tile {% if totals.floating > 0 %}warn{% endif %}"><div class="num">{{ totals.floating|floatformat:2 }}</div><div class="lbl">Floating P/L{% if not live %} (refresh for live){% endif %}</div></div>
+  <div class="tile"><div class="num">{{ totals.client_result|floatformat:2 }}</div><div class="lbl">Clients' overall result</div></div>
+</div>
+<div class="table-wrap"><table class="grid"><thead><tr><th>Client</th><th>Login</th><th>Type</th><th>Product</th><th class="r">Deposits</th><th class="r">Withdrawals</th><th class="r">Bonus / credit given</th><th class="r">Net deposits</th><th class="r">Balance</th><th class="r">Credit</th><th class="r">Equity</th><th class="r">Floating P/L</th><th class="r">Open pos.</th><th class="r">Closed P/L {{ days }}d</th><th class="r">Client result</th><th>Synced</th></tr></thead>
+{% for r in rows %}<tr>
+  <td><a href="{% url 'staff_client_detail' r.account.client.pk %}">{{ r.account.client }}</a></td><td><a href="{% url 'staff_account_detail' r.account.pk %}">{{ r.account.login }}</a></td><td>{{ r.account.get_kind_display }}</td><td>{{ r.account.product|default:r.account.group.short_name }}</td>
+  <td class="r">{{ r.deposits|floatformat:2 }}</td><td class="r">{{ r.withdrawals|floatformat:2 }}</td><td class="r">{{ r.bonus|floatformat:2 }}</td><td class="r">{{ r.net_deposits|floatformat:2 }}</td>
+  <td class="r">{{ r.balance|floatformat:2|default:"-" }}</td><td class="r">{{ r.credit|floatformat:2|default:"-" }}</td><td class="r">{{ r.equity|floatformat:2|default:"-" }}</td>
+  <td class="r {% if r.floating and r.floating < 0 %}bad{% elif r.floating %}ok{% endif %}">{% if r.floating is not None %}{{ r.floating|floatformat:2 }}{% else %}<span class="muted">-</span>{% endif %}</td>
+  <td class="r">{% if r.positions is not None %}{{ r.positions }}{% else %}-{% endif %}</td>
+  <td class="r {% if r.closed_pnl and r.closed_pnl < 0 %}bad{% elif r.closed_pnl %}ok{% endif %}">{% if r.closed_pnl is not None %}{{ r.closed_pnl|floatformat:2 }}{% else %}<span class="muted">-</span>{% endif %}</td>
+  <td class="r {% if r.client_result and r.client_result < 0 %}bad{% elif r.client_result %}ok{% endif %}">{{ r.client_result|floatformat:2|default:"-" }}</td>
+  <td class="muted small">{% if r.live %}live{% else %}{{ r.synced|date:"j M H:i"|default:"never" }}{% endif %}{% if r.error %} <span class="bad">{{ r.error|truncatechars:40 }}</span>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="16" class="muted">No accounts yet.</td></tr>{% endfor %}
+</table></div>
+{% endblock %}

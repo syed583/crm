@@ -124,3 +124,51 @@ def volume_by_book(request):
         per_book[r["book"]]["lots"] += r["lots"]
         per_book[r["book"]]["client_pnl"] += r["client_pnl"]
     return render(request, "portal/volume.html", {"days": days, "rows": rows, "per_book": sorted(per_book.items()), "error": error})
+
+
+@staff_required
+def client_accounts(request):
+    """Every CRM account with deposits, withdrawals, balance, credit, equity, floating and closed P/L. Live from MT5 when asked."""
+    import time as _time
+    from django.db.models import Q
+    live = request.GET.get("live") == "1"
+    days, since = _period(request)
+    accounts = (TradingAccount.objects.select_related("client__user", "group", "product")
+                .filter(status="active").order_by("client__user__first_name", "login"))
+    tx = Transaction.objects.filter(status="completed", account__in=accounts).values("account_id", "type").annotate(s=Sum("amount"))
+    money = defaultdict(lambda: defaultdict(float))
+    for r in tx:
+        money[r["account_id"]][r["type"]] = float(r["s"] or 0)
+    rows, error = [], ""
+    now = int(_time.time())
+    svc = None
+    try:
+        if live:
+            svc = get_manager_service().__enter__()
+        for a in accounts:
+            m = money[a.pk]
+            row = {"account": a, "deposits": m["deposit"], "withdrawals": m["withdrawal"], "bonus": m["bonus"] + m["credit_in"] - m["credit_out"],
+                   "net_deposits": m["deposit"] - m["withdrawal"], "balance": a.last_balance, "credit": a.last_credit, "equity": a.last_equity,
+                   "floating": None, "closed_pnl": None, "positions": None, "synced": a.last_synced_at, "live": False}
+            if svc is not None and a.backend == svc.backend:
+                try:
+                    st = svc.account_state(a.login)
+                    pos = svc.positions(a.login)
+                    deals = [d for d in svc.deals(a.login, now - days * 86400, now + 86400) if d.action in (0, 1) and d.entry in (1, 2, 3)]
+                    row.update({"balance": st.balance, "credit": st.credit, "equity": st.equity, "floating": round(sum(p.profit for p in pos), 2),
+                                "positions": len(pos), "closed_pnl": round(sum(d.profit + d.swap + d.commission for d in deals), 2), "live": True})
+                    a.last_balance, a.last_equity, a.last_credit, a.last_synced_at = st.balance, st.equity, st.credit, timezone.now()
+                    a.save(update_fields=["last_balance", "last_equity", "last_credit", "last_synced_at"])
+                except ManagerServiceError as exc:
+                    row["error"] = str(exc)
+            # money result for the broker: what the client has versus what they put in
+            if row["balance"] is not None:
+                row["client_result"] = round((row["equity"] if row["equity"] is not None else row["balance"]) - (row["credit"] or 0) - row["net_deposits"], 2)
+            rows.append(row)
+    except ManagerServiceError as exc:
+        error = str(exc)
+    finally:
+        if svc is not None:
+            svc.__exit__(None, None, None)
+    totals = {k: round(sum((r[k] or 0) for r in rows), 2) for k in ("deposits", "withdrawals", "bonus", "net_deposits", "balance", "credit", "equity", "floating", "closed_pnl", "client_result")}
+    return render(request, "portal/client_accounts.html", {"rows": rows, "totals": totals, "live": live, "days": days, "error": error})

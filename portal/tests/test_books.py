@@ -38,6 +38,17 @@ class BooksTests(TestCase):
         self.assertEqual(totals["B-book"]["broker_pnl"], -150.0)
         self.assertEqual(r.context["symbols"][0][0], "EURUSD")
 
+    def test_client_accounts_report(self):
+        from decimal import Decimal
+        from clients.services import staff_post_transaction
+        staff_post_transaction(self.acc, "deposit", Decimal("300"), method="bank", reference="", note="", actor=self.staff)
+        r = self.client.get(reverse("client_accounts"), {"live": "1"})
+        self.assertEqual(r.status_code, 200)
+        row = r.context["rows"][0]
+        self.assertEqual((row["deposits"], row["balance"], row["floating"], row["positions"]), (300.0, 300.0, 150.0, 1))
+        self.assertEqual(row["client_result"], 150.0)  # equity 450 (fake equity = balance + credit; floating not in fake equity) - 0 - 300
+        self.assertEqual(r.context["totals"]["floating"], 150.0)
+
     def test_client_reconcile_action(self):
         r = self.client.post(reverse("staff_client_detail", args=[self.c.pk]), {"action": "reconcile"}, follow=True)
         rows = r.context["reconcile"]

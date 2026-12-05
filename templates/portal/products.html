@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Products - Forex CRM{% endblock %}
+{% block content %}
+<h1>Products</h1>
+<p class="muted">The products (account tiers) you sell. Groups are mapped to these on the Group mapping page. Tick Delete to remove a row.</p>
+<form method="post" class="card">{% csrf_token %}
+  {{ formset.management_form }}
+  <table class="grid small-grid">
+    <thead><tr><th>Name</th><th>Description</th><th>Active</th><th>Order</th><th>Delete</th></tr></thead>
+    {% for f in formset %}<tr>{{ f.id }}<td>{{ f.name }}{{ f.name.errors }}</td><td>{{ f.description }}</td><td class="c">{{ f.active }}</td><td>{{ f.sort_order }}</td><td class="c">{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td></tr>{% endfor %}
+  </table>
+  <button class="primary">Save</button>
+</form>
+{% endblock %}

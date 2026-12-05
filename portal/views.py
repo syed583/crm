@@ -1,0 +1,151 @@
+from pathlib import Path
+
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.db.models import Count, Q, Sum
+from django.shortcuts import redirect, render
+from django.views.decorators.http import require_POST
+
+from mt5.importer import ImportError_, fetch_live, import_groups, load_verified_json, record_failure
+from mt5.models import GroupMapping, ImportRun, LeverageOption, MT5Group, ProductTier
+
+from .forms import GroupFilterForm, GroupMappingFormSet, LeverageFormSet, ProductFormSet
+
+PAGE_SIZE = 60
+
+
+@login_required
+def dashboard(request):
+    groups = MT5Group.objects.filter(present_in_last_import=True)
+    mappings = GroupMapping.objects.filter(group__present_in_last_import=True)
+    stats = {
+        "groups": groups.count(),
+        "accounts": groups.aggregate(n=Sum("account_count"))["n"] or 0,
+        "open_positions": groups.aggregate(n=Sum("open_positions"))["n"] or 0,
+        "mapped": sum(1 for m in mappings.select_related("group") if m.is_mapped),
+        "open_for_new": mappings.filter(open_for_new_accounts=True).count(),
+        "non_usd": groups.exclude(currency="USD").count(),
+    }
+    stats["unmapped"] = stats["groups"] - stats["mapped"]
+    by_kind = mappings.values("kind").annotate(n=Count("id")).order_by("kind")
+    kind_labels = dict(GroupMapping.Kind.choices)
+    by_product = mappings.filter(product__isnull=False).values("product__name").annotate(
+        n=Count("id"), accounts=Sum("group__account_count")).order_by("product__sort_order")
+    return render(request, "portal/dashboard.html", {
+        "stats": stats,
+        "by_kind": [(kind_labels.get(r["kind"], r["kind"]), r["n"]) for r in by_kind],
+        "by_product": by_product,
+        "last_import": ImportRun.objects.first(),
+        "recent_imports": ImportRun.objects.all()[:5],
+    })
+
+
+def _filtered_mappings(form):
+    qs = GroupMapping.objects.select_related("group", "product", "default_leverage")
+    if not form.is_valid():
+        return qs
+    q = form.cleaned_data.get("q")
+    kind = form.cleaned_data.get("kind")
+    status = form.cleaned_data.get("status")
+    if q:
+        qs = qs.filter(group__name__icontains=q)
+    if kind:
+        qs = qs.filter(kind=kind)
+    if status == "unmapped":
+        qs = qs.filter(Q(product__isnull=True) | Q(kind=GroupMapping.Kind.UNASSIGNED))
+    elif status == "mapped":
+        qs = qs.filter(product__isnull=False).exclude(kind=GroupMapping.Kind.UNASSIGNED)
+    elif status == "with_accounts":
+        qs = qs.filter(group__account_count__gt=0)
+    elif status == "gone":
+        qs = qs.filter(group__present_in_last_import=False)
+    if status != "gone":
+        qs = qs.filter(group__present_in_last_import=True)
+    return qs
+
+
+@login_required
+def group_mapping(request):
+    filter_form = GroupFilterForm(request.GET or None)
+    qs = _filtered_mappings(filter_form)
+    total = qs.count()
+    page = max(int(request.GET.get("page", 1) or 1), 1)
+    pages = max((total + PAGE_SIZE - 1) // PAGE_SIZE, 1)
+    page = min(page, pages)
+    # a formset re-orders its queryset, which Django forbids on a sliced one, so page by primary key
+    page_ids = list(qs.values_list("pk", flat=True)[(page - 1) * PAGE_SIZE: page * PAGE_SIZE])
+    page_qs = qs.filter(pk__in=page_ids)
+
+    if request.method == "POST":
+        formset = GroupMappingFormSet(request.POST, queryset=page_qs)
+        if formset.is_valid():
+            changed = 0
+            for f in formset:
+                if f.has_changed():
+                    obj = f.save(commit=False)
+                    obj.updated_by = request.user
+                    obj.save()
+                    changed += 1
+            messages.success(request, f"Saved {changed} mapping change(s)." if changed else "No changes to save.")
+            return redirect(request.get_full_path())
+        messages.error(request, "Some rows could not be saved. Check the highlighted fields.")
+    else:
+        formset = GroupMappingFormSet(queryset=page_qs)
+
+    # pair each form with its group for the template
+    rows = [(f, f.instance.group) for f in formset]
+    query = request.GET.copy()
+    query.pop("page", None)
+    return render(request, "portal/groups.html", {
+        "filter_form": filter_form,
+        "formset": formset,
+        "rows": rows,
+        "total": total,
+        "page": page,
+        "pages": pages,
+        "page_range": range(1, pages + 1),
+        "base_query": query.urlencode(),
+        "last_import": ImportRun.objects.filter(ok=True).first(),
+        "json_path": Path(settings.MT5_GROUPS_JSON).name,
+    })
+
+
+@login_required
+def leverage_settings(request):
+    if request.method == "POST":
+        formset = LeverageFormSet(request.POST, queryset=LeverageOption.objects.all())
+        if formset.is_valid():
+            formset.save()
+            messages.success(request, "Leverage options saved.")
+            return redirect("leverage_settings")
+    else:
+        formset = LeverageFormSet(queryset=LeverageOption.objects.all())
+    return render(request, "portal/leverage.html", {"formset": formset})
+
+
+@login_required
+def product_settings(request):
+    if request.method == "POST":
+        formset = ProductFormSet(request.POST, queryset=ProductTier.objects.all())
+        if formset.is_valid():
+            formset.save()
+            messages.success(request, "Products saved.")
+            return redirect("product_settings")
+    else:
+        formset = ProductFormSet(queryset=ProductTier.objects.all())
+    return render(request, "portal/products.html", {"formset": formset})
+
+
+@login_required
+@require_POST
+def run_import(request):
+    source = request.POST.get("source", "json")
+    try:
+        data = fetch_live() if source == "live" else load_verified_json(Path(settings.MT5_GROUPS_JSON))
+        run = import_groups(data, source, user=request.user)
+        messages.success(request, run.message)
+    except ImportError_ as exc:
+        record_failure(source, str(exc), user=request.user)
+        messages.error(request, f"Import failed: {exc}")
+    return redirect(request.POST.get("next") or "group_mapping")

@@ -71,3 +71,64 @@ py -3.14 -m unittest -v
 ```
 
 Eight offline tests use a fake Manager API to cover the success path, a failed connection and missing configuration.
+
+## CRM web app (Phase 1, started with the group mapping settings)
+
+The CRM is a **Django** application (Python, the same language as the MT5 Manager API package). Django brings login, an admin panel, database migrations and forms out of the box. Local development uses SQLite; production will use PostgreSQL (PRD section 10).
+
+Layout:
+
+- `crm/` project settings and URL routes
+- `mt5/` MT5 data: groups, group mappings, leverage options, product tiers, import runs, and the importer
+- `portal/` the web pages: dashboard, group mapping, products, leverage
+- `templates/`, `static/` HTML and CSS
+- `mt5_probe/` the step-1 read-only probe, reused by the CRM for live sync
+
+### Set up and run
+
+```powershell
+py -3.14 -m venv --system-site-packages .venv
+```
+
+```powershell
+.venv\Scripts\python -m pip install -r requirements.txt
+```
+
+```powershell
+.venv\Scripts\python manage.py migrate
+```
+
+Add `CRM_ADMIN_USER` and `CRM_ADMIN_PASSWORD` to `.env` (see `.env.example`), then:
+
+```powershell
+.venv\Scripts\python manage.py bootstrap_dev
+```
+
+This seeds leverage 1:100, 1:200, 1:500 and the Silver, Gold, Platinum and Diamond products, and creates the admin user. Load the groups and start the server:
+
+```powershell
+.venv\Scripts\python manage.py import_mt5_groups
+```
+
+```powershell
+.venv\Scripts\python manage.py runserver 127.0.0.1:8765
+```
+
+Open http://127.0.0.1:8765 and log in with the admin user. The Django admin is at `/admin/`.
+
+### Pages
+
+- **Dashboard**: groups, accounts, open positions, how many groups are still unmapped, groups not in USD, recent imports.
+- **Group mapping** (`/settings/groups/`): every MT5 group with its account count. For each group set the product, kind (live, demo, coverage, internal), book (A, B, mixed), default leverage, whether new accounts may be opened in it, and a note. Filter by name, kind and status. Groups are never typed in; they come from the import.
+- **Products** and **Leverage**: editable lists, as PRD 5B and 5C require.
+- **Import from verified JSON** re-reads `docs/mt5_groups_verified.json`. **Sync live from MT5** runs the read-only probe against the server with the credentials in `.env` and updates counts. Groups that disappear from the server are kept with their mapping and flagged.
+
+On import, the CRM suggests a kind from the top-level folder (`real`, `demo`, `coverage`) and a book from the name suffix (`-A`, `-B`, or a split such as `10A90B`). These are suggestions only and are changed on the page.
+
+### Tests
+
+```powershell
+.venv\Scripts\python manage.py test
+```
+
+Runs the importer and page tests plus the probe tests (19 in total, no server needed).

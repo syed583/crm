@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Dashboard - Forex CRM{% endblock %}
+{% block content %}
+<h1>Dashboard</h1>
+<p class="muted">What the MT5 server reported at the last import{% if last_import %}, {{ last_import.ran_at|date:"j M Y H:i" }} UTC via {{ last_import.get_source_display|lower }}{% endif %}.</p>
+
+<div class="tiles">
+  <div class="tile"><div class="num">{{ stats.groups }}</div><div class="lbl">MT5 groups</div></div>
+  <div class="tile"><div class="num">{{ stats.accounts }}</div><div class="lbl">Accounts</div></div>
+  <div class="tile"><div class="num">{{ stats.open_positions }}</div><div class="lbl">Open positions</div></div>
+  <div class="tile {% if stats.unmapped %}warn{% endif %}"><div class="num">{{ stats.unmapped }}</div><div class="lbl">Groups not yet mapped</div></div>
+  <div class="tile"><div class="num">{{ stats.open_for_new }}</div><div class="lbl">Groups open for new accounts</div></div>
+  <div class="tile {% if stats.non_usd %}warn{% endif %}"><div class="num">{{ stats.non_usd }}</div><div class="lbl">Groups not in USD</div></div>
+</div>
+
+<div class="cols">
+  <div class="card">
+    <h2>Groups by kind</h2>
+    <table class="plain">
+      {% for label, n in by_kind %}<tr><td>{{ label }}</td><td class="r">{{ n }}</td></tr>{% empty %}<tr><td>No groups imported yet.</td></tr>{% endfor %}
+    </table>
+  </div>
+  <div class="card">
+    <h2>Groups by product</h2>
+    <table class="plain">
+      <tr><th>Product</th><th class="r">Groups</th><th class="r">Accounts</th></tr>
+      {% for r in by_product %}<tr><td>{{ r.product__name }}</td><td class="r">{{ r.n }}</td><td class="r">{{ r.accounts|default:0 }}</td></tr>
+      {% empty %}<tr><td colspan="3" class="muted">No group has a product yet. <a href="{% url 'group_mapping' %}?status=unmapped">Map groups</a>.</td></tr>{% endfor %}
+    </table>
+  </div>
+  <div class="card">
+    <h2>Recent imports</h2>
+    <table class="plain">
+      {% for r in recent_imports %}<tr><td>{{ r.ran_at|date:"j M H:i" }}</td><td>{{ r.get_source_display }}</td><td>{% if r.ok %}<span class="ok">ok</span>{% else %}<span class="bad">failed</span>{% endif %}</td><td class="muted small">{{ r.message|truncatechars:70 }}</td></tr>
+      {% empty %}<tr><td class="muted">None yet.</td></tr>{% endfor %}
+    </table>
+    <form method="post" action="{% url 'run_import' %}" class="inline">{% csrf_token %}
+      <input type="hidden" name="next" value="{% url 'dashboard' %}">
+      <button name="source" value="json">Import from verified JSON</button>
+      <button name="source" value="live" class="secondary">Sync live from MT5</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

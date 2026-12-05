@@ -1,6 +1,6 @@
 {
   "verified": true,
-  "run_at_utc": "2026-12-05T12:45:43Z",
+  "run_at_utc": "2026-12-05T12:59:16Z",
   "probe_version": "0.1.0",
   "sdk": {
     "pip_package": "mt5manager",
@@ -22,7 +22,7 @@
     "PositionRequestByGroup",
     "Disconnect"
   ],
-  "server_time": "1796481944",
+  "server_time": "1796482687",
   "group_count": 239,
   "total_accounts": 335,
   "groups": [

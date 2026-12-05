@@ -2,7 +2,7 @@
 
 This file is written by `python -m mt5_probe` on every run. Do not edit by hand.
 
-- Last run (UTC): 2026-12-05T12:45:43Z
+- Last run (UTC): 2026-12-05T12:59:16Z
 - Status: **VERIFIED**
 - Probe version: 0.1.0
 
@@ -18,7 +18,7 @@ The probe uses the official MetaQuotes **MT5 Manager API for Python** (pip packa
 
 ## What the server returned
 
-- Server time: 1796481944
+- Server time: 1796482687
 - Groups: 239
 - Accounts (all groups): 335
 

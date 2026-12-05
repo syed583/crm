@@ -1,0 +1,48 @@
+from django import forms
+from django.forms import modelformset_factory
+
+from mt5.models import GroupMapping, LeverageOption, ProductTier
+
+
+class GroupMappingForm(forms.ModelForm):
+    class Meta:
+        model = GroupMapping
+        fields = ["product", "kind", "book", "default_leverage", "open_for_new_accounts", "notes"]
+        widgets = {"notes": forms.TextInput(attrs={"placeholder": "optional note", "size": 24})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["product"].queryset = ProductTier.objects.filter(active=True)
+        self.fields["product"].empty_label = "-- no product --"
+        self.fields["default_leverage"].queryset = LeverageOption.objects.filter(active=True)
+        self.fields["default_leverage"].empty_label = "-- group default --"
+
+
+GroupMappingFormSet = modelformset_factory(GroupMapping, form=GroupMappingForm, extra=0)
+
+
+class LeverageOptionForm(forms.ModelForm):
+    class Meta:
+        model = LeverageOption
+        fields = ["value", "active", "sort_order"]
+
+
+LeverageFormSet = modelformset_factory(LeverageOption, form=LeverageOptionForm, extra=1, can_delete=True)
+
+
+class ProductTierForm(forms.ModelForm):
+    class Meta:
+        model = ProductTier
+        fields = ["name", "description", "active", "sort_order"]
+
+
+ProductFormSet = modelformset_factory(ProductTier, form=ProductTierForm, extra=1, can_delete=True)
+
+
+class GroupFilterForm(forms.Form):
+    q = forms.CharField(required=False, label="Search", widget=forms.TextInput(attrs={"placeholder": "part of the group name"}))
+    kind = forms.ChoiceField(required=False, choices=[("", "All kinds")] + list(GroupMapping.Kind.choices))
+    status = forms.ChoiceField(
+        required=False,
+        choices=[("", "All"), ("unmapped", "Unmapped only"), ("mapped", "Mapped only"), ("with_accounts", "With accounts"), ("gone", "No longer on server")],
+    )

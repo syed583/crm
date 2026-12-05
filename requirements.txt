@@ -2,3 +2,6 @@
 mt5manager>=5.0.6180     # official MetaQuotes MT5 Manager API for Python (imports as MT5Manager)
 numpy>=1.7               # required by mt5manager
 python-dotenv>=1.0       # optional: loads a local .env file
+
+# CRM web app
+django>=5.2

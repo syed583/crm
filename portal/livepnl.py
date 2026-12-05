@@ -23,11 +23,14 @@ MAX_ALL_LOGINS = 400
 
 def _rows_for_logins(svc, logins: dict[int, dict], positions_by_login: dict[int, list]) -> list[dict]:
     rows = []
+    try:
+        states = svc.account_states(list(logins))
+    except ManagerServiceError as exc:
+        return [{**meta, "login": login, "error": str(exc)[:80]} for login, meta in logins.items()]
     for login, meta in logins.items():
-        try:
-            st = svc.account_state(login)
-        except ManagerServiceError as exc:
-            rows.append({**meta, "login": login, "error": str(exc)[:80]})
+        st = states.get(login)
+        if st is None:
+            rows.append({**meta, "login": login, "error": "no account data from MT5"})
             continue
         pos = positions_by_login.get(login, [])
         floating = round(sum(p.profit for p in pos), 2)

@@ -164,6 +164,10 @@ class ManagerService:
     def account_state(self, login: int) -> AccountState:
         raise NotImplementedError
 
+    def account_states(self, logins: list[int]) -> dict[int, AccountState]:
+        """Account state for many logins in one server round trip where the backend supports it."""
+        return {l: self.account_state(l) for l in logins}
+
     def balance_operation(self, login: int, amount: float, action: int, comment: str) -> int:
         """Deposit (positive) or withdraw (negative) money, credit or bonus. Returns the MT5 deal ticket."""
         raise NotImplementedError
@@ -366,6 +370,20 @@ class LiveManagerService(ManagerService):
         g = lambda n: float(getattr(acc, n, 0.0) or 0.0)
         return AccountState(balance=g("Balance"), equity=g("Equity"), credit=g("Credit"), margin=g("Margin"),
                             margin_free=g("MarginFree"), profit=g("Profit"))
+
+    def account_states(self, logins: list[int]) -> dict[int, AccountState]:
+        out: dict[int, AccountState] = {}
+        logins = [int(l) for l in logins]
+        for i in range(0, len(logins), 200):
+            chunk = logins[i:i + 200]
+            rows = self.manager.UserAccountRequestByLogins(chunk)
+            if rows is False or rows is None:
+                continue
+            for acc in rows:
+                g = lambda n: float(getattr(acc, n, 0.0) or 0.0)
+                out[int(acc.Login)] = AccountState(balance=g("Balance"), equity=g("Equity"), credit=g("Credit"), margin=g("Margin"),
+                                                   margin_free=g("MarginFree"), profit=g("Profit"))
+        return out
 
     def balance_operation(self, login: int, amount: float, action: int, comment: str) -> int:
         result = self.manager.DealerBalance(int(login), float(amount), int(action), comment[:32])

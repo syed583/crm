@@ -206,7 +206,7 @@ Scheduled jobs for a server: `run_ib_commissions` (daily), `run_trading_jobs` (e
 
 ### Live P/L board (Owner / Finance)
 
-`/reports/live-pnl/` ("Live P/L" in the top bar) refreshes from MT5 every 10 seconds after each answer: per user balance, credit, equity, margin, free margin, margin level, open positions, lots and floating P/L, with totals, plus the open positions list. Scopes: CRM clients, all MT5 users in the market, one group, or a whole folder (every group under a prefix) with a per-group summary. It uses MT5 group masks (`real\MX*`, `*`), so each refresh is two or three server requests. Pause freezes the screen.
+`/reports/live-pnl/` ("Live P/L" in the top bar) refreshes from MT5 every 10 seconds after each answer: per user balance, credit, equity, margin, free margin, margin level, open positions, lots and floating P/L, with totals, plus the open positions list. Scopes: CRM clients, all MT5 users in the market, one group, or a whole folder (every group under a prefix) with a per-group summary. It uses MT5 group masks (`real\MX*`, `*`), so each refresh is two or three server requests. Pause freezes the screen. USD totals on the Live P/L board and the client accounts report include USD accounts only; accounts in other currencies (for example the CNT groups) are listed but reported separately, which is how a risk system totals balances.
 
 ### Tests
 

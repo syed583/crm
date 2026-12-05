@@ -2,7 +2,7 @@
 {% block title %}Live P/L{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Live P/L <span class="muted small" id="stamp"></span></h1>
-<p class="muted">Balance, credit, equity, floating profit and open positions straight from MT5, refreshed every <span id="every">{{ interval }}</span> s. Floating P/L is the clients' unrealised profit (negative = clients losing).</p></div>
+<p class="muted">Balance, credit, equity, floating profit and open positions straight from MT5, refreshed every <span id="every">{{ interval }}</span> s after the previous answer arrives (a server-wide pass over all groups takes longer than a CRM-only pass). Floating P/L is the clients' unrealised profit (negative = clients losing).</p></div>
 <div>
   <a class="btn {% if scope == 'crm' %}primary{% endif %}" href="?scope=crm&every={{ interval }}">CRM clients</a>
   <a class="btn {% if scope == 'all' %}primary{% endif %}" href="?scope=all&every={{ interval }}">All MT5 users in the market</a>
@@ -24,12 +24,12 @@
 <tbody id="pos"><tr><td colspan="10" class="muted">Loading...</td></tr></tbody></table></div></div>
 <script>
 (function(){
-  var scope = "{{ scope }}", every = {{ interval }} * 1000, paused = false, timer = null;
+  var scope = "{{ scope }}", every = {{ interval }} * 1000, paused = false, timer = null, lastMs = 0, inflight = false;
   function f(n){ return (n === null || n === undefined) ? '-' : Number(n).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
   function cls(n){ return n < 0 ? 'bad' : (n > 0 ? 'ok' : ''); }
   function esc(s){ return String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
   function render(d){
-    document.getElementById('stamp').textContent = 'updated ' + d.at + (d.truncated ? ' (first 400 logins)' : '');
+    document.getElementById('stamp').textContent = 'updated ' + new Date().toLocaleTimeString() + (d.truncated ? ' (first 400 logins)' : '') + (lastMs ? ' (' + Math.round(lastMs / 1000) + ' s per refresh)' : '');
     var e = document.getElementById('err'); if (d.error) { e.textContent = d.error; e.style.display = ''; } else { e.style.display = 'none'; }
     var t = d.totals || {};
     ['accounts','in_market','positions'].forEach(function(k){ document.getElementById('t_' + k).textContent = t[k] === undefined ? '-' : t[k]; });
@@ -49,9 +49,17 @@
     var pos = d.positions.map(function(p){ return '<tr><td>' + esc(p.client) + '</td><td>' + p.login + '</td><td>' + p.ticket + '</td><td>' + esc(p.symbol) + '</td><td>' + p.side + '</td><td class="r">' + f(p.lots) + '</td><td class="r">' + p.open + '</td><td class="r">' + p.current + '</td><td class="r">' + f(p.swap) + '</td><td class="r ' + cls(p.profit) + '"><strong>' + f(p.profit) + '</strong></td></tr>'; });
     document.getElementById('pos').innerHTML = pos.length ? pos.join('') : '<tr><td colspan="10" class="muted">No open positions right now.</td></tr>';
   }
-  function tick(){ if (paused) return; fetch('/reports/live-pnl.json?scope=' + scope, {credentials: 'same-origin'}).then(function(r){ return r.json(); }).then(render).catch(function(e){ var el = document.getElementById('err'); el.textContent = 'Could not reach the CRM: ' + e; el.style.display = ''; }); }
+  function schedule(){ clearTimeout(timer); timer = setTimeout(tick, every); }
+  function tick(){
+    if (paused || inflight) { schedule(); return; }
+    inflight = true; var t0 = Date.now();
+    fetch('/reports/live-pnl.json?scope=' + scope, {credentials: 'same-origin'}).then(function(r){ return r.json(); })
+      .then(function(d){ lastMs = Date.now() - t0; render(d); })
+      .catch(function(e){ var el = document.getElementById('err'); el.textContent = 'Could not reach the CRM: ' + e; el.style.display = ''; })
+      .then(function(){ inflight = false; schedule(); });  // next refresh starts only after this one answered
+  }
   document.getElementById('pause').onclick = function(){ paused = !paused; this.textContent = paused ? 'Resume' : 'Pause'; if (!paused) tick(); };
-  tick(); timer = setInterval(tick, every);
+  tick();
 })();
 </script>
 {% endblock %}

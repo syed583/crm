@@ -20,6 +20,20 @@
   <button class="primary">Check this group</button>
   {% if scope == 'group' or scope == 'folder' %}<span class="muted">Showing <strong>{{ group }}</strong>: every user in it, with or without open positions.</span>{% endif %}
 </form>
+<div class="filters" id="filters">
+  <strong>Show:</strong>
+  <label class="small"><input type="radio" name="kind" value="all" checked> All</label>
+  <label class="small"><input type="radio" name="kind" value="real"> Real only</label>
+  <label class="small"><input type="radio" name="kind" value="demo"> Demo only</label>
+  <label class="small"><input type="radio" name="kind" value="internal"> Internal / test</label>
+  <label class="small" style="margin-left:12px"><input type="checkbox" id="inmarket"> In the market only</label>
+  <input type="text" id="search" placeholder="login or name" size="16">
+  <span class="muted small" id="shown"></span>
+</div>
+<div class="tiles" id="splittiles">
+  <div class="tile"><div class="num" id="r_floating">-</div><div class="lbl">REAL accounts: floating P/L (<span id="r_accounts">-</span> accounts, <span id="r_positions">-</span> positions, equity <span id="r_equity">-</span>)</div></div>
+  <div class="tile"><div class="num" id="d_floating">-</div><div class="lbl">DEMO accounts: floating P/L (<span id="d_accounts">-</span> accounts, <span id="d_positions">-</span> positions, equity <span id="d_equity">-</span>)</div></div>
+</div>
 <div class="card" id="groupcard" style="display:none;margin-bottom:12px"><h2>Per group</h2><table class="grid"><thead><tr><th>Group</th><th class="r">Accounts</th><th class="r">Balance</th><th class="r">Equity</th><th class="r">Open positions</th><th class="r">Floating P/L</th></tr></thead><tbody id="grows"></tbody></table></div>
 <div id="err" class="msg error" style="display:none"></div>
 <div class="tiles">
@@ -43,7 +57,39 @@
   function f(n){ return (n === null || n === undefined) ? '-' : Number(n).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
   function cls(n){ return n < 0 ? 'bad' : (n > 0 ? 'ok' : ''); }
   function esc(s){ return String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
-  function render(d){
+  var lastData = null;
+  function kindSel(){ var r = document.querySelector('input[name=kind]:checked'); return r ? r.value : 'all'; }
+  function passes(r){
+    var k = kindSel(); if (k !== 'all' && r.kind !== k) return false;
+    if (document.getElementById('inmarket').checked && !r.positions) return false;
+    var q = document.getElementById('search').value.trim().toLowerCase();
+    if (q && String(r.login).indexOf(q) < 0 && String(r.client || '').toLowerCase().indexOf(q) < 0 && String(r.group || '').toLowerCase().indexOf(q) < 0) return false;
+    return true;
+  }
+  function sum(rows, k){ return rows.reduce(function(a, r){ return a + (r[k] || 0); }, 0); }
+  function splitTiles(rows){
+    ['real', 'demo'].forEach(function(k){ var p = k[0] + '_'; var rs = rows.filter(function(r){ return r.kind === k && !r.error; });
+      document.getElementById(p + 'floating').textContent = f(sum(rs, 'floating'));
+      document.getElementById(p + 'accounts').textContent = rs.length;
+      document.getElementById(p + 'positions').textContent = sum(rs, 'positions');
+      document.getElementById(p + 'equity').textContent = f(sum(rs, 'equity')); });
+  }
+  function applyFilters(){ if (lastData) render(lastData, true); }
+  ['change', 'keyup'].forEach(function(ev){ document.getElementById('filters').addEventListener(ev, applyFilters); });
+  function render(d, fromFilter){
+    lastData = d;
+    var all = d.rows.slice(); splitTiles(all);
+    var shownLogins = {}; d.rows = all.filter(passes); d.rows.forEach(function(r){ shownLogins[r.login] = true; });
+    var okRows = d.rows.filter(function(r){ return !r.error; });
+    d.totals = {balance: sum(okRows, 'balance'), credit: sum(okRows, 'credit'), equity: sum(okRows, 'equity'), floating: sum(okRows, 'floating'), lots: sum(okRows, 'lots'),
+                accounts: d.rows.length, in_market: okRows.filter(function(r){ return r.positions; }).length, positions: sum(okRows, 'positions')};
+    document.getElementById('shown').textContent = 'showing ' + d.rows.length + ' of ' + all.length + ' accounts';
+    var allPositions = d.positions; d.positions = allPositions.filter(function(p){ return shownLogins[p.login]; });
+    var allGroups = d.groups || []; var k = kindSel(); d.groups = allGroups.filter(function(g){ return k === 'all' || g.kind === k; });
+    renderTables(d);
+    d.rows = all; d.positions = allPositions; d.groups = allGroups;  // keep the full data for the next filter change
+  }
+  function renderTables(d){
     document.getElementById('stamp').textContent = 'updated ' + new Date().toLocaleTimeString() + (d.truncated ? ' (first 400 logins)' : '') + (lastMs ? ' (' + Math.round(lastMs / 1000) + ' s per refresh)' : '');
     var e = document.getElementById('err'); if (d.error) { e.textContent = d.error; e.style.display = ''; } else { e.style.display = 'none'; }
     var t = d.totals || {};
@@ -71,7 +117,7 @@
     if (paused || inflight) { schedule(); return; }
     inflight = true; var t0 = Date.now();
     fetch('/reports/live-pnl.json?scope=' + scope + '&group=' + encodeURIComponent(groupName), {credentials: 'same-origin'}).then(function(r){ return r.json(); })
-      .then(function(d){ lastMs = Date.now() - t0; render(d); })
+      .then(function(d){ lastMs = Date.now() - t0; render(d, false); })
       .catch(function(e){ var el = document.getElementById('err'); el.textContent = 'Could not reach the CRM: ' + e; el.style.display = ''; })
       .then(function(){ inflight = false; schedule(); });  // next refresh starts only after this one answered
   }

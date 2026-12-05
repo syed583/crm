@@ -6,6 +6,7 @@
 <div>
   <a class="btn {% if scope == 'crm' %}primary{% endif %}" href="?scope=crm&every={{ interval }}">CRM clients</a>
   <a class="btn {% if scope == 'all' %}primary{% endif %}" href="?scope=all&every={{ interval }}">All MT5 users in the market</a>
+  <a class="btn {% if scope == 'everyone' %}primary{% endif %}" href="?scope=everyone&every={{ interval }}" title="Every account on the server, with or without positions: compare its balance total with your risk system">All MT5 accounts</a>
   <button id="pause" class="btn">Pause</button>
 </div></div>
 <form method="get" class="filters">

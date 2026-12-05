@@ -83,6 +83,9 @@ class BooksTests(TestCase):
         self.assertEqual(d["positions"][0]["symbol"], "EURUSD")
         d = self.client.get(reverse("live_pnl_json"), {"scope": "all"}).json()
         self.assertEqual(d["totals"]["accounts"], 1)
+        d = self.client.get(reverse("live_pnl_json"), {"scope": "everyone"}).json()
+        self.assertGreaterEqual(d["totals"]["accounts"], 1)
+        self.assertIn(self.acc.login, [r["login"] for r in d["rows"]])
         d = self.client.get(reverse("live_pnl_json"), {"scope": "group", "group": self.m.group.name}).json()
         # the fake backend keeps accounts from other test modules in the same group, so check membership not exact counts
         self.assertEqual(d["groups"][0]["floating"], 150.0)

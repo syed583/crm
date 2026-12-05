@@ -24,7 +24,7 @@ from mt5.manager_service import ManagerServiceError, get_manager_service
 from mt5.models import GroupMapping, MT5Group
 
 MAX_LOGINS = 1000
-SCOPES = ("crm", "all", "group", "folder")
+SCOPES = ("crm", "all", "everyone", "group", "folder")
 BS = chr(92)
 
 
@@ -82,7 +82,20 @@ def compute(scope: str, group: str = "") -> dict:
                     if a.backend == svc.backend:
                         logins[login] = meta_for(login, a.group.name)
                         group_of[login] = a.group.name
-                if scope == "all":
+                if scope == "everyone":
+                    # every account on the server (with or without positions): two masked requests
+                    for u in svc.users_in_group("*"):
+                        if u.group in coverage or u.login in logins:
+                            continue
+                        if len(logins) >= MAX_LOGINS:
+                            out["truncated"] = True
+                            break
+                        logins[u.login] = meta_for(u.login, u.group, u.name)
+                        group_of[u.login] = u.group
+                    for p in svc.positions_in_group("*"):
+                        if p.login in logins:
+                            positions_by_login[p.login].append(p)
+                elif scope == "all":
                     allpos = svc.positions_in_group("*")
                     # logins with open positions that the CRM does not know: find their group names in one masked user request
                     unknown = {p.login for p in allpos} - set(logins)
@@ -164,6 +177,8 @@ def live_pnl(request):
         selection = f"Group {group} ({g.account_count} accounts)" if g else f"Group {group}"
     elif scope == "all":
         selection = "All MT5 users in the market"
+    elif scope == "everyone":
+        selection = "All MT5 accounts"
     else:
         selection = "CRM clients"
     return render(request, "portal/live_pnl.html", {"scope": scope, "group": group, "interval": int(request.GET.get("every", 10) or 10),

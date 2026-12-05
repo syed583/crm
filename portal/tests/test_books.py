@@ -33,10 +33,12 @@ class BooksTests(TestCase):
     def test_books_page_b_book_pnl(self):
         r = self.client.get(reverse("books_live"))
         self.assertEqual(r.status_code, 200)
-        totals = dict(r.context["book_totals"])
-        self.assertEqual(totals["B-book"]["floating"], 150.0)
-        self.assertEqual(totals["B-book"]["broker_pnl"], -150.0)
-        self.assertEqual(r.context["symbols"][0][0], "EURUSD")
+        b = r.context["b"]
+        self.assertEqual((b["floating"], b["broker_pnl"], b["positions"]), (150.0, -150.0, 1))
+        self.assertEqual(b["symbol_rows"][0][0], "EURUSD")
+        self.assertEqual(b["symbol_rows"][0][1]["broker"], -150.0)
+        self.assertEqual(r.context["a"]["positions"], 0)
+        self.assertContains(r, "Held by the broker (B-book)")
 
     def test_client_accounts_report(self):
         from decimal import Decimal

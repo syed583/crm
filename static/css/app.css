@@ -80,3 +80,11 @@ h3 { font-size:13px; margin:14px 0 6px; color:var(--muted); text-transform:upper
 .score { display:inline-block; min-width:28px; text-align:center; border-radius:10px; padding:1px 6px; background:#eef1f5; font-size:12px; }
 .score.hot { background:#e6f6ea; color:var(--ok); }
 textarea { width:100%; padding:7px 8px; border:1px solid #c9d0da; border-radius:6px; font:inherit; }
+
+/* books split */
+.books-split { grid-template-columns: 1fr 1fr; align-items:start; }
+.side { padding:12px; border-radius:12px; border:1px solid var(--line); }
+.side-a { background:#eef5ff; } .side-b { background:#fff5ee; }
+.side-title { font-size:17px; margin:2px 0 10px; } .side-a .side-title { color:#0f3f8f; } .side-b .side-title { color:#8a3b00; }
+.side .tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+@media (max-width: 1000px) { .books-split { grid-template-columns: 1fr; } }

@@ -1,24 +1,52 @@
 {% extends "base.html" %}
 {% block title %}Books live{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>Books and LP, live</h1><p class="muted">Read from MT5 now: open positions per group, client floating P/L, and the broker's live P/L on the B-book (the opposite of the clients' floating P/L). A-book positions are hedged with the LP, so the LP accounts below carry that side.</p></div>
-<div><a class="btn" href="{% url 'books_live' %}">Refresh</a> <a class="btn" href="{% url 'book_check' %}">Book check</a> <a class="btn" href="{% url 'reports' %}">Reports</a></div></div>
+<div class="page-head"><div><h1>Books and LP, live</h1><p class="muted">Read from MT5 now. Left: client positions passed to the liquidity provider and the LP accounts that carry the hedge. Right: client positions the broker holds, with the broker's live P/L (the opposite of those clients' floating P/L).</p></div>
+<div><a class="btn" href="{% url 'books_live' %}">Refresh</a> <a class="btn" href="{% url 'book_check' %}">Book check</a> <a class="btn" href="{% url 'live_pnl' %}">Live P/L</a></div></div>
 {% if error %}<div class="msg error">{{ error }}</div>{% endif %}
-<div class="tiles">
-  {% for name, b in book_totals %}<div class="tile {% if name == 'B-book' and b.floating > 0 %}warn{% endif %}"><div class="num">{{ b.floating|floatformat:2 }}</div><div class="lbl">{{ name }}: clients' floating P/L ({{ b.positions }} positions, net {{ b.net_lots|floatformat:2 }} lots){% if b.broker_pnl is not None %}<br><strong>Broker live P/L {{ b.broker_pnl|floatformat:2 }}</strong>{% endif %}</div></div>{% endfor %}
-  <div class="tile"><div class="num">{{ lp_totals.equity|floatformat:2 }}</div><div class="lbl">LP / coverage equity ({{ lp_totals.accounts }} accounts), floating {{ lp_totals.floating|floatformat:2 }}</div></div>
+
+<div class="cols books-split">
+  <div class="side side-a">
+    <h2 class="side-title">Passed to LP (A-book)</h2>
+    <div class="tiles">
+      <div class="tile"><div class="num {% if a.floating < 0 %}bad{% else %}ok{% endif %}">{{ a.floating|floatformat:2 }}</div><div class="lbl">Clients' floating P/L on A-book ({{ a.positions }} positions, net {{ a.net_lots|floatformat:2 }} lots)</div></div>
+      <div class="tile"><div class="num">{{ a.accounts }}</div><div class="lbl">A-book accounts, {{ a.accounts_in_market }} in the market, equity {{ a.equity|floatformat:2 }}</div></div>
+      <div class="tile"><div class="num">{{ lp_totals.equity|floatformat:2 }}</div><div class="lbl">LP / coverage equity ({{ lp_totals.accounts }} accounts, {{ lp_totals.positions }} positions), floating {{ lp_totals.floating|floatformat:2 }}</div></div>
+      {% if hedge_gap is not None %}<div class="tile {% if hedge_gap > 1000 or hedge_gap < -1000 %}warn{% endif %}"><div class="num">{{ hedge_gap|floatformat:2 }}</div><div class="lbl">Hedge gap: LP floating + A-book clients' floating (near zero = fully covered)</div></div>{% endif %}
+    </div>
+    <div class="card"><h2>LP / coverage accounts</h2>
+      {% if lp %}<table class="grid"><thead><tr><th>Group</th><th>Login</th><th>Name</th><th class="r">Balance</th><th class="r">Equity</th><th class="r">Floating</th><th class="r">Pos.</th></tr></thead>
+      {% for x in lp %}<tr><td class="small">{{ x.group }}</td><td>{{ x.login }}</td><td>{{ x.name }}</td><td class="r">{{ x.balance|floatformat:2 }}</td><td class="r">{{ x.equity|floatformat:2 }}</td><td class="r {% if x.floating < 0 %}bad{% else %}ok{% endif %}">{{ x.floating|floatformat:2 }}</td><td class="r">{{ x.positions }}</td></tr>{% endfor %}</table>
+      {% else %}<p class="muted">No group is mapped as Coverage / LP with accounts. Map your LP groups on the Groups page (kind = Coverage / LP).</p>{% endif %}</div>
+    <div class="card" style="margin-top:12px"><h2>A-book exposure by symbol</h2>
+      {% if a.symbol_rows %}<table class="grid"><thead><tr><th>Symbol</th><th class="r">Buy</th><th class="r">Sell</th><th class="r">Net lots</th><th class="r">Pos.</th><th class="r">Floating</th></tr></thead>
+      {% for sym, s in a.symbol_rows %}<tr><td>{{ sym }}</td><td class="r">{{ s.buy|floatformat:2 }}</td><td class="r">{{ s.sell|floatformat:2 }}</td><td class="r"><strong>{{ s.net }}</strong></td><td class="r">{{ s.positions }}</td><td class="r {% if s.floating < 0 %}bad{% else %}ok{% endif %}">{{ s.floating|floatformat:2 }}</td></tr>{% endfor %}</table>
+      {% else %}<p class="muted">No open A-book positions.</p>{% endif %}</div>
+    <div class="card" style="margin-top:12px"><h2>A-book groups</h2>
+      <table class="grid"><thead><tr><th>Group</th><th class="r">Accounts</th><th class="r">In market</th><th class="r">Pos.</th><th class="r">Net lots</th><th class="r">Floating</th></tr></thead>
+      {% for r in a.groups %}<tr class="{% if not r.positions %}muted{% endif %}"><td class="small">{{ r.group }}</td><td class="r">{{ r.accounts }}</td><td class="r">{{ r.in_market }}</td><td class="r">{{ r.positions }}</td><td class="r">{{ r.net_lots }}</td><td class="r {% if r.floating < 0 %}bad{% elif r.floating %}ok{% endif %}">{{ r.floating|floatformat:2 }}</td></tr>{% empty %}<tr><td colspan="6" class="muted">No A-book groups with accounts.</td></tr>{% endfor %}</table></div>
+  </div>
+
+  <div class="side side-b">
+    <h2 class="side-title">Held by the broker (B-book)</h2>
+    <div class="tiles">
+      <div class="tile {% if b.broker_pnl < 0 %}warn{% endif %}"><div class="num {% if b.broker_pnl < 0 %}bad{% else %}ok{% endif %}">{{ b.broker_pnl|floatformat:2 }}</div><div class="lbl"><strong>Broker live P/L on B-book</strong> (clients' floating {{ b.floating|floatformat:2 }})</div></div>
+      <div class="tile"><div class="num">{{ b.positions }}</div><div class="lbl">Open B-book positions, net {{ b.net_lots|floatformat:2 }} lots</div></div>
+      <div class="tile"><div class="num">{{ b.accounts }}</div><div class="lbl">B-book accounts, {{ b.accounts_in_market }} in the market, equity {{ b.equity|floatformat:2 }}</div></div>
+    </div>
+    <div class="card"><h2>B-book exposure by symbol <span class="muted small">(your risk)</span></h2>
+      {% if b.symbol_rows %}<table class="grid"><thead><tr><th>Symbol</th><th class="r">Buy</th><th class="r">Sell</th><th class="r">Net lots</th><th class="r">Pos.</th><th class="r">Clients' floating</th><th class="r">Broker P/L</th></tr></thead>
+      {% for sym, s in b.symbol_rows %}<tr><td>{{ sym }}</td><td class="r">{{ s.buy|floatformat:2 }}</td><td class="r">{{ s.sell|floatformat:2 }}</td><td class="r"><strong>{{ s.net }}</strong></td><td class="r">{{ s.positions }}</td><td class="r {% if s.floating < 0 %}bad{% else %}ok{% endif %}">{{ s.floating|floatformat:2 }}</td><td class="r {% if s.broker < 0 %}bad{% elif s.broker %}ok{% endif %}"><strong>{{ s.broker|floatformat:2 }}</strong></td></tr>{% endfor %}</table>
+      {% else %}<p class="muted">No open B-book positions.</p>{% endif %}</div>
+    <div class="card" style="margin-top:12px"><h2>B-book groups</h2>
+      <table class="grid"><thead><tr><th>Group</th><th class="r">Accounts</th><th class="r">In market</th><th class="r">Pos.</th><th class="r">Net lots</th><th class="r">Clients' floating</th><th class="r">Broker P/L</th></tr></thead>
+      {% for r in b.groups %}<tr class="{% if not r.positions %}muted{% endif %}"><td class="small">{{ r.group }}</td><td class="r">{{ r.accounts }}</td><td class="r">{{ r.in_market }}</td><td class="r">{{ r.positions }}</td><td class="r">{{ r.net_lots }}</td><td class="r {% if r.floating < 0 %}bad{% elif r.floating %}ok{% endif %}">{{ r.floating|floatformat:2 }}</td><td class="r {% if r.broker_pnl < 0 %}bad{% elif r.broker_pnl %}ok{% endif %}">{{ r.broker_pnl|floatformat:2 }}</td></tr>{% empty %}<tr><td colspan="7" class="muted">No B-book groups with accounts.</td></tr>{% endfor %}</table></div>
+  </div>
 </div>
-<div class="cols">
-  <div class="card"><h2>Coverage / LP accounts</h2>
-    {% if lp %}<table class="grid"><thead><tr><th>Group</th><th>Login</th><th>Name</th><th class="r">Balance</th><th class="r">Equity</th><th class="r">Floating</th><th class="r">Positions</th></tr></thead>
-    {% for a in lp %}<tr><td class="small">{{ a.group }}</td><td>{{ a.login }}</td><td>{{ a.name }}</td><td class="r">{{ a.balance|floatformat:2 }}</td><td class="r">{{ a.equity|floatformat:2 }}</td><td class="r {% if a.floating < 0 %}bad{% else %}ok{% endif %}">{{ a.floating|floatformat:2 }}</td><td class="r">{{ a.positions }}</td></tr>{% endfor %}</table>
-    {% else %}<p class="muted">No group is mapped as Coverage / LP with accounts, or MT5 could not be read. Map the LP groups on the Groups page (kind = Coverage / LP).</p>{% endif %}</div>
-  <div class="card"><h2>Net exposure by symbol (client side)</h2>
-    {% if symbols %}<table class="grid"><thead><tr><th>Symbol</th><th class="r">Buy lots</th><th class="r">Sell lots</th><th class="r">Net</th><th class="r">Floating</th><th>By book (net lots)</th></tr></thead>
-    {% for sym, s in symbols %}<tr><td>{{ sym }}</td><td class="r">{{ s.buy_lots|floatformat:2 }}</td><td class="r">{{ s.sell_lots|floatformat:2 }}</td><td class="r"><strong>{{ s.net|floatformat:2 }}</strong></td><td class="r {% if s.floating < 0 %}bad{% else %}ok{% endif %}">{{ s.floating|floatformat:2 }}</td><td class="small">{% for b, n in s.book.items %}{{ b }}: {{ n|floatformat:2 }} {% endfor %}</td></tr>{% endfor %}</table>
-    {% else %}<p class="muted">No open client positions right now.</p>{% endif %}</div>
-</div>
-<div class="card" style="margin-top:12px"><h2>Per group</h2>
-  <div class="table-wrap"><table class="grid"><thead><tr><th>Group</th><th>Book</th><th class="r">Accounts</th><th class="r">Equity (last sync)</th><th class="r">Open positions</th><th class="r">Accounts in market</th><th class="r">Net lots</th><th class="r">Clients' floating</th><th class="r">Broker live P/L (B-book)</th></tr></thead>
-  {% for r in groups %}<tr><td class="small">{{ r.group }}</td><td>{{ r.book }}</td><td class="r">{{ r.accounts }}</td><td class="r">{{ r.equity|floatformat:2 }}</td><td class="r">{{ r.positions }}</td><td class="r">{{ r.accounts_with_positions }}</td><td class="r">{{ r.net_lots }}</td><td class="r {% if r.floating < 0 %}bad{% else %}ok{% endif %}">{{ r.floating|floatformat:2 }}</td><td class="r">{% if r.broker_pnl is not None %}{{ r.broker_pnl|floatformat:2 }}{% else %}-{% endif %}</td></tr>{% endfor %}</table></div></div>
+
+{% if other.accounts %}
+<div class="card" style="margin-top:12px"><h2>Mixed or book not set <span class="muted small">({{ other.accounts }} accounts, {{ other.positions }} positions, floating {{ other.floating|floatformat:2 }}). Set their book on the Groups page or with Book check.</span></h2>
+  <table class="grid"><thead><tr><th>Group</th><th>Book</th><th class="r">Accounts</th><th class="r">Pos.</th><th class="r">Net lots</th><th class="r">Floating</th></tr></thead>
+  {% for r in other.groups %}<tr><td class="small">{{ r.group }}</td><td>{{ r.book }}</td><td class="r">{{ r.accounts }}</td><td class="r">{{ r.positions }}</td><td class="r">{{ r.net_lots }}</td><td class="r">{{ r.floating|floatformat:2 }}</td></tr>{% endfor %}</table></div>
+{% endif %}
 {% endblock %}

@@ -5,13 +5,14 @@
   <h1>Your {{ account.get_kind_display|lower }} account is ready</h1>
   <div class="msg">Copy these details now. For your security the passwords are shown <strong>once</strong> and are not stored.</div>
   <table class="plain creds">
-    <tr><th>Server</th><td><code>{{ server_name }}</code></td></tr>
+    <tr><th>Server</th><td><code>{{ server_name }}</code>{% if server_address %}<br><span class="muted small">If the terminal does not list it, type <code>{{ server_address }}</code> in the server search box.</span>{% endif %}</td></tr>
     <tr><th>Login</th><td><code>{{ creds.login }}</code></td></tr>
     <tr><th>Password</th><td><code>{{ creds.master }}</code></td></tr>
     <tr><th>Investor password <span class="muted small">(read-only access)</span></th><td><code>{{ creds.investor }}</code></td></tr>
     <tr><th>Leverage</th><td>1:{{ account.leverage }}</td></tr>
     <tr><th>Currency</th><td>{{ account.currency }}</td></tr>
   </table>
+  <p class="muted small">To log in: open MetaTrader 5, choose <em>File &rsaquo; Login to Trade Account</em>, search for the server name above, enter the login and the password (not the investor password).</p>
   <p><a class="btn primary" href="{% url 'client_home' %}">I have saved these details</a></p>
 </div>
 {% endblock %}

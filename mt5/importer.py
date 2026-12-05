@@ -62,6 +62,7 @@ def fetch_live() -> dict[str, Any]:
         "verified": True,
         "groups": [asdict(g) for g in result.groups],
         "total_accounts": result.total_accounts,
+        "server_name": result.network_server or "",
     }
 
 
@@ -81,6 +82,7 @@ def import_groups(data: dict[str, Any], source: str, user=None) -> ImportRun:
                 "demo_leverage": g.get("demo_leverage"),
                 "margin_call": g.get("margin_call"),
                 "margin_stop_out": g.get("margin_stop_out"),
+                "permissions_flags": g.get("permissions_flags"),
                 "account_count": g.get("account_count") or 0,
                 "open_positions": g.get("open_positions") or 0,
                 "balance_total": g.get("balance_total") or 0.0,
@@ -104,6 +106,7 @@ def import_groups(data: dict[str, Any], source: str, user=None) -> ImportRun:
     run.group_count = len(seen)
     run.account_count = int(data.get("total_accounts") or 0)
     run.new_groups = new_groups
+    run.server_name = (data.get("server_name") or "")[:120]
     run.message = f"Imported {len(seen)} groups ({new_groups} new), {run.account_count} accounts."
     run.save()
     return run

@@ -49,7 +49,8 @@ def home(request):
         "live_accounts": [a for a in accounts if a.kind == TradingAccount.Kind.LIVE],
         "demo_accounts": [a for a in accounts if a.kind == TradingAccount.Kind.DEMO],
         "documents": client.documents.all(),
-        "server_name": settings.CRM_MT5_SERVER_NAME,
+        "server_name": server_name(),
+        "server_address": server_address(),
         "fake_backend": using_fake_backend(),
     })
 
@@ -127,7 +128,7 @@ def account_created(request, pk):
         return redirect("client_home")
     log("credentials_shown", actor=request.user, client=request.client, account=account, request=request)
     return render(request, "clients/account_created.html", {
-        "account": account, "creds": creds, "server_name": settings.CRM_MT5_SERVER_NAME,
+        "account": account, "creds": creds, "server_name": server_name(), "server_address": server_address(),
     })
 
 
@@ -142,7 +143,7 @@ def account_reset_password(request, pk):
         messages.error(request, f"Password reset failed: {exc}")
         return redirect("client_home")
     return render(request, "clients/password_reset.html", {
-        "account": account, "password": new, "investor": investor, "server_name": settings.CRM_MT5_SERVER_NAME,
+        "account": account, "password": new, "investor": investor, "server_name": server_name(),
     })
 
 
@@ -156,3 +157,46 @@ def account_refresh(request, pk):
     except ManagerServiceError as exc:
         messages.error(request, f"Could not read the account from MT5: {exc}")
     return redirect("client_home")
+
+
+# ---------------------------------------------------------------- money and balance view
+
+from decimal import Decimal  # noqa: E402
+
+from .forms import RequestTransactionForm  # noqa: E402
+from .models import Transaction  # noqa: E402
+from .mt5info import server_address, server_name  # noqa: E402
+from .services import account_overview, request_transaction  # noqa: E402
+
+
+@client_required
+def money(request):
+    client = request.client
+    form = RequestTransactionForm(request.POST or None, client=client)
+    if request.method == "POST" and form.is_valid():
+        d = form.cleaned_data
+        try:
+            tx = request_transaction(client, d["account"], d["type"], Decimal(d["amount"]), method=d["method"],
+                                     reference=d["reference"], note=d["note"], actor=request.user, request=request)
+        except (AccountRuleError, ManagerServiceError) as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, f"{tx.get_type_display()} request of {tx.amount:.2f} {tx.currency} received. "
+                             "Our team will process it and you will see the status here.")
+            return redirect("client_money")
+    return render(request, "clients/money.html", {
+        "client": client, "form": form,
+        "transactions": client.transactions.select_related("account")[:100],
+        "has_live": client.accounts.filter(kind="live").exists(),
+    })
+
+
+@client_required
+def account_detail(request, pk):
+    account = get_object_or_404(TradingAccount, pk=pk, client=request.client)
+    overview = account_overview(account)
+    return render(request, "clients/account_detail.html", {
+        "account": account, "o": overview, "server_name": server_name(), "server_address": server_address(),
+        "transactions": account.transactions.all()[:50],
+        "national_currency": request.client.national_currency,
+    })

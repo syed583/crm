@@ -1,0 +1,126 @@
+"""Deposits, withdrawals, staff posting, balance view and the connection-disabled rule, on the fake backend."""
+
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase, override_settings
+from django.urls import reverse
+
+from mt5.importer import import_groups
+from mt5.models import GroupMapping, LeverageOption, MT5Group, ProductTier
+from mt5.tests.test_importer import SAMPLE
+
+from clients.models import Client, Transaction, TradingAccount
+from clients.services import AccountRuleError, open_account, staff_post_transaction
+
+
+@override_settings(CRM_MT5_FAKE="1")
+class MoneyTests(TestCase):
+    def setUp(self):
+        import_groups(SAMPLE, "json")
+        self.gold = ProductTier.objects.create(name="Gold")
+        self.lev = LeverageOption.objects.create(value=100)
+        self.live = GroupMapping.objects.get(group__name=SAMPLE["groups"][0]["name"])
+        self.live.product, self.live.kind, self.live.open_for_new_accounts = self.gold, "live", True
+        self.live.save()
+        self.staff = get_user_model().objects.create_user("staff", password="s" * 12, is_staff=True)
+        u = get_user_model().objects.create_user("alice", password="p" * 12, first_name="Alice", last_name="T", email="a@x.io")
+        self.client_obj = Client.objects.create(user=u, country="AE", kyc_status=Client.KYC.APPROVED)
+        self.account, _ = open_account(self.client_obj, self.live, self.lev, "live", actor=self.staff)
+        self.client.login(username="alice", password="p" * 12)
+
+    def test_client_requests_deposit_staff_approves_and_mt5_balance_moves(self):
+        r = self.client.post(reverse("client_money"), {"account": self.account.pk, "type": "deposit", "amount": "250.00",
+                                                       "method": "bank", "reference": "TRX-1"}, follow=True)
+        self.assertContains(r, "Deposit request of 250.00 USD received")
+        tx = Transaction.objects.get()
+        self.assertEqual(tx.status, Transaction.Status.PENDING)
+        # staff approves
+        self.client.logout(); self.client.force_login(self.staff)
+        r = self.client.get(reverse("staff_transactions"))
+        self.assertContains(r, "TRX-1")
+        r = self.client.post(reverse("staff_transaction_review", args=[tx.pk]), {"decision": "approve", "note": "seen on bank"}, follow=True)
+        self.assertContains(r, "executed on MT5")
+        tx.refresh_from_db(); self.account.refresh_from_db()
+        self.assertEqual(tx.status, Transaction.Status.COMPLETED)
+        self.assertIsNotNone(tx.mt5_deal)
+        self.assertEqual(tx.balance_after, 250.0)
+        self.assertEqual(self.account.last_balance, 250.0)
+        # approving twice is refused
+        r = self.client.post(reverse("staff_transaction_review", args=[tx.pk]), {"decision": "approve"}, follow=True)
+        self.assertContains(r, "already processed")
+
+    def test_withdrawal_limited_to_balance_and_pending(self):
+        staff_post_transaction(self.account, "deposit", Decimal("100"), method="internal", reference="", note="", actor=self.staff)
+        r = self.client.post(reverse("client_money"), {"account": self.account.pk, "type": "withdrawal", "amount": "150",
+                                                       "method": "bank"}, follow=True)
+        self.assertContains(r, "Only 100.00 USD is available")
+        r = self.client.post(reverse("client_money"), {"account": self.account.pk, "type": "withdrawal", "amount": "60",
+                                                       "method": "bank"}, follow=True)
+        self.assertContains(r, "Withdrawal request of 60.00 USD received")
+        r = self.client.post(reverse("client_money"), {"account": self.account.pk, "type": "withdrawal", "amount": "50",
+                                                       "method": "bank"}, follow=True)
+        self.assertContains(r, "Only 40.00 USD is available")
+        # staff rejects the first, then the client can withdraw again
+        tx = Transaction.objects.get(type="withdrawal", status="pending")
+        self.client.logout(); self.client.force_login(self.staff)
+        self.client.post(reverse("staff_transaction_review", args=[tx.pk]), {"decision": "reject", "note": "call client"})
+        tx.refresh_from_db()
+        self.assertEqual((tx.status, tx.staff_note), (Transaction.Status.REJECTED, "call client"))
+
+    def test_withdrawal_needs_kyc(self):
+        self.client_obj.kyc_status = Client.KYC.PENDING
+        self.client_obj.save()
+        r = self.client.post(reverse("client_money"), {"account": self.account.pk, "type": "withdrawal", "amount": "10",
+                                                       "method": "bank"}, follow=True)
+        self.assertContains(r, "Withdrawals need approved KYC")
+
+    def test_staff_post_bonus_and_credit(self):
+        self.client.logout(); self.client.force_login(self.staff)
+        r = self.client.post(reverse("staff_post_transaction", args=[self.client_obj.pk]),
+                             {"tx-account": self.account.pk, "tx-type": "bonus", "tx-amount": "25", "tx-method": "internal"}, follow=True)
+        self.assertContains(r, "Bonus of 25.00 USD executed")
+        r = self.client.post(reverse("staff_post_transaction", args=[self.client_obj.pk]),
+                             {"tx-account": self.account.pk, "tx-type": "credit_in", "tx-amount": "40", "tx-method": "internal"}, follow=True)
+        self.account.refresh_from_db()
+        self.assertEqual((self.account.last_balance, self.account.last_credit), (25.0, 40.0))
+
+    def test_balance_view_pages(self):
+        staff_post_transaction(self.account, "deposit", Decimal("300"), method="bank", reference="R", note="", actor=self.staff)
+        r = self.client.get(reverse("client_account_detail", args=[self.account.pk]))
+        self.assertContains(r, "300.00")
+        self.assertContains(r, "Read live from MT5 just now")
+        self.assertEqual(r.context["o"]["summary"]["deposits"], 300.0)
+        self.client.logout(); self.client.force_login(self.staff)
+        self.assertEqual(self.client.get(reverse("staff_account_detail", args=[self.account.pk])).status_code, 200)
+        self.assertEqual(self.client.get(reverse("dashboard")).context["finance"]["deposits"], Decimal("300"))
+
+    def test_other_client_cannot_use_my_account(self):
+        other_user = get_user_model().objects.create_user("bob", password="p" * 12)
+        Client.objects.create(user=other_user, country="AE", kyc_status=Client.KYC.APPROVED)
+        self.client.logout(); self.client.login(username="bob", password="p" * 12)
+        r = self.client.post(reverse("client_money"), {"account": self.account.pk, "type": "deposit", "amount": "10", "method": "bank"})
+        self.assertEqual(r.status_code, 200)  # form error: not one of the available choices
+        self.assertEqual(Transaction.objects.count(), 0)
+        self.assertEqual(self.client.get(reverse("client_account_detail", args=[self.account.pk])).status_code, 404)
+
+
+class ConnectionFlagTests(TestCase):
+    def test_group_without_enable_connection_is_not_offered_and_refused(self):
+        data = {"verified": True, "total_accounts": 0, "groups": [
+            {"name": "real\\A", "currency": "USD", "permissions_flags": 0},
+            {"name": "real\\B", "currency": "USD", "permissions_flags": 2},
+            {"name": "real\\C", "currency": "USD"},  # unknown flags (old import) stays allowed
+        ]}
+        import_groups(data, "json")
+        lev = LeverageOption.objects.create(value=100)
+        GroupMapping.objects.update(kind="live", open_for_new_accounts=True)
+        from clients.models import openable_mappings
+        self.assertEqual(sorted(m.group.name for m in openable_mappings("live")), ["real\\B", "real\\C"])
+        u = get_user_model().objects.create_user("x", password="p" * 12)
+        c = Client.objects.create(user=u, country="AE", kyc_status=Client.KYC.APPROVED)
+        with self.assertRaises(AccountRuleError) as ctx:
+            open_account(c, GroupMapping.objects.get(group__name="real\\A"), lev, "live")
+        self.assertIn("Enable connection", str(ctx.exception))
+        self.assertIs(MT5Group.objects.get(name="real\\A").connection_enabled, False)
+        self.assertIs(MT5Group.objects.get(name="real\\C").connection_enabled, None)

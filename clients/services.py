@@ -26,6 +26,10 @@ def check_can_open(client: Client, mapping: GroupMapping, leverage: LeverageOpti
         raise AccountRuleError(f"Group {mapping.group.name} is mapped as {mapping.get_kind_display()}, not {kind}.")
     if not mapping.group.present_in_last_import:
         raise AccountRuleError(f"Group {mapping.group.name} is no longer on the MT5 server.")
+    if mapping.group.connection_enabled is False:
+        raise AccountRuleError(
+            f"Group {mapping.group.name} has client connections disabled on the MT5 server (group permission "
+            "'Enable connection' is off), so accounts in it could not log in. Enable it in MT5 Administrator or pick another group.")
     if not leverage.active:
         raise AccountRuleError(f"Leverage 1:{leverage.value} is not offered any more.")
 
@@ -95,3 +99,143 @@ def review_kyc(client: Client, *, approve: bool, reviewer, reason: str = "", req
     client.kyc_reject_reason = "" if approve else reason
     client.save(update_fields=["kyc_status", "kyc_reviewed_at", "kyc_reviewed_by", "kyc_reject_reason"])
     log("kyc_approved" if approve else "kyc_rejected", actor=reviewer, client=client, detail=reason, request=request)
+
+
+# ---------------------------------------------------------------- money movements
+
+from decimal import Decimal  # noqa: E402
+
+from mt5.manager_service import DEAL_BALANCE, DEAL_BONUS, DEAL_CORRECTION, DEAL_CREDIT  # noqa: E402
+
+from .models import Transaction  # noqa: E402
+
+MT5_ACTION_FOR_TYPE = {
+    Transaction.Type.DEPOSIT: DEAL_BALANCE,
+    Transaction.Type.WITHDRAWAL: DEAL_BALANCE,
+    Transaction.Type.CREDIT_IN: DEAL_CREDIT,
+    Transaction.Type.CREDIT_OUT: DEAL_CREDIT,
+    Transaction.Type.BONUS: DEAL_BONUS,
+    Transaction.Type.ADJUSTMENT: DEAL_CORRECTION,
+}
+CLIENT_ALLOWED_TYPES = (Transaction.Type.DEPOSIT, Transaction.Type.WITHDRAWAL)
+
+
+def request_transaction(client: Client, account: TradingAccount, type_: str, amount: Decimal, *, method: str,
+                        reference: str = "", note: str = "", actor, request=None) -> Transaction:
+    """A client asks for a deposit or withdrawal. Nothing moves until staff approve."""
+    if account.client_id != client.pk:
+        raise AccountRuleError("That account does not belong to this client.")
+    if account.kind != TradingAccount.Kind.LIVE:
+        raise AccountRuleError("Deposits and withdrawals apply to live accounts only.")
+    if type_ not in CLIENT_ALLOWED_TYPES:
+        raise AccountRuleError("Clients can request deposits and withdrawals only.")
+    if amount <= 0:
+        raise AccountRuleError("Amount must be greater than zero.")
+    if type_ == Transaction.Type.WITHDRAWAL:
+        if not client.kyc_approved:
+            raise AccountRuleError("Withdrawals need approved KYC.")
+        try:
+            refresh_account(account)
+        except ManagerServiceError:
+            pass  # fall back to the last known figure
+        available = Decimal(str(account.last_balance or 0.0))
+        pending = sum((t.amount for t in account.transactions.filter(
+            type=Transaction.Type.WITHDRAWAL, status=Transaction.Status.PENDING)), Decimal("0"))
+        if amount + pending > available:
+            raise AccountRuleError(f"Only {available - pending:.2f} {account.currency} is available to withdraw.")
+    tx = Transaction.objects.create(client=client, account=account, type=type_, amount=amount, currency=account.currency,
+                                    method=method, reference=reference[:120], client_note=note[:255], requested_by=actor)
+    log(f"{type_}_requested", actor=actor, client=client, account=account, request=request,
+        detail=f"{amount} {account.currency} via {method} {reference}".strip())
+    return tx
+
+
+def execute_transaction(tx: Transaction, *, actor, note: str = "", request=None) -> Transaction:
+    """Staff approve: perform the balance operation on MT5 and record the deal ticket."""
+    if tx.status != Transaction.Status.PENDING:
+        raise AccountRuleError("This transaction was already processed.")
+    account = tx.account
+    amount = tx.signed_amount
+    comment = f"CRM {tx.get_type_display()} #{tx.pk}"
+    try:
+        with get_manager_service() as svc:
+            if svc.backend != account.backend:
+                raise ManagerServiceError(
+                    f"Account {account.login} lives on the {account.backend} backend but the CRM is using {svc.backend}.")
+            ticket = svc.balance_operation(account.login, amount, MT5_ACTION_FOR_TYPE[tx.type], comment)
+            state = svc.account_state(account.login)
+    except ManagerServiceError as exc:
+        tx.status = Transaction.Status.FAILED
+        tx.mt5_error = str(exc)[:255]
+        tx.reviewed_by, tx.reviewed_at, tx.staff_note = actor, timezone.now(), note[:255]
+        tx.save()
+        log("transaction_failed", actor=actor, client=tx.client, account=account, request=request, detail=f"#{tx.pk} {exc}")
+        raise
+    tx.status = Transaction.Status.COMPLETED
+    tx.mt5_deal = ticket or None
+    tx.balance_after = state.balance
+    tx.reviewed_by, tx.reviewed_at, tx.staff_note = actor, timezone.now(), note[:255]
+    tx.save()
+    account.last_balance, account.last_equity, account.last_credit = state.balance, state.equity, state.credit
+    account.last_synced_at = timezone.now()
+    account.save(update_fields=["last_balance", "last_equity", "last_credit", "last_synced_at"])
+    log("transaction_completed", actor=actor, client=tx.client, account=account, request=request,
+        detail=f"#{tx.pk} {tx.get_type_display()} {tx.amount} {tx.currency}, MT5 deal {ticket}")
+    return tx
+
+
+def reject_transaction(tx: Transaction, *, actor, note: str, request=None) -> Transaction:
+    if tx.status != Transaction.Status.PENDING:
+        raise AccountRuleError("This transaction was already processed.")
+    tx.status = Transaction.Status.REJECTED
+    tx.reviewed_by, tx.reviewed_at, tx.staff_note = actor, timezone.now(), note[:255]
+    tx.save()
+    log("transaction_rejected", actor=actor, client=tx.client, account=tx.account, request=request, detail=f"#{tx.pk} {note}")
+    return tx
+
+
+def staff_post_transaction(account: TradingAccount, type_: str, amount: Decimal, *, method: str, reference: str,
+                           note: str, actor, request=None) -> Transaction:
+    """Staff record and execute a movement in one step (e.g. a bank deposit that arrived)."""
+    if amount <= 0:
+        raise AccountRuleError("Amount must be greater than zero.")
+    if type_ not in MT5_ACTION_FOR_TYPE:
+        raise AccountRuleError("Unknown transaction type.")
+    tx = Transaction.objects.create(client=account.client, account=account, type=type_, amount=amount,
+                                    currency=account.currency, method=method, reference=reference[:120],
+                                    staff_note=note[:255], requested_by=actor)
+    log(f"{type_}_posted", actor=actor, client=account.client, account=account, request=request,
+        detail=f"{amount} {account.currency} via {method} {reference}".strip())
+    return execute_transaction(tx, actor=actor, note=note, request=request)
+
+
+def account_overview(account: TradingAccount, days: int = 30) -> dict:
+    """Live figures for the balance view: state, open positions, recent deals. Falls back to cached state on error."""
+    import time
+
+    out = {"state": None, "positions": [], "deals": [], "error": "", "live": False}
+    try:
+        with get_manager_service() as svc:
+            if svc.backend != account.backend:
+                raise ManagerServiceError(f"Account is on the {account.backend} backend; CRM uses {svc.backend}.")
+            out["state"] = svc.account_state(account.login)
+            out["positions"] = svc.positions(account.login)
+            now = int(time.time())
+            out["deals"] = sorted(svc.deals(account.login, now - days * 86400, now + 86400), key=lambda d: -d.time)
+            out["live"] = True
+        account.last_balance, account.last_equity, account.last_credit = out["state"].balance, out["state"].equity, out["state"].credit
+        account.last_synced_at = timezone.now()
+        account.save(update_fields=["last_balance", "last_equity", "last_credit", "last_synced_at"])
+    except ManagerServiceError as exc:
+        out["error"] = str(exc)
+    trades = [d for d in out["deals"] if d.action in (0, 1) and d.entry in (1, 2, 3)]
+    out["summary"] = {
+        "closed_trades": len(trades),
+        "profit": round(sum(d.profit for d in trades), 2),
+        "swap": round(sum(d.swap for d in out["deals"] if d.action in (0, 1)), 2),
+        "commission": round(sum(d.commission for d in out["deals"] if d.action in (0, 1)), 2),
+        "deposits": round(sum(d.profit for d in out["deals"] if d.action == 2 and d.profit > 0), 2),
+        "withdrawals": round(-sum(d.profit for d in out["deals"] if d.action == 2 and d.profit < 0), 2),
+        "floating": round(sum(p.profit for p in out["positions"]), 2),
+    }
+    return out

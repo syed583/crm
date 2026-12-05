@@ -147,10 +147,22 @@ On import, the CRM suggests a kind from the top-level folder (`real`, `demo`, `c
 
 Note: the MT5 server currently has no group under `demo`, so until the broker creates one and it is mapped as Demo, the demo button tells the client to contact support.
 
+
+### Deposits, withdrawals and the balance view
+
+- **Client** (`/client/money/`): request a deposit or a withdrawal on a live account with amount, method (bank, card, crypto, other) and a payment reference. Nothing moves until staff approve. Withdrawals need approved KYC and cannot exceed the balance minus withdrawals still pending.
+- **Client balance view** (click a login on the client home page): balance, equity, credit, free margin and floating P/L read live from MT5, open positions with swap and profit, deals of the last 30 days with swap and commission, and a 30-day summary (closed P/L, swap, commission, deposits, withdrawals). If MT5 cannot be reached the page shows the last known figures and says so.
+- **Staff** (`/transactions/`): the approval queue. Approving executes the balance operation on MT5 at once (`DealerBalance`), stores the MT5 deal ticket and the balance after. Rejecting records the reason. The client page also lets staff post a deposit, withdrawal, credit, bonus or correction directly, for money that arrived by bank transfer. Every movement is in the audit trail; the dashboard shows pending counts and completed totals.
+- MT5 deal actions used: balance (2) for deposits and withdrawals, credit (3), bonus (6), correction (5).
+
+### Why a new account could not log in (and the fix)
+
+MT5 groups have a permission "Enable connection". When it is off, accounts in that group cannot log in to the terminal, whatever the password. On this server that is the case for `real\B\CC\1` and `real\B\Std\STG_test` (the test group used for the first account, login 410048). The CRM now imports each group's permission flags, shows a **no login** tag on the Group mapping page, leaves such groups out of the account-opening choices, and refuses to create accounts there. To use STG_test, switch on *Enable connection* for the group in MT5 Administrator, then run a live sync. The server name clients must select in the terminal is read from the server at each live sync (`STGlobalMarketsLtd-Live-1` here) unless `CRM_MT5_SERVER_NAME` is set; `CRM_MT5_SERVER_ADDRESS` can add the host:port to type if the terminal does not list the server.
+
 ### Tests
 
 ```powershell
 .venv\Scripts\python manage.py test
 ```
 
-Runs the probe, importer, settings-page and client-flow tests (25 in total, no server needed).
+Runs the probe, importer, settings-page and client-flow tests (32 in total, no server needed).

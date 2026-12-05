@@ -149,4 +149,5 @@ MEDIA_URL = '/media/'
 # 1 = use the in-memory fake MT5 backend (local development and tests). 0 = real Manager API.
 CRM_MT5_FAKE = os.environ.get('CRM_MT5_FAKE', '0')
 # The server name clients type into the MT5 terminal (shown with their login details).
-CRM_MT5_SERVER_NAME = os.environ.get('CRM_MT5_SERVER_NAME', 'ask support for the server name')
+CRM_MT5_SERVER_NAME = os.environ.get('CRM_MT5_SERVER_NAME', '')  # empty = use the name from the last live sync
+CRM_MT5_SERVER_ADDRESS = os.environ.get('CRM_MT5_SERVER_ADDRESS', '')  # optional host:port clients may type into the terminal

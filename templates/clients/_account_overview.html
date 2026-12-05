@@ -1,0 +1,41 @@
+{% if o.error %}<div class="msg error">Live figures unavailable right now ({{ o.error }}). Showing the last known values.</div>{% endif %}
+<div class="tiles">
+  <div class="tile"><div class="num">{% if o.state %}{{ o.state.balance|floatformat:2 }}{% else %}{{ account.last_balance|floatformat:2|default:"-" }}{% endif %}</div><div class="lbl">Balance {{ account.currency }}</div></div>
+  <div class="tile"><div class="num">{% if o.state %}{{ o.state.equity|floatformat:2 }}{% else %}{{ account.last_equity|floatformat:2|default:"-" }}{% endif %}</div><div class="lbl">Equity</div></div>
+  <div class="tile"><div class="num">{% if o.state %}{{ o.state.credit|floatformat:2 }}{% else %}{{ account.last_credit|floatformat:2|default:"-" }}{% endif %}</div><div class="lbl">Credit</div></div>
+  <div class="tile"><div class="num">{% if o.state %}{{ o.state.margin_free|floatformat:2 }}{% else %}-{% endif %}</div><div class="lbl">Free margin</div></div>
+  <div class="tile {% if o.summary.floating < 0 %}warn{% endif %}"><div class="num">{{ o.summary.floating|floatformat:2 }}</div><div class="lbl">Floating P/L (open positions)</div></div>
+</div>
+<div class="cols">
+  <div class="card">
+    <h2>Last 30 days</h2>
+    <table class="plain">
+      <tr><td>Closed trades</td><td class="r">{{ o.summary.closed_trades }}</td></tr>
+      <tr><td>Closed P/L</td><td class="r {% if o.summary.profit < 0 %}bad{% else %}ok{% endif %}">{{ o.summary.profit|floatformat:2 }}</td></tr>
+      <tr><td>Swap</td><td class="r">{{ o.summary.swap|floatformat:2 }}</td></tr>
+      <tr><td>Commission</td><td class="r">{{ o.summary.commission|floatformat:2 }}</td></tr>
+      <tr><td>Deposits</td><td class="r">{{ o.summary.deposits|floatformat:2 }}</td></tr>
+      <tr><td>Withdrawals</td><td class="r">{{ o.summary.withdrawals|floatformat:2 }}</td></tr>
+    </table>
+    <p class="muted small">{% if o.live %}Read live from MT5 just now.{% else %}Last synced {{ account.last_synced_at|date:"j M Y H:i"|default:"never" }}.{% endif %}</p>
+  </div>
+  <div class="card">
+    <h2>Open positions ({{ o.positions|length }})</h2>
+    {% if o.positions %}
+    <table class="grid"><thead><tr><th>Ticket</th><th>Symbol</th><th>Side</th><th class="r">Lots</th><th class="r">Open</th><th class="r">Current</th><th class="r">Swap</th><th class="r">P/L</th></tr></thead>
+      {% for p in o.positions %}<tr><td>{{ p.ticket }}</td><td>{{ p.symbol }}</td><td>{{ p.side }}</td><td class="r">{{ p.volume_lots|floatformat:2 }}</td><td class="r">{{ p.price_open }}</td><td class="r">{{ p.price_current }}</td><td class="r">{{ p.swap|floatformat:2 }}</td><td class="r {% if p.profit < 0 %}bad{% else %}ok{% endif %}">{{ p.profit|floatformat:2 }}</td></tr>{% endfor %}
+    </table>
+    {% else %}<p class="muted">None.</p>{% endif %}
+  </div>
+</div>
+<div class="card" style="margin-top:12px">
+  <h2>Recent deals (MT5, last 30 days)</h2>
+  {% if o.deals %}
+  <div class="table-wrap"><table class="grid"><thead><tr><th>Ticket</th><th>Time</th><th>Type</th><th>Symbol</th><th class="r">Lots</th><th class="r">Price</th><th class="r">Swap</th><th class="r">Commission</th><th class="r">Profit / amount</th><th>Comment</th></tr></thead>
+    {% for d in o.deals|slice:":100" %}<tr><td>{{ d.ticket }}</td><td class="muted small nowrap">{{ d.time|date:"j M H:i" }}</td>
+      <td>{% if d.action == 0 %}buy{% elif d.action == 1 %}sell{% elif d.action == 2 %}balance{% elif d.action == 3 %}credit{% elif d.action == 6 %}bonus{% else %}other ({{ d.action }}){% endif %}{% if d.action < 2 %}{% if d.entry == 0 %} in{% elif d.entry == 1 %} out{% elif d.entry == 2 %} in/out{% else %} out by{% endif %}{% endif %}</td>
+      <td>{{ d.symbol }}</td><td class="r">{% if d.action < 2 %}{{ d.volume_lots|floatformat:2 }}{% endif %}</td><td class="r">{% if d.price %}{{ d.price }}{% endif %}</td>
+      <td class="r">{{ d.swap|floatformat:2 }}</td><td class="r">{{ d.commission|floatformat:2 }}</td><td class="r {% if d.profit < 0 %}bad{% elif d.profit > 0 %}ok{% endif %}">{{ d.profit|floatformat:2 }}</td><td class="muted small">{{ d.comment }}</td></tr>{% endfor %}
+  </table></div>
+  {% else %}<p class="muted">No deals in the last 30 days.</p>{% endif %}
+</div>

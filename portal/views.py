@@ -32,7 +32,17 @@ def dashboard(request):
     kind_labels = dict(GroupMapping.Kind.choices)
     by_product = mappings.filter(product__isnull=False).values("product__name").annotate(
         n=Count("id"), accounts=Sum("group__account_count")).order_by("product__sort_order")
+    from django.db.models import Sum as _Sum
+    from clients.models import Client, Transaction
+    finance = {
+        "clients": Client.objects.count(),
+        "kyc_pending": Client.objects.filter(kyc_status="pending").count(),
+        "tx_pending": Transaction.objects.filter(status="pending").count(),
+        "deposits": Transaction.objects.filter(type="deposit", status="completed").aggregate(s=_Sum("amount"))["s"] or 0,
+        "withdrawals": Transaction.objects.filter(type="withdrawal", status="completed").aggregate(s=_Sum("amount"))["s"] or 0,
+    }
     return render(request, "portal/dashboard.html", {
+        "finance": finance,
         "stats": stats,
         "by_kind": [(kind_labels.get(r["kind"], r["kind"]), r["n"]) for r in by_kind],
         "by_product": by_product,

@@ -66,7 +66,7 @@
   <table class="grid">
     <thead><tr><th>Login</th><th>Type</th><th>Group</th><th>Product</th><th>Leverage</th><th class="r">Balance</th><th class="r">Equity</th><th>Synced</th><th>Backend</th><th>Opened</th><th></th></tr></thead>
     {% for a in accounts %}<tr>
-      <td><strong>{{ a.login }}</strong></td><td>{{ a.get_kind_display }}</td><td class="small">{{ a.group.name }}</td><td>{{ a.product|default:"-" }}</td><td>1:{{ a.leverage }}</td>
+      <td><a href="{% url 'staff_account_detail' a.pk %}"><strong>{{ a.login }}</strong></a></td><td>{{ a.get_kind_display }}</td><td class="small">{{ a.group.name }}</td><td>{{ a.product|default:"-" }}</td><td>1:{{ a.leverage }}</td>
       <td class="r">{{ a.last_balance|floatformat:2|default:"-" }}</td><td class="r">{{ a.last_equity|floatformat:2|default:"-" }}</td>
       <td class="muted small">{{ a.last_synced_at|date:"j M H:i"|default:"never" }}</td><td>{{ a.backend }}</td>
       <td class="muted small">{{ a.created_at|date:"j M Y" }} {% if a.created_by %}by {{ a.created_by }}{% else %}by client{% endif %}</td>
@@ -76,6 +76,28 @@
       </td></tr>{% endfor %}
   </table>
   {% else %}<p class="muted">No accounts.</p>{% endif %}
+</div>
+
+<div class="cols" style="margin-top:12px">
+  <div class="card">
+    <h2>Post a deposit, withdrawal, credit or bonus</h2>
+    {% if accounts %}
+    <p class="muted small">Executes on MT5 immediately and is recorded as a completed transaction. Use this for money that has arrived by bank transfer or for manual corrections.</p>
+    <form method="post" action="{% url 'staff_post_transaction' client.pk %}" class="stack" onsubmit="return confirm('Execute this balance operation on MT5 now?');">{% csrf_token %}
+      <label>Account {{ money_form.account }}</label>
+      <div class="two"><label>Type {{ money_form.type }}</label><label>Amount (USD) {{ money_form.amount }}</label></div>
+      <div class="two"><label>Method {{ money_form.method }}</label><label>Reference {{ money_form.reference }}</label></div>
+      <label>Note {{ money_form.note }}</label>
+      <button class="primary">Execute on MT5</button>
+    </form>
+    {% else %}<p class="muted">No accounts yet.</p>{% endif %}
+  </div>
+  <div class="card">
+    <h2>Recent transactions</h2>
+    {% if transactions %}<table class="plain small">{% for t in transactions %}<tr><td class="muted nowrap">{{ t.requested_at|date:"j M H:i" }}</td><td>{{ t.account.login }}</td><td>{{ t.get_type_display }}</td><td class="r">{{ t.signed_amount|floatformat:2 }}</td><td><span class="tag {% if t.status == 'completed' %}ok-tag{% elif t.status == 'pending' %}warn{% else %}bad{% endif %}">{{ t.get_status_display }}</span></td><td class="muted">{{ t.mt5_deal|default:"" }}</td></tr>{% endfor %}</table>
+    <p><a href="{% url 'staff_transactions' %}?status=pending">Open the approval queue</a></p>
+    {% else %}<p class="muted">None.</p>{% endif %}
+  </div>
 </div>
 
 <div class="card" style="margin-top:12px">

@@ -46,6 +46,7 @@ class GroupSummary:
     demo_leverage: int | None
     margin_call: float | None
     margin_stop_out: float | None
+    permissions_flags: int | None
     account_count: int
     accounts_sampled: int
     balance_total: float
@@ -193,6 +194,7 @@ def run_probe(
                 demo_leverage=_attr(grp, "DemoLeverage"),
                 margin_call=_attr(grp, "MarginCall"),
                 margin_stop_out=_attr(grp, "MarginStopOut"),
+                permissions_flags=_attr(grp, "PermissionsFlags"),
                 account_count=len(logins),
                 accounts_sampled=0,
                 balance_total=0.0,

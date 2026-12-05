@@ -2,7 +2,7 @@
 
 This file is written by `python -m mt5_probe` on every run. Do not edit by hand.
 
-- Last run (UTC): 2026-12-05T12:59:16Z
+- Last run (UTC): 2026-12-05T13:23:04Z
 - Status: **VERIFIED**
 - Probe version: 0.1.0
 
@@ -18,9 +18,9 @@ The probe uses the official MetaQuotes **MT5 Manager API for Python** (pip packa
 
 ## What the server returned
 
-- Server time: 1796482687
+- Server time: 1796484126
 - Groups: 239
-- Accounts (all groups): 335
+- Accounts (all groups): 336
 
 | Group | Currency | Accounts | Sampled | Balance total | Equity total | Open positions |
 |---|---|---:|---:|---:|---:|---:|
@@ -120,7 +120,7 @@ The probe uses the official MetaQuotes **MT5 Manager API for Python** (pip packa
 | `real\BB\S\BB-A\BB-OR-USD-A` | USD | 0 | 0 | 0.00 | 0.00 | 0 |
 | `real\BB\S\BB-A\BB-BK-USD-A` | USD | 0 | 0 | 0.00 | 0.00 | 0 |
 | `real\BB\S\BB-A\BB-RD-USD-A` | USD | 0 | 0 | 0.00 | 0.00 | 0 |
-| `real\B\Std\STG_test` | USD | 0 | 0 | 0.00 | 0.00 | 0 |
+| `real\B\Std\STG_test` | USD | 1 | 1 | 0.00 | 0.00 | 0 |
 | `real\MX\MX-B\MX-STD-NETT-USD-A` | USD | 0 | 0 | 0.00 | 0.00 | 0 |
 | `real\B\Std\STG-HG-USD` | USD | 1 | 1 | 1,688.86 | 31,688.86 | 0 |
 | `real\MX\AMPM\MX-AMPM-USD-B` | USD | 3 | 3 | -157.30 | 309,842.70 | 0 |

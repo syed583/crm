@@ -125,6 +125,8 @@ def client_detail(request, pk):
         "doc_statuses": KYCDocument.Status.choices,
         "creds": creds,
         "fake_backend": using_fake_backend(),
+        "money_form": StaffTransactionForm(client=client, prefix="tx"),
+        "transactions": client.transactions.select_related("account")[:20],
     })
 
 
@@ -136,3 +138,84 @@ def document_download(request, pk):
         return FileResponse(doc.file.open("rb"), as_attachment=False, filename=doc.original_name or doc.file.name)
     except FileNotFoundError:
         raise Http404("File missing on disk")
+
+
+# ---------------------------------------------------------------- transactions
+
+from decimal import Decimal  # noqa: E402
+
+from django.db.models import Sum  # noqa: E402
+
+from .forms import ReviewTransactionForm, StaffTransactionForm  # noqa: E402
+from .models import Transaction  # noqa: E402
+from .services import account_overview, execute_transaction, reject_transaction, staff_post_transaction  # noqa: E402
+
+
+@staff_required
+def transactions(request):
+    status = request.GET.get("status", "pending")
+    qs = Transaction.objects.select_related("client__user", "account", "requested_by", "reviewed_by")
+    if status:
+        qs = qs.filter(status=status)
+    totals = {
+        "deposits": Transaction.objects.filter(type="deposit", status="completed").aggregate(s=Sum("amount"))["s"] or 0,
+        "withdrawals": Transaction.objects.filter(type="withdrawal", status="completed").aggregate(s=Sum("amount"))["s"] or 0,
+        "pending": Transaction.objects.filter(status="pending").count(),
+    }
+    return render(request, "staff/transactions.html", {
+        "rows": qs[:200], "status": status, "statuses": Transaction.Status.choices, "totals": totals,
+        "review_form": ReviewTransactionForm(),
+    })
+
+
+@staff_required
+@require_POST
+def transaction_review(request, pk):
+    tx = get_object_or_404(Transaction, pk=pk)
+    form = ReviewTransactionForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Invalid decision.")
+        return redirect(request.POST.get("next") or "staff_transactions")
+    try:
+        if form.cleaned_data["decision"] == "approve":
+            execute_transaction(tx, actor=request.user, note=form.cleaned_data["note"], request=request)
+            messages.success(request, f"{tx.get_type_display()} of {tx.amount:.2f} {tx.currency} executed on MT5 (deal {tx.mt5_deal}). "
+                             f"Balance now {tx.balance_after:.2f}.")
+        else:
+            reject_transaction(tx, actor=request.user, note=form.cleaned_data["note"], request=request)
+            messages.success(request, "Transaction rejected.")
+    except AccountRuleError as exc:
+        messages.error(request, str(exc))
+    except ManagerServiceError as exc:
+        messages.error(request, f"MT5 refused it, transaction marked failed: {exc}")
+    return redirect(request.POST.get("next") or "staff_transactions")
+
+
+@staff_required
+@require_POST
+def staff_post(request, pk):
+    client = get_object_or_404(Client, pk=pk)
+    form = StaffTransactionForm(request.POST, client=client, prefix="tx")
+    if form.is_valid():
+        d = form.cleaned_data
+        try:
+            tx = staff_post_transaction(d["account"], d["type"], Decimal(d["amount"]), method=d["method"],
+                                        reference=d["reference"], note=d["note"], actor=request.user, request=request)
+            messages.success(request, f"{tx.get_type_display()} of {tx.amount:.2f} {tx.currency} executed (MT5 deal {tx.mt5_deal}). "
+                             f"Balance now {tx.balance_after:.2f}.")
+        except AccountRuleError as exc:
+            messages.error(request, str(exc))
+        except ManagerServiceError as exc:
+            messages.error(request, f"MT5 refused it, transaction marked failed: {exc}")
+    else:
+        messages.error(request, f"Check the form: {form.errors.as_text()}")
+    return redirect("staff_client_detail", pk=pk)
+
+
+@staff_required
+def staff_account_detail(request, pk):
+    account = get_object_or_404(TradingAccount.objects.select_related("client__user", "group", "product"), pk=pk)
+    overview = account_overview(account)
+    return render(request, "staff/account_detail.html", {
+        "account": account, "o": overview, "transactions": account.transactions.all()[:100],
+    })

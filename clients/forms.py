@@ -1,3 +1,4 @@
+from decimal import Decimal
 from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import UserCreationForm
@@ -111,3 +112,36 @@ class DocumentReviewForm(forms.Form):
 class ClientFilterForm(forms.Form):
     q = forms.CharField(required=False, widget=forms.TextInput(attrs={"placeholder": "name, email, username or MT5 login"}))
     kyc = forms.ChoiceField(required=False, choices=[("", "Any KYC status")] + list(Client.KYC.choices))
+
+
+class RequestTransactionForm(forms.Form):
+    account = forms.ModelChoiceField(queryset=TradingAccount.objects.none(), empty_label=None)
+    type = forms.ChoiceField(choices=[("deposit", "Deposit"), ("withdrawal", "Withdrawal")])
+    amount = forms.DecimalField(min_value=1, max_digits=14, decimal_places=2)
+    method = forms.ChoiceField(choices=[(v, l) for v, l in __import__("clients.models", fromlist=["Transaction"]).Transaction.Method.choices if v != "internal"])
+    reference = forms.CharField(max_length=120, required=False, help_text="Bank or payment reference, if you have one")
+    note = forms.CharField(max_length=255, required=False, widget=forms.TextInput(attrs={"placeholder": "optional note"}))
+
+    def __init__(self, *args, client, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["account"].queryset = client.accounts.filter(kind="live", status="active")
+        self.fields["account"].label_from_instance = lambda a: f"{a.login} ({a.product or a.group.short_name}, 1:{a.leverage})"
+
+
+class StaffTransactionForm(forms.Form):
+    account = forms.ModelChoiceField(queryset=TradingAccount.objects.none(), empty_label=None)
+    type = forms.ChoiceField(choices=__import__("clients.models", fromlist=["Transaction"]).Transaction.Type.choices)
+    amount = forms.DecimalField(min_value=Decimal("0.01"), max_digits=14, decimal_places=2)
+    method = forms.ChoiceField(choices=__import__("clients.models", fromlist=["Transaction"]).Transaction.Method.choices, initial="internal")
+    reference = forms.CharField(max_length=120, required=False)
+    note = forms.CharField(max_length=255, required=False)
+
+    def __init__(self, *args, client, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["account"].queryset = client.accounts.filter(status="active")
+        self.fields["account"].label_from_instance = lambda a: f"{a.login} ({a.get_kind_display()}, {a.product or a.group.short_name})"
+
+
+class ReviewTransactionForm(forms.Form):
+    decision = forms.ChoiceField(choices=[("approve", "Approve and execute on MT5"), ("reject", "Reject")])
+    note = forms.CharField(max_length=255, required=False)

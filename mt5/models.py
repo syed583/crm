@@ -50,6 +50,7 @@ class MT5Group(models.Model):
     demo_leverage = models.PositiveIntegerField(null=True, blank=True)
     margin_call = models.FloatField(null=True, blank=True)
     margin_stop_out = models.FloatField(null=True, blank=True)
+    permissions_flags = models.IntegerField(null=True, blank=True, help_text="MT5 group permission bits; bit 2 = clients may connect")
     account_count = models.PositiveIntegerField(default=0)
     open_positions = models.PositiveIntegerField(default=0)
     balance_total = models.FloatField(default=0.0, help_text="Sum over sampled accounts at import time")
@@ -64,6 +65,15 @@ class MT5Group(models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+    PERMISSION_ENABLE_CONNECTION = 2
+
+    @property
+    def connection_enabled(self) -> bool | None:
+        """True/False from the group's permission flags, None if unknown (old import)."""
+        if self.permissions_flags is None:
+            return None
+        return bool(self.permissions_flags & self.PERMISSION_ENABLE_CONNECTION)
 
     @property
     def path_parts(self) -> list[str]:
@@ -161,6 +171,7 @@ class ImportRun(models.Model):
     account_count = models.PositiveIntegerField(default=0)
     new_groups = models.PositiveIntegerField(default=0)
     message = models.TextField(blank=True)
+    server_name = models.CharField(max_length=120, blank=True, help_text="Name the MT5 server reports, shown to clients")
     ran_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
 
     class Meta:

@@ -150,12 +150,75 @@ def log(action: str, *, actor=None, client=None, account=None, detail: str = "",
     return AuditLog.objects.create(actor=actor, client=client, account=account, action=action, detail=detail[:255], ip=ip)
 
 
+# every permission-flag value (bits 0..9) that lacks bit 2 (Enable connection)
+NO_CONNECTION_FLAG_VALUES = [f for f in range(0, 1024) if not f & 2]
+
+
 def openable_mappings(kind: str):
     """Group mappings a new account of this kind may be created in (set on the Group mapping page)."""
     return (GroupMapping.objects.filter(kind=kind, open_for_new_accounts=True, group__present_in_last_import=True)
+            .exclude(group__permissions_flags__in=NO_CONNECTION_FLAG_VALUES)  # groups whose clients cannot connect
             .select_related("group", "product", "default_leverage")
             .order_by("product__sort_order", "group__name"))
 
 
 def active_leverages():
     return LeverageOption.objects.filter(active=True)
+
+
+class Transaction(models.Model):
+    """A money movement on a trading account: requested by the client or posted by staff, executed on MT5 when approved."""
+
+    class Type(models.TextChoices):
+        DEPOSIT = "deposit", "Deposit"
+        WITHDRAWAL = "withdrawal", "Withdrawal"
+        CREDIT_IN = "credit_in", "Credit (add)"
+        CREDIT_OUT = "credit_out", "Credit (remove)"
+        BONUS = "bonus", "Bonus"
+        ADJUSTMENT = "adjustment", "Correction"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending approval"
+        COMPLETED = "completed", "Completed"
+        REJECTED = "rejected", "Rejected"
+        FAILED = "failed", "Failed on MT5"
+
+    class Method(models.TextChoices):
+        BANK = "bank", "Bank transfer"
+        CARD = "card", "Card"
+        CRYPTO = "crypto", "Crypto"
+        INTERNAL = "internal", "Internal / manual"
+        OTHER = "other", "Other"
+
+    client = models.ForeignKey(Client, on_delete=models.PROTECT, related_name="transactions")
+    account = models.ForeignKey(TradingAccount, on_delete=models.PROTECT, related_name="transactions")
+    type = models.CharField(max_length=12, choices=Type.choices)
+    amount = models.DecimalField(max_digits=14, decimal_places=2, help_text="Always positive; the type gives the direction")
+    currency = models.CharField(max_length=8, default="USD")
+    method = models.CharField(max_length=10, choices=Method.choices, default=Method.BANK)
+    reference = models.CharField(max_length=120, blank=True, help_text="Bank / payment reference")
+    client_note = models.CharField(max_length=255, blank=True)
+    staff_note = models.CharField(max_length=255, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    requested_at = models.DateTimeField(auto_now_add=True)
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    mt5_deal = models.BigIntegerField(null=True, blank=True, help_text="MT5 deal ticket once executed")
+    mt5_error = models.CharField(max_length=255, blank=True)
+    balance_after = models.FloatField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-requested_at"]
+
+    def __str__(self) -> str:
+        return f"{self.get_type_display()} {self.amount} {self.currency} on {self.account_id} ({self.status})"
+
+    @property
+    def signed_amount(self) -> float:
+        amt = float(self.amount)
+        return -amt if self.type in (self.Type.WITHDRAWAL, self.Type.CREDIT_OUT) else amt
+
+    @property
+    def is_money(self) -> bool:
+        return self.type in (self.Type.DEPOSIT, self.Type.WITHDRAWAL)

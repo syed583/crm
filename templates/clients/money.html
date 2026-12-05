@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Deposit / Withdraw - Forex CRM{% endblock %}
+{% block content %}
+<h1>Deposit and withdraw</h1>
+<div class="cols">
+  <div class="card">
+    <h2>New request</h2>
+    {% if has_live %}
+    <p class="muted small">Requests are checked by our team before the money is credited to or taken from your trading account. Withdrawals need approved KYC and cannot exceed your balance.</p>
+    <form method="post" class="stack">{% csrf_token %}
+      <label>Account {{ form.account }}{{ form.account.errors }}</label>
+      <div class="two"><label>Type {{ form.type }}{{ form.type.errors }}</label><label>Amount (USD) {{ form.amount }}{{ form.amount.errors }}</label></div>
+      <div class="two"><label>Method {{ form.method }}{{ form.method.errors }}</label><label>Reference {{ form.reference }}{{ form.reference.errors }}</label></div>
+      <label>Note {{ form.note }}</label>
+      <button class="primary">Send request</button>
+    </form>
+    {% else %}<p class="muted">Open a live account first.</p>{% endif %}
+  </div>
+  <div class="card">
+    <h2>Your transactions</h2>
+    {% if transactions %}
+    <table class="grid">
+      <thead><tr><th>Date</th><th>Account</th><th>Type</th><th class="r">Amount</th><th>Method</th><th>Status</th><th>Note</th></tr></thead>
+      {% for t in transactions %}<tr>
+        <td class="muted small nowrap">{{ t.requested_at|date:"j M Y H:i" }}</td><td>{{ t.account.login }}</td><td>{{ t.get_type_display }}</td>
+        <td class="r">{{ t.signed_amount|floatformat:2 }} {{ t.currency }}</td><td>{{ t.get_method_display }}</td>
+        <td><span class="tag {% if t.status == 'completed' %}ok-tag{% elif t.status == 'pending' %}warn{% else %}bad{% endif %}">{{ t.get_status_display }}</span></td>
+        <td class="muted small">{{ t.staff_note|default:t.client_note }}</td></tr>{% endfor %}
+    </table>
+    {% else %}<p class="muted">No transactions yet.</p>{% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Account {{ account.login }} - Forex CRM{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <h1>Account {{ account.login }} <span class="tag ok-tag">{{ account.get_kind_display }}</span></h1>
+  <p class="muted">{{ account.product|default:account.group.short_name }} &middot; 1:{{ account.leverage }} &middot; {{ account.currency }} &middot; server <code>{{ server_name }}</code>{% if server_address %} ({{ server_address }}){% endif %} &middot; your currency: {{ national_currency }}</p>
+</div><div><a class="btn" href="{% url 'client_home' %}">Back</a> <a class="btn primary" href="{% url 'client_money' %}">Deposit / withdraw</a></div></div>
+{% include "clients/_account_overview.html" %}
+<div class="card" style="margin-top:12px">
+  <h2>Deposit and withdrawal requests</h2>
+  {% if transactions %}<table class="plain">{% for t in transactions %}<tr><td class="muted small">{{ t.requested_at|date:"j M Y H:i" }}</td><td>{{ t.get_type_display }}</td><td class="r">{{ t.signed_amount|floatformat:2 }}</td><td>{{ t.get_status_display }}</td><td class="muted small">{{ t.staff_note|default:t.client_note }}</td></tr>{% endfor %}</table>
+  {% else %}<p class="muted">None.</p>{% endif %}
+</div>
+{% endblock %}

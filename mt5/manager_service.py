@@ -42,6 +42,43 @@ class AccountState:
     credit: float
     margin: float
     margin_free: float
+    profit: float = 0.0
+
+
+@dataclass
+class PositionInfo:
+    ticket: int
+    symbol: str
+    side: str          # buy / sell
+    volume_lots: float
+    price_open: float
+    price_current: float
+    profit: float
+    swap: float
+    opened_at: int     # unix time
+
+
+@dataclass
+class DealInfo:
+    ticket: int
+    time: int
+    action: int        # 0 buy, 1 sell, 2 balance, 3 credit, 4 charge, 5 correction, 6 bonus, 7 commission
+    entry: int         # 0 in, 1 out, 2 inout, 3 out by
+    symbol: str
+    volume_lots: float
+    price: float
+    profit: float
+    swap: float
+    commission: float
+    comment: str
+
+
+# MT5 deal actions used for money movements
+DEAL_BALANCE = 2
+DEAL_CREDIT = 3
+DEAL_CHARGE = 4
+DEAL_CORRECTION = 5
+DEAL_BONUS = 6
 
 
 def generate_password(length: int = 12) -> str:
@@ -75,6 +112,16 @@ class ManagerService:
     def account_state(self, login: int) -> AccountState:
         raise NotImplementedError
 
+    def balance_operation(self, login: int, amount: float, action: int, comment: str) -> int:
+        """Deposit (positive) or withdraw (negative) money, credit or bonus. Returns the MT5 deal ticket."""
+        raise NotImplementedError
+
+    def positions(self, login: int) -> list[PositionInfo]:
+        raise NotImplementedError
+
+    def deals(self, login: int, from_ts: int, to_ts: int) -> list[DealInfo]:
+        raise NotImplementedError
+
     def close(self) -> None:
         pass
 
@@ -83,6 +130,7 @@ class ManagerService:
 
 _FAKE_ACCOUNTS: dict[int, dict] = {}
 _FAKE_NEXT_LOGIN = [900001]
+_FAKE_NEXT_DEAL = [5000000]
 
 
 class FakeManagerService(ManagerService):
@@ -93,7 +141,7 @@ class FakeManagerService(ManagerService):
         _FAKE_NEXT_LOGIN[0] += 1
         master, investor = generate_password(), generate_password()
         _FAKE_ACCOUNTS[login] = {"name": name, "email": email, "group": group, "leverage": leverage,
-                                 "balance": 0.0, "credit": 0.0}
+                                 "balance": 0.0, "credit": 0.0, "deals": []}
         return AccountCreated(login=login, master_password=master, investor_password=investor,
                               group=group, leverage=leverage)
 
@@ -103,9 +151,30 @@ class FakeManagerService(ManagerService):
         return generate_password()
 
     def account_state(self, login: int) -> AccountState:
-        acc = _FAKE_ACCOUNTS.get(login, {"balance": 0.0, "credit": 0.0})
-        return AccountState(balance=acc["balance"], equity=acc["balance"], credit=acc["credit"], margin=0.0,
-                            margin_free=acc["balance"])
+        acc = _FAKE_ACCOUNTS.setdefault(login, {"balance": 0.0, "credit": 0.0, "deals": []})
+        return AccountState(balance=acc["balance"], equity=acc["balance"] + acc["credit"], credit=acc["credit"],
+                            margin=0.0, margin_free=acc["balance"] + acc["credit"])
+
+    def balance_operation(self, login: int, amount: float, action: int, comment: str) -> int:
+        acc = _FAKE_ACCOUNTS.setdefault(login, {"balance": 0.0, "credit": 0.0, "deals": []})
+        if action == DEAL_BALANCE and acc["balance"] + amount < 0:
+            raise ManagerServiceError("Not enough money (fake backend)")
+        if action in (DEAL_BALANCE, DEAL_BONUS, DEAL_CHARGE, DEAL_CORRECTION):
+            acc["balance"] = round(acc["balance"] + amount, 2)
+        elif action == DEAL_CREDIT:
+            acc["credit"] = round(acc["credit"] + amount, 2)
+        _FAKE_NEXT_DEAL[0] += 1
+        import time
+        acc["deals"].append(DealInfo(ticket=_FAKE_NEXT_DEAL[0], time=int(time.time()), action=action, entry=0, symbol="",
+                                     volume_lots=0.0, price=0.0, profit=amount, swap=0.0, commission=0.0, comment=comment))
+        return _FAKE_NEXT_DEAL[0]
+
+    def positions(self, login: int) -> list[PositionInfo]:
+        return []
+
+    def deals(self, login: int, from_ts: int, to_ts: int) -> list[DealInfo]:
+        acc = _FAKE_ACCOUNTS.get(login, {"deals": []})
+        return [d for d in acc.get("deals", []) if from_ts <= d.time <= to_ts]
 
 
 # ---------------------------------------------------------------- live backend
@@ -182,7 +251,50 @@ class LiveManagerService(ManagerService):
             raise ManagerServiceError(f"MT5 returned no account data for {login}: " + self._last_error())
         g = lambda n: float(getattr(acc, n, 0.0) or 0.0)
         return AccountState(balance=g("Balance"), equity=g("Equity"), credit=g("Credit"), margin=g("Margin"),
-                            margin_free=g("MarginFree"))
+                            margin_free=g("MarginFree"), profit=g("Profit"))
+
+    def balance_operation(self, login: int, amount: float, action: int, comment: str) -> int:
+        result = self.manager.DealerBalance(int(login), float(amount), int(action), comment[:32])
+        if result is False or result is None:
+            raise ManagerServiceError("MT5 refused the balance operation: " + self._last_error())
+        # the SDK returns the deal ticket (int) or an object carrying it
+        if isinstance(result, bool):
+            return 0
+        if isinstance(result, int):
+            return int(result)
+        return int(getattr(result, "Deal", 0) or 0)
+
+    def positions(self, login: int) -> list[PositionInfo]:
+        rows = self.manager.PositionRequest(int(login))
+        if rows is False or rows is None:
+            return []
+        out = []
+        for p in rows:
+            vol = float(getattr(p, "VolumeExt", 0) or getattr(p, "Volume", 0) or 0)
+            vol_lots = vol / 100000000.0 if getattr(p, "VolumeExt", None) else vol / 10000.0
+            out.append(PositionInfo(
+                ticket=int(getattr(p, "Position", 0)), symbol=str(getattr(p, "Symbol", "")),
+                side="buy" if int(getattr(p, "Action", 0)) == 0 else "sell", volume_lots=vol_lots,
+                price_open=float(getattr(p, "PriceOpen", 0) or 0), price_current=float(getattr(p, "PriceCurrent", 0) or 0),
+                profit=float(getattr(p, "Profit", 0) or 0), swap=float(getattr(p, "Storage", 0) or 0),
+                opened_at=int(getattr(p, "TimeCreate", 0) or 0)))
+        return out
+
+    def deals(self, login: int, from_ts: int, to_ts: int) -> list[DealInfo]:
+        rows = self.manager.DealRequest(int(login), int(from_ts), int(to_ts))
+        if rows is False or rows is None:
+            return []
+        out = []
+        for d in rows:
+            vol = float(getattr(d, "VolumeExt", 0) or getattr(d, "Volume", 0) or 0)
+            vol_lots = vol / 100000000.0 if getattr(d, "VolumeExt", None) else vol / 10000.0
+            out.append(DealInfo(
+                ticket=int(getattr(d, "Deal", 0)), time=int(getattr(d, "Time", 0) or 0),
+                action=int(getattr(d, "Action", 0)), entry=int(getattr(d, "Entry", 0) or 0),
+                symbol=str(getattr(d, "Symbol", "")), volume_lots=vol_lots, price=float(getattr(d, "Price", 0) or 0),
+                profit=float(getattr(d, "Profit", 0) or 0), swap=float(getattr(d, "Storage", 0) or 0),
+                commission=float(getattr(d, "Commission", 0) or 0), comment=str(getattr(d, "Comment", ""))))
+        return out
 
 
 def using_fake_backend() -> bool:

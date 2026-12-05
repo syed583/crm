@@ -33,7 +33,7 @@
       <tr class="{% if not form.instance.is_mapped %}unmapped{% endif %}{% if form.errors %} has-error{% endif %}">
         <td class="name">{{ form.id }}
           <span class="path">{% for part in group.path_parts %}{% if not forloop.last %}{{ part }} &rsaquo; {% endif %}{% endfor %}</span><strong>{{ group.short_name }}</strong>
-          {% if not group.present_in_last_import %}<span class="tag bad">gone</span>{% endif %}
+          {% if not group.present_in_last_import %}<span class="tag bad">gone</span>{% endif %}{% if group.connection_enabled is False %}<span class="tag bad" title="Group permission Enable connection is off on the MT5 server: accounts here cannot log in">no login</span>{% endif %}
         </td>
         <td class="r">{{ group.account_count }}</td>
         <td class="r">{{ group.open_positions }}</td>

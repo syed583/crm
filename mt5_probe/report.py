@@ -53,6 +53,7 @@ def _json_text(sdk, result, failure, missing_env, run_at) -> str:
         "failure": failure,
         "read_only_methods_used": list(READ_ONLY_METHODS),
         "server_time": result.server_time if result else None,
+        "server_name": result.network_server if result else None,
         "group_count": len(result.groups) if result else 0,
         "total_accounts": result.total_accounts if result else 0,
         "groups": [asdict(g) for g in result.groups] if result else [],

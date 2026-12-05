@@ -56,11 +56,11 @@ class FakeManagerAPI:
         self.calls.append("GroupRequestArray")
         return [
             FakeGroup(Group=GOLD, Currency="USD", Company="Acme", DemoLeverage=100,
-                      MarginCall=100.0, MarginStopOut=50.0),
+                      MarginCall=100.0, MarginStopOut=50.0, PermissionsFlags=2),
             FakeGroup(Group=DEMO, Currency="USD", Company="Acme", DemoLeverage=500,
-                      MarginCall=100.0, MarginStopOut=50.0),
+                      MarginCall=100.0, MarginStopOut=50.0, PermissionsFlags=2),
             FakeGroup(Group=EUR, Currency="EUR", Company="Acme", DemoLeverage=100,
-                      MarginCall=100.0, MarginStopOut=50.0),
+                      MarginCall=100.0, MarginStopOut=50.0, PermissionsFlags=2),
         ]
 
     def UserRequestByGroup(self, group):

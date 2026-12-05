@@ -13,6 +13,15 @@
   <div class="tile {% if stats.non_usd %}warn{% endif %}"><div class="num">{{ stats.non_usd }}</div><div class="lbl">Groups not in USD</div></div>
 </div>
 
+<h2 style="margin-top:6px">Clients and money</h2>
+<div class="tiles">
+  <div class="tile"><div class="num">{{ finance.clients }}</div><div class="lbl"><a href="{% url 'staff_clients' %}">Clients</a></div></div>
+  <div class="tile {% if finance.kyc_pending %}warn{% endif %}"><div class="num">{{ finance.kyc_pending }}</div><div class="lbl"><a href="{% url 'staff_kyc_queue' %}">KYC waiting for review</a></div></div>
+  <div class="tile {% if finance.tx_pending %}warn{% endif %}"><div class="num">{{ finance.tx_pending }}</div><div class="lbl"><a href="{% url 'staff_transactions' %}">Deposits / withdrawals to approve</a></div></div>
+  <div class="tile"><div class="num">{{ finance.deposits|floatformat:2 }}</div><div class="lbl">Deposits completed (USD)</div></div>
+  <div class="tile"><div class="num">{{ finance.withdrawals|floatformat:2 }}</div><div class="lbl">Withdrawals completed (USD)</div></div>
+</div>
+
 <div class="cols">
   <div class="card">
     <h2>Groups by kind</h2>

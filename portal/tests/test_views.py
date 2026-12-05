@@ -58,6 +58,16 @@ class PortalViewTests(TestCase):
         self.assertTrue(mapping.is_mapped)
         self.assertEqual(mapping.updated_by, self.user)
 
+    def test_bulk_apply_to_filter(self):
+        r = self.client.post(reverse("group_mapping") + "?q=real", {"bulk": "1", "bulk_book": "B", "bulk_kind": "live"}, follow=True)
+        self.assertContains(r, "Applied to")
+        real = GroupMapping.objects.filter(group__name__icontains="real")
+        self.assertTrue(real.exists())
+        self.assertTrue(all(m.book == "B" and m.kind == "live" for m in real))
+        self.assertFalse(GroupMapping.objects.filter(group__name__icontains="demo", book="B").exists())
+        r = self.client.post(reverse("group_mapping"), {"bulk": "1"}, follow=True)
+        self.assertContains(r, "Choose at least one value")
+
     def test_settings_pages_render(self):
         for name in ("leverage_settings", "product_settings"):
             self.assertEqual(self.client.get(reverse(name)).status_code, 200)

@@ -102,6 +102,28 @@ def group_mapping(request):
     page_ids = list(qs.values_list("pk", flat=True)[(page - 1) * PAGE_SIZE: page * PAGE_SIZE])
     page_qs = qs.filter(pk__in=page_ids)
 
+    if request.method == "POST" and request.POST.get("bulk") == "1":
+        # apply one or more values to every group in the current filter (all pages), leaving blank fields untouched
+        changes = {}
+        if request.POST.get("bulk_kind"):
+            changes["kind"] = request.POST["bulk_kind"]
+        if request.POST.get("bulk_book") in ("A", "B", "mixed", "none"):
+            changes["book"] = "" if request.POST["bulk_book"] == "none" else request.POST["bulk_book"]
+        if request.POST.get("bulk_product"):
+            changes["product_id"] = None if request.POST["bulk_product"] == "none" else int(request.POST["bulk_product"])
+        if request.POST.get("bulk_open") in ("yes", "no"):
+            changes["open_for_new_accounts"] = request.POST["bulk_open"] == "yes"
+        if request.POST.get("bulk_leverage"):
+            changes["default_leverage_id"] = None if request.POST["bulk_leverage"] == "none" else int(request.POST["bulk_leverage"])
+        if not changes:
+            messages.error(request, "Choose at least one value to apply.")
+        else:
+            n = qs.update(updated_by=request.user, **changes)
+            from clients.models import log
+            log("group_mapping_bulk", actor=request.user, request=request, detail=f"{n} groups: {changes} (filter {request.GET.urlencode()})")
+            messages.success(request, f"Applied to {n} group(s): " + ", ".join(f"{k}={v}" for k, v in changes.items()))
+        return redirect(request.get_full_path())
+
     if request.method == "POST":
         formset = GroupMappingFormSet(request.POST, queryset=page_qs)
         if formset.is_valid():
@@ -133,6 +155,10 @@ def group_mapping(request):
         "base_query": query.urlencode(),
         "last_import": ImportRun.objects.filter(ok=True).first(),
         "json_path": Path(settings.MT5_GROUPS_JSON).name,
+        "products": ProductTier.objects.filter(active=True),
+        "leverages": LeverageOption.objects.filter(active=True),
+        "kinds": GroupMapping.Kind.choices,
+        "filtered_accounts": sum(m.group.account_count for m in qs),
     })
 
 

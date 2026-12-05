@@ -87,6 +87,13 @@ class BooksTests(TestCase):
         self.m.refresh_from_db()
         self.assertEqual(self.m.book, "A")
 
+    def test_summary_page(self):
+        r = self.client.get(reverse("summary"))
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.context["totals"]["profit"], 150.0)
+        self.assertEqual(r.context["rows"][0]["symbol"], "EURUSD")
+        self.assertIn(self.m.group.name, [g for g, v in r.context["rows"][0]["groups"]])
+
     def test_client_reconcile_action(self):
         r = self.client.post(reverse("staff_client_detail", args=[self.c.pk]), {"action": "reconcile"}, follow=True)
         rows = r.context["reconcile"]

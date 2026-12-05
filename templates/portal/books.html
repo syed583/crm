@@ -2,7 +2,7 @@
 {% block title %}Books live{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Books and LP, live</h1><p class="muted">Read from MT5 now. Left: client positions passed to the liquidity provider and the LP accounts that carry the hedge. Right: client positions the broker holds, with the broker's live P/L (the opposite of those clients' floating P/L).</p></div>
-<div><a class="btn" href="{% url 'books_live' %}">Refresh</a> <a class="btn" href="{% url 'book_check' %}">Book check</a> <a class="btn" href="{% url 'live_pnl' %}">Live P/L</a></div></div>
+<div><a class="btn" href="{% url 'books_live' %}">Refresh</a> <a class="btn" href="{% url 'summary' %}">Summary (as in Manager)</a> <a class="btn" href="{% url 'book_check' %}">Book check</a> <a class="btn" href="{% url 'live_pnl' %}">Live P/L</a></div></div>
 {% if error %}<div class="msg error">{{ error }}</div>{% endif %}
 
 <div class="cols books-split">

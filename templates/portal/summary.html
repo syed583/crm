@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Summary (as in MT5 Manager){% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Summary, per symbol <span class="muted small">laid out like the MT5 Manager "Summary" tab</span></h1>
+<p class="muted">Every open client position on the server, grouped by symbol. <strong>Profit</strong> is the Manager's "Profit" column; <strong>Profit full</strong> adds swap, the Manager's "Profit full". Open the Summary tab in MT5 Manager next to this page: the symbols and figures should match row by row. A row that is missing in the Manager means the manager login used there cannot see the groups listed for that symbol.</p></div>
+<div><a class="btn" href="{% url 'summary' %}">Refresh</a> <a class="btn" href="{% url 'books_live' %}">Books</a> <a class="btn" href="{% url 'live_pnl' %}">Live P/L</a></div></div>
+{% if error %}<div class="msg error">{{ error }}</div>{% endif %}
+<div class="tiles">
+  <div class="tile"><div class="num">{{ totals.positions }}</div><div class="lbl">Client positions ({{ accounts }} accounts)</div></div>
+  <div class="tile"><div class="num">{{ totals.net|floatformat:2 }}</div><div class="lbl">Net lots (buy {{ totals.buy|floatformat:2 }}, sell {{ totals.sell|floatformat:2 }})</div></div>
+  <div class="tile"><div class="num {% if totals.profit < 0 %}bad{% else %}ok{% endif %}">{{ totals.profit|floatformat:2 }}</div><div class="lbl">Profit (Manager: "Profit")</div></div>
+  <div class="tile"><div class="num {% if totals.full < 0 %}bad{% else %}ok{% endif %}">{{ totals.full|floatformat:2 }}</div><div class="lbl">Profit full (profit + swap {{ totals.swap|floatformat:2 }})</div></div>
+</div>
+<div class="table-wrap"><table class="grid"><thead><tr><th>Symbol</th><th class="r">Positions</th><th class="r">Accounts</th><th class="r">Buy lots</th><th class="r">Sell lots</th><th class="r">Net lots</th><th class="r">Profit</th><th class="r">Swap</th><th class="r">Profit full</th><th>Groups (profit)</th></tr></thead>
+{% for r in rows %}<tr><td><strong>{{ r.symbol }}</strong></td><td class="r">{{ r.positions }}</td><td class="r">{{ r.accounts }}</td><td class="r">{{ r.buy }}</td><td class="r">{{ r.sell }}</td><td class="r"><strong>{{ r.net }}</strong></td>
+  <td class="r {% if r.profit < 0 %}bad{% else %}ok{% endif %}"><strong>{{ r.profit|floatformat:2 }}</strong></td><td class="r">{{ r.swap|floatformat:2 }}</td><td class="r {% if r.full < 0 %}bad{% else %}ok{% endif %}">{{ r.full|floatformat:2 }}</td>
+  <td class="small">{% for g, v in r.groups %}<div>{{ g }}: <span class="{% if v < 0 %}bad{% else %}ok{% endif %}">{{ v|floatformat:2 }}</span></div>{% endfor %}</td></tr>
+{% empty %}<tr><td colspan="10" class="muted">No open positions.</td></tr>{% endfor %}
+<tr><td><strong>Total</strong></td><td class="r"><strong>{{ totals.positions }}</strong></td><td class="r">{{ accounts }}</td><td class="r">{{ totals.buy }}</td><td class="r">{{ totals.sell }}</td><td class="r"><strong>{{ totals.net }}</strong></td><td class="r"><strong>{{ totals.profit|floatformat:2 }}</strong></td><td class="r">{{ totals.swap|floatformat:2 }}</td><td class="r"><strong>{{ totals.full|floatformat:2 }}</strong></td><td></td></tr>
+</table></div>
+{% endblock %}

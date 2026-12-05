@@ -33,6 +33,18 @@ def register(request):
     if request.method == "POST" and form.is_valid():
         user = form.save()
         log("client_registered", actor=user, client=user.client, request=request)
+        try:  # the client also appears in the sales pipeline
+            from sales.services import create_lead
+            c = user.client
+            lead, _ = create_lead({"first_name": user.first_name, "last_name": user.last_name, "email": user.email, "phone": c.phone,
+                                   "country": c.country, "language": c.language, "preferred_channel": c.preferred_channel,
+                                   "consent_call": c.consent_call, "consent_email": c.consent_email, "consent_whatsapp": c.consent_whatsapp,
+                                   "source": "self registration", "client": c}, actor=user, source="self registration")
+            if lead.owner_id and not c.owner_id:
+                c.owner = lead.owner
+                c.save(update_fields=["owner"])
+        except Exception:
+            pass
         login(request, user)
         messages.success(request, "Welcome. Next step: complete KYC, or open a demo account right away.")
         return redirect("client_home")
@@ -118,10 +130,24 @@ def open_account_view(request, kind):
     })
 
 
+def _needs_2fa(request) -> bool:
+    """Password reveals need an authenticator (PRD 5A.6). Returns True when the user must set one up first."""
+    if not getattr(settings, "CRM_REQUIRE_2FA", True):
+        return False
+    tf = getattr(request.user, "twofactor", None)
+    if tf is None or not tf.enabled:
+        request.session["otp_next"] = request.get_full_path()
+        messages.info(request, "Set up an authenticator app first. MT5 passwords are only shown behind two-factor authentication.")
+        return True
+    return False
+
+
 @client_required
 def account_created(request, pk):
     """Shows the MT5 login and passwords exactly once, then forgets them."""
     account = get_object_or_404(TradingAccount, pk=pk, client=request.client)
+    if _needs_2fa(request):
+        return redirect("twofactor_setup")
     creds = request.session.pop(ONE_TIME_KEY, None)
     if not creds or creds.get("account_id") != account.pk:
         messages.info(request, "The passwords were shown once already. Use Reset password if you need new ones.")
@@ -136,6 +162,8 @@ def account_created(request, pk):
 @require_POST
 def account_reset_password(request, pk):
     account = get_object_or_404(TradingAccount, pk=pk, client=request.client)
+    if _needs_2fa(request):
+        return redirect("twofactor_setup")
     investor = request.POST.get("which") == "investor"
     try:
         new = reset_password(account, actor=request.user, request=request, investor=investor)

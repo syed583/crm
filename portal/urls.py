@@ -1,7 +1,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
 
-from . import views
+from . import reports, views
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
@@ -9,6 +9,9 @@ urlpatterns = [
     path("settings/leverage/", views.leverage_settings, name="leverage_settings"),
     path("settings/products/", views.product_settings, name="product_settings"),
     path("settings/import/", views.run_import, name="run_import"),
+    path("reports/", reports.reports, name="reports"),
+    path("reports/money.csv", reports.money_csv, name="money_csv"),
+    path("reports/volume/", reports.volume_by_book, name="volume_by_book"),
     path("login/", auth_views.LoginView.as_view(template_name="registration/login.html"), name="login"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
 ]

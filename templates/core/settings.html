@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+<p class="muted">Branding and tenant settings. Server connection values (MT5, SMTP) live in <code>.env</code> on the server, never here.</p>
+<div class="cols">
+<form method="post" class="card stack">{% csrf_token %}
+  <h2>Branding</h2>
+  <label>Company name <input type="text" name="company_name" value="{{ vals.company_name }}"></label>
+  <label>Brand colour <input type="text" name="brand_colour" value="{{ vals.brand_colour }}" placeholder="#0f5fd6"></label>
+  <label>Logo URL <input type="text" name="logo_url" value="{{ vals.logo_url }}" placeholder="https://..."></label>
+  <label>Support email <input type="text" name="support_email" value="{{ vals.support_email }}"></label>
+  <h2>Leads</h2>
+  <label>Lead capture API key <input type="text" name="lead_api_key" value="{{ vals.lead_api_key }}" placeholder="leave empty to disable the web-form API"></label>
+  <p class="muted small">Web forms post JSON to <code>/api/leads/</code> with header <code>X-API-Key</code>. Fields: first_name, last_name, email, phone, country, language, source, utm_source, utm_medium, utm_campaign, landing_page.</p>
+  <h2>Compliance</h2>
+  <label>KYC and transaction retention (years) <input type="text" name="kyc_retention_years" value="{{ vals.kyc_retention_years }}"></label>
+  <label>Warn when a KYC document expires within (days) <input type="text" name="kyc_expiry_alert_days" value="{{ vals.kyc_expiry_alert_days }}"></label>
+  <button class="primary">Save</button>
+</form>
+<div class="card">
+  <h2>More settings</h2>
+  <ul>
+    <li><a href="{% url 'staff_users' %}">Staff users and roles</a></li>
+    <li><a href="{% url 'pipeline_settings' %}">Pipeline stages</a></li>
+    <li><a href="{% url 'templates_settings' %}">Email and WhatsApp templates</a></li>
+    <li><a href="{% url 'scoring_settings' %}">Lead scoring rules</a></li>
+    <li><a href="{% url 'assignment_settings' %}">Lead auto-assignment</a></li>
+    <li><a href="{% url 'product_settings' %}">Products</a> and <a href="{% url 'leverage_settings' %}">leverage</a></li>
+    <li><a href="{% url 'group_mapping' %}">MT5 group mapping</a></li>
+    <li><a href="{% url 'admin:index' %}">Django admin</a> (everything else)</li>
+  </ul>
+</div>
+</div>
+{% endblock %}

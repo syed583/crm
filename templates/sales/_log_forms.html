@@ -1,0 +1,17 @@
+<div class="cols">
+  <form method="post" action="{{ log_action }}" class="card stack">{% csrf_token %}<input type="hidden" name="action" value="activity">
+    <h2>Log a call, email, WhatsApp or note</h2>
+    <div class="two"><label>Type {{ activity_form.type }}</label><label>Direction {{ activity_form.direction }}</label></div>
+    <label>Subject {{ activity_form.subject }}</label>
+    <label>Details {{ activity_form.body }}</label>
+    <div class="two"><label>Outcome {{ activity_form.outcome }}</label><label>Call duration (seconds) {{ activity_form.duration_sec }}</label></div>
+    <button class="primary">Log it</button>
+  </form>
+  <form method="post" action="{{ log_action }}" class="card stack">{% csrf_token %}<input type="hidden" name="action" value="task">
+    <h2>Follow-up task</h2>
+    <label>What {{ task_form.title }}</label>
+    <div class="two"><label>Due {{ task_form.due_at }}</label><label>Assigned to {{ task_form.assigned_to }}</label></div>
+    <button>Add task</button>
+    {% if tasks %}<h3>Open tasks</h3><table class="plain small">{% for t in tasks %}<tr><td class="{% if t.overdue %}bad{% endif %}">{{ t.due_at|date:"j M H:i" }}</td><td>{{ t.title }}</td><td>{{ t.assigned_to|default:"-" }}</td><td><form method="post" action="{% url 'task_done' t.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="small-btn">Done</button></form></td></tr>{% endfor %}</table>{% endif %}
+  </form>
+</div>

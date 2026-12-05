@@ -1,0 +1,13 @@
+<div class="card">
+  <h2>Contact</h2>
+  <p>
+    {% if phone %}<a class="btn" href="tel:{{ phone }}">Call {{ phone }}</a> <a class="btn" href="https://wa.me/{{ phone_digits }}" target="_blank" rel="noopener">WhatsApp</a>{% endif %}
+    {% if email %}<a class="btn" href="mailto:{{ email }}">Email {{ email }}</a>{% endif %}
+  </p>
+  <p class="muted small">Consent: calls {% if consent_call %}yes{% else %}<span class="bad">no</span>{% endif %}, email {% if consent_email %}yes{% else %}<span class="bad">no</span>{% endif %}, WhatsApp {% if consent_whatsapp %}yes{% else %}<span class="bad">no</span>{% endif %}. Calling with recording needs the telephony decision in PRD section 8; until then calls are logged by hand.</p>
+  {% if templates %}<h3>Templates</h3>
+  {% for r in templates %}<details><summary>{{ r.t }}{% if r.t.channel == 'whatsapp' and not r.t.approved %} <span class="tag warn">not approved</span>{% endif %}</summary>
+    {% if r.subject %}<p><strong>{{ r.subject }}</strong></p>{% endif %}<pre class="small" style="white-space:pre-wrap">{{ r.body }}</pre>
+    {% if r.t.channel == 'whatsapp' and phone_digits %}<a class="btn small-btn" href="https://wa.me/{{ phone_digits }}?text={{ r.body|urlencode }}" target="_blank" rel="noopener">Open in WhatsApp</a>{% elif r.t.channel == 'email' and email %}<a class="btn small-btn" href="mailto:{{ email }}?subject={{ r.subject|urlencode }}&body={{ r.body|urlencode }}">Open in email</a>{% endif %}
+  </details>{% endfor %}{% endif %}
+</div>

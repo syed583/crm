@@ -3,27 +3,34 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}Forex CRM{% endblock %}</title>
+<title>{% block title %}{{ brand.company_name }}{% endblock %}</title>
 <link rel="stylesheet" href="{% static 'css/app.css' %}">
+<style>:root { --brand: {{ brand.brand_colour|default:"#0f5fd6" }}; }</style>
 </head>
 <body>
 <header class="topbar">
-  <a class="brand" href="{% url 'dashboard' %}">Forex CRM</a>
+  <a class="brand" href="{% url 'post_login' %}">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt="" style="height:26px;vertical-align:middle;margin-right:6px">{% endif %}{{ brand.company_name }}</a>
   <nav>
     {% if user.is_authenticated and user.is_staff %}
-    <a href="{% url 'dashboard' %}" class="{% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">Dashboard</a>
-    <a href="{% url 'staff_clients' %}" class="{% if request.resolver_match.url_name == 'staff_clients' or request.resolver_match.url_name == 'staff_client_detail' %}active{% endif %}">Clients</a>
-    <a href="{% url 'staff_kyc_queue' %}" class="{% if request.resolver_match.url_name == 'staff_kyc_queue' %}active{% endif %}">KYC queue</a>
-    <a href="{% url 'staff_transactions' %}" class="{% if request.resolver_match.url_name == 'staff_transactions' %}active{% endif %}">Transactions</a>
-    <a href="{% url 'staff_mt5_check' %}" class="{% if request.resolver_match.url_name == 'staff_mt5_check' or request.resolver_match.url_name == 'staff_mt5_reconcile' %}active{% endif %}">MT5 check</a>
-    <a href="{% url 'group_mapping' %}" class="{% if request.resolver_match.url_name == 'group_mapping' %}active{% endif %}">Group mapping</a>
-    <a href="{% url 'product_settings' %}" class="{% if request.resolver_match.url_name == 'product_settings' %}active{% endif %}">Products</a>
-    <a href="{% url 'leverage_settings' %}" class="{% if request.resolver_match.url_name == 'leverage_settings' %}active{% endif %}">Leverage</a>
-    <a href="{% url 'admin:index' %}">Admin</a>
+    {% with n=request.resolver_match.url_name %}
+    <a href="{% url 'dashboard' %}" class="{% if n == 'dashboard' %}active{% endif %}">Dashboard</a>
+    <a href="{% url 'leads' %}" class="{% if n == 'leads' or n == 'kanban' or n == 'lead_detail' or n == 'lead_new' or n == 'lead_import' %}active{% endif %}">Leads</a>
+    <a href="{% url 'tasks' %}" class="{% if n == 'tasks' %}active{% endif %}">Tasks</a>
+    <a href="{% url 'staff_clients' %}" class="{% if n == 'staff_clients' or n == 'staff_client_detail' or n == 'staff_account_detail' %}active{% endif %}">Clients</a>
+    <a href="{% url 'staff_kyc_queue' %}" class="{% if n == 'staff_kyc_queue' %}active{% endif %}">KYC</a>
+    <a href="{% url 'staff_transactions' %}" class="{% if n == 'staff_transactions' %}active{% endif %}">Money</a>
+    <a href="{% url 'staff_tickets' %}" class="{% if n == 'staff_tickets' or n == 'staff_ticket' %}active{% endif %}">Support</a>
+    <a href="{% url 'reports' %}" class="{% if n == 'reports' or n == 'volume_by_book' %}active{% endif %}">Reports</a>
+    {% if can_money %}<a href="{% url 'staff_mt5_check' %}" class="{% if n == 'staff_mt5_check' or n == 'staff_mt5_reconcile' %}active{% endif %}">MT5</a>
+    <a href="{% url 'group_mapping' %}" class="{% if n == 'group_mapping' %}active{% endif %}">Groups</a>{% endif %}
+    {% if is_owner %}<a href="{% url 'settings_general' %}" class="{% if n == 'settings_general' or n == 'staff_users' or n == 'product_settings' or n == 'leverage_settings' or n == 'pipeline_settings' or n == 'templates_settings' or n == 'scoring_settings' or n == 'assignment_settings' %}active{% endif %}">Settings</a>{% endif %}
+    {% endwith %}
     {% elif user.is_authenticated %}
     <a href="{% url 'client_home' %}" class="{% if request.resolver_match.url_name == 'client_home' %}active{% endif %}">My accounts</a>
     <a href="{% url 'client_money' %}" class="{% if request.resolver_match.url_name == 'client_money' %}active{% endif %}">Deposit / Withdraw</a>
     <a href="{% url 'client_kyc' %}" class="{% if request.resolver_match.url_name == 'client_kyc' %}active{% endif %}">Verification (KYC)</a>
+    <a href="{% url 'client_tickets' %}" class="{% if request.resolver_match.url_name == 'client_tickets' or request.resolver_match.url_name == 'client_ticket' %}active{% endif %}">Support</a>
+    <a href="{% url 'twofactor_setup' %}" class="{% if request.resolver_match.url_name == 'twofactor_setup' %}active{% endif %}">Security</a>
     {% endif %}
   </nav>
   <div class="user">
@@ -39,6 +46,6 @@
   {% endif %}
   {% block content %}{% endblock %}
 </main>
-<footer>Phase 1 build. Groups are read from the MT5 server and never typed in. Credentials live only in the server environment.</footer>
+<footer>{{ brand.company_name }} CRM. Groups are read from the MT5 server and never typed in. Credentials live only in the server environment.</footer>
 </body>
 </html>

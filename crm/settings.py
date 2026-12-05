@@ -45,6 +45,9 @@ INSTALLED_APPS = [
     'mt5',
     'portal',
     'clients',
+    'core',
+    'sales',
+    'support',
 ]
 
 MIDDLEWARE = [
@@ -54,6 +57,8 @@ MIDDLEWARE = [
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
+    'core.middleware.StaffIPAllowlistMiddleware',
+    'core.middleware.TwoFactorMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
@@ -69,6 +74,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'core.context_processors.crm',
             ],
         },
     },
@@ -151,3 +157,29 @@ CRM_MT5_FAKE = os.environ.get('CRM_MT5_FAKE', '0')
 # The server name clients type into the MT5 terminal (shown with their login details).
 CRM_MT5_SERVER_NAME = os.environ.get('CRM_MT5_SERVER_NAME', '')  # empty = use the name from the last live sync
 CRM_MT5_SERVER_ADDRESS = os.environ.get('CRM_MT5_SERVER_ADDRESS', '')  # optional host:port clients may type into the terminal
+
+# Sessions: expire after CRM_SESSION_HOURS (default 8) and when the browser closes (PRD 7 session timeout).
+SESSION_COOKIE_AGE = int(os.environ.get('CRM_SESSION_HOURS', '8')) * 3600
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+SESSION_SAVE_EVERY_REQUEST = True
+CSRF_COOKIE_HTTPONLY = True
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = 'DENY'
+if not DEBUG:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_SSL_REDIRECT = os.environ.get('CRM_SSL_REDIRECT', '1') == '1'
+
+# Email (SMTP). Without CRM_SMTP_HOST, mails are written to the console.
+if os.environ.get('CRM_SMTP_HOST'):
+    MAILERS = {'default': {'BACKEND': 'django.core.mail.backends.smtp.EmailBackend', 'OPTIONS': {
+        'host': os.environ['CRM_SMTP_HOST'], 'port': int(os.environ.get('CRM_SMTP_PORT', '587')),
+        'username': os.environ.get('CRM_SMTP_USER', ''), 'password': os.environ.get('CRM_SMTP_PASSWORD', ''),
+        'use_tls': os.environ.get('CRM_SMTP_TLS', '1') == '1'}}}
+else:
+    MAILERS = {'default': {'BACKEND': 'django.core.mail.backends.console.EmailBackend'}}
+DEFAULT_FROM_EMAIL = os.environ.get('CRM_FROM_EMAIL', 'crm@localhost')
+
+# Two-factor: set to 0 only in automated tests
+import sys
+CRM_REQUIRE_2FA = os.environ.get('CRM_REQUIRE_2FA', '1') == '1' and 'test' not in sys.argv

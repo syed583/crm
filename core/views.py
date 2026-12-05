@@ -1,0 +1,114 @@
+"""Two-factor setup and verification, tenant settings, staff users and roles."""
+
+from django.contrib import messages
+from django.contrib.auth import get_user_model
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import Group
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from clients.models import log
+
+from . import totp
+from .decorators import role_required
+from .models import ROLE_OWNER, ROLES, Setting, TwoFactor, ensure_roles, user_roles
+
+User = get_user_model()
+
+
+@login_required
+def twofactor_setup(request):
+    tf, _ = TwoFactor.objects.get_or_create(user=request.user, defaults={"secret": totp.new_secret()})
+    if tf.enabled and request.method == "GET" and not request.GET.get("reset"):
+        return render(request, "core/twofactor_setup.html", {"tf": tf, "already": True})
+    if request.GET.get("reset") and tf.enabled:
+        if not request.session.get("otp_verified"):
+            return redirect("twofactor_verify")
+        tf.secret, tf.confirmed_at, tf.last_used_counter = totp.new_secret(), None, 0
+        tf.save()
+    if request.method == "POST":
+        counter = totp.verify(tf.secret, request.POST.get("code", ""))
+        if counter is None:
+            messages.error(request, "That code did not match. Check the clock on your phone and try again.")
+        else:
+            tf.confirmed_at, tf.last_used_counter = timezone.now(), counter
+            tf.save()
+            request.session["otp_verified"] = True
+            log("twofactor_enabled", actor=request.user, client=getattr(request.user, "client", None), request=request)
+            messages.success(request, "Two-factor authentication is on.")
+            return redirect(request.session.pop("otp_next", None) or "post_login")
+    issuer = Setting.get("company_name") or "Forex CRM"
+    url = totp.otpauth_url(tf.secret, request.user.username, issuer)
+    return render(request, "core/twofactor_setup.html", {
+        "tf": tf, "secret": tf.secret, "qr": totp.qr_svg(url), "required": request.GET.get("required") or request.user.is_staff,
+    })
+
+
+@login_required
+def twofactor_verify(request):
+    tf = getattr(request.user, "twofactor", None)
+    if tf is None or not tf.enabled:
+        return redirect("twofactor_setup")
+    if request.method == "POST":
+        counter = totp.verify(tf.secret, request.POST.get("code", ""), last_counter=tf.last_used_counter)
+        if counter is None:
+            log("twofactor_failed", actor=request.user, request=request)
+            messages.error(request, "Wrong or already used code.")
+        else:
+            tf.last_used_counter = counter
+            tf.save(update_fields=["last_used_counter"])
+            request.session["otp_verified"] = True
+            return redirect(request.session.pop("otp_next", None) or "post_login")
+    return render(request, "core/twofactor_verify.html")
+
+
+@role_required(ROLE_OWNER)
+def settings_general(request):
+    keys = ["company_name", "brand_colour", "logo_url", "support_email", "lead_api_key", "kyc_retention_years", "kyc_expiry_alert_days"]
+    if request.method == "POST":
+        for k in keys:
+            Setting.set(k, request.POST.get(k, "").strip())
+        log("settings_changed", actor=request.user, request=request, detail=", ".join(keys))
+        messages.success(request, "Settings saved.")
+        return redirect("settings_general")
+    vals = Setting.all_values()
+    return render(request, "core/settings.html", {"vals": vals, "keys": keys})
+
+
+@role_required(ROLE_OWNER)
+def staff_users(request):
+    ensure_roles()
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "create":
+            username = request.POST.get("username", "").strip()
+            email = request.POST.get("email", "").strip()
+            if not username or User.objects.filter(username=username).exists():
+                messages.error(request, "Choose a username that is not in use.")
+            else:
+                import secrets
+                temp = secrets.token_urlsafe(10)
+                u = User.objects.create_user(username=username, email=email, password=temp, is_staff=True,
+                                             first_name=request.POST.get("first_name", ""), last_name=request.POST.get("last_name", ""))
+                u.groups.add(Group.objects.get(name=request.POST.get("role", "Sales")))
+                log("staff_created", actor=request.user, request=request, detail=f"{username} as {request.POST.get('role')}")
+                request.session["new_staff_password"] = {"username": username, "password": temp}
+                messages.success(request, f"Staff user {username} created. The temporary password is shown once below.")
+        elif action == "roles":
+            u = get_object_or_404(User, pk=request.POST.get("user_id"), is_staff=True)
+            wanted = set(request.POST.getlist("roles")) & set(ROLES)
+            u.groups.set(Group.objects.filter(name__in=wanted))
+            u.is_active = request.POST.get("active") == "on"
+            u.save(update_fields=["is_active"])
+            log("staff_roles_changed", actor=request.user, request=request, detail=f"{u.username}: {', '.join(sorted(wanted))}, active={u.is_active}")
+            messages.success(request, f"Roles for {u.username} saved.")
+        elif action == "reset_2fa":
+            u = get_object_or_404(User, pk=request.POST.get("user_id"))
+            TwoFactor.objects.filter(user=u).delete()
+            log("twofactor_reset_by_owner", actor=request.user, request=request, detail=u.username)
+            messages.success(request, f"2FA reset for {u.username}; they will set it up again at next login.")
+        return redirect("staff_users")
+    users = User.objects.filter(is_staff=True).prefetch_related("groups").order_by("username")
+    rows = [{"user": u, "roles": user_roles(u), "tf": getattr(u, "twofactor", None)} for u in users]
+    return render(request, "core/users.html", {"rows": rows, "all_roles": ROLES, "new_pw": request.session.pop("new_staff_password", None)})

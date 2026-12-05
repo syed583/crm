@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Pipeline{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Pipeline</h1><p class="muted">Change a card's stage with its dropdown.</p></div><div><a class="btn" href="{% url 'leads' %}">List</a> <a class="btn primary" href="{% url 'lead_new' %}">New lead</a></div></div>
+<form method="get" class="filters">{{ form.q }} {{ form.owner }} {{ form.source }} <label class="small">{{ form.mine }} mine</label> <button>Filter</button></form>
+<div class="kanban">
+{% for stage, cards in columns %}
+  <div class="col"><h3>{{ stage }} <span class="muted">({{ cards|length }})</span></h3>
+  {% for l in cards %}<div class="kcard"><a class="name" href="{% url 'lead_detail' l.pk %}">{{ l }}</a> <span class="score {% if l.score >= 30 %}hot{% endif %}">{{ l.score }}</span>
+    <div class="sub">{{ l.country }} {% if l.owner %}&middot; {{ l.owner.username }}{% endif %} {% if l.source %}&middot; {{ l.source }}{% endif %}</div>
+    <form method="post" action="{% url 'lead_move' l.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><select name="stage" onchange="this.form.submit()">{% for s in stages %}<option value="{{ s.pk }}" {% if s.pk == l.stage_id %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></form>
+  </div>{% endfor %}</div>
+{% endfor %}
+</div>
+{% endblock %}

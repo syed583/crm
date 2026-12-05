@@ -21,6 +21,11 @@ class RegisterForm(UserCreationForm):
     country = forms.CharField(max_length=80)
     national_currency = forms.CharField(max_length=3, initial="USD", help_text="3-letter code, e.g. AED, INR, EUR")
     date_of_birth = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    language = forms.CharField(max_length=40, required=False)
+    preferred_channel = forms.ChoiceField(required=False, choices=[("", "No preference"), ("call", "Call"), ("email", "Email"), ("whatsapp", "WhatsApp")])
+    consent_email = forms.BooleanField(required=False, label="You may email me about offers")
+    consent_whatsapp = forms.BooleanField(required=False, label="You may message me on WhatsApp")
+    consent_call = forms.BooleanField(required=False, label="You may call me")
 
     class Meta(UserCreationForm.Meta):
         model = User
@@ -47,6 +52,11 @@ class RegisterForm(UserCreationForm):
                 country=self.cleaned_data["country"],
                 national_currency=self.cleaned_data["national_currency"],
                 date_of_birth=self.cleaned_data.get("date_of_birth"),
+                language=self.cleaned_data.get("language", ""),
+                preferred_channel=self.cleaned_data.get("preferred_channel", ""),
+                consent_email=self.cleaned_data.get("consent_email", False),
+                consent_whatsapp=self.cleaned_data.get("consent_whatsapp", False),
+                consent_call=self.cleaned_data.get("consent_call", False),
             )
         return user
 

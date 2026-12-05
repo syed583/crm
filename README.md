@@ -5,7 +5,7 @@ Standalone CRM for forex and futures brokers (lead to funded trader to retained 
 This is its own project. It is **not** part of the Tradgo / US-STOCKS repository and shares no code, database or server with it.
 
 - Planning document: `docs/PRD.md` (Phase 1 planning, 5 December 2026)
-- Status: build step 1 passed on 5 December 2026. The probe connected read-only to the live MT5 server and recorded 239 groups and 335 accounts (see `docs/STEP1_RESULT.md`)
+- Status: Phase 1 CRM built (see the sections below) and verified against the live MT5 server for account creation and balance operations. Multi-tenant, telephony, automatic KYC and payment webhooks are not built yet.
 - First build step (per PRD section 11): read-only MT5 Manager API connection, verified group list
 
 ## Rules for this repo
@@ -172,10 +172,30 @@ Staff page **MT5 check** (`/mt5/check/`). It shows what the CRM is connected to 
 
 Every account row on the client and account pages has a **Check on MT5** link to the same lookup. If an account exists on the server but is not visible in the MT5 Manager terminal, the page lists what to check: the terminal must be connected to the same server name, the account must be requested or its group selected, and the manager login used in the terminal must have rights to that group.
 
+### Sales, support, security and reports (rest of Phase 1)
+
+**Leads and pipeline** (`/leads/`, `/leads/kanban/`): leads with source and UTM fields, tags, consents, owner and score. Duplicate detection by email or phone digits (flagged, not blocked). Auto-assignment rules by country/language with round-robin (Settings). Configurable scoring rules. Pipeline stages are editable (seeded with New, Contacted, Qualified, KYC pending, Funded, Active, Dormant, Churned); "Funded" and "Active" require a completed deposit. Kanban and list views. Convert a lead to a client in one click. CSV import (`/leads/import/`) and a web-form API: `POST /api/leads/` with header `X-API-Key` (key set in Settings). Clients who register themselves appear in the pipeline automatically; KYC submission and the first deposit move their card.
+
+**Activities and tasks**: log calls (with outcome and duration), emails, WhatsApp messages, meetings and notes against a lead or client; click-to-call (`tel:`), click-to-WhatsApp and click-to-email links; email and WhatsApp templates with placeholders and an "approved" flag; follow-up tasks with due dates, a Tasks page (overdue, today, later) and dashboard counters. Call recording and local numbers wait for the telephony decision in PRD section 8.
+
+**Client 360** (staff client page): profile with language, time zone, preferred channel, marketing consents and owner; contact actions; log forms; KYC documents with expiry warnings; accounts; money; one merged timeline of activities, tasks, transactions and audit entries.
+
+**Support** (`/support/` for clients, `/support/staff/` for staff): tickets and live chat in one thread per conversation, polling every 5 seconds; internal staff notes hidden from the client; priorities, assignment, close and reopen; staff replies are emailed to the client when SMTP is configured (`CRM_SMTP_HOST`, `CRM_SMTP_PORT`, `CRM_SMTP_USER`, `CRM_SMTP_PASSWORD`, `CRM_FROM_EMAIL`).
+
+**Roles** (Settings, Staff users): Owner, Finance, Sales, Support. Owner and Finance approve money, see the MT5 pages, group mapping and the books/coverage reports. Sales and Support see clients, leads, tasks, support and the general reports only. Owner edits settings and staff.
+
+**Security**: staff logins require an authenticator app (TOTP, works with Google/Microsoft Authenticator, Authy, 1Password); clients need one before any MT5 password is shown or reset; one code cannot be replayed. Sessions expire after `CRM_SESSION_HOURS` (default 8) and on browser close. Optional staff IP allow-list with `CRM_STAFF_IP_ALLOWLIST=1.2.3.4,10.0.0.0/24`. Audit log of logins to MT5 data, money, KYC, settings and role changes. An Owner can reset a user's 2FA from the Staff users page. Set `CRM_REQUIRE_2FA=0` only for local experiments.
+
+**Reports** (`/reports/`): leads by source, conversion by stage, agent performance, funded clients per month, money in the period with CSV export, churn signals; for Owner/Finance also balances by book, coverage groups, largest groups, and closed volume per book read live from MT5 deal history.
+
+**Settings** (`/settings/general/`): company name, brand colour and logo (applied to every page), support email, lead API key, retention years and KYC expiry alert days; links to pipeline stages, templates, scoring, assignment, products, leverage and group mapping.
+
+**Not in this build**: multi-tenant data isolation and white-label domains, telephony (PRD 8 decision), automatic KYC checks (OCR, face match, liveness), payment-provider webhooks, affiliate/IB programme, calendar sync, multi-language UI. Each is a separate piece of work listed in the PRD phases.
+
 ### Tests
 
 ```powershell
 .venv\Scripts\python manage.py test
 ```
 
-Runs the probe, importer, settings-page and client-flow tests (37 in total, no server needed).
+Runs the probe, importer, settings-page and client-flow tests (48 in total, no server needed).

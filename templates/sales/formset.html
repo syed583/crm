@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1><p class="muted">{{ help_text }} Tick Delete to remove a row.</p>
+<form method="post" class="card">{% csrf_token %}{{ formset.management_form }}
+  <table class="grid"><thead><tr>{% for f in formset.empty_form.visible_fields %}<th>{{ f.label }}</th>{% endfor %}<th>Delete</th></tr></thead>
+  {% for f in formset %}<tr>{{ f.id }}{% for field in f.visible_fields %}{% if field.name != 'DELETE' %}<td>{{ field }}{{ field.errors }}</td>{% endif %}{% endfor %}<td class="c">{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td></tr>{% endfor %}
+  </table><button class="primary" style="margin-top:10px">Save</button></form>
+{% endblock %}

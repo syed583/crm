@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Reports</h1><p class="muted">Last {{ days }} days where a period applies.</p></div>
+<div><form method="get" class="filters"><select name="days" onchange="this.form.submit()"><option value="7" {% if days == 7 %}selected{% endif %}>7 days</option><option value="30" {% if days == 30 %}selected{% endif %}>30 days</option><option value="90" {% if days == 90 %}selected{% endif %}>90 days</option><option value="365" {% if days == 365 %}selected{% endif %}>365 days</option></select></form></div></div>
+<div class="cols">
+  <div class="card"><h2>Leads by source</h2><table class="plain">{% for r in leads_by_source %}<tr><td>{{ r.source|default:"unknown" }}</td><td class="r">{{ r.n }}</td></tr>{% empty %}<tr><td class="muted">No leads in the period.</td></tr>{% endfor %}</table></div>
+  <div class="card"><h2>Conversion by stage (all leads)</h2><table class="plain">{% for s, n, pct in by_stage %}<tr><td>{{ s }}</td><td class="r">{{ n }}</td><td class="r muted">{{ pct }}%</td></tr>{% endfor %}</table></div>
+  <div class="card"><h2>Agent performance</h2><table class="plain"><tr><th>Agent</th><th class="r">Leads</th><th class="r">Converted</th><th class="r">Activities</th><th class="r">Tasks done</th></tr>{% for name, a in agents %}<tr><td>{{ name }}</td><td class="r">{{ a.leads }}</td><td class="r">{{ a.converted }}</td><td class="r">{{ a.activities }}</td><td class="r">{{ a.tasks_done }}</td></tr>{% empty %}<tr><td class="muted">No data yet.</td></tr>{% endfor %}</table></div>
+  <div class="card"><h2>Funded clients per month</h2><table class="plain"><tr><th>Month</th><th class="r">Clients with a deposit</th><th class="r">Deposited</th></tr>{% for r in funded_per_month %}<tr><td>{{ r.m|date:"M Y" }}</td><td class="r">{{ r.clients }}</td><td class="r">{{ r.amount|floatformat:2 }}</td></tr>{% empty %}<tr><td class="muted">No deposits yet.</td></tr>{% endfor %}</table></div>
+  <div class="card"><h2>Money in the period</h2><table class="plain">{% for r in money %}<tr><td>{{ r.type }}</td><td class="r">{{ r.n }}</td><td class="r">{{ r.amount|floatformat:2 }}</td></tr>{% empty %}<tr><td class="muted">None.</td></tr>{% endfor %}</table>
+    {% if can_money %}<p><a class="btn" href="{% url 'money_csv' %}?days={{ days }}">Export CSV</a></p>{% endif %}</div>
+  <div class="card"><h2>Churn signals</h2><table class="plain"><tr><td>Clients with accounts but no sync/activity in the period</td><td class="r">{{ churn.dormant_clients }}</td></tr><tr><td>Registered clients without any account</td><td class="r">{{ churn.no_accounts }}</td></tr></table></div>
+</div>
+{% if can_money %}
+<h2 style="margin-top:18px">Books and coverage (Owner / Finance only)</h2>
+<div class="cols">
+  <div class="card"><h2>Balances by book (last sync)</h2><table class="plain"><tr><th>Book</th><th class="r">Groups</th><th class="r">Accounts</th><th class="r">Balance</th><th class="r">Equity</th></tr>{% for name, b in books %}<tr><td>{{ name }}</td><td class="r">{{ b.groups }}</td><td class="r">{{ b.accounts }}</td><td class="r">{{ b.balance|floatformat:2 }}</td><td class="r">{{ b.equity|floatformat:2 }}</td></tr>{% endfor %}</table>
+    <p class="muted small">Balance and equity come from the sampled accounts of the last live sync. <a href="{% url 'volume_by_book' %}?days={{ days }}">Closed volume per book (live, slower)</a>.</p></div>
+  <div class="card"><h2>Coverage accounts</h2>{% if coverage_groups %}<table class="plain"><tr><th>Group</th><th class="r">Accounts</th><th class="r">Balance</th><th class="r">Equity</th></tr>{% for g in coverage_groups %}<tr><td class="small">{{ g.name }}</td><td class="r">{{ g.account_count }}</td><td class="r">{{ g.balance_total|floatformat:2 }}</td><td class="r">{{ g.equity_total|floatformat:2 }}</td></tr>{% endfor %}</table>{% else %}<p class="muted">No group is mapped as Coverage / LP yet. Set the kind on the Group mapping page.</p>{% endif %}
+    <p class="muted small">PRD 5C: the coverage account is checked on the server and matched against CRM data. Compare these figures with the A-book equity above.</p></div>
+  <div class="card"><h2>Largest groups by equity</h2><table class="plain">{% for g in top_groups %}<tr><td class="small">{{ g.name }}</td><td class="r">{{ g.account_count }}</td><td class="r">{{ g.equity_total|floatformat:2 }}</td></tr>{% endfor %}</table></div>
+</div>
+{% endif %}
+{% endblock %}

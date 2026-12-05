@@ -13,6 +13,14 @@
   <div class="tile {% if stats.non_usd %}warn{% endif %}"><div class="num">{{ stats.non_usd }}</div><div class="lbl">Groups not in USD</div></div>
 </div>
 
+<h2 style="margin-top:6px">Your work today</h2>
+<div class="tiles">
+  <div class="tile"><div class="num">{{ work.new_leads_week }}</div><div class="lbl"><a href="{% url 'leads' %}">New leads this week</a></div></div>
+  <div class="tile {% if work.my_overdue %}warn{% endif %}"><div class="num">{{ work.my_overdue }}</div><div class="lbl"><a href="{% url 'tasks' %}">My overdue tasks</a></div></div>
+  <div class="tile"><div class="num">{{ work.my_today }}</div><div class="lbl"><a href="{% url 'tasks' %}">My tasks due today</a></div></div>
+  <div class="tile {% if work.tickets_waiting %}warn{% endif %}"><div class="num">{{ work.tickets_waiting }}</div><div class="lbl"><a href="{% url 'staff_tickets' %}?status=needs_reply">Support conversations needing a reply</a></div></div>
+  <div class="tile {% if work.docs_expiring %}warn{% endif %}"><div class="num">{{ work.docs_expiring }}</div><div class="lbl"><a href="{% url 'staff_clients' %}">KYC documents expiring soon</a></div></div>
+</div>
 <h2 style="margin-top:6px">Clients and money</h2>
 <div class="tiles">
   <div class="tile"><div class="num">{{ finance.clients }}</div><div class="lbl"><a href="{% url 'staff_clients' %}">Clients</a></div></div>

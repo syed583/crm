@@ -3,6 +3,7 @@
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from clients.tests import make_owner
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
@@ -23,7 +24,7 @@ class MoneyTests(TestCase):
         self.live = GroupMapping.objects.get(group__name=SAMPLE["groups"][0]["name"])
         self.live.product, self.live.kind, self.live.open_for_new_accounts = self.gold, "live", True
         self.live.save()
-        self.staff = get_user_model().objects.create_user("staff", password="s" * 12, is_staff=True)
+        self.staff = make_owner(get_user_model().objects.create_user("staff", password="s" * 12, is_staff=True))
         u = get_user_model().objects.create_user("alice", password="p" * 12, first_name="Alice", last_name="T", email="a@x.io")
         self.client_obj = Client.objects.create(user=u, country="AE", kyc_status=Client.KYC.APPROVED)
         self.account, _ = open_account(self.client_obj, self.live, self.lev, "live", actor=self.staff)

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Leads{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Leads</h1><p class="muted">{{ total }} lead{{ total|pluralize }}.</p></div>
+<div><a class="btn" href="{% url 'kanban' %}">Kanban</a> <a class="btn" href="{% url 'lead_import' %}">Import CSV</a> <a class="btn primary" href="{% url 'lead_new' %}">New lead</a></div></div>
+<form method="get" class="filters">{{ form.q }} {{ form.stage }} {{ form.owner }} {{ form.source }} <label class="small">{{ form.mine }} mine</label> <button>Filter</button> <a class="muted" href="{% url 'leads' %}">clear</a></form>
+<div class="table-wrap"><table class="grid"><thead><tr><th>Lead</th><th>Contact</th><th>Country</th><th>Source</th><th>Stage</th><th>Owner</th><th>Score</th><th>Last contact</th><th>Created</th></tr></thead>
+{% for l in leads %}<tr><td><a href="{% url 'lead_detail' l.pk %}"><strong>{{ l }}</strong></a>{% if l.duplicate_of %} <span class="tag warn" title="possible duplicate of #{{ l.duplicate_of.pk }}">dup?</span>{% endif %}{% if l.client %} <span class="tag ok-tag">client</span>{% endif %}</td>
+<td class="small">{{ l.email }}<br>{{ l.phone }}</td><td>{{ l.country }}</td><td>{{ l.source }}{% if l.utm_campaign %}<br><span class="muted small">{{ l.utm_campaign }}</span>{% endif %}</td><td>{{ l.stage }}</td><td>{{ l.owner|default:"-" }}</td><td><span class="score {% if l.score >= 30 %}hot{% endif %}">{{ l.score }}</span></td><td class="muted small">{{ l.last_contact_at|date:"j M"|default:"-" }}</td><td class="muted small">{{ l.created_at|date:"j M" }}</td></tr>
+{% empty %}<tr><td colspan="9" class="muted">No leads. <a href="{% url 'lead_new' %}">Add one</a>, <a href="{% url 'lead_import' %}">import a CSV</a>, or connect a web form to the API (Settings).</td></tr>{% endfor %}</table></div>
+{% endblock %}

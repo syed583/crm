@@ -2,6 +2,7 @@
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from clients.tests import make_owner
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
@@ -29,7 +30,7 @@ class ClientFlowTests(TestCase):
         demo.kind, demo.open_for_new_accounts = "demo", True
         demo.save()
         self.live, self.demo = live, demo
-        self.staff = get_user_model().objects.create_user("staff", password="s" * 12, is_staff=True)
+        self.staff = make_owner(get_user_model().objects.create_user("staff", password="s" * 12, is_staff=True))
 
     def register(self, username="alice"):
         r = self.client.post(reverse("register"), {

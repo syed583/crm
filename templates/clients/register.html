@@ -24,6 +24,13 @@
       <label>Your currency <span class="muted small">(shown next to USD)</span> {{ form.national_currency }}{{ form.national_currency.errors }}</label>
       <label>Date of birth {{ form.date_of_birth }}{{ form.date_of_birth.errors }}</label>
     </div>
+    <div class="two">
+      <label>Language {{ form.language }}</label>
+      <label>Preferred contact {{ form.preferred_channel }}</label>
+    </div>
+    <label class="check">{{ form.consent_email }} {{ form.consent_email.label }}</label>
+    <label class="check">{{ form.consent_whatsapp }} {{ form.consent_whatsapp.label }}</label>
+    <label class="check">{{ form.consent_call }} {{ form.consent_call.label }}</label>
     <button class="primary">Register</button>
   </form>
   <p class="muted" style="margin-top:14px">Already registered? <a href="{% url 'login' %}">Log in</a>.</p>

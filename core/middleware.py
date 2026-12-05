@@ -1,0 +1,71 @@
+"""Two-factor enforcement, session timeout and the optional staff IP allow-list (PRD 7)."""
+
+from __future__ import annotations
+
+import os
+
+from django.conf import settings
+from django.http import HttpResponseForbidden
+from django.shortcuts import redirect
+from django.urls import reverse
+
+EXEMPT_NAMES = {"login", "logout", "register", "twofactor_verify", "lead_capture_api", "healthz"}
+
+
+class TwoFactorMiddleware:
+    """Staff must set up an authenticator; anyone with one enabled must verify once per session.
+
+    The checks run in process_view, after URL resolution, so the page name is known."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        return self.get_response(request)
+
+    def process_view(self, request, view_func, view_args, view_kwargs):
+        if not getattr(settings, "CRM_REQUIRE_2FA", True):
+            return None
+        user = request.user
+        if not user.is_authenticated:
+            return None
+        match = getattr(request, "resolver_match", None)
+        name = match.url_name if match else ""
+        if request.path.startswith(("/static/", "/admin/login")) or name in EXEMPT_NAMES:
+            return None
+        tf = getattr(user, "twofactor", None)
+        if user.is_staff and (tf is None or not tf.enabled):
+            if name != "twofactor_setup":
+                return redirect(reverse("twofactor_setup") + "?required=1")
+            return None
+        if tf is not None and tf.enabled and not request.session.get("otp_verified"):
+            if name != "twofactor_verify":
+                request.session["otp_next"] = request.get_full_path()
+                return redirect("twofactor_verify")
+        return None
+
+
+class StaffIPAllowlistMiddleware:
+    """CRM_STAFF_IP_ALLOWLIST=1.2.3.4,5.6.7.0/24 restricts staff pages to those addresses. Empty = off."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+        raw = os.environ.get("CRM_STAFF_IP_ALLOWLIST", "")
+        import ipaddress
+        self.networks = []
+        for part in [p.strip() for p in raw.split(",") if p.strip()]:
+            try:
+                self.networks.append(ipaddress.ip_network(part, strict=False))
+            except ValueError:
+                pass
+
+    def __call__(self, request):
+        if self.networks and request.user.is_authenticated and request.user.is_staff:
+            import ipaddress
+            try:
+                ip = ipaddress.ip_address(request.META.get("REMOTE_ADDR", ""))
+            except ValueError:
+                return HttpResponseForbidden("Staff access is restricted by IP.")
+            if not any(ip in n for n in self.networks):
+                return HttpResponseForbidden("Staff access is restricted by IP.")
+        return self.get_response(request)

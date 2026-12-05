@@ -22,6 +22,17 @@ class Command(BaseCommand):
         for i, name in enumerate(("Silver", "Gold", "Platinum", "Diamond")):
             ProductTier.objects.get_or_create(name=name, defaults={"sort_order": i})
         self.stdout.write("Leverage options and product tiers seeded.")
+        from core.models import ROLE_OWNER, ensure_roles
+        from django.contrib.auth.models import Group
+        from sales.models import MessageTemplate, Stage
+        ensure_roles()
+        Stage.seed()
+        MessageTemplate.objects.get_or_create(channel="email", name="Welcome", defaults={
+            "subject": "Welcome to {company}", "approved": True,
+            "body": "Hi {first_name},\n\nThanks for registering with {company}. I am {agent}, your account manager. Reply to this email or message me any time.\n\nBest regards,\n{agent}"})
+        MessageTemplate.objects.get_or_create(channel="whatsapp", name="Intro", defaults={
+            "body": "Hi {first_name}, this is {agent} from {company}. Is now a good time for a quick call about your trading account?"})
+        self.stdout.write("Roles, pipeline stages and templates seeded.")
 
         user = os.environ.get("CRM_ADMIN_USER", "admin")
         password = os.environ.get("CRM_ADMIN_PASSWORD", "")
@@ -34,3 +45,6 @@ class Command(BaseCommand):
         else:
             User.objects.create_superuser(username=user, password=password, email="")
             self.stdout.write(self.style.SUCCESS(f"Admin user '{user}' created (password from env)."))
+        u = User.objects.filter(username=user).first()
+        if u:
+            u.groups.add(Group.objects.get(name=ROLE_OWNER))

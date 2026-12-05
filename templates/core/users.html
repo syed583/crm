@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Staff users{% endblock %}
+{% block content %}
+<h1>Staff users and roles</h1>
+<p class="muted">Owner and Finance see coverage, LP and A-book/B-book views and approve money. Sales and Support see client data only.</p>
+{% if new_pw %}<div class="card creds-box"><h2>Temporary password for {{ new_pw.username }}</h2><p>Shown once: <code>{{ new_pw.password }}</code>. They must change it in Django admin (or you reset it there) and set up 2FA at first login.</p></div>{% endif %}
+<div class="cols">
+  <div class="card">
+    <h2>Existing staff</h2>
+    <table class="grid"><thead><tr><th>User</th><th>Name</th><th>Roles</th><th>2FA</th><th>Active</th><th></th></tr></thead>
+    {% for r in rows %}<tr>
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="roles"><input type="hidden" name="user_id" value="{{ r.user.pk }}">
+      <td>{{ r.user.username }}{% if r.user.is_superuser %} <span class="tag">superuser</span>{% endif %}</td><td>{{ r.user.get_full_name }}</td>
+      <td>{% for role in all_roles %}<label class="small nowrap"><input type="checkbox" name="roles" value="{{ role }}" {% if role in r.roles %}checked{% endif %}> {{ role }}</label> {% endfor %}</td>
+      <td>{% if r.tf and r.tf.enabled %}<span class="ok">on</span>{% else %}<span class="bad">off</span>{% endif %}</td>
+      <td class="c"><input type="checkbox" name="active" {% if r.user.is_active %}checked{% endif %}></td>
+      <td class="nowrap"><button class="small-btn">Save</button></form>
+        <form method="post" class="inline-form" onsubmit="return confirm('Reset 2FA for {{ r.user.username }}?');">{% csrf_token %}<input type="hidden" name="action" value="reset_2fa"><input type="hidden" name="user_id" value="{{ r.user.pk }}"><button class="small-btn">Reset 2FA</button></form></td>
+    </tr>{% endfor %}</table>
+  </div>
+  <div class="card">
+    <h2>Add a staff user</h2>
+    <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="create">
+      <div class="two"><label>First name <input type="text" name="first_name"></label><label>Last name <input type="text" name="last_name"></label></div>
+      <label>Username <input type="text" name="username" required></label>
+      <label>Email <input type="email" name="email"></label>
+      <label>Role <select name="role">{% for role in all_roles %}<option value="{{ role }}" {% if role == 'Sales' %}selected{% endif %}>{{ role }}</option>{% endfor %}</select></label>
+      <button class="primary">Create</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

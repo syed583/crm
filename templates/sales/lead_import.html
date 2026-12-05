@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Import leads{% endblock %}
+{% block content %}
+<div class="card narrow wide"><h1>Import leads from CSV</h1>
+<p class="muted small">{{ form.file.help_text }} Duplicates (same email, or same phone) are imported but flagged and given the existing owner.</p>
+<form method="post" enctype="multipart/form-data" class="stack">{% csrf_token %}<label>File {{ form.file }}{{ form.file.errors }}</label><button class="primary">Import</button></form>
+{% if result %}<div class="msg success">Created {{ result.created }}, flagged {{ result.duplicates }} duplicate(s), skipped {{ result.skipped }}.</div>{% endif %}
+<p><a href="{% url 'leads' %}">Back to leads</a></p></div>
+{% endblock %}

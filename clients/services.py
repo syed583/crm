@@ -15,6 +15,15 @@ class AccountRuleError(Exception):
     """A rule of the CRM refused the request (not an MT5 error)."""
 
 
+def _sync_stage(client) -> None:
+    """Move the client's pipeline card when facts change (KYC submitted, first deposit)."""
+    try:
+        from sales.services import sync_stage_from_client
+        sync_stage_from_client(client)
+    except Exception:  # never let a pipeline hiccup block a money or KYC action
+        pass
+
+
 def check_can_open(client: Client, mapping: GroupMapping, leverage: LeverageOption, kind: str) -> None:
     if kind not in (TradingAccount.Kind.LIVE, TradingAccount.Kind.DEMO):
         raise AccountRuleError("Unknown account kind.")
@@ -90,6 +99,7 @@ def submit_kyc(client: Client, *, request=None) -> None:
     client.kyc_reject_reason = ""
     client.save(update_fields=["kyc_status", "kyc_submitted_at", "kyc_reject_reason"])
     log("kyc_submitted", actor=client.user, client=client, request=request)
+    _sync_stage(client)
 
 
 def review_kyc(client: Client, *, approve: bool, reviewer, reason: str = "", request=None) -> None:
@@ -99,6 +109,7 @@ def review_kyc(client: Client, *, approve: bool, reviewer, reason: str = "", req
     client.kyc_reject_reason = "" if approve else reason
     client.save(update_fields=["kyc_status", "kyc_reviewed_at", "kyc_reviewed_by", "kyc_reject_reason"])
     log("kyc_approved" if approve else "kyc_rejected", actor=reviewer, client=client, detail=reason, request=request)
+    _sync_stage(client)
 
 
 # ---------------------------------------------------------------- money movements
@@ -181,6 +192,7 @@ def execute_transaction(tx: Transaction, *, actor, note: str = "", request=None)
     account.save(update_fields=["last_balance", "last_equity", "last_credit", "last_synced_at"])
     log("transaction_completed", actor=actor, client=tx.client, account=account, request=request,
         detail=f"#{tx.pk} {tx.get_type_display()} {tx.amount} {tx.currency}, MT5 deal {ticket}")
+    _sync_stage(tx.client)
     return tx
 
 

@@ -1,0 +1,4 @@
+{% if rows %}<table class="plain small">{% for t in rows %}<tr><td class="nowrap {% if t.overdue %}bad{% endif %}">{{ t.due_at|date:"j M H:i" }}</td><td>{{ t.title }}</td>
+<td>{% if t.client %}<a href="{% url 'staff_client_detail' t.client.pk %}">{{ t.client }}</a>{% elif t.lead %}<a href="{% url 'lead_detail' t.lead.pk %}">{{ t.lead }}</a>{% endif %}</td><td class="muted">{{ t.assigned_to|default:"-" }}</td>
+<td><form method="post" action="{% url 'task_done' t.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="small-btn">{% if t.done %}Undo{% else %}Done{% endif %}</button></form></td></tr>{% endfor %}</table>
+{% else %}<p class="muted">None.</p>{% endif %}

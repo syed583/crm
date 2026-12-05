@@ -1,0 +1,5 @@
+<ul class="timeline">
+  {% for e in timeline %}<li class="{{ e.kind }}"><span class="muted small nowrap">{{ e.at|date:"j M Y H:i" }}</span><span class="kind">{{ e.kind }}</span>
+    <span><strong>{{ e.title }}</strong>{% if e.extra %} <span class="muted small">({{ e.extra }})</span>{% endif %}{% if e.who %} <span class="muted small">by {{ e.who.get_full_name|default:e.who.username }}</span>{% endif %}{% if e.body %}<div class="body">{{ e.body|truncatechars:400 }}</div>{% endif %}</span></li>
+  {% empty %}<li><span></span><span></span><span class="muted">Nothing yet.</span></li>{% endfor %}
+</ul>

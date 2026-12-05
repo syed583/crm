@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{{ lead }}{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <h1>{{ lead }} <span class="score {% if lead.score >= 30 %}hot{% endif %}">score {{ lead.score }}</span>{% if lead.duplicate_of %} <a class="tag warn" href="{% url 'lead_detail' lead.duplicate_of.pk %}">possible duplicate of #{{ lead.duplicate_of.pk }}</a>{% endif %}</h1>
+  <p class="muted">{{ lead.country }} &middot; {{ lead.source|default:"source unknown" }}{% if lead.utm_campaign %} &middot; {{ lead.utm_campaign }}{% endif %} &middot; owner {{ lead.owner|default:"unassigned" }} &middot; created {{ lead.created_at|date:"j M Y" }}{% if lead.client %} &middot; <a href="{% url 'staff_client_detail' lead.client.pk %}">client record</a>{% endif %}</p>
+</div>
+<div>
+  <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="move"><select name="stage" onchange="this.form.submit()">{% for s in stages %}<option value="{{ s.pk }}" {% if s.pk == lead.stage_id %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></form>
+  {% if not lead.client %}<form method="post" class="inline-form" onsubmit="return confirm('Create a client login for this lead?');">{% csrf_token %}<input type="hidden" name="action" value="convert"><button class="primary">Convert to client</button></form>{% endif %}
+</div></div>
+
+{% include "sales/_contact_actions.html" with phone=lead.phone email=lead.email consent_call=lead.consent_call consent_email=lead.consent_email consent_whatsapp=lead.consent_whatsapp %}
+<div style="height:12px"></div>
+{% include "sales/_log_forms.html" with log_action=request.path %}
+
+<div class="cols" style="margin-top:12px">
+  <div class="card"><h2>Timeline</h2>{% include "sales/_timeline.html" %}</div>
+  <form method="post" class="card stack">{% csrf_token %}<input type="hidden" name="action" value="save">
+    <h2>Details</h2>
+    <div class="two"><label>First name {{ form.first_name }}</label><label>Last name {{ form.last_name }}</label></div>
+    <div class="two"><label>Email {{ form.email }}{{ form.email.errors }}</label><label>Phone {{ form.phone }}</label></div>
+    <div class="two"><label>Country {{ form.country }}</label><label>Language {{ form.language }}</label></div>
+    <div class="two"><label>Time zone {{ form.timezone }}</label><label>Preferred channel {{ form.preferred_channel }}</label></div>
+    <div class="two"><label>Source {{ form.source }}</label><label>Owner {{ form.owner }}</label></div>
+    <div class="two"><label>UTM source {{ form.utm_source }}</label><label>UTM medium {{ form.utm_medium }}</label></div>
+    <label>UTM campaign {{ form.utm_campaign }}</label>
+    <label>Tags {{ form.tags }}</label>
+    <label>Notes {{ form.notes }}</label>
+    <label class="check">{{ form.consent_call }} May call</label><label class="check">{{ form.consent_email }} May email</label><label class="check">{{ form.consent_whatsapp }} May WhatsApp</label>
+    <input type="hidden" name="stage" value="{{ lead.stage_id }}">
+    <button class="primary">Save</button>
+  </form>
+</div>
+{% endblock %}

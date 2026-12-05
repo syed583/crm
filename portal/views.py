@@ -3,6 +3,7 @@ from pathlib import Path
 from django.conf import settings
 from django.contrib import messages
 from clients.decorators import staff_required
+from core.decorators import money_role_required, role_required
 from django.db.models import Count, Q, Sum
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
@@ -41,7 +42,21 @@ def dashboard(request):
         "deposits": Transaction.objects.filter(type="deposit", status="completed").aggregate(s=_Sum("amount"))["s"] or 0,
         "withdrawals": Transaction.objects.filter(type="withdrawal", status="completed").aggregate(s=_Sum("amount"))["s"] or 0,
     }
+    from django.utils import timezone as _tz
+    from sales.models import Lead, Task
+    from sales.services import expiring_documents
+    from support.models import Ticket
+    from core.models import Setting
+    now = _tz.now()
+    work = {
+        "new_leads_week": Lead.objects.filter(created_at__gte=now - _tz.timedelta(days=7)).count(),
+        "my_overdue": Task.objects.filter(assigned_to=request.user, done=False, due_at__lt=now).count(),
+        "my_today": Task.objects.filter(assigned_to=request.user, done=False, due_at__gte=now, due_at__lt=now.replace(hour=23, minute=59)).count(),
+        "tickets_waiting": sum(1 for t in Ticket.objects.exclude(status="closed") if t.needs_reply),
+        "docs_expiring": expiring_documents(int(Setting.get("kyc_expiry_alert_days") or 30)).count(),
+    }
     return render(request, "portal/dashboard.html", {
+        "work": work,
         "finance": finance,
         "stats": stats,
         "by_kind": [(kind_labels.get(r["kind"], r["kind"]), r["n"]) for r in by_kind],
@@ -75,7 +90,7 @@ def _filtered_mappings(form):
     return qs
 
 
-@staff_required
+@money_role_required
 def group_mapping(request):
     filter_form = GroupFilterForm(request.GET or None)
     qs = _filtered_mappings(filter_form)
@@ -121,7 +136,7 @@ def group_mapping(request):
     })
 
 
-@staff_required
+@role_required('Owner')
 def leverage_settings(request):
     if request.method == "POST":
         formset = LeverageFormSet(request.POST, queryset=LeverageOption.objects.all())
@@ -134,7 +149,7 @@ def leverage_settings(request):
     return render(request, "portal/leverage.html", {"formset": formset})
 
 
-@staff_required
+@role_required('Owner')
 def product_settings(request):
     if request.method == "POST":
         formset = ProductFormSet(request.POST, queryset=ProductTier.objects.all())

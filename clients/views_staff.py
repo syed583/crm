@@ -9,6 +9,7 @@ from django.views.decorators.http import require_POST
 from mt5.manager_service import ManagerServiceError, using_fake_backend
 
 from .decorators import staff_required
+from core.decorators import money_role_required
 from .forms import ClientFilterForm, DocumentReviewForm, KYCReviewForm, OpenAccountForm
 from .models import AuditLog, Client, KYCDocument, TradingAccount, log
 from .services import AccountRuleError, open_account, refresh_account, reset_password, review_kyc
@@ -116,8 +117,29 @@ def client_detail(request, pk):
         log("credentials_shown", actor=request.user, client=client,
             account=TradingAccount.objects.filter(pk=creds.get("account_id")).first(), request=request,
             detail="shown to staff once")
+    from sales.forms import ActivityForm, TaskForm
+    from sales.models import MessageTemplate, Lead
+    from sales.services import timeline
+    from core.models import Setting
+    company = Setting.get("company_name")
+    rendered = []
+    for tpl in MessageTemplate.objects.filter(active=True):
+        subj, body = tpl.render(client.user, agent=request.user, company=company)
+        rendered.append({"t": tpl, "subject": subj, "body": body})
+    alert_days = int(Setting.get("kyc_expiry_alert_days") or 30)
+    from django.utils import timezone as _tz
+    soon = _tz.now().date() + _tz.timedelta(days=alert_days)
     return render(request, "staff/client_detail.html", {
         "client": client,
+        "timeline": timeline(client=client),
+        "activity_form": ActivityForm(initial={"type": "call", "direction": "out"}),
+        "task_form": TaskForm(initial={"assigned_to": request.user, "due_at": _tz.now() + _tz.timedelta(days=1)}),
+        "tasks": client.tasks.filter(done=False),
+        "templates": rendered,
+        "phone_digits": Lead.normalise_phone(client.phone),
+        "expiring_soon": soon,
+        "lead_obj": getattr(client, "lead", None),
+        "client_activity_url": f"/clients/{client.pk}/activity/",
         "documents": client.documents.all(),
         "accounts": client.accounts.select_related("group", "product"),
         "audit": AuditLog.objects.filter(client=client).select_related("actor")[:30],
@@ -168,7 +190,7 @@ def transactions(request):
     })
 
 
-@staff_required
+@money_role_required
 @require_POST
 def transaction_review(request, pk):
     tx = get_object_or_404(Transaction, pk=pk)
@@ -191,7 +213,7 @@ def transaction_review(request, pk):
     return redirect(request.POST.get("next") or "staff_transactions")
 
 
-@staff_required
+@money_role_required
 @require_POST
 def staff_post(request, pk):
     client = get_object_or_404(Client, pk=pk)

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}New lead{% endblock %}
+{% block content %}
+<div class="card narrow wide"><h1>New lead</h1>
+<form method="post" class="stack">{% csrf_token %}
+  <div class="two"><label>First name {{ form.first_name }}{{ form.first_name.errors }}</label><label>Last name {{ form.last_name }}</label></div>
+  <div class="two"><label>Email {{ form.email }}{{ form.email.errors }}</label><label>Phone {{ form.phone }}</label></div>
+  <div class="two"><label>Country {{ form.country }}</label><label>Language {{ form.language }}</label></div>
+  <div class="two"><label>Source {{ form.source }}</label><label>Preferred channel {{ form.preferred_channel }}</label></div>
+  <div class="two"><label>Owner {{ form.owner }}</label><label>Stage {{ form.stage }}</label></div>
+  <div class="two"><label>UTM source {{ form.utm_source }}</label><label>UTM campaign {{ form.utm_campaign }}</label></div>
+  <label>Tags {{ form.tags }}</label>
+  <label>Notes {{ form.notes }}</label>
+  <label class="check">{{ form.consent_call }} May call</label><label class="check">{{ form.consent_email }} May email</label><label class="check">{{ form.consent_whatsapp }} May WhatsApp</label>
+  <button class="primary">Create lead</button>
+</form></div>
+{% endblock %}

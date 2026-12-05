@@ -63,3 +63,20 @@ table.grid select { max-width:150px; } table.small-grid { width:auto; min-width:
 .creds-box { border-color:#f0c070; background:var(--warn-bg); margin-bottom:12px; }
 .tag.ok-tag { background:#e6f6ea; color:var(--ok); border:1px solid #b7e2c3; } .tag.big { font-size:13px; padding:4px 10px; }
 h3 { font-size:13px; margin:14px 0 6px; color:var(--muted); text-transform:uppercase; letter-spacing:.4px; }
+
+/* support chat, kanban, timeline, qr */
+.chat { max-height:460px; overflow:auto; display:flex; flex-direction:column; gap:8px; background:#f7f8fa; }
+.bubble { max-width:75%; padding:8px 12px; border-radius:12px; background:#fff; border:1px solid var(--line); align-self:flex-start; }
+.bubble.staff { align-self:flex-end; background:#e8f1ff; border-color:#bcd3fb; } .bubble.internal { background:var(--warn-bg); border-color:#f0c070; }
+.bubble .meta { font-size:11px; color:var(--muted); margin-bottom:3px; }
+.kanban { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(220px, 1fr); gap:10px; overflow-x:auto; padding-bottom:8px; }
+.kanban .col { background:#eef1f5; border-radius:10px; padding:8px; min-height:200px; } .kanban .col h3 { margin:4px 6px 8px; }
+.kcard { background:#fff; border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin-bottom:8px; font-size:13px; }
+.kcard .name { font-weight:600; } .kcard .sub { color:var(--muted); font-size:12px; } .kcard select { width:100%; margin-top:6px; font-size:12px; }
+.timeline { list-style:none; padding:0; margin:0; } .timeline li { display:grid; grid-template-columns:120px 90px 1fr; gap:10px; padding:7px 0; border-bottom:1px solid var(--line); font-size:13px; }
+.timeline .kind { text-transform:uppercase; font-size:11px; color:var(--muted); letter-spacing:.3px; } .timeline .body { color:var(--muted); white-space:pre-wrap; }
+.timeline li.money .kind { color:var(--ok); } .timeline li.audit .kind { color:#7a5c00; } .timeline li.call .kind, .timeline li.whatsapp .kind, .timeline li.email .kind { color:var(--brand); }
+.qr svg { width:180px; height:180px; background:#fff; padding:6px; border:1px solid var(--line); border-radius:8px; }
+.score { display:inline-block; min-width:28px; text-align:center; border-radius:10px; padding:1px 6px; background:#eef1f5; font-size:12px; }
+.score.hot { background:#e6f6ea; color:var(--ok); }
+textarea { width:100%; padding:7px 8px; border:1px solid #c9d0da; border-radius:6px; font:inherit; }

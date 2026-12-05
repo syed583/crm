@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}#{{ ticket.pk }} {{ ticket.subject }}{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <h1>#{{ ticket.pk }} {{ ticket.subject }} <span class="tag {% if ticket.status == 'closed' %}{% elif ticket.status == 'pending' %}warn{% else %}ok-tag{% endif %}">{{ ticket.get_status_display }}</span></h1>
+  <p class="muted">{% if staff_view %}<a href="{% url 'staff_client_detail' ticket.client.pk %}">{{ ticket.client }}</a> &middot; {{ ticket.client.email }} &middot; {% endif %}{{ ticket.get_channel_display }} &middot; priority {{ ticket.get_priority_display|lower }} &middot; opened {{ ticket.created_at|date:"j M Y H:i" }}{% if ticket.assigned_to %} &middot; assigned to {{ ticket.assigned_to }}{% endif %}</p>
+</div>
+<div>{% if staff_view %}
+  <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="assign"><button class="small-btn">Assign to me</button></form>
+  <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="priority"><select name="priority" onchange="this.form.submit()">{% for v, l in priorities %}<option value="{{ v }}" {% if ticket.priority == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></form>
+  {% if ticket.status != 'closed' %}<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="close"><button class="small-btn">Close</button></form>
+  {% else %}<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="reopen"><button class="small-btn">Reopen</button></form>{% endif %}
+  <a class="btn small-btn" href="{% url 'staff_tickets' %}">Queue</a>
+{% else %}<a class="btn" href="{% url 'client_tickets' %}">All conversations</a>{% endif %}</div></div>
+
+<div class="card chat" id="chat" data-poll="{{ poll_url }}">
+  {% for m in msgs %}
+  <div class="bubble {% if m.from_staff %}staff{% else %}client{% endif %} {% if m.internal %}internal{% endif %}" data-id="{{ m.pk }}">
+    <div class="meta">{% if m.author %}{{ m.author.get_full_name|default:m.author.username }}{% else %}system{% endif %}{% if m.internal %} &middot; internal note{% endif %} &middot; {{ m.created_at|date:"j M H:i" }}</div>
+    <div class="text">{{ m.body|linebreaksbr }}</div>
+  </div>
+  {% endfor %}
+</div>
+{% if ticket.status != 'closed' or staff_view %}
+<form method="post" class="card stack" style="margin-top:12px">{% csrf_token %}<input type="hidden" name="action" value="reply">
+  <label>Reply <textarea name="body" rows="3" required autofocus></textarea></label>
+  {% if staff_view %}<label class="check"><input type="checkbox" name="internal"> Internal note (hidden from the client)</label>{% endif %}
+  <button class="primary">Send</button>
+</form>
+{% else %}<p class="muted">This conversation is closed.</p>{% endif %}
+<script>
+(function(){
+  var box = document.getElementById('chat'); var url = box.dataset.poll;
+  function last(){ var b = box.querySelectorAll('.bubble'); return b.length ? parseInt(b[b.length-1].dataset.id) : 0; }
+  function esc(s){ return s.replace(/[&<>]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]; }).replace(/\n/g,'<br>'); }
+  function poll(){ fetch(url + '?since=' + last(), {credentials:'same-origin'}).then(function(r){ return r.json(); }).then(function(d){
+    d.messages.forEach(function(m){ var div = document.createElement('div'); div.className = 'bubble ' + (m.from_staff ? 'staff' : 'client') + (m.internal ? ' internal' : ''); div.dataset.id = m.id;
+      div.innerHTML = '<div class="meta">' + esc(m.author || 'system') + (m.internal ? ' &middot; internal note' : '') + ' &middot; ' + m.at + '</div><div class="text">' + esc(m.body) + '</div>'; box.appendChild(div); box.scrollTop = box.scrollHeight; });
+  }).catch(function(){}); }
+  box.scrollTop = box.scrollHeight; setInterval(poll, 5000);
+})();
+</script>
+{% endblock %}

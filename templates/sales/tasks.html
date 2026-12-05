@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Tasks{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Tasks</h1></div><div><a class="btn {% if scope == 'mine' %}primary{% endif %}" href="?scope=mine">Mine</a> <a class="btn {% if scope == 'all' %}primary{% endif %}" href="?scope=all">Everyone</a></div></div>
+{% for title, rows in sections %}{% endfor %}
+<div class="cols">
+  <div class="card"><h2>Overdue ({{ overdue|length }})</h2>{% include "sales/_task_rows.html" with rows=overdue %}</div>
+  <div class="card"><h2>Today ({{ today|length }})</h2>{% include "sales/_task_rows.html" with rows=today %}</div>
+  <div class="card"><h2>Later ({{ later|length }})</h2>{% include "sales/_task_rows.html" with rows=later %}</div>
+</div>
+<div class="card" style="margin-top:12px"><h2>Recently done</h2>{% include "sales/_task_rows.html" with rows=done %}</div>
+{% endblock %}

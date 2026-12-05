@@ -1,6 +1,6 @@
 {
   "verified": true,
-  "run_at_utc": "2026-12-05T13:23:04Z",
+  "run_at_utc": "2026-12-05T14:04:05Z",
   "probe_version": "0.1.0",
   "sdk": {
     "pip_package": "mt5manager",
@@ -22,7 +22,7 @@
     "PositionRequestByGroup",
     "Disconnect"
   ],
-  "server_time": "1796484126",
+  "server_time": "1796486576",
   "server_name": "STGlobalMarketsLtd-Live-1",
   "group_count": 239,
   "total_accounts": 336,

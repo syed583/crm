@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Support{% endblock %}
+{% block content %}
+<h1>Support</h1>
+<div class="cols">
+  <div class="card">
+    <h2>Start a conversation</h2>
+    <p class="muted small">Live chat and tickets go to the same team. {% if support_email %}You can also email <a href="mailto:{{ support_email }}">{{ support_email }}</a>.{% endif %}</p>
+    <form method="post" class="stack">{% csrf_token %}
+      <label>Subject <input type="text" name="subject" required maxlength="160"></label>
+      <label>Message <textarea name="body" rows="4" required></textarea></label>
+      <label>How <select name="channel"><option value="chat">Live chat (I will wait for a reply)</option><option value="ticket">Ticket (reply by email is fine)</option></select></label>
+      <button class="primary">Send</button>
+    </form>
+  </div>
+  <div class="card">
+    <h2>Your conversations</h2>
+    {% if tickets %}<table class="plain">{% for t in tickets %}<tr><td><a href="{% url 'client_ticket' t.pk %}">#{{ t.pk }} {{ t.subject }}</a></td><td>{{ t.get_channel_display }}</td><td><span class="tag {% if t.status == 'closed' %}{% elif t.status == 'pending' %}warn{% else %}ok-tag{% endif %}">{{ t.get_status_display }}</span></td><td class="muted small">{{ t.updated_at|date:"j M H:i" }}</td></tr>{% endfor %}</table>
+    {% else %}<p class="muted">None yet.</p>{% endif %}
+  </div>
+</div>
+{% endblock %}

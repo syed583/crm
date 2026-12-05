@@ -7,7 +7,7 @@ from django.views.decorators.http import require_POST
 from mt5.manager_service import ManagerServiceError, using_fake_backend
 from mt5.models import ImportRun, MT5Group
 
-from .decorators import staff_required
+from core.decorators import money_role_required as staff_required
 from .models import Client
 from .mt5info import server_address, server_name
 from .services import AccountRuleError, attach_existing_login, check_login, group_logins, reconcile_all

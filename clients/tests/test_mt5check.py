@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from clients.tests import make_owner
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
@@ -18,7 +19,7 @@ class MT5CheckTests(TestCase):
         self.live = GroupMapping.objects.get(group__name=SAMPLE["groups"][0]["name"])
         self.live.kind, self.live.open_for_new_accounts = "live", True
         self.live.save()
-        self.staff = get_user_model().objects.create_user("staff", password="s" * 12, is_staff=True)
+        self.staff = make_owner(get_user_model().objects.create_user("staff", password="s" * 12, is_staff=True))
         u = get_user_model().objects.create_user("alice", password="p" * 12, first_name="Alice", last_name="T", email="a@x.io")
         self.c = Client.objects.create(user=u, country="AE", kyc_status="approved")
         self.acc, _ = open_account(self.c, self.live, self.lev, "live", actor=self.staff)

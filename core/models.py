@@ -1,0 +1,87 @@
+"""Cross-cutting pieces: roles, two-factor secrets, tenant settings and branding."""
+
+from __future__ import annotations
+
+from django.conf import settings
+from django.contrib.auth.models import Group
+from django.db import models
+
+# Staff roles (PRD 5C admin roles). Django auth Groups carry them.
+ROLE_OWNER = "Owner"
+ROLE_FINANCE = "Finance"
+ROLE_SALES = "Sales"
+ROLE_SUPPORT = "Support"
+ROLES = (ROLE_OWNER, ROLE_FINANCE, ROLE_SALES, ROLE_SUPPORT)
+# roles that may see coverage / LP / A-book-B-book views and approve money
+MONEY_ROLES = (ROLE_OWNER, ROLE_FINANCE)
+
+
+def user_roles(user) -> set[str]:
+    if not user.is_authenticated:
+        return set()
+    if user.is_superuser:
+        return set(ROLES)
+    return set(user.groups.filter(name__in=ROLES).values_list("name", flat=True))
+
+
+def has_role(user, *roles) -> bool:
+    return bool(user_roles(user) & set(roles))
+
+
+def ensure_roles() -> None:
+    for name in ROLES:
+        Group.objects.get_or_create(name=name)
+
+
+class TwoFactor(models.Model):
+    """TOTP (authenticator app) secret per user. Staff must have one; clients need one to reveal MT5 passwords."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="twofactor")
+    secret = models.CharField(max_length=64)
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    last_used_counter = models.BigIntegerField(default=0, help_text="Prevents a code being replayed")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def enabled(self) -> bool:
+        return self.confirmed_at is not None
+
+    def __str__(self) -> str:
+        return f"2FA for {self.user} ({'on' if self.enabled else 'pending'})"
+
+
+class Setting(models.Model):
+    """Tenant-level settings editable by the owner: branding, lead API key, retention, SMTP sender."""
+
+    key = models.CharField(max_length=60, unique=True)
+    value = models.TextField(blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return self.key
+
+    DEFAULTS = {
+        "company_name": "Forex CRM",
+        "brand_colour": "#0f5fd6",
+        "logo_url": "",
+        "support_email": "",
+        "lead_api_key": "",
+        "kyc_retention_years": "7",
+        "kyc_expiry_alert_days": "30",
+        "session_hours": "8",
+    }
+
+    @classmethod
+    def get(cls, key: str) -> str:
+        row = cls.objects.filter(key=key).first()
+        return row.value if row and row.value != "" else cls.DEFAULTS.get(key, "")
+
+    @classmethod
+    def set(cls, key: str, value: str) -> None:
+        cls.objects.update_or_create(key=key, defaults={"value": value})
+
+    @classmethod
+    def all_values(cls) -> dict:
+        out = dict(cls.DEFAULTS)
+        out.update({r.key: r.value for r in cls.objects.all() if r.value != ""})
+        return out

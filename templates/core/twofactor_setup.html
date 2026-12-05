@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Two-factor authentication{% endblock %}
+{% block content %}
+<div class="card narrow wide">
+  <h1>Two-factor authentication</h1>
+  {% if already %}
+    <div class="msg success">Two-factor authentication is on for your login.</div>
+    <p><a class="btn" href="?reset=1">Set up a new authenticator</a> <a class="btn" href="{% url 'post_login' %}">Continue</a></p>
+  {% else %}
+    {% if required %}<div class="msg">{% if user.is_staff %}Staff logins must use an authenticator app.{% else %}An authenticator app is needed before MT5 passwords can be shown.{% endif %}</div>{% endif %}
+    <ol>
+      <li>Install Google Authenticator, Microsoft Authenticator, Authy or 1Password on your phone.</li>
+      <li>Scan this code, or type the key by hand.</li>
+      <li>Enter the 6-digit code the app shows.</li>
+    </ol>
+    <div class="qr">{{ qr|safe }}</div>
+    <p class="muted small">Key: <code>{{ secret }}</code></p>
+    <form method="post" class="stack">{% csrf_token %}
+      <label>6-digit code <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" autofocus></label>
+      <button class="primary">Turn on</button>
+    </form>
+  {% endif %}
+</div>
+{% endblock %}

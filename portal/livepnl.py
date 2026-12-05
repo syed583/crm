@@ -144,8 +144,19 @@ def live_pnl(request):
     scope = request.GET.get("scope") if request.GET.get("scope") in SCOPES else "crm"
     group = request.GET.get("group", "")
     groups = list(MT5Group.objects.filter(present_in_last_import=True, account_count__gt=0).order_by("name"))
+    folders = _folders(groups)
+    if scope == "folder":
+        n = dict(folders).get(group, sum(1 for g in groups if g.name.startswith(group)))
+        selection = f"Folder {group} ({n} groups)"
+    elif scope == "group":
+        g = next((x for x in groups if x.name == group), None)
+        selection = f"Group {group} ({g.account_count} accounts)" if g else f"Group {group}"
+    elif scope == "all":
+        selection = "All MT5 users in the market"
+    else:
+        selection = "CRM clients"
     return render(request, "portal/live_pnl.html", {"scope": scope, "group": group, "interval": int(request.GET.get("every", 10) or 10),
-                                                    "groups": groups, "folders": _folders(groups)})
+                                                    "groups": groups, "folders": folders, "selection": selection})
 
 
 @money_role_required

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}Live P/L{% endblock %}
+{% block title %}Live P/L: {{ selection }}{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>Live P/L <span class="muted small" id="stamp"></span></h1>
+<div class="page-head"><div><h1>Live P/L <span class="tag big {% if scope == "group" or scope == "folder" %}ok-tag{% endif %}" title="current selection">{{ selection }}</span> <span class="muted small" id="stamp"></span></h1>
 <p class="muted">Balance, credit, equity, floating profit and open positions straight from MT5, refreshed every <span id="every">{{ interval }}</span> s after the previous answer arrives (each refresh is two or three MT5 requests, about a second). Floating P/L is the clients' unrealised profit (negative = clients losing).</p></div>
 <div>
   <a class="btn {% if scope == 'crm' %}primary{% endif %}" href="?scope=crm&every={{ interval }}">CRM clients</a>
@@ -18,7 +18,7 @@
   </select>
   <input type="hidden" name="scope" id="scopefield" value="{{ scope }}">
   <button class="primary">Check this group</button>
-  {% if scope == 'group' or scope == 'folder' %}<span class="muted">Showing <strong>{{ group }}</strong>: every user in it, with or without open positions.</span>{% endif %}
+  {% if scope == 'group' or scope == 'folder' %}<span class="msg success" style="padding:6px 10px;margin:0">Selected: <strong>{{ selection }}</strong>. Every user in it is shown, with or without open positions. <a href="?scope=crm&every={{ interval }}">Clear selection</a></span>{% else %}<span class="muted">No group selected: showing {{ selection|lower }}.</span>{% endif %}
 </form>
 <div class="filters" id="filters">
   <strong>Show:</strong>

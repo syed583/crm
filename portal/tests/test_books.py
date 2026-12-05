@@ -57,6 +57,7 @@ class BooksTests(TestCase):
         self.assertEqual(d["totals"]["floating"], 150.0)
         self.assertEqual(d["rows"][0]["login"], self.acc.login)
         self.assertEqual(d["rows"][0]["positions"], 1)
+        self.assertEqual(d["rows"][0]["book"], "B")
         self.assertEqual(d["positions"][0]["symbol"], "EURUSD")
         d = self.client.get(reverse("live_pnl_json"), {"scope": "all"}).json()
         self.assertEqual(d["totals"]["accounts"], 1)

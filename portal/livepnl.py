@@ -38,6 +38,7 @@ def compute(scope: str, group: str = "") -> dict:
            "error": "", "truncated": False, "seconds": 0.0}
     crm = {a.login: a for a in TradingAccount.objects.filter(status="active").select_related("client__user", "group", "product")}
     kind_of_group = {m.group.name: m.kind for m in GroupMapping.objects.select_related("group")}
+    book_of_group = {m.group.name: (m.book or "none") for m in GroupMapping.objects.select_related("group")}
     coverage = {g for g, k in kind_of_group.items() if k == "coverage"}
 
     def kind_for(group_name: str) -> str:
@@ -56,7 +57,7 @@ def compute(scope: str, group: str = "") -> dict:
     def meta_for(login: int, group_name: str, name: str = "") -> dict:
         a = crm.get(login)
         return {"client": str(a.client) if a else (name or ""), "client_id": a.client_id if a else None, "account_id": a.pk if a else None,
-                "group": _short(group_name), "group_full": group_name, "kind": kind_for(group_name),
+                "group": _short(group_name), "group_full": group_name, "kind": kind_for(group_name), "book": book_of_group.get(group_name, "none"),
                 "product": str(a.product) if a and a.product else "", "in_crm": bool(a)}
 
     try:
@@ -120,7 +121,7 @@ def compute(scope: str, group: str = "") -> dict:
                 continue
             g = per[group_of.get(r["login"], "")]
             g["accounts"] += 1; g["positions"] += r["positions"]; g["floating"] += r["floating"]; g["balance"] += r["balance"]; g["equity"] += r["equity"]
-        out["groups"] = [{"group": k, "kind": kind_for(k), **{kk: round(vv, 2) if isinstance(vv, float) else vv for kk, vv in v.items()}} for k, v in sorted(per.items())]
+        out["groups"] = [{"group": k, "kind": kind_for(k), "book": book_of_group.get(k, "none"), **{kk: round(vv, 2) if isinstance(vv, float) else vv for kk, vv in v.items()}} for k, v in sorted(per.items())]
     rows = [r for r in out["rows"] if "error" not in r]
     out["totals"] = {k: round(sum(r[k] for r in rows), 2) for k in ("balance", "credit", "equity", "floating", "lots")}
     out["totals"].update({"accounts": len(out["rows"]), "in_market": sum(1 for r in rows if r["positions"]), "positions": sum(r["positions"] for r in rows)})

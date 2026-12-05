@@ -141,6 +141,8 @@ On import, the CRM suggests a kind from the top-level folder (`real`, `demo`, `c
 
 `CRM_MT5_FAKE=1` in `.env` (the default in `.env.example`) uses an in-memory fake MT5 backend: accounts get logins from 900001 upward and nothing touches the real server. Pages show a "Test mode" banner. Set `CRM_MT5_FAKE=0` to create real accounts through the Manager API with the credentials in `.env`. Accounts remember which backend created them, so a fake account cannot be reset against the real server by mistake.
 
+**Verified against the live server on 5 December 2026:** with `CRM_MT5_FAKE=0`, the staff page created MT5 login 410048 in the test group `real` > `B` > `Std` > `STG_test` at 1:100 through `UserAdd`. A read-only `UserRequest` afterwards showed the group, leverage, name, country and comment exactly as sent. `UserAdd` returns the user record with `Login` filled in.
+
 `CRM_MT5_SERVER_NAME` is the server name shown to clients next to their login (what they type into the MT5 terminal).
 
 Note: the MT5 server currently has no group under `demo`, so until the broker creates one and it is mapped as Demo, the demo button tells the client to contact support.

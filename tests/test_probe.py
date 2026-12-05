@@ -104,6 +104,18 @@ class ConfigTests(unittest.TestCase):
         self.assertNotIn("pw", repr(CONFIG).replace("ProbeConfig", ""))
         self.assertIn("<hidden>", repr(CONFIG))
 
+    def test_host_and_port_replace_server(self):
+        env = {"MT5_MANAGER_HOST": "mt5.example", "MT5_MANAGER_PORT": "8443",
+               "MT5_MANAGER_LOGIN": "7", "MT5_MANAGER_PASSWORD": "x"}
+        self.assertEqual(missing_variables(env), [])
+        self.assertEqual(load_config(env).server, "mt5.example:8443")
+
+    def test_port_defaults_to_443(self):
+        env = {"MT5_MANAGER_SERVER": "mt5.example", "MT5_MANAGER_LOGIN": "7", "MT5_MANAGER_PASSWORD": "x"}
+        self.assertEqual(load_config(env).server, "mt5.example:443")
+        env["MT5_MANAGER_SERVER"] = "mt5.example:443"
+        self.assertEqual(load_config(env).server, "mt5.example:443")
+
     def test_login_must_be_number(self):
         env = {"MT5_MANAGER_SERVER": "h:443", "MT5_MANAGER_LOGIN": "abc", "MT5_MANAGER_PASSWORD": "x"}
         with self.assertRaises(ValueError):

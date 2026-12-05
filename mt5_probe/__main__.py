@@ -53,7 +53,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if missing:
         failure = ("Missing environment variable(s): " + ", ".join(missing) + ".\n"
-                   "Copy .env.example to .env and fill in the values from your MT5 hosting provider.")
+                   "Copy .env.example to .env and fill in the values from your MT5 hosting provider. "
+                   "(MT5_MANAGER_HOST plus MT5_MANAGER_PORT can replace MT5_MANAGER_SERVER.)")
         code = 2
     elif not sdk.available:
         failure = sdk.error

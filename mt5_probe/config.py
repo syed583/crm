@@ -13,8 +13,11 @@ from pathlib import Path
 
 # Required
 ENV_SERVER = "MT5_MANAGER_SERVER"      # host:port of the MT5 server, e.g. mt5.example.com:443
+ENV_HOST = "MT5_MANAGER_HOST"          # alternative to MT5_MANAGER_SERVER: host only ...
+ENV_PORT = "MT5_MANAGER_PORT"          # ... plus port (default 443)
 ENV_LOGIN = "MT5_MANAGER_LOGIN"        # manager (not client) login number
 ENV_PASSWORD = "MT5_MANAGER_PASSWORD"  # manager password
+DEFAULT_PORT = "443"
 
 # Optional
 ENV_TIMEOUT_MS = "MT5_MANAGER_TIMEOUT_MS"              # default 30000
@@ -22,6 +25,20 @@ ENV_MAX_ACCOUNTS = "MT5_PROBE_MAX_ACCOUNTS_PER_GROUP"  # default 50
 ENV_OUT_DIR = "MT5_PROBE_OUTPUT_DIR"                   # default docs
 
 REQUIRED = (ENV_SERVER, ENV_LOGIN, ENV_PASSWORD)
+
+
+def server_address(env: dict[str, str]) -> str:
+    """Return host:port from MT5_MANAGER_SERVER, or MT5_MANAGER_HOST + MT5_MANAGER_PORT.
+
+    A missing port defaults to 443, the usual MT5 Manager port. Returns "" if
+    neither variable is set.
+    """
+    server = (env.get(ENV_SERVER) or "").strip() or (env.get(ENV_HOST) or "").strip()
+    if not server:
+        return ""
+    if ":" not in server:
+        server = f"{server}:{(env.get(ENV_PORT) or '').strip() or DEFAULT_PORT}"
+    return server
 
 
 @dataclass
@@ -60,8 +77,15 @@ def load_dotenv_if_present(cwd: Path | None = None) -> bool:
 
 
 def missing_variables(env: dict[str, str] | None = None) -> list[str]:
+    """Names of required variables that are not set. The server counts as set
+    if either MT5_MANAGER_SERVER or MT5_MANAGER_HOST has a value."""
     env = os.environ if env is None else env
-    return [name for name in REQUIRED if not (env.get(name) or "").strip()]
+    missing = []
+    for name in REQUIRED:
+        value = server_address(env) if name == ENV_SERVER else (env.get(name) or "").strip()
+        if not value:
+            missing.append(name)
+    return missing
 
 
 def load_config(env: dict[str, str] | None = None) -> ProbeConfig:
@@ -76,7 +100,8 @@ def load_config(env: dict[str, str] | None = None) -> ProbeConfig:
         raise ValueError(
             "Missing environment variable(s): " + ", ".join(missing) + ".\n"
             "Copy .env.example to .env and fill in the values from your MT5 "
-            "hosting provider, or set them in the shell before running."
+            "hosting provider, or set them in the shell before running. "
+            "(MT5_MANAGER_HOST plus MT5_MANAGER_PORT can replace MT5_MANAGER_SERVER.)"
         )
 
     login_raw = env[ENV_LOGIN].strip()
@@ -92,7 +117,7 @@ def load_config(env: dict[str, str] | None = None) -> ProbeConfig:
         return int(raw)
 
     return ProbeConfig(
-        server=env[ENV_SERVER].strip(),
+        server=server_address(env),
         login=int(login_raw),
         password=env[ENV_PASSWORD],
         timeout_ms=_int(ENV_TIMEOUT_MS, 30_000),

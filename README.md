@@ -25,7 +25,7 @@ A small, read-only Python probe (`mt5_probe/`) that connects to the broker's MT5
 | MT5 Manager API C++ / .NET SDK | The same Manager API as a native SDK, obtained from MetaQuotes or the hosting provider. More setup, same data. | No. Not installed on this machine and not needed because the Python package wraps the same DLL. |
 | `MetaTrader5` (pip) | A *terminal* (client) API. It drives a desktop MT5 terminal logged in as one trading account. It cannot list groups or other people's accounts. | No. Only useful as a quick "can this PC reach the server" check with a demo account. |
 
-The probe only calls connect, read (`*Request*` / `*Get*`) and disconnect methods. The exact list is in `mt5_probe/probe.py` (`READ_ONLY_METHODS`) and is copied into every result file.
+The probe calls `Connect(server, login, password, pump_mode, timeout)` with the SDK's documented five arguments. The SDK also accepts a four-argument call, but then the fourth value is read as the pump mode, not the timeout. The probe only calls connect, read (`*Request*` / `*Get*`) and disconnect methods. The exact list is in `mt5_probe/probe.py` (`READ_ONLY_METHODS`) and is copied into every result file.
 
 ### What you need from the MT5 hosting provider
 
@@ -43,7 +43,7 @@ If you have one Python only, `python -m pip install -r requirements.txt` works t
 
 ### Configure
 
-Copy `.env.example` to `.env` and fill in the three values. `.env` is ignored by git. Never put these values in chat, documents or commits. You can also set them in the shell instead:
+Copy `.env.example` to `.env` and fill in the three values. The server can be given as `MT5_MANAGER_SERVER=host:port`, or as `MT5_MANAGER_HOST` plus `MT5_MANAGER_PORT` (default 443). `.env` is ignored by git. Never put these values in chat, documents or commits. You can also set them in the shell instead:
 
 ```powershell
 $env:MT5_MANAGER_SERVER = "host:port"; $env:MT5_MANAGER_LOGIN = "1000"; $env:MT5_MANAGER_PASSWORD = "..."

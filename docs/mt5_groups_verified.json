@@ -1,6 +1,6 @@
 {
   "verified": false,
-  "run_at_utc": "2026-12-05T10:21:36Z",
+  "run_at_utc": "2026-12-05T10:58:50Z",
   "probe_version": "0.1.0",
   "sdk": {
     "pip_package": "mt5manager",
@@ -15,7 +15,7 @@
     "MT5_MANAGER_LOGIN",
     "MT5_MANAGER_PASSWORD"
   ],
-  "failure": "Missing environment variable(s): MT5_MANAGER_SERVER, MT5_MANAGER_LOGIN, MT5_MANAGER_PASSWORD.\nCopy .env.example to .env and fill in the values from your MT5 hosting provider.",
+  "failure": "Missing environment variable(s): MT5_MANAGER_SERVER, MT5_MANAGER_LOGIN, MT5_MANAGER_PASSWORD.\nCopy .env.example to .env and fill in the values from your MT5 hosting provider. (MT5_MANAGER_HOST plus MT5_MANAGER_PORT can replace MT5_MANAGER_SERVER.)",
   "read_only_methods_used": [
     "Connect",
     "TimeServer",

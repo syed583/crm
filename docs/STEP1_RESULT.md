@@ -2,7 +2,7 @@
 
 This file is written by `python -m mt5_probe` on every run. Do not edit by hand.
 
-- Last run (UTC): 2026-12-05T10:21:36Z
+- Last run (UTC): 2026-12-05T10:58:50Z
 - Status: **NOT VERIFIED**
 - Probe version: 0.1.0
 
@@ -24,7 +24,7 @@ Reason:
 
 ```
 Missing environment variable(s): MT5_MANAGER_SERVER, MT5_MANAGER_LOGIN, MT5_MANAGER_PASSWORD.
-Copy .env.example to .env and fill in the values from your MT5 hosting provider.
+Copy .env.example to .env and fill in the values from your MT5 hosting provider. (MT5_MANAGER_HOST plus MT5_MANAGER_PORT can replace MT5_MANAGER_SERVER.)
 ```
 
 ## What is still needed

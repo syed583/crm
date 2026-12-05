@@ -1,0 +1,18 @@
+<div class="card" style="margin-bottom:12px">
+  <h2>What the CRM is connected to</h2>
+  <table class="plain">
+    <tr><th>Server name</th><td><code>{{ conn_server_name }}</code> <span class="muted small">(select this server in the MT5 Manager terminal and in client terminals)</span></td></tr>
+    <tr><th>Server address</th><td><code>{{ conn_server_address }}</code></td></tr>
+    <tr><th>Manager login used by the CRM</th><td><code>{{ conn_manager_login }}</code> <span class="muted small">(password lives only in .env)</span></td></tr>
+    <tr><th>Backend</th><td>{% if fake_backend %}<span class="tag warn">Test mode (fake)</span>{% else %}<span class="tag ok-tag">Real MT5 server</span>{% endif %}</td></tr>
+    <tr><th>Last live sync</th><td>{% if last_sync %}{{ last_sync.ran_at|date:"j M Y H:i" }} UTC, {{ last_sync.group_count }} groups, {{ last_sync.account_count }} accounts{% else %}never{% endif %}</td></tr>
+  </table>
+  <details style="margin-top:8px"><summary class="muted">An account exists on the server but does not show in MT5 Manager?</summary>
+    <ol class="small">
+      <li>In MT5 Manager, check the status bar: it must say <code>{{ conn_server_name }}</code>. A Manager connected to another server (or a demo server) will not show it.</li>
+      <li>Open <em>Accounts</em>, right-click, <em>Request</em>, and type the login. The list only shows the groups your manager login may see, and some views need a request first.</li>
+      <li>Clear any group filter, or pick the account's group in the group tree on the left (for example <code>real &rsaquo; B &rsaquo; Std &rsaquo; STG_test</code>).</li>
+      <li>If your Manager uses a different manager login than the CRM, ask the hosting provider to give it rights to that group.</li>
+    </ol>
+  </details>
+</div>

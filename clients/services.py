@@ -239,3 +239,112 @@ def account_overview(account: TradingAccount, days: int = 30) -> dict:
         "floating": round(sum(p.profit for p in out["positions"]), 2),
     }
     return out
+
+
+# ---------------------------------------------------------------- checking the CRM against MT5
+
+from mt5.manager_service import UserInfo  # noqa: E402
+
+
+def compare_account(account: TradingAccount | None, info: UserInfo | None) -> list[dict]:
+    """Field-by-field comparison of the CRM record and the MT5 record."""
+    rows = []
+    if account is None or info is None:
+        return rows
+    client = account.client
+    checks = [
+        ("Login", account.login, info.login),
+        ("Group", account.group.name, info.group),
+        ("Leverage", account.leverage, info.leverage),
+        ("Name", client.full_name or client.user.username, info.name),
+        ("Email", client.email, info.email),
+        ("Balance", account.last_balance if account.last_balance is not None else "-", info.balance),
+        ("Credit", account.last_credit if account.last_credit is not None else "-", info.credit),
+    ]
+    for label, crm, mt5 in checks:
+        same = str(crm).strip().lower() == str(mt5).strip().lower()
+        if label in ("Balance", "Credit") and crm != "-":
+            same = abs(float(crm) - float(mt5)) < 0.005
+        rows.append({"field": label, "crm": crm, "mt5": mt5, "same": same})
+    return rows
+
+
+def check_login(login: int) -> dict:
+    """Ask MT5 for a login and line it up with the CRM."""
+    out = {"login": login, "info": None, "account": None, "rows": [], "error": "", "server": ""}
+    out["account"] = TradingAccount.objects.filter(login=login).select_related("client__user", "group").first()
+    try:
+        with get_manager_service() as svc:
+            out["server"] = svc.server_name()
+            out["info"] = svc.user_info(login)
+    except ManagerServiceError as exc:
+        out["error"] = str(exc)
+        return out
+    if out["account"] and out["info"]:
+        out["rows"] = compare_account(out["account"], out["info"])
+        acc = out["account"]
+        acc.last_balance, acc.last_equity, acc.last_credit = out["info"].balance, out["info"].equity, out["info"].credit
+        acc.last_synced_at = timezone.now()
+        acc.save(update_fields=["last_balance", "last_equity", "last_credit", "last_synced_at"])
+    return out
+
+
+def group_logins(group_name: str) -> dict:
+    """Every login MT5 has in a group, marked with whether the CRM knows it."""
+    out = {"group": group_name, "users": [], "error": ""}
+    try:
+        with get_manager_service() as svc:
+            users = svc.users_in_group(group_name)
+    except ManagerServiceError as exc:
+        out["error"] = str(exc)
+        return out
+    known = {a.login: a for a in TradingAccount.objects.filter(login__in=[u.login for u in users]).select_related("client__user")}
+    out["users"] = [{"info": u, "account": known.get(u.login)} for u in sorted(users, key=lambda u: u.login)]
+    return out
+
+
+def reconcile_all(limit: int = 300) -> dict:
+    """Check every CRM account against MT5 in one connection."""
+    out = {"rows": [], "error": "", "ok": 0, "mismatch": 0, "missing": 0}
+    accounts = list(TradingAccount.objects.select_related("client__user", "group").order_by("login")[:limit])
+    try:
+        with get_manager_service() as svc:
+            for acc in accounts:
+                if acc.backend != svc.backend:
+                    out["rows"].append({"account": acc, "status": "other backend", "rows": []})
+                    continue
+                info = svc.user_info(acc.login)
+                if info is None:
+                    out["missing"] += 1
+                    out["rows"].append({"account": acc, "status": "missing on MT5", "rows": []})
+                    continue
+                rows = compare_account(acc, info)
+                core = [r for r in rows if r["field"] in ("Login", "Group", "Leverage")]
+                status = "ok" if all(r["same"] for r in core) else "mismatch"
+                out["ok" if status == "ok" else "mismatch"] += 1
+                out["rows"].append({"account": acc, "status": status, "rows": rows, "info": info})
+    except ManagerServiceError as exc:
+        out["error"] = str(exc)
+    return out
+
+
+def attach_existing_login(client: Client, info: UserInfo, *, actor, request=None) -> TradingAccount:
+    """Record an account that already exists on MT5 (created in the Manager terminal) under a CRM client. No MT5 write."""
+    from mt5.models import MT5Group
+
+    if TradingAccount.objects.filter(login=info.login).exists():
+        raise AccountRuleError(f"Login {info.login} is already attached to a client.")
+    group = MT5Group.objects.filter(name=info.group).first()
+    if group is None:
+        raise AccountRuleError(f"Group {info.group} is not in the CRM yet. Run a live sync first.")
+    mapping = getattr(group, "mapping", None)
+    kind = TradingAccount.Kind.DEMO if (mapping and mapping.kind == "demo") else TradingAccount.Kind.LIVE
+    with get_manager_service() as svc:
+        backend = svc.backend
+    account = TradingAccount.objects.create(
+        client=client, login=info.login, group=group, product=mapping.product if mapping else None, kind=kind,
+        leverage=info.leverage or 100, currency=group.currency or "USD", created_by=actor, backend=backend,
+        last_balance=info.balance, last_equity=info.equity, last_credit=info.credit, last_synced_at=timezone.now())
+    log("account_attached", actor=actor, client=client, account=account, request=request,
+        detail=f"existing MT5 login {info.login} in {info.group} attached")
+    return account

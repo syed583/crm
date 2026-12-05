@@ -83,6 +83,46 @@ class DealInfo:
         return datetime.fromtimestamp(self.time, tz=timezone.utc) if self.time else None
 
 
+@dataclass
+class UserInfo:
+    """What the MT5 server holds for one login (no passwords)."""
+    login: int
+    name: str
+    email: str
+    group: str
+    leverage: int
+    country: str
+    phone: str
+    comment: str
+    rights: int
+    registration: int   # unix, server clock
+    last_access: int    # unix, server clock
+    balance: float
+    equity: float
+    credit: float
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.rights & 1)
+
+    @property
+    def trade_disabled(self) -> bool:
+        return bool(self.rights & 4)
+
+    @property
+    def registered(self):
+        from datetime import datetime, timezone
+        return datetime.fromtimestamp(self.registration, tz=timezone.utc) if self.registration else None
+
+    @property
+    def last_seen(self):
+        from datetime import datetime, timezone
+        # MT5 sets LastAccess = Registration until the first login
+        if not self.last_access or self.last_access == self.registration:
+            return None
+        return datetime.fromtimestamp(self.last_access, tz=timezone.utc)
+
+
 # MT5 deal actions used for money movements
 DEAL_BALANCE = 2
 DEAL_CREDIT = 3
@@ -125,6 +165,16 @@ class ManagerService:
     def balance_operation(self, login: int, amount: float, action: int, comment: str) -> int:
         """Deposit (positive) or withdraw (negative) money, credit or bonus. Returns the MT5 deal ticket."""
         raise NotImplementedError
+
+    def user_info(self, login: int) -> "UserInfo | None":
+        """The server's record for a login, or None if the server has no such account."""
+        raise NotImplementedError
+
+    def users_in_group(self, group: str) -> list["UserInfo"]:
+        raise NotImplementedError
+
+    def server_name(self) -> str:
+        return ""
 
     def positions(self, login: int) -> list[PositionInfo]:
         raise NotImplementedError
@@ -178,6 +228,20 @@ class FakeManagerService(ManagerService):
         acc["deals"].append(DealInfo(ticket=_FAKE_NEXT_DEAL[0], time=int(time.time()), action=action, entry=0, symbol="",
                                      volume_lots=0.0, price=0.0, profit=amount, swap=0.0, commission=0.0, comment=comment))
         return _FAKE_NEXT_DEAL[0]
+
+    def user_info(self, login: int):
+        acc = _FAKE_ACCOUNTS.get(login)
+        if not acc:
+            return None
+        return UserInfo(login=login, name=acc["name"], email=acc["email"], group=acc["group"], leverage=acc["leverage"],
+                        country="", phone="", comment="", rights=355, registration=0, last_access=0,
+                        balance=acc["balance"], equity=acc["balance"] + acc["credit"], credit=acc["credit"])
+
+    def users_in_group(self, group: str):
+        return [self.user_info(l) for l, a in _FAKE_ACCOUNTS.items() if a["group"] == group]
+
+    def server_name(self) -> str:
+        return "Fake-Test-Server"
 
     def positions(self, login: int) -> list[PositionInfo]:
         return []
@@ -273,6 +337,39 @@ class LiveManagerService(ManagerService):
         if isinstance(result, int):
             return int(result)
         return int(getattr(result, "Deal", 0) or 0)
+
+    def _user_from(self, u, with_account: bool = True) -> UserInfo:
+        g = lambda n, d=0: getattr(u, n, d)
+        bal = eq = cr = 0.0
+        if with_account:
+            acc = self.manager.UserAccountRequest(int(u.Login))
+            if acc not in (False, None):
+                bal, eq, cr = float(acc.Balance or 0), float(acc.Equity or 0), float(acc.Credit or 0)
+        else:
+            bal = float(g("Balance", 0.0) or 0.0)
+            cr = float(g("Credit", 0.0) or 0.0)
+        return UserInfo(login=int(u.Login), name=str(g("Name", "")), email=str(g("EMail", "")), group=str(g("Group", "")),
+                        leverage=int(g("Leverage", 0) or 0), country=str(g("Country", "")), phone=str(g("Phone", "")),
+                        comment=str(g("Comment", "")), rights=int(g("Rights", 0) or 0), registration=int(g("Registration", 0) or 0),
+                        last_access=int(g("LastAccess", 0) or 0), balance=bal, equity=eq, credit=cr)
+
+    def user_info(self, login: int):
+        u = self.manager.UserRequest(int(login))
+        if u is False or u is None:
+            return None
+        return self._user_from(u)
+
+    def users_in_group(self, group: str):
+        rows = self.manager.UserRequestByGroup(group)
+        if rows is False or rows is None:
+            return []
+        return [self._user_from(u, with_account=False) for u in rows]
+
+    def server_name(self) -> str:
+        try:
+            return str(self.manager.NetworkServer() or "")
+        except Exception:
+            return ""
 
     def positions(self, login: int) -> list[PositionInfo]:
         rows = self.manager.PositionRequest(int(login))

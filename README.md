@@ -161,10 +161,21 @@ Note: the MT5 server currently has no group under `demo`, so until the broker cr
 
 MT5 groups have a permission "Enable connection". When it is off, accounts in that group cannot log in to the terminal, whatever the password. On this server that is the case for `real\B\CC\1` and `real\B\Std\STG_test` (the test group used for the first account, login 410048). The CRM now imports each group's permission flags, shows a **no login** tag on the Group mapping page, leaves such groups out of the account-opening choices, and refuses to create accounts there. To use STG_test, switch on *Enable connection* for the group in MT5 Administrator, then run a live sync. The server name clients must select in the terminal is read from the server at each live sync (`STGlobalMarketsLtd-Live-1` here) unless `CRM_MT5_SERVER_NAME` is set; `CRM_MT5_SERVER_ADDRESS` can add the host:port to type if the terminal does not list the server.
 
+
+### MT5 check: matching the CRM with the server
+
+Staff page **MT5 check** (`/mt5/check/`). It shows what the CRM is connected to (server name, address, manager login number, last live sync) and offers three read-only tools:
+
+- **Look up a login**: the CRM asks the server for that login and lines it up field by field with its own record (login, group, leverage, name, email, balance, credit), plus whether the account is enabled and when it last logged in. If MT5 has the account but the CRM does not, staff can **attach** it to a client (no MT5 write). If the CRM has it but MT5 does not, the page says so.
+- **List a group from the server**: every login MT5 holds in a group, marked "not in CRM" where the CRM has no record. This is how existing accounts created in MT5 Manager get linked to CRM clients.
+- **Reconcile all** (`/mt5/reconcile/`): every CRM account checked against MT5 in one connection, with match, mismatch or missing status.
+
+Every account row on the client and account pages has a **Check on MT5** link to the same lookup. If an account exists on the server but is not visible in the MT5 Manager terminal, the page lists what to check: the terminal must be connected to the same server name, the account must be requested or its group selected, and the manager login used in the terminal must have rights to that group.
+
 ### Tests
 
 ```powershell
 .venv\Scripts\python manage.py test
 ```
 
-Runs the probe, importer, settings-page and client-flow tests (32 in total, no server needed).
+Runs the probe, importer, settings-page and client-flow tests (37 in total, no server needed).

@@ -1,6 +1,7 @@
 from django.urls import path
 
 from . import views_client as c
+from . import views_mt5check as m
 from . import views_staff as s
 
 urlpatterns = [
@@ -18,6 +19,9 @@ urlpatterns = [
     path("transactions/<int:pk>/review/", s.transaction_review, name="staff_transaction_review"),
     path("clients/<int:pk>/post-transaction/", s.staff_post, name="staff_post_transaction"),
     path("accounts/<int:pk>/", s.staff_account_detail, name="staff_account_detail"),
+    path("mt5/check/", m.mt5_check, name="staff_mt5_check"),
+    path("mt5/reconcile/", m.mt5_reconcile, name="staff_mt5_reconcile"),
+    path("mt5/attach/", m.mt5_attach, name="staff_mt5_attach"),
     path("clients/", s.client_list, name="staff_clients"),
     path("clients/kyc-queue/", s.kyc_queue, name="staff_kyc_queue"),
     path("clients/<int:pk>/", s.client_detail, name="staff_client_detail"),

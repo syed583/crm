@@ -4,7 +4,7 @@
 <div class="page-head"><div>
   <h1>Account {{ account.login }} <span class="tag ok-tag">{{ account.get_kind_display }}</span> <span class="tag">{{ account.backend }}</span></h1>
   <p class="muted"><a href="{% url 'staff_client_detail' account.client.pk %}">{{ account.client }}</a> &middot; {{ account.group.name }} &middot; {{ account.product|default:"no product" }} &middot; 1:{{ account.leverage }} &middot; {{ account.currency }}</p>
-</div></div>
+</div><div><a class="btn" href="{% url 'staff_mt5_check' %}?login={{ account.login }}">Check on MT5</a></div></div>
 {% include "clients/_account_overview.html" %}
 <div class="card" style="margin-top:12px">
   <h2>CRM transactions on this account</h2>

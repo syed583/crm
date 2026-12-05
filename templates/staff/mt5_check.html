@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}MT5 check - Forex CRM{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>MT5 check</h1><p class="muted">Ask the MT5 server directly and compare with the CRM. Read-only.</p></div>
+<div><a class="btn" href="{% url 'staff_mt5_reconcile' %}">Reconcile all CRM accounts</a></div></div>
+{% include "staff/_mt5_connection.html" %}
+
+<div class="cols">
+  <div class="card">
+    <h2>Look up a login</h2>
+    <form method="get" class="filters"><input type="text" name="login" value="{{ login_raw }}" placeholder="MT5 login, e.g. 410048" inputmode="numeric"><button class="primary">Check on MT5</button></form>
+    {% if check %}
+      {% if check.error %}<div class="msg error">{{ check.error }}</div>
+      {% elif not check.info %}<div class="msg error">MT5 has <strong>no account {{ check.login }}</strong> on <code>{{ check.server }}</code>.{% if check.account %} The CRM has a record for it (client {{ check.account.client }}), so it was deleted on the server or created on a different backend ({{ check.account.backend }}).{% endif %}</div>
+      {% else %}
+        <div class="msg success">MT5 <code>{{ check.server }}</code> has account <strong>{{ check.info.login }}</strong>: {{ check.info.name }}, group <code>{{ check.info.group }}</code>, 1:{{ check.info.leverage }},
+          {% if check.info.enabled %}enabled{% else %}<span class="bad">disabled</span>{% endif %}{% if check.info.trade_disabled %}, <span class="bad">trading disabled</span>{% endif %}.
+          Registered {{ check.info.registered|date:"j M Y H:i" }} (server clock). Last login: {% if check.info.last_seen %}{{ check.info.last_seen|date:"j M Y H:i" }}{% else %}<strong>never</strong>{% endif %}.</div>
+        {% if check.account %}
+          <p>CRM record: client <a href="{% url 'staff_client_detail' check.account.client.pk %}">{{ check.account.client }}</a>, <a href="{% url 'staff_account_detail' check.account.pk %}">account page</a>.</p>
+          <table class="grid"><thead><tr><th>Field</th><th>CRM</th><th>MT5 server</th><th>Match</th></tr></thead>
+            {% for r in check.rows %}<tr class="{% if not r.same %}has-error{% endif %}"><td>{{ r.field }}</td><td>{{ r.crm }}</td><td>{{ r.mt5 }}</td><td>{% if r.same %}<span class="ok">yes</span>{% else %}<span class="bad">no</span>{% endif %}</td></tr>{% endfor %}
+          </table>
+        {% else %}
+          <div class="msg">The CRM has <strong>no record</strong> of {{ check.info.login }}. It was created outside the CRM (for example in MT5 Manager). Attach it to a client:</div>
+          <form method="post" action="{% url 'staff_mt5_attach' %}" class="filters">{% csrf_token %}
+            <input type="hidden" name="login" value="{{ check.info.login }}"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <select name="client_id">{% for c in clients %}<option value="{{ c.pk }}">{{ c }} ({{ c.email }})</option>{% endfor %}</select>
+            <button>Attach to this client</button>
+          </form>
+        {% endif %}
+      {% endif %}
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>List a group from the server</h2>
+    <form method="get" class="filters">
+      <select name="group"><option value="">choose a group</option>{% for g in groups %}<option value="{{ g.name }}" {% if g.name == group_name %}selected{% endif %}>{{ g.name }} ({{ g.account_count }})</option>{% endfor %}</select>
+      <button>List accounts</button>
+    </form>
+    {% if group_result %}
+      {% if group_result.error %}<div class="msg error">{{ group_result.error }}</div>
+      {% elif not group_result.users %}<p class="muted">MT5 reports no accounts in <code>{{ group_result.group }}</code>.</p>
+      {% else %}
+      <p class="muted small">{{ group_result.users|length }} account(s) on the server in <code>{{ group_result.group }}</code>.</p>
+      <table class="grid"><thead><tr><th>Login</th><th>Name on MT5</th><th>Lev</th><th class="r">Balance</th><th>In CRM?</th></tr></thead>
+        {% for u in group_result.users %}<tr>
+          <td><a href="?login={{ u.info.login }}">{{ u.info.login }}</a></td><td>{{ u.info.name }}</td><td>1:{{ u.info.leverage }}</td><td class="r">{{ u.info.balance|floatformat:2 }}</td>
+          <td>{% if u.account %}<a href="{% url 'staff_client_detail' u.account.client.pk %}">{{ u.account.client }}</a>{% else %}<span class="tag warn">not in CRM</span>{% endif %}</td></tr>{% endfor %}
+      </table>
+      {% endif %}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

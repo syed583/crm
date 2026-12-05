@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Reconcile - Forex CRM{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Reconcile CRM accounts with MT5</h1><p class="muted">Every account the CRM knows, checked live against the server. Read-only.</p></div>
+<div><a class="btn" href="{% url 'staff_mt5_check' %}">Back to MT5 check</a></div></div>
+{% if result.error %}<div class="msg error">{{ result.error }}</div>{% endif %}
+<div class="tiles">
+  <div class="tile"><div class="num">{{ result.ok }}</div><div class="lbl">Match (login, group, leverage)</div></div>
+  <div class="tile {% if result.mismatch %}warn{% endif %}"><div class="num">{{ result.mismatch }}</div><div class="lbl">Mismatch</div></div>
+  <div class="tile {% if result.missing %}warn{% endif %}"><div class="num">{{ result.missing }}</div><div class="lbl">Missing on MT5</div></div>
+</div>
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Login</th><th>Client</th><th>CRM group</th><th>MT5 group</th><th>CRM lev</th><th>MT5 lev</th><th class="r">MT5 balance</th><th>Last login (server clock)</th><th>Status</th></tr></thead>
+  {% for r in result.rows %}<tr class="{% if r.status != 'ok' %}has-error{% endif %}">
+    <td><a href="{% url 'staff_mt5_check' %}?login={{ r.account.login }}">{{ r.account.login }}</a></td>
+    <td><a href="{% url 'staff_client_detail' r.account.client.pk %}">{{ r.account.client }}</a></td>
+    <td class="small">{{ r.account.group.name }}</td><td class="small">{{ r.info.group|default:"-" }}</td>
+    <td>1:{{ r.account.leverage }}</td><td>{% if r.info %}1:{{ r.info.leverage }}{% else %}-{% endif %}</td>
+    <td class="r">{% if r.info %}{{ r.info.balance|floatformat:2 }}{% else %}-{% endif %}</td>
+    <td class="muted small">{% if r.info %}{% if r.info.last_seen %}{{ r.info.last_seen|date:"j M H:i" }}{% else %}never{% endif %}{% endif %}</td>
+    <td>{% if r.status == 'ok' %}<span class="ok">ok</span>{% else %}<span class="bad">{{ r.status }}</span>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="9" class="muted">No accounts in the CRM yet.</td></tr>{% endfor %}
+</table></div>
+{% endblock %}

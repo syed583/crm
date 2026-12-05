@@ -1,12 +1,17 @@
 """Live P/L board for staff: every user's balance, credit, equity, floating P/L and open positions, refreshed from MT5 every few seconds.
 
 Scopes:
-- crm: accounts the CRM knows (every active TradingAccount).
-- all: every login on the MT5 server that has an open position right now (found through the groups), plus CRM accounts.
+- crm:    accounts the CRM knows (every active TradingAccount).
+- all:    every login on the MT5 server with an open position right now (one masked request for "*"), plus CRM accounts.
+- group:  every user in one MT5 group, with or without positions.
+- folder: every user in all groups under a prefix (mask "prefix*").
+
+MT5 group masks make each of these two or three server round trips, so a refresh takes about a second.
 """
 
 from __future__ import annotations
 
+import time
 from collections import defaultdict
 
 from django.http import JsonResponse
@@ -18,119 +23,107 @@ from core.decorators import money_role_required
 from mt5.manager_service import ManagerServiceError, get_manager_service
 from mt5.models import GroupMapping, MT5Group
 
-MAX_ALL_LOGINS = 400
+MAX_LOGINS = 1000
+SCOPES = ("crm", "all", "group", "folder")
+BS = chr(92)
 
 
-def _rows_for_logins(svc, logins: dict[int, dict], positions_by_login: dict[int, list]) -> list[dict]:
-    rows = []
-    try:
-        states = svc.account_states(list(logins))
-    except ManagerServiceError as exc:
-        return [{**meta, "login": login, "error": str(exc)[:80]} for login, meta in logins.items()]
-    for login, meta in logins.items():
-        st = states.get(login)
-        if st is None:
-            rows.append({**meta, "login": login, "error": "no account data from MT5"})
-            continue
-        pos = positions_by_login.get(login, [])
-        floating = round(sum(p.profit for p in pos), 2)
-        rows.append({**meta, "login": login, "balance": round(st.balance, 2), "credit": round(st.credit, 2), "equity": round(st.equity, 2),
-                     "margin": round(st.margin, 2), "margin_free": round(st.margin_free, 2), "floating": floating, "positions": len(pos),
-                     "lots": round(sum(p.volume_lots for p in pos), 2),
-                     "margin_level": round(100.0 * st.equity / st.margin, 1) if st.margin > 0 else None})
-    return rows
+def _short(name: str) -> str:
+    return name.split(BS)[-1]
 
 
 def compute(scope: str, group: str = "") -> dict:
-    """scope: crm | all | group (one group name in `group`) | folder (every group whose name starts with `group`)."""
-    out = {"scope": scope, "group": group, "at": timezone.now().strftime("%H:%M:%S"), "rows": [], "positions": [], "error": "", "truncated": False,
-           "groups": []}
-    crm_accounts = {a.login: a for a in TradingAccount.objects.filter(status="active").select_related("client__user", "group", "product")}
+    t0 = time.time()
+    out = {"scope": scope, "group": group, "at": timezone.now().strftime("%H:%M:%S"), "rows": [], "positions": [], "groups": [],
+           "error": "", "truncated": False, "seconds": 0.0}
+    crm = {a.login: a for a in TradingAccount.objects.filter(status="active").select_related("client__user", "group", "product")}
+    coverage = {m.group.name for m in GroupMapping.objects.filter(kind="coverage").select_related("group")}
+    logins: dict[int, dict] = {}
+    positions_by_login: dict[int, list] = defaultdict(list)
+    group_of: dict[int, str] = {}
+
+    def meta_for(login: int, group_name: str, name: str = "") -> dict:
+        a = crm.get(login)
+        return {"client": str(a.client) if a else (name or ""), "client_id": a.client_id if a else None, "account_id": a.pk if a else None,
+                "group": _short(group_name), "product": str(a.product) if a and a.product else "", "in_crm": bool(a)}
+
     try:
         with get_manager_service() as svc:
-            logins: dict[int, dict] = {}
-            positions_by_login: dict[int, list] = defaultdict(list)
             if scope in ("group", "folder") and group:
-                qs = MT5Group.objects.filter(present_in_last_import=True)
-                qs = qs.filter(name=group) if scope == "group" else qs.filter(name__startswith=group)
-                for g in qs.order_by("name"):
-                    users = svc.users_in_group(g.name)
-                    pos = svc.positions_in_group(g.name)
-                    g_float = round(sum(p.profit for p in pos), 2)
-                    out["groups"].append({"group": g.name, "accounts": len(users), "positions": len(pos), "floating": g_float,
-                                          "balance": round(sum(u.balance for u in users), 2)})
-                    for u in users:
-                        if len(logins) >= MAX_ALL_LOGINS and u.login not in logins:
-                            out["truncated"] = True
-                            continue
-                        a = crm_accounts.get(u.login)
-                        logins[u.login] = {"client": str(a.client) if a else (u.name or ""), "client_id": a.client_id if a else None,
-                                           "account_id": a.pk if a else None, "group": g.short_name, "product": str(a.product) if a and a.product else "",
-                                           "in_crm": bool(a)}
-                    for p in pos:
+                mask = group if scope == "group" else group + "*"
+                for u in svc.users_in_group(mask):
+                    if u.group in coverage:
+                        continue
+                    if len(logins) >= MAX_LOGINS:
+                        out["truncated"] = True
+                        break
+                    logins[u.login] = meta_for(u.login, u.group, u.name)
+                    group_of[u.login] = u.group
+                for p in svc.positions_in_group(mask):
+                    if p.login in logins:
+                        positions_by_login[p.login].append(p)
+            else:
+                for login, a in crm.items():
+                    if a.backend == svc.backend:
+                        logins[login] = meta_for(login, a.group.name)
+                        group_of[login] = a.group.name
+                if scope == "all":
+                    allpos = svc.positions_in_group("*")
+                    # logins with open positions that the CRM does not know: find their group names in one masked user request
+                    unknown = {p.login for p in allpos} - set(logins)
+                    if unknown:
+                        for u in svc.users_in_group("*"):
+                            if u.login in unknown and u.group not in coverage:
+                                logins[u.login] = meta_for(u.login, u.group, u.name)
+                                group_of[u.login] = u.group
+                    for p in allpos:
                         if p.login in logins:
                             positions_by_login[p.login].append(p)
-                out["rows"] = _rows_for_logins(svc, logins, positions_by_login)
-                allpos = sorted((p for pl in positions_by_login.values() for p in pl), key=lambda p: -abs(p.profit))
-                out["positions"] = [{"login": p.login, "client": logins.get(p.login, {}).get("client", ""), "ticket": p.ticket, "symbol": p.symbol,
-                                     "side": p.side, "lots": round(p.volume_lots, 2), "open": p.price_open, "current": p.price_current,
-                                     "swap": round(p.swap, 2), "profit": round(p.profit, 2)} for p in allpos[:200]]
-                return _finish(out)
-            for login, a in crm_accounts.items():
-                if a.backend != svc.backend:
-                    continue
-                logins[login] = {"client": str(a.client), "client_id": a.client_id, "account_id": a.pk, "group": a.group.short_name,
-                                 "product": str(a.product) if a.product else "", "in_crm": True}
-                for p in svc.positions(login):
-                    positions_by_login[login].append(p)
-            if scope == "all":
-                mappings = {m.group_id: m for m in GroupMapping.objects.all()}
-                groups = MT5Group.objects.filter(present_in_last_import=True, account_count__gt=0)
-                for g in groups:
-                    m = mappings.get(g.pk)
-                    if m and m.kind == "coverage":
-                        continue
-                    for p in svc.positions_in_group(g.name):
-                        if p.login in crm_accounts:
-                            continue
-                        if p.login not in logins:
-                            if len(logins) >= MAX_ALL_LOGINS:
-                                out["truncated"] = True
-                                continue
-                            logins[p.login] = {"client": "", "client_id": None, "account_id": None, "group": g.short_name, "product": "", "in_crm": False}
-                        positions_by_login[p.login].append(p)
-            out["rows"] = _rows_for_logins(svc, logins, positions_by_login)
-            allpos = [p for plist in positions_by_login.values() for p in plist]
-            allpos.sort(key=lambda p: -abs(p.profit))
-            out["positions"] = [{"login": p.login, "client": logins.get(p.login, {}).get("client", ""), "ticket": p.ticket, "symbol": p.symbol,
-                                 "side": p.side, "lots": round(p.volume_lots, 2), "open": p.price_open, "current": p.price_current,
-                                 "swap": round(p.swap, 2), "profit": round(p.profit, 2)} for p in allpos[:200]]
+                else:
+                    for login in list(logins):
+                        positions_by_login[login].extend(svc.positions(login))
+            states = svc.account_states(list(logins))
     except ManagerServiceError as exc:
         out["error"] = str(exc)
-    return _finish(out)
+        states = {}
 
-
-def _finish(out: dict) -> dict:
+    for login, meta in logins.items():
+        st = states.get(login)
+        pos = positions_by_login.get(login, [])
+        if st is None:
+            out["rows"].append({**meta, "login": login, "error": "no account data from MT5"})
+            continue
+        out["rows"].append({**meta, "login": login, "balance": round(st.balance, 2), "credit": round(st.credit, 2), "equity": round(st.equity, 2),
+                            "margin": round(st.margin, 2), "margin_free": round(st.margin_free, 2),
+                            "floating": round(sum(p.profit for p in pos), 2), "positions": len(pos), "lots": round(sum(p.volume_lots for p in pos), 2),
+                            "margin_level": round(100.0 * st.equity / st.margin, 1) if st.margin > 0 else None})
+    allpos = sorted((p for pl in positions_by_login.values() for p in pl), key=lambda p: -abs(p.profit))
+    out["positions"] = [{"login": p.login, "client": logins.get(p.login, {}).get("client", ""), "ticket": p.ticket, "symbol": p.symbol, "side": p.side,
+                         "lots": round(p.volume_lots, 2), "open": p.price_open, "current": p.price_current, "swap": round(p.swap, 2),
+                         "profit": round(p.profit, 2)} for p in allpos[:200]]
+    if scope in ("group", "folder"):
+        per = defaultdict(lambda: {"accounts": 0, "positions": 0, "floating": 0.0, "balance": 0.0, "equity": 0.0})
+        for r in out["rows"]:
+            if "error" in r:
+                continue
+            g = per[group_of.get(r["login"], "")]
+            g["accounts"] += 1; g["positions"] += r["positions"]; g["floating"] += r["floating"]; g["balance"] += r["balance"]; g["equity"] += r["equity"]
+        out["groups"] = [{"group": k, **{kk: round(vv, 2) if isinstance(vv, float) else vv for kk, vv in v.items()}} for k, v in sorted(per.items())]
     rows = [r for r in out["rows"] if "error" not in r]
     out["totals"] = {k: round(sum(r[k] for r in rows), 2) for k in ("balance", "credit", "equity", "floating", "lots")}
-    out["totals"]["accounts"] = len(out["rows"])
-    out["totals"]["in_market"] = sum(1 for r in rows if r["positions"])
-    out["totals"]["positions"] = sum(r["positions"] for r in rows)
+    out["totals"].update({"accounts": len(out["rows"]), "in_market": sum(1 for r in rows if r["positions"]), "positions": sum(r["positions"] for r in rows)})
     out["rows"].sort(key=lambda r: -abs(r.get("floating", 0) or 0))
+    out["seconds"] = round(time.time() - t0, 1)
     return out
-
-
-SCOPES = ("crm", "all", "group", "folder")
 
 
 def _folders(groups):
     """Folder prefixes (e.g. real > MX, real > MX > MX-A) with the number of groups under each."""
     counts = defaultdict(int)
-    sep = chr(92)
     for g in groups:
-        parts = g.name.split(sep)
+        parts = g.name.split(BS)
         for i in range(1, len(parts)):
-            counts[sep.join(parts[:i])] += 1
+            counts[BS.join(parts[:i])] += 1
     return sorted((k, v) for k, v in counts.items() if v > 1)
 
 

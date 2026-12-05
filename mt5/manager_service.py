@@ -248,8 +248,12 @@ class FakeManagerService(ManagerService):
                         country="", phone="", comment="", rights=355, registration=0, last_access=0,
                         balance=acc["balance"], equity=acc["balance"] + acc["credit"], credit=acc["credit"])
 
+    @staticmethod
+    def _mask_match(mask: str, name: str) -> bool:
+        return name.startswith(mask[:-1]) if mask.endswith("*") else name == mask
+
     def users_in_group(self, group: str):
-        return [self.user_info(l) for l, a in _FAKE_ACCOUNTS.items() if a["group"] == group]
+        return [self.user_info(l) for l, a in _FAKE_ACCOUNTS.items() if self._mask_match(group, a["group"])]
 
     def server_name(self) -> str:
         return "Fake-Test-Server"
@@ -258,9 +262,10 @@ class FakeManagerService(ManagerService):
         return list(_FAKE_POSITIONS.get(login, []))
 
     def positions_in_group(self, group: str) -> list[PositionInfo]:
+        """`group` may be an exact name or a mask ending in * (same as the live API)."""
         out = []
         for login, acc in _FAKE_ACCOUNTS.items():
-            if acc["group"] == group:
+            if self._mask_match(group, acc["group"]):
                 out.extend(_FAKE_POSITIONS.get(login, []))
         return out
 

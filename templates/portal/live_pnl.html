@@ -2,7 +2,7 @@
 {% block title %}Live P/L{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Live P/L <span class="muted small" id="stamp"></span></h1>
-<p class="muted">Balance, credit, equity, floating profit and open positions straight from MT5, refreshed every <span id="every">{{ interval }}</span> s after the previous answer arrives (a server-wide pass over all groups takes longer than a CRM-only pass). Floating P/L is the clients' unrealised profit (negative = clients losing).</p></div>
+<p class="muted">Balance, credit, equity, floating profit and open positions straight from MT5, refreshed every <span id="every">{{ interval }}</span> s after the previous answer arrives (each refresh is two or three MT5 requests, about a second). Floating P/L is the clients' unrealised profit (negative = clients losing).</p></div>
 <div>
   <a class="btn {% if scope == 'crm' %}primary{% endif %}" href="?scope=crm&every={{ interval }}">CRM clients</a>
   <a class="btn {% if scope == 'all' %}primary{% endif %}" href="?scope=all&every={{ interval }}">All MT5 users in the market</a>
@@ -20,7 +20,7 @@
   <button class="primary">Check this group</button>
   {% if scope == 'group' or scope == 'folder' %}<span class="muted">Showing <strong>{{ group }}</strong>: every user in it, with or without open positions.</span>{% endif %}
 </form>
-<div class="card" id="groupcard" style="display:none;margin-bottom:12px"><h2>Per group</h2><table class="grid"><thead><tr><th>Group</th><th class="r">Accounts</th><th class="r">Balance</th><th class="r">Open positions</th><th class="r">Floating P/L</th></tr></thead><tbody id="grows"></tbody></table></div>
+<div class="card" id="groupcard" style="display:none;margin-bottom:12px"><h2>Per group</h2><table class="grid"><thead><tr><th>Group</th><th class="r">Accounts</th><th class="r">Balance</th><th class="r">Equity</th><th class="r">Open positions</th><th class="r">Floating P/L</th></tr></thead><tbody id="grows"></tbody></table></div>
 <div id="err" class="msg error" style="display:none"></div>
 <div class="tiles">
   <div class="tile"><div class="num" id="t_accounts">-</div><div class="lbl">Accounts (<span id="t_in_market">-</span> in the market, <span id="t_positions">-</span> positions)</div></div>
@@ -64,7 +64,7 @@
     var pos = d.positions.map(function(p){ return '<tr><td>' + esc(p.client) + '</td><td>' + p.login + '</td><td>' + p.ticket + '</td><td>' + esc(p.symbol) + '</td><td>' + p.side + '</td><td class="r">' + f(p.lots) + '</td><td class="r">' + p.open + '</td><td class="r">' + p.current + '</td><td class="r">' + f(p.swap) + '</td><td class="r ' + cls(p.profit) + '"><strong>' + f(p.profit) + '</strong></td></tr>'; });
     document.getElementById('pos').innerHTML = pos.length ? pos.join('') : '<tr><td colspan="10" class="muted">No open positions right now.</td></tr>';
     var gc = document.getElementById('groupcard');
-    if (d.groups && d.groups.length) { gc.style.display = ''; document.getElementById('grows').innerHTML = d.groups.map(function(g){ return '<tr><td class="small">' + esc(g.group) + '</td><td class="r">' + g.accounts + '</td><td class="r">' + f(g.balance) + '</td><td class="r">' + g.positions + '</td><td class="r ' + cls(g.floating) + '"><strong>' + f(g.floating) + '</strong></td></tr>'; }).join(''); } else { gc.style.display = 'none'; }
+    if (d.groups && d.groups.length) { gc.style.display = ''; document.getElementById('grows').innerHTML = d.groups.map(function(g){ return '<tr><td class="small">' + esc(g.group) + '</td><td class="r">' + g.accounts + '</td><td class="r">' + f(g.balance) + '</td><td class="r">' + f(g.equity) + '</td><td class="r">' + g.positions + '</td><td class="r ' + cls(g.floating) + '"><strong>' + f(g.floating) + '</strong></td></tr>'; }).join(''); } else { gc.style.display = 'none'; }
   }
   function schedule(){ clearTimeout(timer); timer = setTimeout(tick, every); }
   function tick(){

@@ -63,11 +63,11 @@ class FakeManagerAPI:
                       MarginCall=100.0, MarginStopOut=50.0),
         ]
 
-    def UserLogins(self, group):
-        return {GOLD: [1001, 1002, 1003], DEMO: [5001], EUR: []}[group]
-
     def UserRequestByGroup(self, group):
-        return [SimpleNamespace(Login=1001, Name="Private Person", EMail="x@y", Balance=100.0)]
+        logins = {GOLD: [1001, 1002, 1003], DEMO: [5001], EUR: []}[group]
+        if not logins:
+            return False  # the real SDK answers False + "Not found" for an empty group
+        return [SimpleNamespace(Login=l, Name="Private Person", EMail="x@y", Balance=100.0) for l in logins]
 
     def UserAccountRequestByLogins(self, logins):
         return [SimpleNamespace(Login=l, Balance=100.0, Credit=0.0, Equity=110.0, Margin=0.0) for l in logins]

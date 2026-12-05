@@ -23,8 +23,7 @@ READ_ONLY_METHODS = (
     "TimeServer",
     "NetworkServer",
     "GroupRequestArray",   # all groups the manager may see
-    "UserLogins",          # logins per group
-    "UserRequestByGroup",  # user (profile) records per group
+    "UserRequestByGroup",  # user records per group (server request; gives logins and count)
     "UserAccountRequestByLogins",  # balance / equity / margin per login
     "PositionRequestByGroup",      # open positions per group
     "Disconnect",
@@ -180,7 +179,13 @@ def run_probe(
 
         for grp in groups:
             name = str(_attr(grp, "Group", ""))
-            logins = [int(x) for x in _as_list(manager.UserLogins(name))]
+            # UserRequestByGroup asks the server. (UserLogins only reads the SDK's
+            # local cache, which is empty without data pumping, and reports
+            # "Not found" for every group.) An empty/False answer means no accounts.
+            users = _as_list(manager.UserRequestByGroup(name))
+            if users and "user" not in result.field_names:
+                result.field_names["user"] = public_fields(users[0])
+            logins = [int(_attr(u, "Login", 0) or 0) for u in users]
             summary = GroupSummary(
                 name=name,
                 currency=_attr(grp, "Currency"),
@@ -199,10 +204,6 @@ def run_probe(
 
             if logins:
                 sample = logins[: config.max_accounts_per_group]
-                if "user" not in result.field_names:
-                    users = _as_list(manager.UserRequestByGroup(name))
-                    if users:
-                        result.field_names["user"] = public_fields(users[0])
                 accounts = _as_list(manager.UserAccountRequestByLogins(sample))
                 if accounts and "account" not in result.field_names:
                     result.field_names["account"] = public_fields(accounts[0])
@@ -221,6 +222,11 @@ def run_probe(
             result.groups.append(summary)
             log(f"  {name}: {summary.account_count} account(s), {summary.open_positions} open position(s)")
 
+        if result.total_accounts == 0:
+            result.notes.append(
+                "The server returned groups but zero accounts in all of them. On a live "
+                "server this usually means the manager login lacks rights to see users."
+            )
         result.verified = True
         result.finished_at = _utc_now()
         return result

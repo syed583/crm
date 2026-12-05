@@ -5,7 +5,7 @@ Standalone CRM for forex and futures brokers (lead to funded trader to retained 
 This is its own project. It is **not** part of the Tradgo / US-STOCKS repository and shares no code, database or server with it.
 
 - Planning document: `docs/PRD.md` (Phase 1 planning, 5 December 2026)
-- Status: build step 1 (MT5 Manager probe) written and dry-run tested; connection to a real server not yet verified (see `docs/STEP1_RESULT.md`)
+- Status: build step 1 passed on 5 December 2026. The probe connected read-only to the live MT5 server and recorded 239 groups and 335 accounts (see `docs/STEP1_RESULT.md`)
 - First build step (per PRD section 11): read-only MT5 Manager API connection, verified group list
 
 ## Rules for this repo

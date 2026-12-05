@@ -58,6 +58,14 @@ class BooksTests(TestCase):
         self.assertEqual(d["positions"][0]["symbol"], "EURUSD")
         d = self.client.get(reverse("live_pnl_json"), {"scope": "all"}).json()
         self.assertEqual(d["totals"]["accounts"], 1)
+        d = self.client.get(reverse("live_pnl_json"), {"scope": "group", "group": self.m.group.name}).json()
+        # the fake backend keeps accounts from other test modules in the same group, so check membership not exact counts
+        self.assertEqual(d["groups"][0]["floating"], 150.0)
+        self.assertIn(self.acc.login, [r["login"] for r in d["rows"]])
+        d = self.client.get(reverse("live_pnl_json"), {"scope": "folder", "group": "real"}).json()
+        self.assertGreaterEqual(len(d["groups"]), 1)
+        self.assertEqual(d["totals"]["floating"], 150.0)
+        self.assertEqual(self.client.get(reverse("live_pnl"), {"scope": "group", "group": self.m.group.name}).status_code, 200)
 
     def test_client_reconcile_action(self):
         r = self.client.post(reverse("staff_client_detail", args=[self.c.pk]), {"action": "reconcile"}, follow=True)

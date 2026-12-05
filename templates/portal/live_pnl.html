@@ -8,6 +8,19 @@
   <a class="btn {% if scope == 'all' %}primary{% endif %}" href="?scope=all&every={{ interval }}">All MT5 users in the market</a>
   <button id="pause" class="btn">Pause</button>
 </div></div>
+<form method="get" class="filters">
+  <input type="hidden" name="every" value="{{ interval }}">
+  <label>Group:</label>
+  <select name="group" id="groupsel" style="max-width:520px">
+    <option value="">-- choose a group or a folder --</option>
+    <optgroup label="Folders (every group underneath)">{% for name, n in folders %}<option value="folder|{{ name }}" {% if scope == 'folder' and group == name %}selected{% endif %}>{{ name }} ({{ n }} groups)</option>{% endfor %}</optgroup>
+    <optgroup label="Groups with accounts">{% for g in groups %}<option value="group|{{ g.name }}" {% if scope == 'group' and group == g.name %}selected{% endif %}>{{ g.name }} ({{ g.account_count }})</option>{% endfor %}</optgroup>
+  </select>
+  <input type="hidden" name="scope" id="scopefield" value="{{ scope }}">
+  <button class="primary">Check this group</button>
+  {% if scope == 'group' or scope == 'folder' %}<span class="muted">Showing <strong>{{ group }}</strong>: every user in it, with or without open positions.</span>{% endif %}
+</form>
+<div class="card" id="groupcard" style="display:none;margin-bottom:12px"><h2>Per group</h2><table class="grid"><thead><tr><th>Group</th><th class="r">Accounts</th><th class="r">Balance</th><th class="r">Open positions</th><th class="r">Floating P/L</th></tr></thead><tbody id="grows"></tbody></table></div>
 <div id="err" class="msg error" style="display:none"></div>
 <div class="tiles">
   <div class="tile"><div class="num" id="t_accounts">-</div><div class="lbl">Accounts (<span id="t_in_market">-</span> in the market, <span id="t_positions">-</span> positions)</div></div>
@@ -24,7 +37,9 @@
 <tbody id="pos"><tr><td colspan="10" class="muted">Loading...</td></tr></tbody></table></div></div>
 <script>
 (function(){
-  var scope = "{{ scope }}", every = {{ interval }} * 1000, paused = false, timer = null, lastMs = 0, inflight = false;
+  var sel = document.getElementById('groupsel');
+  sel.form.onsubmit = function(){ var v = sel.value.split('|'); if (v.length === 2) { document.getElementById('scopefield').value = v[0]; sel.name = 'group'; sel.value = v[1]; var o = document.createElement('option'); o.value = v[1]; o.selected = true; sel.appendChild(o); } else { return false; } };
+  var scope = "{{ scope }}", groupName = "{{ group|escapejs }}", every = {{ interval }} * 1000, paused = false, timer = null, lastMs = 0, inflight = false;
   function f(n){ return (n === null || n === undefined) ? '-' : Number(n).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
   function cls(n){ return n < 0 ? 'bad' : (n > 0 ? 'ok' : ''); }
   function esc(s){ return String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
@@ -48,12 +63,14 @@
     document.getElementById('rows').innerHTML = rows.length ? rows.join('') : '<tr><td colspan="13" class="muted">No accounts.</td></tr>';
     var pos = d.positions.map(function(p){ return '<tr><td>' + esc(p.client) + '</td><td>' + p.login + '</td><td>' + p.ticket + '</td><td>' + esc(p.symbol) + '</td><td>' + p.side + '</td><td class="r">' + f(p.lots) + '</td><td class="r">' + p.open + '</td><td class="r">' + p.current + '</td><td class="r">' + f(p.swap) + '</td><td class="r ' + cls(p.profit) + '"><strong>' + f(p.profit) + '</strong></td></tr>'; });
     document.getElementById('pos').innerHTML = pos.length ? pos.join('') : '<tr><td colspan="10" class="muted">No open positions right now.</td></tr>';
+    var gc = document.getElementById('groupcard');
+    if (d.groups && d.groups.length) { gc.style.display = ''; document.getElementById('grows').innerHTML = d.groups.map(function(g){ return '<tr><td class="small">' + esc(g.group) + '</td><td class="r">' + g.accounts + '</td><td class="r">' + f(g.balance) + '</td><td class="r">' + g.positions + '</td><td class="r ' + cls(g.floating) + '"><strong>' + f(g.floating) + '</strong></td></tr>'; }).join(''); } else { gc.style.display = 'none'; }
   }
   function schedule(){ clearTimeout(timer); timer = setTimeout(tick, every); }
   function tick(){
     if (paused || inflight) { schedule(); return; }
     inflight = true; var t0 = Date.now();
-    fetch('/reports/live-pnl.json?scope=' + scope, {credentials: 'same-origin'}).then(function(r){ return r.json(); })
+    fetch('/reports/live-pnl.json?scope=' + scope + '&group=' + encodeURIComponent(groupName), {credentials: 'same-origin'}).then(function(r){ return r.json(); })
       .then(function(d){ lastMs = Date.now() - t0; render(d); })
       .catch(function(e){ var el = document.getElementById('err'); el.textContent = 'Could not reach the CRM: ' + e; el.style.display = ''; })
       .then(function(){ inflight = false; schedule(); });  // next refresh starts only after this one answered

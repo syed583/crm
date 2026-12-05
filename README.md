@@ -204,10 +204,14 @@ Every account row on the client and account pages has a **Check on MT5** link to
 
 Scheduled jobs for a server: `run_ib_commissions` (daily), `run_trading_jobs` (every few minutes; add `--settle-fees` monthly), `run_copier` (continuously, as a service).
 
+### Live P/L board (Owner / Finance)
+
+`/reports/live-pnl/` ("Live P/L" in the top bar) refreshes from MT5 every 10 seconds after each answer: per user balance, credit, equity, margin, free margin, margin level, open positions, lots and floating P/L, with totals, plus the open positions list. Scopes: CRM clients, all MT5 users in the market, one group, or a whole folder (every group under a prefix) with a per-group summary. It uses MT5 group masks (`real\MX*`, `*`), so each refresh is two or three server requests. Pause freezes the screen.
+
 ### Tests
 
 ```powershell
 .venv\Scripts\python manage.py test
 ```
 
-Runs the probe, importer, settings-page and client-flow tests (59 in total, no server needed).
+Runs the probe, importer, settings-page and client-flow tests (60 in total, no server needed).

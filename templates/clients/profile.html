@@ -29,7 +29,7 @@
       {% if client.referred_by %}<tr><th>Referred by partner</th><td>{{ client.referred_by.code }}</td></tr>{% endif %}
       <tr><th>Client since</th><td>{{ client.created_at|date:"j M Y" }}</td></tr>
     </table>
-    <p class="muted small">Change your login password from the <a href="{% url 'admin:password_change' %}">password page</a>.</p>
+    <p class="muted small">Change your login password from the <a href="{% url 'password_change' %}">password page</a>.</p>
   </div>
 </div>
 {% endblock %}

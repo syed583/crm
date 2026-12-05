@@ -57,6 +57,8 @@ class ContestTests(TradingBase):
         c.refresh_from_db()
         self.assertEqual(c.status, "running")
         self.client.login(username="alice", password="p" * 12)
+        self.assertContains(self.client.get(reverse("client_contests")), "Dec Cup")
+        self.assertEqual(self.client.get(reverse("password_change")).status_code, 200)
         r = self.client.get(reverse("client_leaderboard", args=[c.pk]))
         self.assertContains(r, "Ace")
         self.assertContains(r, "Bob")

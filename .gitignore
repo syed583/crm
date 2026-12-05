@@ -11,3 +11,6 @@ build/
 *.log
 .DS_Store
 Thumbs.db
+
+# Local cache the MT5 Manager API DLL writes into the working directory on import
+bases/

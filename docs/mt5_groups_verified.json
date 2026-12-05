@@ -1,0 +1,36 @@
+{
+  "verified": false,
+  "run_at_utc": "2026-12-05T10:21:36Z",
+  "probe_version": "0.1.0",
+  "sdk": {
+    "pip_package": "mt5manager",
+    "import_name": "MT5Manager",
+    "available": true,
+    "version": "5.0.6180",
+    "python": "3.14.4",
+    "os": "Windows 11"
+  },
+  "missing_environment_variables": [
+    "MT5_MANAGER_SERVER",
+    "MT5_MANAGER_LOGIN",
+    "MT5_MANAGER_PASSWORD"
+  ],
+  "failure": "Missing environment variable(s): MT5_MANAGER_SERVER, MT5_MANAGER_LOGIN, MT5_MANAGER_PASSWORD.\nCopy .env.example to .env and fill in the values from your MT5 hosting provider.",
+  "read_only_methods_used": [
+    "Connect",
+    "TimeServer",
+    "NetworkServer",
+    "GroupRequestArray",
+    "UserLogins",
+    "UserRequestByGroup",
+    "UserAccountRequestByLogins",
+    "PositionRequestByGroup",
+    "Disconnect"
+  ],
+  "server_time": null,
+  "group_count": 0,
+  "total_accounts": 0,
+  "groups": [],
+  "field_names_returned_by_server": {},
+  "notes": []
+}

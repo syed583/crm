@@ -39,6 +39,7 @@ def compute(scope: str, group: str = "") -> dict:
     crm = {a.login: a for a in TradingAccount.objects.filter(status="active").select_related("client__user", "group", "product")}
     kind_of_group = {m.group.name: m.kind for m in GroupMapping.objects.select_related("group")}
     book_of_group = {m.group.name: (m.book or "none") for m in GroupMapping.objects.select_related("group")}
+    currency_of_group = {g.name: (g.currency or "USD").upper() for g in MT5Group.objects.all()}
     coverage = {g for g, k in kind_of_group.items() if k == "coverage"}
 
     def kind_for(group_name: str) -> str:
@@ -58,6 +59,7 @@ def compute(scope: str, group: str = "") -> dict:
         a = crm.get(login)
         return {"client": str(a.client) if a else (name or ""), "client_id": a.client_id if a else None, "account_id": a.pk if a else None,
                 "group": _short(group_name), "group_full": group_name, "kind": kind_for(group_name), "book": book_of_group.get(group_name, "none"),
+                "currency": currency_of_group.get(group_name, "USD"),
                 "product": str(a.product) if a and a.product else "", "in_crm": bool(a)}
 
     try:
@@ -123,8 +125,16 @@ def compute(scope: str, group: str = "") -> dict:
             g["accounts"] += 1; g["positions"] += r["positions"]; g["floating"] += r["floating"]; g["balance"] += r["balance"]; g["equity"] += r["equity"]
         out["groups"] = [{"group": k, "kind": kind_for(k), "book": book_of_group.get(k, "none"), **{kk: round(vv, 2) if isinstance(vv, float) else vv for kk, vv in v.items()}} for k, v in sorted(per.items())]
     rows = [r for r in out["rows"] if "error" not in r]
-    out["totals"] = {k: round(sum(r[k] for r in rows), 2) for k in ("balance", "credit", "equity", "floating", "swap", "lots")}
-    out["totals"].update({"accounts": len(out["rows"]), "in_market": sum(1 for r in rows if r["positions"]), "positions": sum(r["positions"] for r in rows)})
+    usd = [r for r in rows if r.get("currency", "USD") == "USD"]
+    other = [r for r in rows if r.get("currency", "USD") != "USD"]
+    out["totals"] = {k: round(sum(r[k] for r in usd), 2) for k in ("balance", "credit", "equity", "floating", "swap", "lots")}
+    out["totals"].update({"accounts": len(out["rows"]), "in_market": sum(1 for r in rows if r["positions"]), "positions": sum(r["positions"] for r in rows),
+                          "usd_accounts": len(usd)})
+    by_ccy = defaultdict(lambda: {"accounts": 0, "balance": 0.0, "equity": 0.0, "floating": 0.0})
+    for r in other:
+        c = by_ccy[r["currency"]]
+        c["accounts"] += 1; c["balance"] += r["balance"]; c["equity"] += r["equity"]; c["floating"] += r["floating"]
+    out["other_currencies"] = [{"currency": k, **{kk: round(vv, 2) if isinstance(vv, float) else vv for kk, vv in v.items()}} for k, v in sorted(by_ccy.items())]
     out["rows"].sort(key=lambda r: -abs(r.get("floating", 0) or 0))
     out["seconds"] = round(time.time() - t0, 1)
     return out

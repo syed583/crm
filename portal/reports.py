@@ -170,5 +170,8 @@ def client_accounts(request):
     finally:
         if svc is not None:
             svc.__exit__(None, None, None)
-    totals = {k: round(sum((r[k] or 0) for r in rows), 2) for k in ("deposits", "withdrawals", "bonus", "net_deposits", "balance", "credit", "equity", "floating", "closed_pnl", "client_result")}
-    return render(request, "portal/client_accounts.html", {"rows": rows, "totals": totals, "live": live, "days": days, "error": error})
+    usd_rows = [r for r in rows if (r["account"].currency or "USD").upper() == "USD"]
+    totals = {k: round(sum((r.get(k) or 0) for r in usd_rows), 2) for k in ("deposits", "withdrawals", "bonus", "net_deposits", "balance", "credit", "equity", "floating", "closed_pnl", "client_result")}
+    other = sorted({(r["account"].currency or "USD").upper() for r in rows} - {"USD"})
+    return render(request, "portal/client_accounts.html", {"rows": rows, "totals": totals, "live": live, "days": days, "error": error,
+                                                           "other_currencies": other, "usd_count": len(usd_rows)})

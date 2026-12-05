@@ -45,7 +45,7 @@
 <div id="err" class="msg error" style="display:none"></div>
 <div class="tiles">
   <div class="tile"><div class="num" id="t_accounts">-</div><div class="lbl">Accounts (<span id="t_in_market">-</span> in the market, <span id="t_positions">-</span> positions)</div></div>
-  <div class="tile"><div class="num" id="t_balance">-</div><div class="lbl">Balance</div></div>
+  <div class="tile"><div class="num" id="t_balance">-</div><div class="lbl">Balance, USD accounts only (<span id="t_usd_accounts">-</span>). <span id="t_other" class="muted"></span></div></div>
   <div class="tile"><div class="num" id="t_credit">-</div><div class="lbl">Credit</div></div>
   <div class="tile"><div class="num" id="t_equity">-</div><div class="lbl">Equity</div></div>
   <div class="tile" id="tile_float"><div class="num" id="t_floating">-</div><div class="lbl">Clients' floating P/L (<span id="t_lots">-</span> lots open). Incl. swap: <strong id="t_full">-</strong> (swap <span id="t_swap">-</span>). MT5 Manager's Summary shows "Profit" and "Profit full" the same way.</div></div>
@@ -95,9 +95,11 @@
     lastData = d;
     var all = d.rows.slice(); splitTiles(all);
     var shownLogins = {}; d.rows = all.filter(passes); d.rows.forEach(function(r){ shownLogins[r.login] = true; });
-    var okRows = d.rows.filter(function(r){ return !r.error; });
-    d.totals = {balance: sum(okRows, 'balance'), credit: sum(okRows, 'credit'), equity: sum(okRows, 'equity'), floating: sum(okRows, 'floating'), swap: sum(okRows, 'swap'), lots: sum(okRows, 'lots'),
-                accounts: d.rows.length, in_market: okRows.filter(function(r){ return r.positions; }).length, positions: sum(okRows, 'positions')};
+    var okRows = d.rows.filter(function(r){ return !r.error; }), usdRows = okRows.filter(function(r){ return (r.currency || 'USD') === 'USD'; });
+    var others = {}; okRows.forEach(function(r){ var c = r.currency || 'USD'; if (c !== 'USD') { others[c] = others[c] || {currency: c, accounts: 0, balance: 0}; others[c].accounts++; others[c].balance += r.balance || 0; } });
+    d.other_currencies = Object.keys(others).map(function(k){ return others[k]; });
+    d.totals = {balance: sum(usdRows, 'balance'), credit: sum(usdRows, 'credit'), equity: sum(usdRows, 'equity'), floating: sum(usdRows, 'floating'), swap: sum(usdRows, 'swap'), lots: sum(usdRows, 'lots'),
+                accounts: d.rows.length, usd_accounts: usdRows.length, in_market: okRows.filter(function(r){ return r.positions; }).length, positions: sum(okRows, 'positions')};
     document.getElementById('shown').textContent = 'showing ' + d.rows.length + ' of ' + all.length + ' accounts';
     var allPositions = d.positions; d.positions = allPositions.filter(function(p){ return shownLogins[p.login]; });
     var allGroups = d.groups || []; var k = kindSel(), bsel = bookSel(); d.groups = allGroups.filter(function(g){ return (k === 'all' || g.kind === k) && (bsel === 'all' || ((g.book === 'A' || g.book === 'B') ? g.book : 'other') === bsel); });
@@ -108,7 +110,8 @@
     document.getElementById('stamp').textContent = 'updated ' + new Date().toLocaleTimeString() + (d.truncated ? ' (first 400 logins)' : '') + (lastMs ? ' (' + Math.round(lastMs / 1000) + ' s per refresh)' : '');
     var e = document.getElementById('err'); if (d.error) { e.textContent = d.error; e.style.display = ''; } else { e.style.display = 'none'; }
     var t = d.totals || {};
-    ['accounts','in_market','positions'].forEach(function(k){ document.getElementById('t_' + k).textContent = t[k] === undefined ? '-' : t[k]; });
+    ['accounts','in_market','positions','usd_accounts'].forEach(function(k){ document.getElementById('t_' + k).textContent = t[k] === undefined ? '-' : t[k]; });
+    var oc = d.other_currencies || []; document.getElementById('t_other').textContent = oc.length ? ('Not included, other currencies: ' + oc.map(function(c){ return c.accounts + ' account(s) in ' + c.currency + ', balance ' + f(c.balance); }).join('; ')) : '';
     ['balance','credit','equity','floating','lots','swap'].forEach(function(k){ document.getElementById('t_' + k).textContent = f(t[k]); });
     document.getElementById('t_full').textContent = f((t.floating || 0) + (t.swap || 0));
     document.getElementById('tile_float').className = 'tile' + (t.floating > 0 ? ' warn' : '');
@@ -118,7 +121,7 @@
       var login = r.account_id ? '<a href="/accounts/' + r.account_id + '/">' + r.login + '</a>' : r.login;
       var ml = r.margin_level === null ? '-' : f(r.margin_level) + '%';
       return '<tr class="' + (r.positions ? '' : 'muted') + '"><td>' + client + '</td><td>' + login + '</td><td class="small">' + esc(r.group) + '</td><td>' + (r.book === 'A' ? '<span class="tag" style="background:#eef5ff">A</span>' : (r.book === 'B' ? '<span class="tag" style="background:#fff5ee">B</span>' : (r.book === 'mixed' ? 'Mixed' : '-'))) + '</td><td>' + esc(r.product) + '</td>' +
-        '<td class="r">' + f(r.balance) + '</td><td class="r">' + f(r.credit) + '</td><td class="r">' + f(r.equity) + '</td><td class="r">' + f(r.margin) + '</td><td class="r">' + f(r.margin_free) + '</td>' +
+        '<td class="r">' + f(r.balance) + ((r.currency && r.currency !== 'USD') ? ' <span class="tag warn">' + esc(r.currency) + '</span>' : '') + '</td><td class="r">' + f(r.credit) + '</td><td class="r">' + f(r.equity) + '</td><td class="r">' + f(r.margin) + '</td><td class="r">' + f(r.margin_free) + '</td>' +
         '<td class="r ' + (r.margin_level !== null && r.margin_level < 100 ? 'bad' : '') + '">' + ml + '</td><td class="r">' + r.positions + '</td><td class="r">' + f(r.lots) + '</td>' +
         '<td class="r ' + cls(r.floating) + '"><strong>' + f(r.floating) + '</strong></td></tr>';
     });

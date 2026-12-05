@@ -40,6 +40,28 @@ class BooksTests(TestCase):
         self.assertEqual(r.context["a"]["positions"], 0)
         self.assertContains(r, "Held by the broker (B-book)")
 
+    def test_non_usd_accounts_excluded_from_usd_totals(self):
+        from mt5.models import MT5Group
+        cnt_group = MT5Group.objects.get(name=SAMPLE["groups"][3]["name"])  # currency CNT in the sample
+        cnt_group.account_count = 1
+        cnt_group.save()
+        m = GroupMapping.objects.get(group=cnt_group)
+        m.kind, m.open_for_new_accounts = "live", True
+        m.save()
+        other_user = get_user_model().objects.create_user("cnt", password="p" * 12)
+        c2 = Client.objects.create(user=other_user, country="CN", kyc_status="approved")
+        acc2, _ = open_account(c2, m, LeverageOption.objects.first(), "live", actor=self.staff)
+        from clients.services import staff_post_transaction
+        from decimal import Decimal
+        staff_post_transaction(acc2, "deposit", Decimal("10000"), method="bank", reference="", note="", actor=self.staff)
+        d = self.client.get(reverse("live_pnl_json"), {"scope": "crm"}).json()
+        self.assertEqual(d["totals"]["balance"], 0.0)  # the 10,000 CNT balance is not in the USD total
+        self.assertEqual(d["other_currencies"][0]["currency"], "CNT")
+        self.assertEqual(d["other_currencies"][0]["balance"], 10000.0)
+        r = self.client.get(reverse("client_accounts"))
+        self.assertEqual(r.context["totals"]["balance"], 0.0)
+        self.assertIn("CNT", r.context["other_currencies"])
+
     def test_client_accounts_report(self):
         from decimal import Decimal
         from clients.services import staff_post_transaction

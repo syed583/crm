@@ -5,6 +5,7 @@
 <p class="muted">Deposits, withdrawals and bonus/credit come from the CRM's completed transactions. Balance, credit, equity, floating P/L and closed P/L ({{ days }} days) come from MT5{% if live %}, read live just now{% else %}, as of the last sync. Press <strong>Refresh live</strong> to read them from the server now{% endif %}. Client result = equity minus credit minus net deposits: positive means the client is up.</p></div>
 <div><a class="btn primary" href="?live=1&days={{ days }}">Refresh live from MT5</a> <a class="btn" href="{% url 'reports' %}">Reports</a></div></div>
 {% if error %}<div class="msg error">{{ error }}</div>{% endif %}
+{% if other_currencies %}<div class="msg">Totals below cover the {{ usd_count }} USD accounts only. Accounts in {{ other_currencies|join:", " }} are listed in the table but not added to USD totals.</div>{% endif %}
 <div class="tiles">
   <div class="tile"><div class="num">{{ totals.deposits|floatformat:2 }}</div><div class="lbl">Deposits</div></div>
   <div class="tile"><div class="num">{{ totals.withdrawals|floatformat:2 }}</div><div class="lbl">Withdrawals</div></div>

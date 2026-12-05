@@ -22,7 +22,7 @@
   <div class="card">
     <h2>Open positions ({{ o.positions|length }})</h2>
     {% if o.positions %}
-    <table class="grid"><thead><tr><th>Ticket</th><th>Opened</th><th>Symbol</th><th>Side</th><th class="r">Lots</th><th class="r">Open</th><th class="r">Current</th><th class="r">Swap</th><th class="r">P/L</th></tr></thead>
+    <table class="grid"><thead><tr><th>Ticket</th><th>Opened (server clock)</th><th>Symbol</th><th>Side</th><th class="r">Lots</th><th class="r">Open</th><th class="r">Current</th><th class="r">Swap</th><th class="r">P/L</th></tr></thead>
       {% for p in o.positions %}<tr><td>{{ p.ticket }}</td><td class="muted small nowrap">{{ p.opened|date:"j M H:i" }}</td><td>{{ p.symbol }}</td><td>{{ p.side }}</td><td class="r">{{ p.volume_lots|floatformat:2 }}</td><td class="r">{{ p.price_open }}</td><td class="r">{{ p.price_current }}</td><td class="r">{{ p.swap|floatformat:2 }}</td><td class="r {% if p.profit < 0 %}bad{% else %}ok{% endif %}">{{ p.profit|floatformat:2 }}</td></tr>{% endfor %}
     </table>
     {% else %}<p class="muted">None.</p>{% endif %}
@@ -31,7 +31,7 @@
 <div class="card" style="margin-top:12px">
   <h2>Recent deals (MT5, last 30 days)</h2>
   {% if o.deals %}
-  <div class="table-wrap"><table class="grid"><thead><tr><th>Ticket</th><th>Time</th><th>Type</th><th>Symbol</th><th class="r">Lots</th><th class="r">Price</th><th class="r">Swap</th><th class="r">Commission</th><th class="r">Profit / amount</th><th>Comment</th></tr></thead>
+  <div class="table-wrap"><table class="grid"><thead><tr><th>Ticket</th><th>Time (MT5 server clock)</th><th>Type</th><th>Symbol</th><th class="r">Lots</th><th class="r">Price</th><th class="r">Swap</th><th class="r">Commission</th><th class="r">Profit / amount</th><th>Comment</th></tr></thead>
     {% for d in o.deals|slice:":100" %}<tr><td>{{ d.ticket }}</td><td class="muted small nowrap">{{ d.when|date:"j M H:i" }}</td>
       <td>{% if d.action == 0 %}buy{% elif d.action == 1 %}sell{% elif d.action == 2 %}balance{% elif d.action == 3 %}credit{% elif d.action == 6 %}bonus{% else %}other ({{ d.action }}){% endif %}{% if d.action < 2 %}{% if d.entry == 0 %} in{% elif d.entry == 1 %} out{% elif d.entry == 2 %} in/out{% else %} out by{% endif %}{% endif %}</td>
       <td>{{ d.symbol }}</td><td class="r">{% if d.action < 2 %}{{ d.volume_lots|floatformat:2 }}{% endif %}</td><td class="r">{% if d.price %}{{ d.price }}{% endif %}</td>

@@ -33,6 +33,8 @@ class Client(models.Model):
     consent_whatsapp = models.BooleanField(default=False, help_text="Marketing consent: WhatsApp")
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="owned_clients",
                               help_text="Account manager / sales owner")
+    referred_by = models.ForeignKey("ib.IBProfile", null=True, blank=True, on_delete=models.SET_NULL, related_name="referrals",
+                                    help_text="IB whose referral code this client registered with")
     kyc_status = models.CharField(max_length=16, choices=KYC.choices, default=KYC.NOT_STARTED)
     kyc_submitted_at = models.DateTimeField(null=True, blank=True)
     kyc_reviewed_at = models.DateTimeField(null=True, blank=True)
@@ -184,6 +186,7 @@ class Transaction(models.Model):
         CREDIT_OUT = "credit_out", "Credit (remove)"
         BONUS = "bonus", "Bonus"
         ADJUSTMENT = "adjustment", "Correction"
+        IB_COMMISSION = "ib_commission", "IB commission"
 
     class Status(models.TextChoices):
         PENDING = "pending", "Pending approval"
@@ -200,7 +203,7 @@ class Transaction(models.Model):
 
     client = models.ForeignKey(Client, on_delete=models.PROTECT, related_name="transactions")
     account = models.ForeignKey(TradingAccount, on_delete=models.PROTECT, related_name="transactions")
-    type = models.CharField(max_length=12, choices=Type.choices)
+    type = models.CharField(max_length=16, choices=Type.choices)
     amount = models.DecimalField(max_digits=14, decimal_places=2, help_text="Always positive; the type gives the direction")
     currency = models.CharField(max_length=8, default="USD")
     method = models.CharField(max_length=10, choices=Method.choices, default=Method.BANK)

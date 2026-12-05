@@ -4,7 +4,7 @@
 <div class="card narrow wide">
   <h1>Create your account</h1>
   <p class="muted">No deposit is needed. After registering you can verify your identity (KYC) for a live account, or open a demo account right away.</p>
-  <form method="post" class="stack">{% csrf_token %}
+  <form method="post" class="stack">{% csrf_token %}{% if ref %}<input type="hidden" name="ref" value="{{ ref }}"><div class="msg">Referred by partner code <strong>{{ ref }}</strong>.</div>{% endif %}
     {% if form.non_field_errors %}<div class="msg error">{{ form.non_field_errors }}</div>{% endif %}
     <div class="two">
       <label>First name {{ form.first_name }}{{ form.first_name.errors }}</label>

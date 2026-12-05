@@ -29,10 +29,17 @@ def post_login(request):
 def register(request):
     if request.user.is_authenticated:
         return redirect("post_login")
+    ref = (request.GET.get("ref") or request.POST.get("ref") or "").strip().upper()
     form = RegisterForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         user = form.save()
         log("client_registered", actor=user, client=user.client, request=request)
+        if ref:
+            try:
+                from ib.services import attribute_referral
+                attribute_referral(user.client, ref)
+            except Exception:
+                pass
         try:  # the client also appears in the sales pipeline
             from sales.services import create_lead
             c = user.client
@@ -48,7 +55,7 @@ def register(request):
         login(request, user)
         messages.success(request, "Welcome. Next step: complete KYC, or open a demo account right away.")
         return redirect("client_home")
-    return render(request, "clients/register.html", {"form": form})
+    return render(request, "clients/register.html", {"form": form, "ref": ref})
 
 
 @client_required
@@ -227,4 +234,30 @@ def account_detail(request, pk):
         "account": account, "o": overview, "server_name": server_name(), "server_address": server_address(),
         "transactions": account.transactions.all()[:50],
         "national_currency": request.client.national_currency,
+    })
+
+
+@client_required
+def profile(request):
+    client = request.client
+    if request.method == "POST":
+        u = client.user
+        u.first_name = request.POST.get("first_name", u.first_name)[:60]
+        u.last_name = request.POST.get("last_name", u.last_name)[:60]
+        u.save(update_fields=["first_name", "last_name"])
+        client.phone = request.POST.get("phone", client.phone)[:40]
+        client.language = request.POST.get("language", client.language)[:40]
+        client.timezone = request.POST.get("timezone", client.timezone)[:40]
+        client.national_currency = (request.POST.get("national_currency") or client.national_currency)[:3].upper()
+        pc = request.POST.get("preferred_channel", "")
+        client.preferred_channel = pc if pc in ("", "call", "email", "whatsapp") else client.preferred_channel
+        for flag in ("consent_email", "consent_whatsapp", "consent_call"):
+            setattr(client, flag, request.POST.get(flag) == "on")
+        client.save()
+        log("profile_updated", actor=request.user, client=client, request=request)
+        messages.success(request, "Profile saved.")
+        return redirect("client_profile")
+    return render(request, "clients/profile.html", {
+        "client": client, "tf": getattr(request.user, "twofactor", None),
+        "live_count": client.accounts.filter(kind="live").count(), "demo_count": client.accounts.filter(kind="demo").count(),
     })

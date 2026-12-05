@@ -48,6 +48,8 @@ INSTALLED_APPS = [
     'core',
     'sales',
     'support',
+    'promotions',
+    'ib',
 ]
 
 MIDDLEWARE = [

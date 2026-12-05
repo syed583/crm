@@ -8,4 +8,6 @@ urlpatterns = [
     path("", include("core.urls")),
     path("", include("sales.urls")),
     path("", include("support.urls")),
+    path("", include("promotions.urls")),
+    path("", include("ib.urls")),
 ]

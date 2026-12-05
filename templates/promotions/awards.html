@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Bonus awards{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Bonus awards</h1></div>{% if is_owner %}<div><a class="btn" href="{% url 'offer_rules' %}">Edit offers</a></div>{% endif %}</div>
+<div class="table-wrap"><table class="grid"><thead><tr><th>When</th><th>Client</th><th>Account</th><th>Offer</th><th>Deposit</th><th class="r">Bonus</th><th>Status</th><th>MT5 deal</th></tr></thead>
+{% for a in awards %}<tr><td class="muted small">{{ a.created_at|date:"j M Y H:i" }}</td><td><a href="{% url 'staff_client_detail' a.client.pk %}">{{ a.client }}</a></td><td>{{ a.account.login }}</td><td>{{ a.rule.name }}</td><td class="r">{{ a.deposit.amount }}</td><td class="r">{{ a.amount }}</td><td>{{ a.get_status_display }} <span class="bad small">{{ a.error }}</span></td><td>{{ a.bonus_transaction.mt5_deal|default:"-" }}</td></tr>
+{% empty %}<tr><td colspan="8" class="muted">No bonuses awarded yet.</td></tr>{% endfor %}</table></div>
+{% endblock %}

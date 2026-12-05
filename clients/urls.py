@@ -15,6 +15,7 @@ urlpatterns = [
     path("client/accounts/<int:pk>/refresh/", c.account_refresh, name="client_account_refresh"),
     path("client/accounts/<int:pk>/", c.account_detail, name="client_account_detail"),
     path("client/money/", c.money, name="client_money"),
+    path("client/profile/", c.profile, name="client_profile"),
     path("transactions/", s.transactions, name="staff_transactions"),
     path("transactions/<int:pk>/review/", s.transaction_review, name="staff_transaction_review"),
     path("clients/<int:pk>/post-transaction/", s.staff_post, name="staff_post_transaction"),

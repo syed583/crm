@@ -1,0 +1,59 @@
+from django import forms
+from django.contrib import messages
+from django.shortcuts import get_object_or_404, redirect, render
+
+from clients.decorators import client_required
+from clients.services import AccountRuleError
+from core.decorators import money_role_required, role_required
+
+from .models import BonusAward, BonusRule
+from .services import claim
+
+RuleFormSet = forms.modelformset_factory(BonusRule, fields=["name", "description", "percent", "min_deposit", "max_bonus", "mode", "form",
+                                                            "product", "once_per_client", "requires_kyc", "starts_at", "ends_at", "active"],
+                                         extra=1, can_delete=True,
+                                         widgets={"description": forms.TextInput(attrs={"size": 24}), "starts_at": forms.DateTimeInput(attrs={"type": "datetime-local"}),
+                                                  "ends_at": forms.DateTimeInput(attrs={"type": "datetime-local"})})
+
+
+@client_required
+def offers(request):
+    client = request.client
+    rules = [r for r in BonusRule.objects.filter(active=True) if r.is_live]
+    awards = client.bonus_awards.select_related("rule", "account")
+    return render(request, "promotions/offers.html", {"rules": rules, "awards": awards, "client": client})
+
+
+@client_required
+def claim_award(request, pk):
+    award = get_object_or_404(BonusAward, pk=pk, client=request.client)
+    if request.method == "POST":
+        try:
+            award = claim(award, actor=request.user, request=request)
+            if award.status == BonusAward.Status.AWARDED:
+                messages.success(request, f"{award.amount} {award.account.currency} added to account {award.account.login}.")
+            else:
+                messages.error(request, f"The bonus could not be added: {award.error}")
+        except AccountRuleError as exc:
+            messages.error(request, str(exc))
+    return redirect("client_offers")
+
+
+@role_required("Owner")
+def rules_settings(request):
+    if request.method == "POST":
+        fs = RuleFormSet(request.POST, queryset=BonusRule.objects.all())
+        if fs.is_valid():
+            fs.save()
+            messages.success(request, "Offers saved.")
+            return redirect("offer_rules")
+    else:
+        fs = RuleFormSet(queryset=BonusRule.objects.all())
+    return render(request, "sales/formset.html", {"formset": fs, "title": "Offers and deposit bonuses",
+                  "help_text": "Automatic offers pay when a deposit is approved. Claim offers appear on the client's Offers page until claimed. Credit can be removed later; bonus joins the balance."})
+
+
+@money_role_required
+def awards_list(request):
+    awards = BonusAward.objects.select_related("rule", "client__user", "account", "deposit")[:300]
+    return render(request, "promotions/awards.html", {"awards": awards})

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}My profile{% endblock %}
+{% block content %}
+<h1>My profile</h1>
+<div class="cols">
+  <form method="post" class="card stack">{% csrf_token %}
+    <h2>Your details</h2>
+    <div class="two"><label>First name <input type="text" name="first_name" value="{{ client.user.first_name }}"></label><label>Last name <input type="text" name="last_name" value="{{ client.user.last_name }}"></label></div>
+    <label>Email <input type="email" value="{{ client.email }}" disabled> <span class="helptext">Contact support to change your email.</span></label>
+    <div class="two"><label>Phone <input type="text" name="phone" value="{{ client.phone }}"></label><label>Country <input type="text" value="{{ client.country }}" disabled></label></div>
+    <div class="two"><label>Language <input type="text" name="language" value="{{ client.language }}"></label><label>Time zone <input type="text" name="timezone" value="{{ client.timezone }}" placeholder="e.g. Asia/Dubai"></label></div>
+    <div class="two"><label>Your currency (shown next to USD) <input type="text" name="national_currency" value="{{ client.national_currency }}" maxlength="3"></label>
+      <label>Preferred contact <select name="preferred_channel"><option value="">No preference</option><option value="call" {% if client.preferred_channel == 'call' %}selected{% endif %}>Call</option><option value="email" {% if client.preferred_channel == 'email' %}selected{% endif %}>Email</option><option value="whatsapp" {% if client.preferred_channel == 'whatsapp' %}selected{% endif %}>WhatsApp</option></select></label></div>
+    <h3>Marketing consent</h3>
+    <label class="check"><input type="checkbox" name="consent_email" {% if client.consent_email %}checked{% endif %}> You may email me about offers</label>
+    <label class="check"><input type="checkbox" name="consent_whatsapp" {% if client.consent_whatsapp %}checked{% endif %}> You may message me on WhatsApp</label>
+    <label class="check"><input type="checkbox" name="consent_call" {% if client.consent_call %}checked{% endif %}> You may call me</label>
+    <button class="primary">Save</button>
+  </form>
+  <div class="card">
+    <h2>Account status</h2>
+    <table class="plain">
+      <tr><th>Verification (KYC)</th><td>{{ client.get_kyc_status_display }} {% if not client.kyc_approved %}<a href="{% url 'client_kyc' %}">verify</a>{% endif %}</td></tr>
+      <tr><th>Two-factor authentication</th><td>{% if tf and tf.enabled %}<span class="ok">on</span>{% else %}<span class="bad">off</span> <a href="{% url 'twofactor_setup' %}">turn on</a>{% endif %}</td></tr>
+      <tr><th>Your account manager</th><td>{% if client.owner %}{{ client.owner.get_full_name|default:client.owner.username }}{% if client.owner.email %} ({{ client.owner.email }}){% endif %}{% else %}not assigned yet{% endif %}</td></tr>
+      <tr><th>Live accounts</th><td>{{ live_count }}</td></tr>
+      <tr><th>Demo accounts</th><td>{{ demo_count }}</td></tr>
+      <tr><th>Partner programme</th><td>{% if client.ib %}{{ client.ib.get_status_display }} (code {{ client.ib.code }}){% else %}<a href="{% url 'client_partner' %}">join</a>{% endif %}</td></tr>
+      {% if client.referred_by %}<tr><th>Referred by partner</th><td>{{ client.referred_by.code }}</td></tr>{% endif %}
+      <tr><th>Client since</th><td>{{ client.created_at|date:"j M Y" }}</td></tr>
+    </table>
+    <p class="muted small">Change your login password from the <a href="{% url 'admin:password_change' %}">password page</a>.</p>
+  </div>
+</div>
+{% endblock %}

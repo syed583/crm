@@ -127,6 +127,7 @@ MT5_ACTION_FOR_TYPE = {
     Transaction.Type.CREDIT_OUT: DEAL_CREDIT,
     Transaction.Type.BONUS: DEAL_BONUS,
     Transaction.Type.ADJUSTMENT: DEAL_CORRECTION,
+    Transaction.Type.IB_COMMISSION: DEAL_BALANCE,
 }
 CLIENT_ALLOWED_TYPES = (Transaction.Type.DEPOSIT, Transaction.Type.WITHDRAWAL)
 
@@ -193,7 +194,23 @@ def execute_transaction(tx: Transaction, *, actor, note: str = "", request=None)
     log("transaction_completed", actor=actor, client=tx.client, account=account, request=request,
         detail=f"#{tx.pk} {tx.get_type_display()} {tx.amount} {tx.currency}, MT5 deal {ticket}")
     _sync_stage(tx.client)
+    if tx.type == Transaction.Type.DEPOSIT:
+        _after_deposit(tx, actor=actor, request=request)
     return tx
+
+
+def _after_deposit(tx, *, actor=None, request=None) -> None:
+    """Offers and IB commissions triggered by a completed deposit. Failures are logged, never raised."""
+    try:
+        from promotions.services import apply_deposit_bonuses
+        apply_deposit_bonuses(tx, actor=actor, request=request)
+    except Exception as exc:  # pragma: no cover
+        log("bonus_hook_error", actor=actor, client=tx.client, account=tx.account, request=request, detail=str(exc)[:255])
+    try:
+        from ib.services import record_deposit_commission
+        record_deposit_commission(tx)
+    except Exception as exc:  # pragma: no cover
+        log("ib_hook_error", actor=actor, client=tx.client, account=tx.account, request=request, detail=str(exc)[:255])
 
 
 def reject_transaction(tx: Transaction, *, actor, note: str, request=None) -> Transaction:

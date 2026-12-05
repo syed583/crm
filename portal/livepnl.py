@@ -108,7 +108,7 @@ def compute(scope: str, group: str = "") -> dict:
             continue
         out["rows"].append({**meta, "login": login, "balance": round(st.balance, 2), "credit": round(st.credit, 2), "equity": round(st.equity, 2),
                             "margin": round(st.margin, 2), "margin_free": round(st.margin_free, 2),
-                            "floating": round(sum(p.profit for p in pos), 2), "positions": len(pos), "lots": round(sum(p.volume_lots for p in pos), 2),
+                            "floating": round(sum(p.profit for p in pos), 2), "swap": round(sum(p.swap for p in pos), 2), "positions": len(pos), "lots": round(sum(p.volume_lots for p in pos), 2),
                             "margin_level": round(100.0 * st.equity / st.margin, 1) if st.margin > 0 else None})
     allpos = sorted((p for pl in positions_by_login.values() for p in pl), key=lambda p: -abs(p.profit))
     out["positions"] = [{"login": p.login, "client": logins.get(p.login, {}).get("client", ""), "ticket": p.ticket, "symbol": p.symbol, "side": p.side,
@@ -123,7 +123,7 @@ def compute(scope: str, group: str = "") -> dict:
             g["accounts"] += 1; g["positions"] += r["positions"]; g["floating"] += r["floating"]; g["balance"] += r["balance"]; g["equity"] += r["equity"]
         out["groups"] = [{"group": k, "kind": kind_for(k), "book": book_of_group.get(k, "none"), **{kk: round(vv, 2) if isinstance(vv, float) else vv for kk, vv in v.items()}} for k, v in sorted(per.items())]
     rows = [r for r in out["rows"] if "error" not in r]
-    out["totals"] = {k: round(sum(r[k] for r in rows), 2) for k in ("balance", "credit", "equity", "floating", "lots")}
+    out["totals"] = {k: round(sum(r[k] for r in rows), 2) for k in ("balance", "credit", "equity", "floating", "swap", "lots")}
     out["totals"].update({"accounts": len(out["rows"]), "in_market": sum(1 for r in rows if r["positions"]), "positions": sum(r["positions"] for r in rows)})
     out["rows"].sort(key=lambda r: -abs(r.get("floating", 0) or 0))
     out["seconds"] = round(time.time() - t0, 1)

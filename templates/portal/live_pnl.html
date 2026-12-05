@@ -48,7 +48,7 @@
   <div class="tile"><div class="num" id="t_balance">-</div><div class="lbl">Balance</div></div>
   <div class="tile"><div class="num" id="t_credit">-</div><div class="lbl">Credit</div></div>
   <div class="tile"><div class="num" id="t_equity">-</div><div class="lbl">Equity</div></div>
-  <div class="tile" id="tile_float"><div class="num" id="t_floating">-</div><div class="lbl">Clients' floating P/L (<span id="t_lots">-</span> lots open)</div></div>
+  <div class="tile" id="tile_float"><div class="num" id="t_floating">-</div><div class="lbl">Clients' floating P/L (<span id="t_lots">-</span> lots open). Incl. swap: <strong id="t_full">-</strong> (swap <span id="t_swap">-</span>). MT5 Manager's Summary shows "Profit" and "Profit full" the same way.</div></div>
 </div>
 <div class="card"><h2>Per account <span class="muted small">(sorted by floating P/L size)</span></h2>
 <div class="table-wrap"><table class="grid"><thead><tr><th>Client</th><th>Login</th><th>Group</th><th>Book</th><th>Product</th><th class="r">Balance</th><th class="r">Credit</th><th class="r">Equity</th><th class="r">Margin</th><th class="r">Free margin</th><th class="r">Margin level</th><th class="r">Open pos.</th><th class="r">Lots</th><th class="r">Floating P/L</th></tr></thead>
@@ -96,7 +96,7 @@
     var all = d.rows.slice(); splitTiles(all);
     var shownLogins = {}; d.rows = all.filter(passes); d.rows.forEach(function(r){ shownLogins[r.login] = true; });
     var okRows = d.rows.filter(function(r){ return !r.error; });
-    d.totals = {balance: sum(okRows, 'balance'), credit: sum(okRows, 'credit'), equity: sum(okRows, 'equity'), floating: sum(okRows, 'floating'), lots: sum(okRows, 'lots'),
+    d.totals = {balance: sum(okRows, 'balance'), credit: sum(okRows, 'credit'), equity: sum(okRows, 'equity'), floating: sum(okRows, 'floating'), swap: sum(okRows, 'swap'), lots: sum(okRows, 'lots'),
                 accounts: d.rows.length, in_market: okRows.filter(function(r){ return r.positions; }).length, positions: sum(okRows, 'positions')};
     document.getElementById('shown').textContent = 'showing ' + d.rows.length + ' of ' + all.length + ' accounts';
     var allPositions = d.positions; d.positions = allPositions.filter(function(p){ return shownLogins[p.login]; });
@@ -109,7 +109,8 @@
     var e = document.getElementById('err'); if (d.error) { e.textContent = d.error; e.style.display = ''; } else { e.style.display = 'none'; }
     var t = d.totals || {};
     ['accounts','in_market','positions'].forEach(function(k){ document.getElementById('t_' + k).textContent = t[k] === undefined ? '-' : t[k]; });
-    ['balance','credit','equity','floating','lots'].forEach(function(k){ document.getElementById('t_' + k).textContent = f(t[k]); });
+    ['balance','credit','equity','floating','lots','swap'].forEach(function(k){ document.getElementById('t_' + k).textContent = f(t[k]); });
+    document.getElementById('t_full').textContent = f((t.floating || 0) + (t.swap || 0));
     document.getElementById('tile_float').className = 'tile' + (t.floating > 0 ? ' warn' : '');
     var rows = d.rows.map(function(r){
       if (r.error) { return '<tr><td>' + esc(r.client) + '</td><td>' + r.login + '</td><td colspan="11" class="bad">' + esc(r.error) + '</td></tr>'; }

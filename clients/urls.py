@@ -15,6 +15,7 @@ urlpatterns = [
     path("client/accounts/<int:pk>/refresh/", c.account_refresh, name="client_account_refresh"),
     path("client/accounts/<int:pk>/", c.account_detail, name="client_account_detail"),
     path("client/money/", c.money, name="client_money"),
+    path("client/accounts/live.json", c.accounts_live_json, name="client_accounts_live"),
     path("client/profile/", c.profile, name="client_profile"),
     path("account/password/", __import__("django.contrib.auth.views", fromlist=["PasswordChangeView"]).PasswordChangeView.as_view(
         template_name="registration/password_change.html", success_url="/after-login/"), name="password_change"),

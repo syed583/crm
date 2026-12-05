@@ -261,3 +261,42 @@ def profile(request):
         "client": client, "tf": getattr(request.user, "twofactor", None),
         "live_count": client.accounts.filter(kind="live").count(), "demo_count": client.accounts.filter(kind="demo").count(),
     })
+
+
+# ---------------------------------------------------------------- live feed for the client's own accounts
+
+from django.http import JsonResponse  # noqa: E402
+
+
+@client_required
+def accounts_live_json(request):
+    """Balance, equity, credit, margin, floating P/L and open positions of the client's own accounts, read from MT5 now."""
+    from mt5.manager_service import get_manager_service
+    accounts = list(request.client.accounts.filter(status="active").select_related("group", "product"))
+    only = request.GET.get("account")
+    if only:
+        accounts = [a for a in accounts if str(a.pk) == only]
+    out = {"at": timezone.localtime().strftime("%H:%M:%S"), "accounts": [], "error": ""}
+    try:
+        with get_manager_service() as svc:
+            states = svc.account_states([a.login for a in accounts if a.backend == svc.backend])
+            for a in accounts:
+                st = states.get(a.login)
+                if st is None:
+                    out["accounts"].append({"id": a.pk, "login": a.login, "error": "unavailable"})
+                    continue
+                pos = svc.positions(a.login)
+                floating = round(sum(p.profit for p in pos), 2)
+                a.last_balance, a.last_equity, a.last_credit, a.last_synced_at = st.balance, st.equity, st.credit, timezone.now()
+                a.save(update_fields=["last_balance", "last_equity", "last_credit", "last_synced_at"])
+                out["accounts"].append({
+                    "id": a.pk, "login": a.login, "kind": a.get_kind_display(), "balance": round(st.balance, 2), "credit": round(st.credit, 2),
+                    "equity": round(st.equity, 2), "margin": round(st.margin, 2), "margin_free": round(st.margin_free, 2),
+                    "margin_level": round(100.0 * st.equity / st.margin, 1) if st.margin > 0 else None, "floating": floating,
+                    "positions": [{"ticket": p.ticket, "symbol": p.symbol, "side": p.side, "lots": round(p.volume_lots, 2), "open": p.price_open,
+                                   "current": p.price_current, "swap": round(p.swap, 2), "profit": round(p.profit, 2),
+                                   "opened": p.opened.strftime("%d %b %H:%M") if p.opened else ""} for p in pos],
+                })
+    except ManagerServiceError as exc:
+        out["error"] = str(exc)
+    return JsonResponse(out)

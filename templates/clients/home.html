@@ -1,5 +1,21 @@
 {% extends "base.html" %}
-{% block title %}My accounts - Forex CRM{% endblock %}
+{% block title %}My accounts - Forex CRM<script>
+(function(){
+  var rows = document.querySelectorAll('tr[data-account]'); if (!rows.length) return;
+  function f(n){ return (n === null || n === undefined) ? '-' : Number(n).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+  function tick(){
+    fetch('/client/accounts/live.json', {credentials: 'same-origin'}).then(function(r){ return r.json(); }).then(function(d){
+      d.accounts.forEach(function(a){ var tr = document.querySelector('tr[data-account="' + a.id + '"]'); if (!tr || a.error) return;
+        tr.querySelector('.lv-balance').textContent = f(a.balance); tr.querySelector('.lv-credit').textContent = f(a.credit); tr.querySelector('.lv-equity').textContent = f(a.equity);
+        var fl = tr.querySelector('.lv-floating'); fl.innerHTML = '<strong>' + f(a.floating) + '</strong>'; fl.className = 'r lv-floating ' + (a.floating < 0 ? 'bad' : (a.floating > 0 ? 'ok' : ''));
+        tr.querySelector('.lv-pos').textContent = a.positions.length; });
+      var s = document.getElementById('lv-home-stamp'); if (s) s.textContent = 'Live from MT5, updated ' + d.at + ' (every 10 seconds).';
+    }).catch(function(){}).then(function(){ setTimeout(tick, 10000); });
+  }
+  tick();
+})();
+</script>
+{% endblock %}
 {% block content %}
 <h1>Welcome, {{ client.user.first_name|default:client.user.username }}</h1>
 {% if fake_backend %}<div class="msg">Test mode: accounts are created on a local test backend, not on the real MT5 server.</div>{% endif %}
@@ -27,16 +43,19 @@
   <h2>Your MT5 accounts</h2>
   {% if accounts %}
   <table class="grid">
-    <thead><tr><th>Login</th><th>Type</th><th>Product</th><th>Leverage</th><th>Ccy</th><th class="r">Balance</th><th class="r">Equity</th><th>Server</th><th></th></tr></thead>
+    <thead><tr><th>Login</th><th>Type</th><th>Product</th><th>Leverage</th><th>Ccy</th><th class="r">Balance</th><th class="r">Credit</th><th class="r">Equity</th><th class="r">Floating P/L</th><th class="r">Open pos.</th><th>Server</th><th></th></tr></thead>
     {% for a in accounts %}
-    <tr>
+    <tr data-account="{{ a.pk }}">
       <td><a href="{% url 'client_account_detail' a.pk %}"><strong>{{ a.login }}</strong></a></td>
       <td>{{ a.get_kind_display }}</td>
       <td>{{ a.product|default:a.group.short_name }}</td>
       <td>1:{{ a.leverage }}</td>
       <td>{{ a.currency }}</td>
-      <td class="r">{% if a.last_balance is not None %}{{ a.last_balance|floatformat:2 }}{% else %}<span class="muted">-</span>{% endif %}</td>
-      <td class="r">{% if a.last_equity is not None %}{{ a.last_equity|floatformat:2 }}{% else %}<span class="muted">-</span>{% endif %}</td>
+      <td class="r lv-balance">{% if a.last_balance is not None %}{{ a.last_balance|floatformat:2 }}{% else %}<span class="muted">-</span>{% endif %}</td>
+      <td class="r lv-credit">{% if a.last_credit is not None %}{{ a.last_credit|floatformat:2 }}{% else %}<span class="muted">-</span>{% endif %}</td>
+      <td class="r lv-equity">{% if a.last_equity is not None %}{{ a.last_equity|floatformat:2 }}{% else %}<span class="muted">-</span>{% endif %}</td>
+      <td class="r lv-floating"><span class="muted">...</span></td>
+      <td class="r lv-pos"><span class="muted">...</span></td>
       <td><code>{{ server_name }}</code>{% if server_address %}<br><span class="muted small">{{ server_address }}</span>{% endif %}</td>
       <td class="nowrap">
         <form method="post" action="{% url 'client_account_refresh' a.pk %}" class="inline-form">{% csrf_token %}<button class="small-btn">Refresh</button></form>
@@ -46,7 +65,7 @@
     </tr>
     {% endfor %}
   </table>
-  <p class="muted small">Click a login for balance, open positions and recent deals. Passwords are shown once when an account is opened or reset and are not stored by the CRM. Every reveal is logged.</p>
+  <p class="muted small"><span id="lv-home-stamp">Figures update live from MT5 every 10 seconds.</span> Click a login for balance, open positions and recent deals. Passwords are shown once when an account is opened or reset and are not stored by the CRM. Every reveal is logged.</p>
   {% else %}
   <p class="muted">No accounts yet.</p>
   {% endif %}

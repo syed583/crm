@@ -1,10 +1,10 @@
 {% if o.error %}<div class="msg error">Live figures unavailable right now ({{ o.error }}). Showing the last known values.</div>{% endif %}
-<div class="tiles">
-  <div class="tile"><div class="num">{% if o.state %}{{ o.state.balance|floatformat:2 }}{% else %}{{ account.last_balance|floatformat:2|default:"-" }}{% endif %}</div><div class="lbl">Balance {{ account.currency }}</div></div>
-  <div class="tile"><div class="num">{% if o.state %}{{ o.state.equity|floatformat:2 }}{% else %}{{ account.last_equity|floatformat:2|default:"-" }}{% endif %}</div><div class="lbl">Equity</div></div>
-  <div class="tile"><div class="num">{% if o.state %}{{ o.state.credit|floatformat:2 }}{% else %}{{ account.last_credit|floatformat:2|default:"-" }}{% endif %}</div><div class="lbl">Credit</div></div>
-  <div class="tile"><div class="num">{% if o.state %}{{ o.state.margin_free|floatformat:2 }}{% else %}-{% endif %}</div><div class="lbl">Free margin</div></div>
-  <div class="tile {% if o.summary.floating < 0 %}warn{% endif %}"><div class="num">{{ o.summary.floating|floatformat:2 }}</div><div class="lbl">Floating P/L (open positions)</div></div>
+<div class="tiles" id="live-tiles" data-account="{{ account.pk }}" data-url="/client/accounts/live.json">
+  <div class="tile"><div class="num" id="lv-balance">{% if o.state %}{{ o.state.balance|floatformat:2 }}{% else %}{{ account.last_balance|floatformat:2|default:"-" }}{% endif %}</div><div class="lbl">Balance {{ account.currency }}</div></div>
+  <div class="tile"><div class="num" id="lv-equity">{% if o.state %}{{ o.state.equity|floatformat:2 }}{% else %}{{ account.last_equity|floatformat:2|default:"-" }}{% endif %}</div><div class="lbl">Equity</div></div>
+  <div class="tile"><div class="num" id="lv-credit">{% if o.state %}{{ o.state.credit|floatformat:2 }}{% else %}{{ account.last_credit|floatformat:2|default:"-" }}{% endif %}</div><div class="lbl">Credit</div></div>
+  <div class="tile"><div class="num" id="lv-free">{% if o.state %}{{ o.state.margin_free|floatformat:2 }}{% else %}-{% endif %}</div><div class="lbl">Free margin (margin level <span id="lv-level">-</span>)</div></div>
+  <div class="tile {% if o.summary.floating < 0 %}warn{% endif %}" id="lv-floating-tile"><div class="num" id="lv-floating">{{ o.summary.floating|floatformat:2 }}</div><div class="lbl">Floating P/L (open positions) <span class="muted small" id="lv-stamp"></span></div></div>
 </div>
 <div class="cols">
   <div class="card">
@@ -20,12 +20,10 @@
     <p class="muted small">{% if o.live %}Read live from MT5 just now.{% else %}Last synced {{ account.last_synced_at|date:"j M Y H:i"|default:"never" }}.{% endif %}</p>
   </div>
   <div class="card">
-    <h2>Open positions ({{ o.positions|length }})</h2>
-    {% if o.positions %}
+    <h2>Open positions (<span id="lv-poscount">{{ o.positions|length }}</span>) <span class="muted small">live, every 10 s</span></h2>
     <table class="grid"><thead><tr><th>Ticket</th><th>Opened (server clock)</th><th>Symbol</th><th>Side</th><th class="r">Lots</th><th class="r">Open</th><th class="r">Current</th><th class="r">Swap</th><th class="r">P/L</th></tr></thead>
-      {% for p in o.positions %}<tr><td>{{ p.ticket }}</td><td class="muted small nowrap">{{ p.opened|date:"j M H:i" }}</td><td>{{ p.symbol }}</td><td>{{ p.side }}</td><td class="r">{{ p.volume_lots|floatformat:2 }}</td><td class="r">{{ p.price_open }}</td><td class="r">{{ p.price_current }}</td><td class="r">{{ p.swap|floatformat:2 }}</td><td class="r {% if p.profit < 0 %}bad{% else %}ok{% endif %}">{{ p.profit|floatformat:2 }}</td></tr>{% endfor %}
+      <tbody id="lv-positions">{% for p in o.positions %}<tr><td>{{ p.ticket }}</td><td class="muted small nowrap">{{ p.opened|date:"j M H:i" }}</td><td>{{ p.symbol }}</td><td>{{ p.side }}</td><td class="r">{{ p.volume_lots|floatformat:2 }}</td><td class="r">{{ p.price_open }}</td><td class="r">{{ p.price_current }}</td><td class="r">{{ p.swap|floatformat:2 }}</td><td class="r {% if p.profit < 0 %}bad{% else %}ok{% endif %}">{{ p.profit|floatformat:2 }}</td></tr>{% empty %}<tr><td colspan="9" class="muted">None.</td></tr>{% endfor %}</tbody>
     </table>
-    {% else %}<p class="muted">None.</p>{% endif %}
   </div>
 </div>
 <div class="card" style="margin-top:12px">
@@ -39,3 +37,28 @@
   </table></div>
   {% else %}<p class="muted">No deals in the last 30 days.</p>{% endif %}
 </div>
+
+<script>
+(function(){
+  var tiles = document.getElementById('live-tiles'); if (!tiles) return;
+  var url = tiles.dataset.url + '?account=' + tiles.dataset.account, timer = null;
+  function f(n){ return (n === null || n === undefined) ? '-' : Number(n).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+  function esc(s){ return String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  function tick(){
+    fetch(url, {credentials: 'same-origin'}).then(function(r){ return r.json(); }).then(function(d){
+      var a = d.accounts && d.accounts[0]; if (!a || a.error) { return; }
+      document.getElementById('lv-balance').textContent = f(a.balance); document.getElementById('lv-equity').textContent = f(a.equity);
+      document.getElementById('lv-credit').textContent = f(a.credit); document.getElementById('lv-free').textContent = f(a.margin_free);
+      document.getElementById('lv-level').textContent = a.margin_level === null ? '-' : f(a.margin_level) + '%';
+      var fl = document.getElementById('lv-floating'); fl.textContent = f(a.floating); fl.className = 'num ' + (a.floating < 0 ? 'bad' : (a.floating > 0 ? 'ok' : ''));
+      document.getElementById('lv-floating-tile').className = 'tile' + (a.floating < 0 ? ' warn' : '');
+      document.getElementById('lv-stamp').textContent = 'live ' + d.at;
+      document.getElementById('lv-poscount').textContent = a.positions.length;
+      document.getElementById('lv-positions').innerHTML = a.positions.length ? a.positions.map(function(p){
+        return '<tr><td>' + p.ticket + '</td><td class="muted small nowrap">' + esc(p.opened) + '</td><td>' + esc(p.symbol) + '</td><td>' + p.side + '</td><td class="r">' + f(p.lots) + '</td><td class="r">' + p.open + '</td><td class="r">' + p.current + '</td><td class="r">' + f(p.swap) + '</td><td class="r ' + (p.profit < 0 ? 'bad' : 'ok') + '"><strong>' + f(p.profit) + '</strong></td></tr>'; }).join('')
+        : '<tr><td colspan="9" class="muted">None.</td></tr>';
+    }).catch(function(){}).then(function(){ timer = setTimeout(tick, 10000); });
+  }
+  timer = setTimeout(tick, 10000);
+})();
+</script>

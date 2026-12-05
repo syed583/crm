@@ -57,6 +57,11 @@ class PositionInfo:
     swap: float
     opened_at: int     # unix time
 
+    @property
+    def opened(self):
+        from datetime import datetime, timezone
+        return datetime.fromtimestamp(self.opened_at, tz=timezone.utc) if self.opened_at else None
+
 
 @dataclass
 class DealInfo:
@@ -71,6 +76,11 @@ class DealInfo:
     swap: float
     commission: float
     comment: str
+
+    @property
+    def when(self):
+        from datetime import datetime, timezone
+        return datetime.fromtimestamp(self.time, tz=timezone.utc) if self.time else None
 
 
 # MT5 deal actions used for money movements

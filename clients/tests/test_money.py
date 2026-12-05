@@ -90,6 +90,7 @@ class MoneyTests(TestCase):
         r = self.client.get(reverse("client_account_detail", args=[self.account.pk]))
         self.assertContains(r, "300.00")
         self.assertContains(r, "Read live from MT5 just now")
+        self.assertIsNotNone(r.context["o"]["deals"][0].when)
         self.assertEqual(r.context["o"]["summary"]["deposits"], 300.0)
         self.client.logout(); self.client.force_login(self.staff)
         self.assertEqual(self.client.get(reverse("staff_account_detail", args=[self.account.pk])).status_code, 200)

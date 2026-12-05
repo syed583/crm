@@ -153,6 +153,8 @@ Note: the MT5 server currently has no group under `demo`, so until the broker cr
 - **Client** (`/client/money/`): request a deposit or a withdrawal on a live account with amount, method (bank, card, crypto, other) and a payment reference. Nothing moves until staff approve. Withdrawals need approved KYC and cannot exceed the balance minus withdrawals still pending.
 - **Client balance view** (click a login on the client home page): balance, equity, credit, free margin and floating P/L read live from MT5, open positions with swap and profit, deals of the last 30 days with swap and commission, and a 30-day summary (closed P/L, swap, commission, deposits, withdrawals). If MT5 cannot be reached the page shows the last known figures and says so.
 - **Staff** (`/transactions/`): the approval queue. Approving executes the balance operation on MT5 at once (`DealerBalance`), stores the MT5 deal ticket and the balance after. Rejecting records the reason. The client page also lets staff post a deposit, withdrawal, credit, bonus or correction directly, for money that arrived by bank transfer. Every movement is in the audit trail; the dashboard shows pending counts and completed totals.
+**Verified against the live server on 5 December 2026:** a 1 USD deposit (MT5 deal 599079) and a 1 USD withdrawal (deal 599080) were executed on account 410048 through the staff posting code; `DealRequest` afterwards returned both deals with the CRM comments and the balance was back at 0. `DealerBalance` returns the deal ticket as an integer.
+
 - MT5 deal actions used: balance (2) for deposits and withdrawals, credit (3), bonus (6), correction (5).
 
 ### Why a new account could not log in (and the fix)

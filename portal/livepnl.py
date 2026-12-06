@@ -129,14 +129,15 @@ def compute(scope: str, group: str = "") -> dict:
     out["positions"] = [{"login": p.login, "client": logins.get(p.login, {}).get("client", ""), "ticket": p.ticket, "symbol": p.symbol, "side": p.side,
                          "lots": round(p.volume_lots, 2), "open": p.price_open, "current": p.price_current, "swap": round(p.swap, 2),
                          "profit": round(p.profit, 2)} for p in allpos[:200]]
-    if scope in ("group", "folder"):
+    if True:
         per = defaultdict(lambda: {"accounts": 0, "positions": 0, "floating": 0.0, "balance": 0.0, "equity": 0.0})
         for r in out["rows"]:
             if "error" in r:
                 continue
             g = per[group_of.get(r["login"], "")]
             g["accounts"] += 1; g["positions"] += r["positions"]; g["floating"] += r["floating"]; g["balance"] += r["balance"]; g["equity"] += r["equity"]
-        out["groups"] = [{"group": k, "kind": kind_for(k), "book": book_of_group.get(k, "none"), **{kk: round(vv, 2) if isinstance(vv, float) else vv for kk, vv in v.items()}} for k, v in sorted(per.items())]
+        out["groups"] = [{"group": k, "kind": kind_for(k), "book": book_of_group.get(k, "none"), "currency": currency_of_group.get(k, "USD"),
+                          **{kk: round(vv, 2) if isinstance(vv, float) else vv for kk, vv in v.items()}} for k, v in sorted(per.items())]
     rows = [r for r in out["rows"] if "error" not in r]
     usd = [r for r in rows if r.get("currency", "USD") == "USD"]
     other = [r for r in rows if r.get("currency", "USD") != "USD"]
@@ -148,6 +149,11 @@ def compute(scope: str, group: str = "") -> dict:
         c = by_ccy[r["currency"]]
         c["accounts"] += 1; c["balance"] += r["balance"]; c["equity"] += r["equity"]; c["floating"] += r["floating"]
     out["other_currencies"] = [{"currency": k, **{kk: round(vv, 2) if isinstance(vv, float) else vv for kk, vv in v.items()}} for k, v in sorted(by_ccy.items())]
+    books = defaultdict(lambda: {"accounts": 0, "balance": 0.0, "credit": 0.0, "equity": 0.0, "floating": 0.0, "positions": 0})
+    for r in usd:
+        b = books[r.get("book") if r.get("book") in ("A", "B") else "other"]
+        b["accounts"] += 1; b["balance"] += r["balance"]; b["credit"] += r["credit"]; b["equity"] += r["equity"]; b["floating"] += r["floating"]; b["positions"] += r["positions"]
+    out["books"] = {k: {kk: round(vv, 2) if isinstance(vv, float) else vv for kk, vv in v.items()} for k, v in books.items()}
     out["rows"].sort(key=lambda r: -abs(r.get("floating", 0) or 0))
     out["seconds"] = round(time.time() - t0, 1)
     return out

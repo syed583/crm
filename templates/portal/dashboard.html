@@ -4,38 +4,36 @@
 <h1>Dashboard</h1>
 <p class="muted">What the MT5 server reported at the last import{% if last_import %}, {{ last_import.ran_at|date:"j M Y H:i" }} UTC via {{ last_import.get_source_display|lower }}{% endif %}.</p>
 
-<div class="tiles">
-  <div class="tile"><div class="num">{{ stats.groups }}</div><div class="lbl">MT5 groups</div></div>
-  <div class="tile"><div class="num">{{ stats.accounts }}</div><div class="lbl">Accounts</div></div>
-  <div class="tile"><div class="num">{{ stats.open_positions }}</div><div class="lbl">Open positions</div></div>
-  <div class="tile {% if stats.unmapped %}warn{% endif %}"><div class="num">{{ stats.unmapped }}</div><div class="lbl">Groups not yet mapped</div></div>
-  <div class="tile"><div class="num">{{ stats.open_for_new }}</div><div class="lbl">Groups open for new accounts</div></div>
-  <div class="tile {% if stats.non_usd %}warn{% endif %}"><div class="num">{{ stats.non_usd }}</div><div class="lbl">Groups not in USD</div></div>
+<div class="kpi-row">
+  <div class="kpi"><div class="kico"><i class="ic ic-layers"></i></div><div><div class="num">{{ stats.groups }}</div><div class="lbl">MT5 groups</div></div></div>
+  <div class="kpi"><div class="kico"><i class="ic ic-users"></i></div><div><div class="num">{{ stats.accounts }}</div><div class="lbl">Accounts on the server</div></div></div>
+  <div class="kpi"><div class="kico"><i class="ic ic-pulse"></i></div><div><div class="num">{{ stats.open_positions }}</div><div class="lbl">Open positions</div></div></div>
+  <div class="kpi {% if stats.unmapped %}warn{% endif %}"><div class="kico"><i class="ic ic-layers"></i></div><div><div class="num">{{ stats.unmapped }}</div><div class="lbl"><a href="{% url 'group_mapping' %}?status=unmapped">Groups not yet mapped</a></div></div></div>
+  <div class="kpi ok"><div class="kico"><i class="ic ic-check"></i></div><div><div class="num">{{ stats.open_for_new }}</div><div class="lbl">Groups open for new accounts</div></div></div>
+  <div class="kpi {% if stats.non_usd %}warn{% endif %}"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ stats.non_usd }}</div><div class="lbl">Groups not in USD</div></div></div>
 </div>
 
 <h2 style="margin-top:6px">Your work today</h2>
-<div class="tiles">
-  <div class="tile"><div class="num">{{ work.new_leads_week }}</div><div class="lbl"><a href="{% url 'leads' %}">New leads this week</a></div></div>
-  <div class="tile {% if work.my_overdue %}warn{% endif %}"><div class="num">{{ work.my_overdue }}</div><div class="lbl"><a href="{% url 'tasks' %}">My overdue tasks</a></div></div>
-  <div class="tile"><div class="num">{{ work.my_today }}</div><div class="lbl"><a href="{% url 'tasks' %}">My tasks due today</a></div></div>
-  <div class="tile {% if work.tickets_waiting %}warn{% endif %}"><div class="num">{{ work.tickets_waiting }}</div><div class="lbl"><a href="{% url 'staff_tickets' %}?status=needs_reply">Support conversations needing a reply</a></div></div>
-  <div class="tile {% if work.docs_expiring %}warn{% endif %}"><div class="num">{{ work.docs_expiring }}</div><div class="lbl"><a href="{% url 'staff_clients' %}">KYC documents expiring soon</a></div></div>
+<div class="kpi-row">
+  <div class="kpi"><div class="kico"><i class="ic ic-funnel"></i></div><div><div class="num">{{ work.new_leads_week }}</div><div class="lbl"><a href="{% url 'leads' %}">New leads this week</a></div></div></div>
+  <div class="kpi {% if work.my_overdue %}warn{% endif %}"><div class="kico"><i class="ic ic-check"></i></div><div><div class="num">{{ work.my_overdue }}</div><div class="lbl"><a href="{% url 'tasks' %}">My overdue tasks</a></div></div></div>
+  <div class="kpi"><div class="kico"><i class="ic ic-check"></i></div><div><div class="num">{{ work.my_today }}</div><div class="lbl"><a href="{% url 'tasks' %}">My tasks due today</a></div></div></div>
+  <div class="kpi {% if work.tickets_waiting %}warn{% endif %}"><div class="kico"><i class="ic ic-chat"></i></div><div><div class="num">{{ work.tickets_waiting }}</div><div class="lbl"><a href="{% url 'staff_tickets' %}?status=needs_reply">Support needing a reply</a></div></div></div>
+  <div class="kpi {% if work.docs_expiring %}warn{% endif %}"><div class="kico"><i class="ic ic-id"></i></div><div><div class="num">{{ work.docs_expiring }}</div><div class="lbl"><a href="{% url 'staff_clients' %}">KYC documents expiring soon</a></div></div></div>
 </div>
 <h2 style="margin-top:6px">Clients and money</h2>
-<div class="tiles">
-  <div class="tile"><div class="num">{{ finance.clients }}</div><div class="lbl"><a href="{% url 'staff_clients' %}">Clients</a></div></div>
-  <div class="tile {% if finance.kyc_pending %}warn{% endif %}"><div class="num">{{ finance.kyc_pending }}</div><div class="lbl"><a href="{% url 'staff_kyc_queue' %}">KYC waiting for review</a></div></div>
-  <div class="tile {% if finance.tx_pending %}warn{% endif %}"><div class="num">{{ finance.tx_pending }}</div><div class="lbl"><a href="{% url 'staff_transactions' %}">Deposits / withdrawals to approve</a></div></div>
-  <div class="tile"><div class="num">{{ finance.deposits|floatformat:2 }}</div><div class="lbl">Deposits completed (USD)</div></div>
-  <div class="tile"><div class="num">{{ finance.withdrawals|floatformat:2 }}</div><div class="lbl">Withdrawals completed (USD)</div></div>
+<div class="kpi-row">
+  <div class="kpi"><div class="kico"><i class="ic ic-users"></i></div><div><div class="num">{{ finance.clients }}</div><div class="lbl"><a href="{% url 'staff_clients' %}">Clients</a></div></div></div>
+  <div class="kpi {% if finance.kyc_pending %}warn{% endif %}"><div class="kico"><i class="ic ic-id"></i></div><div><div class="num">{{ finance.kyc_pending }}</div><div class="lbl"><a href="{% url 'staff_kyc_queue' %}">KYC waiting for review</a></div></div></div>
+  <div class="kpi {% if finance.tx_pending %}warn{% endif %}"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ finance.tx_pending }}</div><div class="lbl"><a href="{% url 'staff_transactions' %}">Money to approve</a></div></div></div>
+  <div class="kpi ok"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ finance.deposits|floatformat:2 }}</div><div class="lbl">Deposits completed (USD)</div></div></div>
+  <div class="kpi"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ finance.withdrawals|floatformat:2 }}</div><div class="lbl">Withdrawals completed (USD)</div></div></div>
 </div>
 
 <div class="cols">
   <div class="card">
     <h2>Groups by kind</h2>
-    <table class="plain">
-      {% for label, n in by_kind %}<tr><td>{{ label }}</td><td class="r">{{ n }}</td></tr>{% empty %}<tr><td>No groups imported yet.</td></tr>{% endfor %}
-    </table>
+    <div class="bars">{% for label, n in by_kind %}<div class="bar"><span>{{ label }}</span><div class="track"><div class="fill" style="width:{% widthratio n stats.groups 100 %}%"></div></div><span class="n">{{ n }}</span></div>{% empty %}<p class="empty">No groups imported yet.</p>{% endfor %}</div>
   </div>
   <div class="card">
     <h2>Groups by product</h2>

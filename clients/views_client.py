@@ -73,6 +73,8 @@ def home(request):
         "cards": cards,
         "rules": rules,
         "claimable": client.bonus_awards.filter(status=BonusAward.Status.CLAIMABLE).count(),
+        "hero": {"balance": sum((a.last_balance or 0) for a in accounts), "equity": sum((a.last_equity or 0) for a in accounts),
+                 "credit": sum((a.last_credit or 0) for a in accounts)},
         "strategies": Strategy.objects.filter(status="active", public=True)[:3],
         "funds": PammFund.objects.filter(status="open").select_related("master_account")[:3],
         "contests": Contest.objects.exclude(status__in=["draft", "finished"])[:3],

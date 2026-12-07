@@ -15,21 +15,31 @@
   </div>
 </div>
 
+<div class="hero">
+  <div class="h-item"><div class="lbl">Total balance</div><div class="val" id="h-balance">{{ hero.balance|floatformat:2 }}</div><div class="sub">USD across {{ accounts|length }} account{{ accounts|length|pluralize }}</div></div>
+  <div class="h-item"><div class="lbl">Equity</div><div class="val" id="h-equity">{{ hero.equity|floatformat:2 }}</div><div class="sub">credit {{ hero.credit|floatformat:2 }}</div></div>
+  <div class="h-item"><div class="lbl">Floating P/L</div><div class="val" id="h-floating">-</div><div class="sub"><span id="h-positions">-</span> open positions, live</div></div>
+  <div class="h-side">
+    {% if client.can_open_live %}<a class="btn" href="{% url 'client_open_account' 'live' %}">Open real account</a>{% else %}<a class="btn" href="{% url 'client_kyc' %}">Verify to open a real account</a>{% endif %}
+    <a class="btn ghost" href="{% url 'client_open_account' 'demo' %}">Open demo account</a>
+  </div>
+</div>
+
 <div class="client-layout">
   <aside class="action-col">
-    <a class="action" href="{% url 'client_money' %}"><span class="ico">&#43;</span><span>Deposit</span></a>
-    <a class="action" href="{% url 'client_money' %}#withdraw"><span class="ico">&#8722;</span><span>Withdraw</span></a>
-    <a class="action" href="{% url 'client_tickets' %}"><span class="ico">&#9993;</span><span>Support</span></a>
-    <a class="action {% if claimable %}pulse{% endif %}" href="{% url 'client_offers' %}"><span class="ico">&#9733;</span><span>Claim{% if claimable %} ({{ claimable }}){% endif %}</span></a>
-    <a class="action secondary" href="{% url 'client_summary' %}"><span class="ico">&#8721;</span><span>Summary</span></a>
-    <a class="action secondary" href="{% url 'client_partner' %}"><span class="ico">&#9776;</span><span>Partner</span></a>
+    <a class="action a-deposit" href="{% url 'client_money' %}"><span class="ico">&#43;</span><span class="txt">Deposit<small>Fund an account</small></span></a>
+    <a class="action a-withdraw" href="{% url 'client_money' %}#withdraw"><span class="ico">&#8722;</span><span class="txt">Withdraw<small>To your bank or wallet</small></span></a>
+    <a class="action a-support" href="{% url 'client_tickets' %}"><span class="ico">&#9993;</span><span class="txt">Support<small>Live chat and tickets</small></span></a>
+    <a class="action a-claim {% if claimable %}pulse{% endif %}" href="{% url 'client_offers' %}"><span class="ico">&#9733;</span><span class="txt">Claim{% if claimable %} ({{ claimable }}){% endif %}<small>{% if claimable %}Bonus waiting for you{% else %}Offers and bonuses{% endif %}</small></span></a>
+    <a class="action secondary" href="{% url 'client_summary' %}"><span class="ico">&#8721;</span><span class="txt">Summary<small>P/L and history</small></span></a>
+    <a class="action secondary" href="{% url 'client_partner' %}"><span class="ico">&#9776;</span><span class="txt">Partner<small>Refer and earn</small></span></a>
   </aside>
 
   <section class="main-col">
     <div class="card">
       <div class="page-head" style="margin-bottom:8px"><h2>My MT5 accounts</h2>
-        <div>{% if client.can_open_live %}<a class="btn primary" href="{% url 'client_open_account' 'live' %}">Open real account</a>{% else %}<span class="btn disabled" title="Complete KYC first">Open real account (after KYC)</span>{% endif %}
-        <a class="btn" href="{% url 'client_open_account' 'demo' %}">Open demo account</a></div></div>
+        <div>{% if client.can_open_live %}<a class="btn primary small-btn" href="{% url 'client_open_account' 'live' %}">+ Real account</a>{% else %}<span class="btn disabled small-btn" title="Complete KYC first">Real account (after KYC)</span>{% endif %}
+        <a class="btn small-btn" href="{% url 'client_open_account' 'demo' %}">+ Demo account</a></div></div>
       {% if accounts %}
       <div class="acct-grid">
         {% for a in accounts %}
@@ -102,6 +112,9 @@
         var fl = c.querySelector('.lv-floating'); fl.textContent = f(a.floating); fl.className = 'lv-floating ' + (a.floating < 0 ? 'bad' : (a.floating > 0 ? 'ok' : ''));
         c.querySelector('.lv-pos').textContent = a.positions.length; c.querySelector('.lv-pos').className = 'lv-pos'; });
       var s = document.getElementById('lv-home-stamp'); if (s) s.textContent = 'Live from MT5, updated ' + d.at + ' (every 10 seconds).';
+      var ok = d.accounts.filter(function(a){ return !a.error; }), sum = function(k){ return ok.reduce(function(t, a){ return t + (a[k] || 0); }, 0); };
+      var hb = document.getElementById('h-balance'), he = document.getElementById('h-equity'), hf = document.getElementById('h-floating'), hp = document.getElementById('h-positions');
+      if (hb) { hb.textContent = f(sum('balance')); he.textContent = f(sum('equity')); var fl = sum('floating'); hf.textContent = f(fl); hf.className = 'val ' + (fl < 0 ? 'bad' : (fl > 0 ? 'ok' : '')); hp.textContent = ok.reduce(function(t, a){ return t + a.positions.length; }, 0); }
     }).catch(function(){}).then(function(){ setTimeout(tick, 10000); });
   }
   tick();

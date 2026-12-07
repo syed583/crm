@@ -38,5 +38,5 @@ class SignupTests(TestCase):
         PromoCard.objects.create(title="30% welcome credit", text="On your first deposit", badge="30% BONUS", button_link="/client/money/")
         self.client.post(reverse("register"), GOOD, follow=True)
         r = self.client.get(reverse("client_home"))
-        for text in ("Deposit", "Withdraw", "Support", "Claim", "Open real account", "Open demo account", "30% welcome credit", "Social trading", "PAMM funds", "Competitions"):
+        for text in ("Deposit", "Withdraw", "Support", "Claim", "Verify to open a real account", "Open demo account", "Real account (after KYC)", "30% welcome credit", "Social trading", "PAMM funds", "Competitions"):
             self.assertContains(r, text)

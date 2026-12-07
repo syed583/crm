@@ -49,7 +49,7 @@ class ClientFlowTests(TestCase):
         self.assertEqual(client.kyc_status, Client.KYC.NOT_STARTED)
         r = self.client.get(reverse("client_home"))
         self.assertContains(r, "Welcome, Alice")
-        self.assertContains(r, "Open real account (after KYC)")
+        self.assertContains(r, "Real account (after KYC)")
         # clients cannot reach staff pages
         self.assertEqual(self.client.get(reverse("group_mapping")).status_code, 302)
         self.assertEqual(self.client.get(reverse("staff_clients")).status_code, 302)

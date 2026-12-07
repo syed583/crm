@@ -237,3 +237,41 @@ button.primary, .btn.primary { background:linear-gradient(180deg, #3b82f6, var(-
 .kpi .kico .ic { width:20px; height:20px; } .kpi.warn .kico { background:var(--warn-bg); color:var(--warn); } .kpi.ok .kico { background:var(--ok-bg); color:var(--ok); }
 .kpi .num { font-size:22px; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums; } .kpi .lbl { color:var(--muted); font-size:12px; }
 .kpi a { color:inherit; }
+
+/* ===== deposit / withdraw page ===== */
+.seg { display:inline-flex; background:#e8edf5; border-radius:12px; padding:4px; gap:4px; }
+.seg-btn { border:0; background:transparent; color:var(--ink-2); font-weight:600; padding:8px 18px; border-radius:9px; cursor:pointer; font-size:14px; }
+.seg-btn.active { background:#fff; color:var(--navy); box-shadow:0 1px 3px rgba(15,23,42,.12); }
+.money-layout { display:grid; grid-template-columns:minmax(0, 1.7fr) minmax(260px, 1fr); gap:16px; align-items:start; }
+.money-side { display:grid; gap:16px; }
+.money-form > form > label { font-weight:600; color:var(--ink); margin-top:6px; }
+.acct-pick { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:10px; }
+.stack label.pick { position:relative; display:grid; margin:0; font-size:13px; gap:2px; padding:12px 14px; border:1.5px solid var(--line); border-radius:12px; cursor:pointer; background:#fff; font-weight:400; }
+.pick input { position:absolute; opacity:0; } .pick.selected { border-color:var(--brand); background:var(--brand-50); box-shadow:0 0 0 3px rgba(37,99,235,.12); }
+.pick-login { font-weight:700; font-family:var(--mono, ui-monospace, monospace); color:var(--navy); } .pick-meta { font-size:12px; color:var(--muted); }
+.pick-bal { margin-top:4px; font-weight:700; font-variant-numeric:tabular-nums; color:var(--ok); } .pick-bal small { color:var(--muted); font-weight:500; }
+.amount-wrap { display:flex; align-items:center; border:1.5px solid var(--line); border-radius:12px; background:#fff; overflow:hidden; }
+.amount-wrap:focus-within { border-color:var(--brand); box-shadow:0 0 0 3px rgba(37,99,235,.12); }
+.amount-wrap .cur { padding:0 14px; color:var(--muted); font-size:20px; font-weight:600; }
+.amount-wrap input { border:0 !important; box-shadow:none !important; font-size:26px; font-weight:700; padding:12px 12px 12px 0; width:100%; font-variant-numeric:tabular-nums; background:transparent; }
+.chips { display:flex; flex-wrap:wrap; gap:8px; }
+.chip { border:1px solid var(--line); background:#fff; border-radius:999px; padding:6px 14px; font-size:13px; font-weight:600; color:var(--ink-2); cursor:pointer; }
+.chip:hover { border-color:var(--brand); color:var(--brand); background:var(--brand-50); } .chip-max { border-style:dashed; }
+.method-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; }
+.stack label.method { position:relative; display:grid; margin:0; font-size:13px; justify-items:center; text-align:center; gap:4px; padding:14px 10px; border:1.5px solid var(--line); border-radius:12px; cursor:pointer; background:#fff; font-weight:400; }
+.method input { position:absolute; opacity:0; } .method.selected { border-color:var(--brand); background:var(--brand-50); box-shadow:0 0 0 3px rgba(37,99,235,.12); }
+.m-ico { width:40px; height:40px; border-radius:12px; display:grid; place-items:center; font-size:20px; background:#eef2f7; }
+.m-bank { background:#dbeafe; } .m-card { background:#ede9fe; } .m-crypto { background:#fef3c7; }
+.m-name { font-weight:600; font-size:13.5px; } .m-note { font-size:11.5px; color:var(--muted); }
+.money-rule { font-size:13px; color:var(--ink-2); background:#f1f5f9; border-left:4px solid var(--brand); padding:10px 12px; border-radius:8px; }
+.money-rule.warn { background:var(--warn-bg); border-color:var(--warn); }
+button.big { padding:13px 20px; font-size:15px; width:100%; margin-top:4px; }
+.steps { margin:0; padding-left:0; list-style:none; counter-reset:s; display:grid; gap:10px; }
+.steps li { position:relative; padding-left:38px; font-size:13.5px; color:var(--ink-2); counter-increment:s; line-height:1.45; }
+.steps li::before { content:counter(s); position:absolute; left:0; top:0; width:26px; height:26px; border-radius:50%; background:var(--brand); color:#fff; font-weight:700; font-size:12.5px; display:grid; place-items:center; }
+.tips { margin:0; padding-left:18px; font-size:13px; color:var(--ink-2); display:grid; gap:6px; }
+.empty-state { text-align:center; padding:30px 10px; color:var(--muted); } .empty-state .big-ico { font-size:40px; margin-bottom:8px; }
+.dir { display:inline-grid; place-items:center; width:20px; height:20px; border-radius:50%; font-size:12px; font-weight:700; }
+.dir.in { background:var(--ok-bg); color:var(--ok); } .dir.out { background:var(--bad-bg, #fee2e2); color:var(--bad); }
+td.num.ok { color:var(--ok); font-weight:600; } td.num.bad { color:var(--bad); font-weight:600; }
+@media (max-width:900px) { .money-layout { grid-template-columns:1fr; } }

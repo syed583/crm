@@ -232,10 +232,23 @@ def money(request):
             messages.success(request, f"{tx.get_type_display()} request of {tx.amount:.2f} {tx.currency} received. "
                              "Our team will process it and you will see the status here.")
             return redirect("client_money")
+    from django.db.models import Sum as _Sum
+    live_accounts = list(client.accounts.filter(kind="live", status="active").select_related("group"))
+    done = client.transactions.filter(status="completed")
+    totals = {
+        "balance": sum((a.last_balance or 0) for a in live_accounts),
+        "deposited": done.filter(type="deposit").aggregate(s=_Sum("amount"))["s"] or 0,
+        "withdrawn": done.filter(type="withdrawal").aggregate(s=_Sum("amount"))["s"] or 0,
+        "pending": client.transactions.filter(status="pending").count(),
+    }
+    initial_type = request.POST.get("type") if request.method == "POST" else request.GET.get("type", "deposit")
     return render(request, "clients/money.html", {
         "client": client, "form": form,
         "transactions": client.transactions.select_related("account")[:100],
         "has_live": client.accounts.filter(kind="live").exists(),
+        "live_accounts": live_accounts, "totals": totals,
+        "initial_type": "withdrawal" if initial_type == "withdrawal" else "deposit",
+        "method_selected": (request.POST.get("method") if request.method == "POST" else None) or "bank",
     })
 
 

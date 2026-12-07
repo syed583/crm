@@ -1,33 +1,141 @@
 {% extends "base.html" %}
 {% block title %}Deposit / Withdraw - Forex CRM{% endblock %}
 {% block content %}
-<h1>Deposit and withdraw</h1>
-<div class="cols">
-  <div class="card">
-    <h2>New request</h2>
-    {% if has_live %}
-    <p class="muted small">Requests are checked by our team before the money is credited to or taken from your trading account. Withdrawals need approved KYC and cannot exceed your balance.</p>
-    <form method="post" class="stack">{% csrf_token %}
-      <label>Account {{ form.account }}{{ form.account.errors }}</label>
-      <div class="two"><label>Type {{ form.type }}{{ form.type.errors }}</label><label>Amount (USD) {{ form.amount }}{{ form.amount.errors }}</label></div>
-      <div class="two"><label>Method {{ form.method }}{{ form.method.errors }}</label><label>Reference {{ form.reference }}{{ form.reference.errors }}</label></div>
-      <label>Note {{ form.note }}</label>
-      <button class="primary">Send request</button>
-    </form>
-    {% else %}<p class="muted">Open a live account first.</p>{% endif %}
-  </div>
-  <div class="card">
-    <h2>Your transactions</h2>
-    {% if transactions %}
-    <table class="grid">
-      <thead><tr><th>Date</th><th>Account</th><th>Type</th><th class="r">Amount</th><th>Method</th><th>Status</th><th>Note</th></tr></thead>
-      {% for t in transactions %}<tr>
-        <td class="muted small nowrap">{{ t.requested_at|date:"j M Y H:i" }}</td><td>{{ t.account.login }}</td><td>{{ t.get_type_display }}</td>
-        <td class="r">{{ t.signed_amount|floatformat:2 }} {{ t.currency }}</td><td>{{ t.get_method_display }}</td>
-        <td><span class="tag {% if t.status == 'completed' %}ok-tag{% elif t.status == 'pending' %}warn{% else %}bad{% endif %}">{{ t.get_status_display }}</span></td>
-        <td class="muted small">{{ t.staff_note|default:t.client_note }}</td></tr>{% endfor %}
-    </table>
-    {% else %}<p class="muted">No transactions yet.</p>{% endif %}
+<div class="page-head"><h1>Deposit and withdraw</h1>
+  <div class="seg" role="tablist">
+    <button type="button" class="seg-btn {% if initial_type != 'withdrawal' %}active{% endif %}" data-type="deposit">&#8595; Deposit</button>
+    <button type="button" class="seg-btn {% if initial_type == 'withdrawal' %}active{% endif %}" data-type="withdrawal">&#8593; Withdraw</button>
   </div>
 </div>
+
+<div class="kpi-row money-kpis">
+  <div class="kpi ok"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ totals.balance|floatformat:2 }}</div><div class="lbl">Balance on live accounts (USD)</div></div></div>
+  <div class="kpi"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ totals.deposited|floatformat:2 }}</div><div class="lbl">Deposited in total</div></div></div>
+  <div class="kpi"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ totals.withdrawn|floatformat:2 }}</div><div class="lbl">Withdrawn in total</div></div></div>
+  <div class="kpi {% if totals.pending %}warn{% endif %}"><div class="kico"><i class="ic ic-pulse"></i></div><div><div class="num">{{ totals.pending }}</div><div class="lbl">Request{{ totals.pending|pluralize }} waiting for approval</div></div></div>
+</div>
+
+<div class="money-layout">
+  <div class="card money-form">
+    <h2 id="money-title">{% if initial_type == 'withdrawal' %}Withdraw funds{% else %}Deposit funds{% endif %}</h2>
+    {% if has_live %}
+    <form method="post" class="stack" id="money-form">{% csrf_token %}
+      <input type="hidden" name="type" id="money-type" value="{{ initial_type }}">
+      {{ form.type.errors }}{{ form.non_field_errors }}
+
+      <label>To / from account</label>
+      <div class="acct-pick">
+        {% for a in live_accounts %}
+        <label class="pick {% if forloop.first %}selected{% endif %}">
+          <input type="radio" name="account" value="{{ a.pk }}" {% if forloop.first %}checked{% endif %}>
+          <span class="pick-login">{{ a.login }}</span>
+          <span class="pick-meta">{{ a.product|default:a.group.short_name }} &middot; 1:{{ a.leverage }}</span>
+          <span class="pick-bal">{{ a.last_balance|default:0|floatformat:2 }} <small>USD</small></span>
+        </label>
+        {% endfor %}
+      </div>
+      {{ form.account.errors }}
+
+      <label>Amount (USD)</label>
+      <div class="amount-wrap"><span class="cur">$</span><input type="number" name="amount" id="money-amount" step="0.01" min="1" placeholder="0.00" value="{{ form.amount.value|default:'' }}" required></div>
+      <div class="chips">
+        <button type="button" class="chip" data-amt="100">100</button><button type="button" class="chip" data-amt="250">250</button>
+        <button type="button" class="chip" data-amt="500">500</button><button type="button" class="chip" data-amt="1000">1,000</button>
+        <button type="button" class="chip" data-amt="5000">5,000</button>
+        <button type="button" class="chip chip-max" id="chip-max">Max balance</button>
+      </div>
+      {{ form.amount.errors }}
+
+      <label>Payment method</label>
+      <div class="method-grid">
+        {% for value, label in form.method.field.choices %}
+        <label class="method {% if value == method_selected %}selected{% endif %}">
+          <input type="radio" name="method" value="{{ value }}" {% if value == method_selected %}checked{% endif %}>
+          <span class="m-ico m-{{ value }}">{% if value == 'bank' %}&#127974;{% elif value == 'card' %}&#128179;{% elif value == 'crypto' %}&#8383;{% else %}&#8943;{% endif %}</span>
+          <span class="m-name">{{ label }}</span>
+          <span class="m-note">{% if value == 'bank' %}1-2 business days{% elif value == 'card' %}Instant, after review{% elif value == 'crypto' %}USDT / BTC, 30 min{% else %}We will contact you{% endif %}</span>
+        </label>
+        {% endfor %}
+      </div>
+      {{ form.method.errors }}
+
+      <div class="two">
+        <label>Reference <small class="muted">(optional)</small><input type="text" name="reference" maxlength="120" placeholder="bank or payment reference" value="{{ form.reference.value|default:'' }}"></label>
+        <label>Note <small class="muted">(optional)</small><input type="text" name="note" maxlength="255" placeholder="anything our team should know" value="{{ form.note.value|default:'' }}"></label>
+      </div>
+
+      <div class="money-rule" id="rule-deposit">Deposits are credited to your MT5 account as soon as our finance team confirms the payment. Bonus offers you have claimed are added automatically.</div>
+      <div class="money-rule warn" id="rule-withdraw" hidden>
+        {% if client.kyc_status == 'approved' %}Withdrawals need a free balance on the account: open positions and credit are not withdrawable. Money goes back to the method you deposited with.
+        {% else %}Withdrawals are available after your identity is verified. <a href="{% url 'client_kyc' %}">Complete verification</a>.{% endif %}
+      </div>
+
+      <button class="primary big" id="money-submit">{% if initial_type == 'withdrawal' %}Request withdrawal{% else %}Confirm deposit{% endif %}</button>
+    </form>
+    {% else %}
+    <div class="empty-state"><div class="big-ico">&#128176;</div><p>Deposits and withdrawals work on real accounts.</p>
+      {% if client.can_open_live %}<a class="btn primary" href="{% url 'client_open_account' 'live' %}">Open a real account</a>{% else %}<a class="btn primary" href="{% url 'client_kyc' %}">Verify your identity first</a>{% endif %}</div>
+    {% endif %}
+  </div>
+
+  <aside class="money-side">
+    <div class="card">
+      <h2>How it works</h2>
+      <ol class="steps">
+        <li><b>Choose</b> the account, amount and payment method.</li>
+        <li><b>Send</b> the request. You will see it below as <span class="tag warn">Pending</span>.</li>
+        <li><b>Finance review</b> checks the payment, usually within one business day.</li>
+        <li><b>Done.</b> The amount appears on your MT5 account and the status turns <span class="tag ok-tag">Completed</span>.</li>
+      </ol>
+    </div>
+    <div class="card">
+      <h2>Good to know</h2>
+      <ul class="tips">
+        <li>All amounts are in USD. Your bank converts at its own rate.</li>
+        <li>Deposits below 1 USD are not accepted.</li>
+        <li>Withdrawals cannot exceed the free balance on the account.</li>
+        <li>Need help? <a href="{% url 'client_tickets' %}">Chat with support</a>.</li>
+      </ul>
+    </div>
+  </aside>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <h2>Your transactions</h2>
+  {% if transactions %}
+  <div class="table-wrap"><table class="grid">
+    <thead><tr><th>Date</th><th>Account</th><th>Type</th><th class="r">Amount</th><th>Method</th><th>Status</th><th>Note</th></tr></thead>
+    {% for t in transactions %}<tr>
+      <td class="muted small nowrap">{{ t.requested_at|date:"j M Y H:i" }}</td><td class="mono">{{ t.account.login }}</td>
+      <td><span class="dir {% if t.type == 'withdrawal' or t.type == 'credit_out' %}out{% else %}in{% endif %}">{% if t.type == 'withdrawal' or t.type == 'credit_out' %}&#8593;{% else %}&#8595;{% endif %}</span> {{ t.get_type_display }}</td>
+      <td class="r num {% if t.signed_amount < 0 %}bad{% else %}ok{% endif %}">{{ t.signed_amount|floatformat:2 }} {{ t.currency }}</td><td>{{ t.get_method_display }}</td>
+      <td><span class="tag {% if t.status == 'completed' %}ok-tag{% elif t.status == 'pending' %}warn{% else %}bad{% endif %}">{{ t.get_status_display }}</span></td>
+      <td class="muted small">{{ t.staff_note|default:t.client_note }}</td></tr>{% endfor %}
+  </table></div>
+  {% else %}<p class="empty">No transactions yet. Your first deposit will appear here.</p>{% endif %}
+</div>
+
+<script>
+(function(){
+  var typeInput = document.getElementById('money-type'), title = document.getElementById('money-title'), submit = document.getElementById('money-submit');
+  var ruleD = document.getElementById('rule-deposit'), ruleW = document.getElementById('rule-withdraw');
+  function setType(t){
+    if (!typeInput) return;
+    typeInput.value = t;
+    document.querySelectorAll('.seg-btn').forEach(function(b){ b.classList.toggle('active', b.dataset.type === t); });
+    title.textContent = t === 'withdrawal' ? 'Withdraw funds' : 'Deposit funds';
+    submit.textContent = t === 'withdrawal' ? 'Request withdrawal' : 'Confirm deposit';
+    ruleD.hidden = t === 'withdrawal'; ruleW.hidden = t !== 'withdrawal';
+  }
+  document.querySelectorAll('.seg-btn').forEach(function(b){ b.addEventListener('click', function(){ setType(b.dataset.type); history.replaceState(null, '', b.dataset.type === 'withdrawal' ? '#withdraw' : '#deposit'); }); });
+  function fromHash(){ if (location.hash === '#withdraw') setType('withdrawal'); else if (location.hash === '#deposit') setType('deposit'); }
+  fromHash(); window.addEventListener('hashchange', fromHash);
+  var amount = document.getElementById('money-amount');
+  document.querySelectorAll('.chip[data-amt]').forEach(function(c){ c.addEventListener('click', function(){ amount.value = c.dataset.amt; amount.focus(); }); });
+  function selectedBalance(){ var p = document.querySelector('.acct-pick .pick.selected .pick-bal'); return p ? parseFloat(p.textContent.replace(/,/g, '')) || 0 : 0; }
+  var mx = document.getElementById('chip-max'); if (mx) mx.addEventListener('click', function(){ amount.value = selectedBalance().toFixed(2); });
+  document.querySelectorAll('.acct-pick input').forEach(function(r){ r.addEventListener('change', function(){ document.querySelectorAll('.acct-pick .pick').forEach(function(l){ l.classList.toggle('selected', l.contains(r)); }); }); });
+  document.querySelectorAll('.method-grid input').forEach(function(r){ r.addEventListener('change', function(){ document.querySelectorAll('.method-grid .method').forEach(function(l){ l.classList.toggle('selected', l.contains(r)); }); }); });
+})();
+</script>
 {% endblock %}

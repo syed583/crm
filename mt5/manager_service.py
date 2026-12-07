@@ -26,6 +26,10 @@ class ManagerServiceError(RuntimeError):
     pass
 
 
+TA_DEALER_POS_EXECUTE = 200   # a dealer filling a market trade for an account (not exposed by the Python enum)
+MAX_PRICE_AGE = 60            # seconds; never fill a trade at an older price than this
+
+
 @dataclass
 class AccountCreated:
     login: int
@@ -187,6 +191,11 @@ class ManagerService:
 
     def server_name(self) -> str:
         return ""
+
+    def server_time(self) -> int:
+        """Now on the server's clock, the clock deal times are written in."""
+        import time
+        return int(time.time())
 
     def positions(self, login: int) -> list[PositionInfo]:
         raise NotImplementedError
@@ -508,6 +517,7 @@ class LiveManagerService(ManagerService):
         if os.environ.get("CRM_COPIER_EXECUTE", "0") != "1":
             raise ManagerServiceError("Live trade execution is disabled (set CRM_COPIER_EXECUTE=1 after supervised testing on test accounts).")
         M = self.sdk
+        price = self._market_price(login, symbol, side)
         done = threading.Event()
         result: dict = {}
 
@@ -523,12 +533,13 @@ class LiveManagerService(ManagerService):
                 self_inner.OnDealerResult(request)
 
         req = M.MTRequest(self.manager)
-        req.Action = int(M.MTRequest.EnTradeActions.TA_REQUEST)
+        req.Action = TA_DEALER_POS_EXECUTE
         req.Login = int(login)
         req.Symbol = symbol
         req.Type = int(M.MTOrder.EnOrderType.OP_BUY) if side == "buy" else int(M.MTOrder.EnOrderType.OP_SELL)
         req.Volume = int(round(lots * 10000))
         req.TypeFill = int(M.MTOrder.EnOrderFilling.ORDER_FILL_IOC)
+        req.PriceOrder = price
         req.Comment = comment[:31]
         if position:
             req.Position = int(position)
@@ -540,6 +551,39 @@ class LiveManagerService(ManagerService):
         if result.get("retcode") not in (0, 10009):  # TRADE_RETCODE_DONE
             raise ManagerServiceError(f"Trade rejected: retcode {result.get('retcode')} {result.get('comment')}")
         return result.get("order") or result.get("deal") or 0
+
+    def server_time(self) -> int:
+        return int(self.manager.TimeServer())
+
+    def _market_price(self, login: int, symbol: str, side: str) -> float:
+        """The current price of the account's group (with its markup). Refuses an old price, e.g. a closed market."""
+        import time
+        if not getattr(self, "_prices_on", False):
+            # prices need symbols and groups loaded, which the ordinary connection does not do
+            modes = self.sdk.ManagerAPI.EnPumpModes
+            self.manager.Disconnect()
+            if not self.manager.Connect(self.config.server, self.config.login, self.config.password,
+                                        modes.PUMP_MODE_SYMBOLS | modes.PUMP_MODE_GROUPS, self.config.timeout_ms):
+                raise ManagerServiceError("Could not connect to the MT5 server: " + self._last_error())
+            self._prices_on = True
+        user = self.manager.UserRequest(int(login))
+        if not user:
+            raise ManagerServiceError("Could not read the account: " + self._last_error())
+        self.manager.SelectedAdd(symbol)
+        tick = None
+        for _ in range(30):
+            tick = self.manager.TickLast(symbol, user.Group)
+            if tick:
+                break
+            time.sleep(0.1)
+        if not tick:
+            raise ManagerServiceError(f"No price for {symbol} in group {user.Group}")
+        if self.server_time() - int(tick.datetime) > MAX_PRICE_AGE:
+            raise ManagerServiceError(f"The price of {symbol} is old (market closed?), so nothing was sent")
+        price = float(tick.ask if side == "buy" else tick.bid)
+        if price <= 0:
+            raise ManagerServiceError(f"No price for {symbol}")
+        return price
 
     def open_position(self, login: int, symbol: str, side: str, lots: float, comment: str = "") -> int:
         return self._dealer_request(login, symbol, side, lots, comment)

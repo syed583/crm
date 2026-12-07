@@ -48,6 +48,25 @@ def _follower_lots(sub: Subscription, master_lots: float, master_equity: float, 
     return max(round(lots, 2), 0.0)
 
 
+LOOK_BACK = 30 * 86400   # how far back master deals are read, so a close is not missed while the copier was off
+MAX_OPEN_AGE = 300       # an open older than this is not copied: the price has moved on
+
+
+def _close(svc, sub: Subscription, ev: CopyEvent, opener: CopyEvent, out: dict) -> None:
+    try:
+        ok = svc.close_position(sub.account.login, opener.follower_ticket, comment=f"copy close:{ev.master_deal}")
+        ev.executed, ev.result = ok, "closed" if ok else "follower position not found"
+        out["closed" if ok else "skipped"] += 1
+    except ManagerServiceError as exc:
+        ev.result = str(exc)[:255]       # tried again on the next pass
+        out["errors"] += 1
+    ev.save()
+
+
+def _opener(sub: Subscription, master_position: int) -> CopyEvent | None:
+    return sub.events.filter(action="open", executed=True, follower_ticket__isnull=False, master_position=master_position).first()
+
+
 def run_once(execute: bool | None = None) -> dict:
     """Process new master deals for every active subscription. Returns counters."""
     execute = (os.environ.get("CRM_COPIER_EXECUTE", "0") == "1") if execute is None else execute
@@ -62,7 +81,8 @@ def run_once(execute: bool | None = None) -> dict:
                 if not subs:
                     continue
                 out["strategies"] += 1
-                deals = sorted(svc.deals(strategy.account.login, now - 86400, now + 86400), key=lambda d: d.ticket)
+                deals = sorted(svc.deals(strategy.account.login, now - LOOK_BACK, now + 86400), key=lambda d: d.ticket)
+                server_now = svc.server_time()
                 master_state = svc.account_state(strategy.account.login)
                 for sub in subs:
                     out["subscriptions"] += 1
@@ -70,14 +90,23 @@ def run_once(execute: bool | None = None) -> dict:
                     if _drawdown_check(sub, f_state.equity, execute):
                         out["stopped" if execute else "would_stop"] = out.get("stopped" if execute else "would_stop", 0) + 1
                         continue
+                    if execute:   # closes that failed earlier: the follower must not be left holding the trade
+                        for ev in sub.events.filter(action="close", executed=False, follower_lots__gt=0).exclude(result="follower position not found"):
+                            opener = _opener(sub, ev.master_position)
+                            if opener:
+                                _close(svc, sub, ev, opener, out)
                     new = [d for d in deals if d.ticket > sub.last_master_deal and d.action in (0, 1)]
                     for d in new:
                         side = "buy" if d.action == 0 else "sell"
                         if d.entry == 0:  # master opened
                             lots = _follower_lots(sub, d.volume_lots, master_state.equity, f_state.equity)
                             ev, created = CopyEvent.objects.get_or_create(subscription=sub, master_deal=d.ticket, action="open", defaults={
-                                "symbol": d.symbol, "side": side, "master_lots": d.volume_lots, "follower_lots": lots})
+                                "symbol": d.symbol, "side": side, "master_lots": d.volume_lots, "follower_lots": lots, "master_position": d.position_id})
                             if not created or lots <= 0:
+                                out["skipped"] += 1
+                            elif server_now - d.time > MAX_OPEN_AGE:
+                                ev.result = "too old to copy"
+                                ev.save()
                                 out["skipped"] += 1
                             elif execute:
                                 try:
@@ -92,11 +121,10 @@ def run_once(execute: bool | None = None) -> dict:
                                 ev.result = "dry run"
                                 ev.save()
                         else:  # master closed (fully or partly): close the follower position opened for that master position
-                            opener = CopyEvent.objects.filter(subscription=sub, action="open", executed=True,
-                                                              follower_ticket__isnull=False).filter(
-                                master_deal__in=[x.ticket for x in deals if x.position_id == d.position_id and x.entry == 0] or [-1]).first()
+                            opener = _opener(sub, d.position_id)
                             ev, created = CopyEvent.objects.get_or_create(subscription=sub, master_deal=d.ticket, action="close", defaults={
-                                "symbol": d.symbol, "side": side, "master_lots": d.volume_lots, "follower_lots": opener.follower_lots if opener else 0.0})
+                                "symbol": d.symbol, "side": side, "master_lots": d.volume_lots, "follower_lots": opener.follower_lots if opener else 0.0,
+                                "master_position": d.position_id})
                             if not created:
                                 out["skipped"] += 1
                             elif opener is None:
@@ -104,14 +132,7 @@ def run_once(execute: bool | None = None) -> dict:
                                 ev.save()
                                 out["skipped"] += 1
                             elif execute:
-                                try:
-                                    ok = svc.close_position(sub.account.login, opener.follower_ticket, comment=f"copy close:{d.ticket}")
-                                    ev.executed, ev.result = ok, "closed" if ok else "follower position not found"
-                                    out["closed" if ok else "skipped"] += 1
-                                except ManagerServiceError as exc:
-                                    ev.result = str(exc)[:255]
-                                    out["errors"] += 1
-                                ev.save()
+                                _close(svc, sub, ev, opener, out)
                             else:
                                 ev.result = "dry run"
                                 ev.save()

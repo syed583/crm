@@ -166,7 +166,7 @@ def follow(strategy: Strategy, client: Client, account: TradingAccount, *, mode:
         raise AccountRuleError("This account already copies a strategy. Stop that first.")
     with get_manager_service() as svc:
         state = svc.account_state(account.login)
-        last = max([d.ticket for d in svc.deals(strategy.account.login, int(time.time()) - 86400, int(time.time()) + 86400)] or [0])
+        last = max([d.ticket for d in svc.deals(strategy.account.login, int(time.time()) - 30 * 86400, int(time.time()) + 86400)] or [0])
         # the follower's own deals closed before following are not part of any fee period
         settled = max([d.ticket for d in svc.deals(account.login, int(time.time()) - 86400, int(time.time()) + 86400)] or [0])
     if Decimal(str(state.equity)) < strategy.min_follow_equity:

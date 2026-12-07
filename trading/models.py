@@ -203,6 +203,7 @@ class CopyEvent(models.Model):
 
     subscription = models.ForeignKey(Subscription, on_delete=models.CASCADE, related_name="events")
     master_deal = models.BigIntegerField()
+    master_position = models.BigIntegerField(default=0)  # links a close to its open, however far apart
     action = models.CharField(max_length=10)  # open / close
     symbol = models.CharField(max_length=32)
     side = models.CharField(max_length=4)

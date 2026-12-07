@@ -21,7 +21,7 @@
 {% for r in rows %}<tr><td><strong>{{ r.symbol }}</strong></td><td class="r">{{ r.positions }}</td><td class="r">{{ r.accounts }}</td><td class="r">{{ r.buy }}</td><td class="r">{{ r.sell }}</td><td class="r"><strong>{{ r.net }}</strong></td>
   <td class="r {% if r.profit < 0 %}bad{% else %}ok{% endif %}"><strong>{{ r.profit|floatformat:2 }}</strong></td><td class="r">{{ r.swap|floatformat:2 }}</td><td class="r {% if r.full < 0 %}bad{% else %}ok{% endif %}">{{ r.full|floatformat:2 }}</td>
   <td class="small">{% for g, v in r.groups %}<div>{{ g }}: <span class="{% if v < 0 %}bad{% else %}ok{% endif %}">{{ v|floatformat:2 }}</span></div>{% endfor %}</td></tr>
-{% empty %}<tr><td colspan="10" class="muted">No open positions.</td></tr>{% endfor %}
+{% empty %}<tr><td colspan="10" class="empty-row">No open positions.</td></tr>{% endfor %}
 <tr><td><strong>Total</strong></td><td class="r"><strong>{{ totals.positions }}</strong></td><td class="r">{{ accounts }}</td><td class="r">{{ totals.buy }}</td><td class="r">{{ totals.sell }}</td><td class="r"><strong>{{ totals.net }}</strong></td><td class="r"><strong>{{ totals.profit|floatformat:2 }}</strong></td><td class="r">{{ totals.swap|floatformat:2 }}</td><td class="r"><strong>{{ totals.full|floatformat:2 }}</strong></td><td></td></tr>
 </table></div>
 <div class="card" style="margin-top:12px"><h2>Groups that hold the open positions <span class="muted small">(your Manager login must have access to every one of these for its Summary to match)</span></h2>

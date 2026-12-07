@@ -3,10 +3,10 @@
 {% block content %}
 <div class="page-head"><div><h1>Deposits and withdrawals</h1>
 <p class="muted">Approving a request executes the balance operation on MT5 at once and records the deal ticket.</p></div></div>
-<div class="tiles">
-  <div class="tile {% if totals.pending %}warn{% endif %}"><div class="num">{{ totals.pending }}</div><div class="lbl">Pending approval</div></div>
-  <div class="tile"><div class="num">{{ totals.deposits|floatformat:2 }}</div><div class="lbl">Deposits completed (USD)</div></div>
-  <div class="tile"><div class="num">{{ totals.withdrawals|floatformat:2 }}</div><div class="lbl">Withdrawals completed (USD)</div></div>
+<div class="kpi-row">
+  <div class="kpi {% if totals.pending %}warn{% endif %}"><div class="kico"><i class="ic ic-pulse"></i></div><div><div class="num">{{ totals.pending }}</div><div class="lbl">Pending approval</div></div></div>
+  <div class="kpi ok"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ totals.deposits|floatformat:2 }}</div><div class="lbl">Deposits completed (USD)</div></div></div>
+  <div class="kpi"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ totals.withdrawals|floatformat:2 }}</div><div class="lbl">Withdrawals completed (USD)</div></div></div>
 </div>
 <form method="get" class="filters">
   <select name="status" onchange="this.form.submit()"><option value="" {% if not status %}selected{% endif %}>All statuses</option>{% for v, l in statuses %}<option value="{{ v }}" {% if status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
@@ -29,6 +29,6 @@
         <input type="text" name="note" placeholder="note / reason" size="14">
         <button class="small-btn primary">Apply</button></form>
     {% endif %}</td></tr>
-  {% empty %}<tr><td colspan="10" class="muted">Nothing here.</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="10" class="empty-row">Nothing here.</td></tr>{% endfor %}
 </table></div>
 {% endblock %}

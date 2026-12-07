@@ -37,7 +37,7 @@
           <input type="text" name="review_note" value="{{ d.review_note }}" placeholder="note" size="14"> <button class="small-btn">Save</button></form></td></tr>
       {% endfor %}
     </table>
-    {% else %}<p class="muted">No documents uploaded.</p>{% endif %}
+    {% else %}<p class="empty">No documents uploaded.</p>{% endif %}
     {% if client.kyc_status == 'pending' or client.kyc_status == 'rejected' or client.kyc_status == 'approved' %}
     <h3>Decision</h3>
     <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="review_kyc">
@@ -84,7 +84,7 @@
         <form method="post" class="inline-form" onsubmit="return confirm('Reset the trading password for {{ a.login }}?');">{% csrf_token %}<input type="hidden" name="action" value="reset_password"><input type="hidden" name="account_id" value="{{ a.pk }}"><button class="small-btn" name="which" value="main">Reset password</button></form>
       </td></tr>{% endfor %}
   </table>
-  {% else %}<p class="muted">No accounts.</p>{% endif %}
+  {% else %}<p class="empty">No accounts.</p>{% endif %}
 </div>
 
 <div class="cols" style="margin-top:12px">
@@ -99,13 +99,13 @@
       <label>Note {{ money_form.note }}</label>
       <button class="primary">Execute on MT5</button>
     </form>
-    {% else %}<p class="muted">No accounts yet.</p>{% endif %}
+    {% else %}<p class="empty">No accounts yet.</p>{% endif %}
   </div>
   <div class="card">
     <h2>Recent transactions</h2>
     {% if transactions %}<table class="plain small">{% for t in transactions %}<tr><td class="muted nowrap">{{ t.requested_at|date:"j M H:i" }}</td><td>{{ t.account.login }}</td><td>{{ t.get_type_display }}</td><td class="r">{{ t.signed_amount|floatformat:2 }}</td><td><span class="tag {% if t.status == 'completed' %}ok-tag{% elif t.status == 'pending' %}warn{% else %}bad{% endif %}">{{ t.get_status_display }}</span></td><td class="muted">{{ t.mt5_deal|default:"" }}</td></tr>{% endfor %}</table>
     <p><a href="{% url 'staff_transactions' %}?status=pending">Open the approval queue</a></p>
-    {% else %}<p class="muted">None.</p>{% endif %}
+    {% else %}<p class="empty">None.</p>{% endif %}
   </div>
 </div>
 

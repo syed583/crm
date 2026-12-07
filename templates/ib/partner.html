@@ -21,11 +21,11 @@
     {% if not live_accounts %}<p class="muted small">Open a live account first; commissions are paid into it.</p>{% endif %}
   </div>
   <div class="card"><h2>Referred clients</h2>
-    {% if referrals %}<table class="plain small">{% for c in referrals %}<tr><td>{{ c.user.first_name }} {{ c.user.last_name|slice:":1" }}.</td><td>{{ c.country }}</td><td>{{ c.get_kyc_status_display }}</td><td class="muted">{{ c.created_at|date:"j M Y" }}</td></tr>{% endfor %}</table>{% else %}<p class="muted">None yet.</p>{% endif %}</div>
+    {% if referrals %}<table class="plain small">{% for c in referrals %}<tr><td>{{ c.user.first_name }} {{ c.user.last_name|slice:":1" }}.</td><td>{{ c.country }}</td><td>{{ c.get_kyc_status_display }}</td><td class="muted">{{ c.created_at|date:"j M Y" }}</td></tr>{% endfor %}</table>{% else %}<p class="empty">None yet.</p>{% endif %}</div>
 </div>
 <div class="cols" style="margin-top:12px">
-  <div class="card"><h2>Commissions</h2>{% if commissions %}<table class="plain small">{% for c in commissions %}<tr><td class="muted">{{ c.earned_at|date:"j M H:i" }}</td><td>{{ c.get_kind_display }}{% if c.lots %} {{ c.lots|floatformat:2 }} lots{% endif %}</td><td>{{ c.source_client.user.first_name }}</td><td class="r">{{ c.amount }}</td><td>{{ c.get_status_display }}</td></tr>{% endfor %}</table>{% else %}<p class="muted">None yet.</p>{% endif %}</div>
-  <div class="card"><h2>Payouts</h2>{% if payouts %}<table class="plain small">{% for p in payouts %}<tr><td class="muted">{{ p.created_at|date:"j M Y H:i" }}</td><td class="r">{{ p.amount }}</td><td>{{ p.account.login }}</td><td>{% if p.ok %}<span class="ok">paid</span>{% else %}<span class="bad">failed</span>{% endif %}</td></tr>{% endfor %}</table>{% else %}<p class="muted">None yet.</p>{% endif %}</div>
+  <div class="card"><h2>Commissions</h2>{% if commissions %}<table class="plain small">{% for c in commissions %}<tr><td class="muted">{{ c.earned_at|date:"j M H:i" }}</td><td>{{ c.get_kind_display }}{% if c.lots %} {{ c.lots|floatformat:2 }} lots{% endif %}</td><td>{{ c.source_client.user.first_name }}</td><td class="r">{{ c.amount }}</td><td>{{ c.get_status_display }}</td></tr>{% endfor %}</table>{% else %}<p class="empty">None yet.</p>{% endif %}</div>
+  <div class="card"><h2>Payouts</h2>{% if payouts %}<table class="plain small">{% for p in payouts %}<tr><td class="muted">{{ p.created_at|date:"j M Y H:i" }}</td><td class="r">{{ p.amount }}</td><td>{{ p.account.login }}</td><td>{% if p.ok %}<span class="ok">paid</span>{% else %}<span class="bad">failed</span>{% endif %}</td></tr>{% endfor %}</table>{% else %}<p class="empty">None yet.</p>{% endif %}</div>
 </div>
 {% endif %}
 {% endblock %}

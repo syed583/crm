@@ -25,6 +25,6 @@
   <td class="r {% if r.closed_pnl and r.closed_pnl < 0 %}bad{% elif r.closed_pnl %}ok{% endif %}">{% if r.closed_pnl is not None %}{{ r.closed_pnl|floatformat:2 }}{% else %}<span class="muted">-</span>{% endif %}</td>
   <td class="r {% if r.client_result and r.client_result < 0 %}bad{% elif r.client_result %}ok{% endif %}">{{ r.client_result|floatformat:2|default:"-" }}</td>
   <td class="muted small">{% if r.live %}live{% else %}{{ r.synced|date:"j M H:i"|default:"never" }}{% endif %}{% if r.error %} <span class="bad">{{ r.error|truncatechars:40 }}</span>{% endif %}</td></tr>
-{% empty %}<tr><td colspan="16" class="muted">No accounts yet.</td></tr>{% endfor %}
+{% empty %}<tr><td colspan="16" class="empty-row">No accounts yet.</td></tr>{% endfor %}
 </table></div>
 {% endblock %}

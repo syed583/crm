@@ -22,7 +22,7 @@
   <div class="card">
     <h2>Open positions (<span id="lv-poscount">{{ o.positions|length }}</span>) <span class="muted small">live, every 10 s</span></h2>
     <table class="grid"><thead><tr><th>Ticket</th><th>Opened (server clock)</th><th>Symbol</th><th>Side</th><th class="r">Lots</th><th class="r">Open</th><th class="r">Current</th><th class="r">Swap</th><th class="r">P/L</th></tr></thead>
-      <tbody id="lv-positions">{% for p in o.positions %}<tr><td>{{ p.ticket }}</td><td class="muted small nowrap">{{ p.opened|date:"j M H:i" }}</td><td>{{ p.symbol }}</td><td>{{ p.side }}</td><td class="r">{{ p.volume_lots|floatformat:2 }}</td><td class="r">{{ p.price_open }}</td><td class="r">{{ p.price_current }}</td><td class="r">{{ p.swap|floatformat:2 }}</td><td class="r {% if p.profit < 0 %}bad{% else %}ok{% endif %}">{{ p.profit|floatformat:2 }}</td></tr>{% empty %}<tr><td colspan="9" class="muted">None.</td></tr>{% endfor %}</tbody>
+      <tbody id="lv-positions">{% for p in o.positions %}<tr><td>{{ p.ticket }}</td><td class="muted small nowrap">{{ p.opened|date:"j M H:i" }}</td><td>{{ p.symbol }}</td><td>{{ p.side }}</td><td class="r">{{ p.volume_lots|floatformat:2 }}</td><td class="r">{{ p.price_open }}</td><td class="r">{{ p.price_current }}</td><td class="r">{{ p.swap|floatformat:2 }}</td><td class="r {% if p.profit < 0 %}bad{% else %}ok{% endif %}">{{ p.profit|floatformat:2 }}</td></tr>{% empty %}<tr><td colspan="9" class="empty-row">None.</td></tr>{% endfor %}</tbody>
     </table>
   </div>
 </div>
@@ -56,7 +56,7 @@
       document.getElementById('lv-poscount').textContent = a.positions.length;
       document.getElementById('lv-positions').innerHTML = a.positions.length ? a.positions.map(function(p){
         return '<tr><td>' + p.ticket + '</td><td class="muted small nowrap">' + esc(p.opened) + '</td><td>' + esc(p.symbol) + '</td><td>' + p.side + '</td><td class="r">' + f(p.lots) + '</td><td class="r">' + p.open + '</td><td class="r">' + p.current + '</td><td class="r">' + f(p.swap) + '</td><td class="r ' + (p.profit < 0 ? 'bad' : 'ok') + '"><strong>' + f(p.profit) + '</strong></td></tr>'; }).join('')
-        : '<tr><td colspan="9" class="muted">None.</td></tr>';
+        : '<tr><td colspan="9" class="empty-row">None.</td></tr>';
     }).catch(function(){}).then(function(){ timer = setTimeout(tick, 10000); });
   }
   timer = setTimeout(tick, 10000);

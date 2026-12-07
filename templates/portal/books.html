@@ -24,7 +24,7 @@
       {% else %}<p class="muted">No open A-book positions.</p>{% endif %}</div>
     <div class="card" style="margin-top:12px"><h2>A-book groups</h2>
       <table class="grid"><thead><tr><th>Group</th><th class="r">Accounts</th><th class="r">In market</th><th class="r">Pos.</th><th class="r">Net lots</th><th class="r">Floating</th></tr></thead>
-      {% for r in a.groups %}<tr class="{% if not r.positions %}muted{% endif %}"><td class="small">{{ r.group }}</td><td class="r">{{ r.accounts }}</td><td class="r">{{ r.in_market }}</td><td class="r">{{ r.positions }}</td><td class="r">{{ r.net_lots }}</td><td class="r {% if r.floating < 0 %}bad{% elif r.floating %}ok{% endif %}">{{ r.floating|floatformat:2 }}</td></tr>{% empty %}<tr><td colspan="6" class="muted">No A-book groups with accounts.</td></tr>{% endfor %}</table></div>
+      {% for r in a.groups %}<tr class="{% if not r.positions %}muted{% endif %}"><td class="small">{{ r.group }}</td><td class="r">{{ r.accounts }}</td><td class="r">{{ r.in_market }}</td><td class="r">{{ r.positions }}</td><td class="r">{{ r.net_lots }}</td><td class="r {% if r.floating < 0 %}bad{% elif r.floating %}ok{% endif %}">{{ r.floating|floatformat:2 }}</td></tr>{% empty %}<tr><td colspan="6" class="empty-row">No A-book groups with accounts.</td></tr>{% endfor %}</table></div>
   </div>
 
   <div class="side side-b">
@@ -40,7 +40,7 @@
       {% else %}<p class="muted">No open B-book positions.</p>{% endif %}</div>
     <div class="card" style="margin-top:12px"><h2>B-book groups</h2>
       <table class="grid"><thead><tr><th>Group</th><th class="r">Accounts</th><th class="r">In market</th><th class="r">Pos.</th><th class="r">Net lots</th><th class="r">Clients' floating</th><th class="r">Broker P/L</th></tr></thead>
-      {% for r in b.groups %}<tr class="{% if not r.positions %}muted{% endif %}"><td class="small">{{ r.group }}</td><td class="r">{{ r.accounts }}</td><td class="r">{{ r.in_market }}</td><td class="r">{{ r.positions }}</td><td class="r">{{ r.net_lots }}</td><td class="r {% if r.floating < 0 %}bad{% elif r.floating %}ok{% endif %}">{{ r.floating|floatformat:2 }}</td><td class="r {% if r.broker_pnl < 0 %}bad{% elif r.broker_pnl %}ok{% endif %}">{{ r.broker_pnl|floatformat:2 }}</td></tr>{% empty %}<tr><td colspan="7" class="muted">No B-book groups with accounts.</td></tr>{% endfor %}</table></div>
+      {% for r in b.groups %}<tr class="{% if not r.positions %}muted{% endif %}"><td class="small">{{ r.group }}</td><td class="r">{{ r.accounts }}</td><td class="r">{{ r.in_market }}</td><td class="r">{{ r.positions }}</td><td class="r">{{ r.net_lots }}</td><td class="r {% if r.floating < 0 %}bad{% elif r.floating %}ok{% endif %}">{{ r.floating|floatformat:2 }}</td><td class="r {% if r.broker_pnl < 0 %}bad{% elif r.broker_pnl %}ok{% endif %}">{{ r.broker_pnl|floatformat:2 }}</td></tr>{% empty %}<tr><td colspan="7" class="empty-row">No B-book groups with accounts.</td></tr>{% endfor %}</table></div>
   </div>
 </div>
 

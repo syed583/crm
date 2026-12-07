@@ -10,6 +10,6 @@
   <h2>CRM transactions on this account</h2>
   {% if transactions %}<table class="grid"><thead><tr><th>Date</th><th>Type</th><th class="r">Amount</th><th>Method</th><th>Status</th><th>MT5 deal</th><th>By</th><th>Note</th></tr></thead>
   {% for t in transactions %}<tr><td class="muted small nowrap">{{ t.requested_at|date:"j M Y H:i" }}</td><td>{{ t.get_type_display }}</td><td class="r">{{ t.signed_amount|floatformat:2 }}</td><td>{{ t.get_method_display }} {{ t.reference }}</td><td>{{ t.get_status_display }}</td><td>{{ t.mt5_deal|default:"-" }}</td><td>{{ t.reviewed_by|default:t.requested_by }}</td><td class="muted small">{{ t.staff_note|default:t.client_note }} {{ t.mt5_error }}</td></tr>{% endfor %}</table>
-  {% else %}<p class="muted">None.</p>{% endif %}
+  {% else %}<p class="empty">None.</p>{% endif %}
 </div>
 {% endblock %}

@@ -40,7 +40,7 @@
     <table class="plain">
       <tr><th>Product</th><th class="r">Groups</th><th class="r">Accounts</th></tr>
       {% for r in by_product %}<tr><td>{{ r.product__name }}</td><td class="r">{{ r.n }}</td><td class="r">{{ r.accounts|default:0 }}</td></tr>
-      {% empty %}<tr><td colspan="3" class="muted">No group has a product yet. <a href="{% url 'group_mapping' %}?status=unmapped">Map groups</a>.</td></tr>{% endfor %}
+      {% empty %}<tr><td colspan="3" class="empty-row">No group has a product yet. <a href="{% url 'group_mapping' %}?status=unmapped">Map groups</a>.</td></tr>{% endfor %}
     </table>
   </div>
   <div class="card">

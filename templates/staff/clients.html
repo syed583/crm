@@ -9,6 +9,6 @@
   <tr><td><a href="{% url 'staff_client_detail' c.pk %}"><strong>{{ c.full_name|default:c.user.username }}</strong></a></td><td>{{ c.email }}</td><td>{{ c.country }}</td>
     <td><span class="tag {% if c.kyc_status == 'approved' %}ok-tag{% elif c.kyc_status == 'pending' %}warn{% elif c.kyc_status == 'rejected' %}bad{% endif %}">{{ c.get_kyc_status_display }}</span></td>
     <td class="r">{{ c.accounts.count }}</td><td class="muted">{{ c.created_at|date:"j M Y" }}</td></tr>
-  {% empty %}<tr><td colspan="6" class="muted">No clients yet. Clients register themselves at <a href="{% url 'register' %}">/register/</a>.</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="6" class="empty-row">No clients yet. Clients register themselves at <a href="{% url 'register' %}">/register/</a>.</td></tr>{% endfor %}
 </table></div>
 {% endblock %}

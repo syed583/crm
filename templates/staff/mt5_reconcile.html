@@ -19,6 +19,6 @@
     <td class="r">{% if r.info %}{{ r.info.balance|floatformat:2 }}{% else %}-{% endif %}</td>
     <td class="muted small">{% if r.info %}{% if r.info.last_seen %}{{ r.info.last_seen|date:"j M H:i" }}{% else %}never{% endif %}{% endif %}</td>
     <td>{% if r.status == 'ok' %}<span class="ok">ok</span>{% else %}<span class="bad">{{ r.status }}</span>{% endif %}</td></tr>
-  {% empty %}<tr><td colspan="9" class="muted">No accounts in the CRM yet.</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="9" class="empty-row">No accounts in the CRM yet.</td></tr>{% endfor %}
 </table></div>
 {% endblock %}

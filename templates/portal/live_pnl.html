@@ -54,10 +54,10 @@
 </div>
 <div class="card"><h2>Per account <span class="muted small">(sorted by floating P/L size)</span></h2>
 <div class="table-wrap"><table class="grid"><thead><tr><th>Client</th><th>Login</th><th>Group</th><th>Book</th><th>Product</th><th class="r">Balance</th><th class="r">Credit</th><th class="r">Equity</th><th class="r">Margin</th><th class="r">Free margin</th><th class="r">Margin level</th><th class="r">Open pos.</th><th class="r">Lots</th><th class="r">Floating P/L</th></tr></thead>
-<tbody id="rows"><tr><td colspan="14" class="muted">Loading from MT5...</td></tr></tbody></table></div></div>
+<tbody id="rows"><tr><td colspan="14" class="empty-row">Loading from MT5...</td></tr></tbody></table></div></div>
 <div class="card" style="margin-top:12px"><h2>Open positions <span class="muted small">(largest first)</span></h2>
 <div class="table-wrap"><table class="grid"><thead><tr><th>Client</th><th>Login</th><th>Ticket</th><th>Symbol</th><th>Side</th><th class="r">Lots</th><th class="r">Open</th><th class="r">Current</th><th class="r">Swap</th><th class="r">Profit</th></tr></thead>
-<tbody id="pos"><tr><td colspan="10" class="muted">Loading...</td></tr></tbody></table></div></div>
+<tbody id="pos"><tr><td colspan="10" class="empty-row">Loading...</td></tr></tbody></table></div></div>
 <script>
 (function(){
   var sel = document.getElementById('groupsel');
@@ -131,9 +131,9 @@
         '<td class="r ' + (r.margin_level !== null && r.margin_level < 100 ? 'bad' : '') + '">' + ml + '</td><td class="r">' + r.positions + '</td><td class="r">' + f(r.lots) + '</td>' +
         '<td class="r ' + cls(r.floating) + '"><strong>' + f(r.floating) + '</strong></td></tr>';
     });
-    document.getElementById('rows').innerHTML = rows.length ? rows.join('') : '<tr><td colspan="14" class="muted">No accounts.</td></tr>';
+    document.getElementById('rows').innerHTML = rows.length ? rows.join('') : '<tr><td colspan="14" class="empty-row">No accounts.</td></tr>';
     var pos = d.positions.map(function(p){ return '<tr><td>' + esc(p.client) + '</td><td>' + p.login + '</td><td>' + p.ticket + '</td><td>' + esc(p.symbol) + '</td><td>' + p.side + '</td><td class="r">' + f(p.lots) + '</td><td class="r">' + p.open + '</td><td class="r">' + p.current + '</td><td class="r">' + f(p.swap) + '</td><td class="r ' + cls(p.profit) + '"><strong>' + f(p.profit) + '</strong></td></tr>'; });
-    document.getElementById('pos').innerHTML = pos.length ? pos.join('') : '<tr><td colspan="10" class="muted">No open positions right now.</td></tr>';
+    document.getElementById('pos').innerHTML = pos.length ? pos.join('') : '<tr><td colspan="10" class="empty-row">No open positions right now.</td></tr>';
     var gc = document.getElementById('groupcard');
     if (d.groups && d.groups.length) { gc.style.display = ''; document.getElementById('grows').innerHTML = d.groups.map(function(g){ return '<tr><td class="small">' + esc(g.group) + '</td><td>' + (g.book === 'A' ? 'A-book' : (g.book === 'B' ? 'B-book' : (g.book === 'mixed' ? 'Mixed' : 'not set'))) + '</td><td class="r">' + g.accounts + '</td><td class="r">' + f(g.balance) + '</td><td class="r">' + f(g.equity) + '</td><td class="r">' + g.positions + '</td><td class="r ' + cls(g.floating) + '"><strong>' + f(g.floating) + '</strong></td></tr>'; }).join(''); } else { gc.style.display = 'none'; }
   }

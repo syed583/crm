@@ -11,7 +11,7 @@
       <ul class="o-terms">
         <li>{% if r.mode == 'auto' %}Added automatically{% if r.kind == 'deposit' %} when your deposit is approved{% endif %}.{% else %}Appears below once you qualify; click Claim.{% endif %}</li>
         {% if r.code %}<li>Enter promo code <strong>{{ r.code }}</strong> when you deposit.</li>{% endif %}
-        {% if r.form == 'credit' %}<li>Credit can be used as margin; profit made with it is yours to withdraw.{% if r.lots_to_release > 0 %} Trade <strong>{{ r.lots_to_release }} lots per 100 USD</strong> of credit and it becomes withdrawable balance.{% endif %}</li>{% else %}<li>Added straight to your balance.</li>{% endif %}
+        {% if r.form == 'credit' %}<li>Credit can be used as margin; profit made with it is yours to withdraw.{% if r.lots_to_release > 0 %} Trade <strong>{{ r.lots_to_release }} lots per 100 USD</strong> of credit and it becomes withdrawable balance.{% endif %}</li>{% else %}<li>Paid into your <a href="{% url 'client_wallet' %}">CRM wallet</a> or straight to your MT5 account, as you choose.</li>{% endif %}
         {% if r.valid_days %}<li>Credit stays for <strong>{{ r.valid_days }} days</strong> unless released by trading.</li>{% endif %}
         {% if r.remove_on_withdrawal %}<li>The credit is removed if you withdraw from that account.</li>{% endif %}
         {% if r.requires_kyc and not client.kyc_approved %}<li>Needs approved KYC.</li>{% endif %}{% if r.countries %}<li>Available in: {{ r.countries }}.</li>{% endif %}

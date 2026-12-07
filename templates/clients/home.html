@@ -30,6 +30,7 @@
   <aside class="action-col">
     <a class="action a-deposit" href="{% url 'client_money' %}"><span class="ico">&#43;</span><span class="txt">Deposit<small>Fund an account</small></span></a>
     <a class="action a-withdraw" href="{% url 'client_money' %}#withdraw"><span class="ico">&#8722;</span><span class="txt">Withdraw<small>To your bank or wallet</small></span></a>
+    <a class="action" href="{% url 'client_wallet' %}"><span class="ico">&#128091;</span><span class="txt">Wallet<small>{{ wallet_balance|floatformat:2 }} USD</small></span></a>
     <a class="action a-support" href="{% url 'client_tickets' %}"><span class="ico">&#9993;</span><span class="txt">Support<small>Live chat and tickets</small></span></a>
     <a class="action a-claim {% if claimable %}pulse{% endif %}" href="{% url 'client_offers' %}"><span class="ico">&#9733;</span><span class="txt">Claim{% if claimable %} ({{ claimable }}){% endif %}<small>{% if claimable %}Bonus waiting for you{% else %}Offers and bonuses{% endif %}</small></span></a>
     <a class="action secondary" href="{% url 'client_summary' %}"><span class="ico">&#8721;</span><span class="txt">Summary<small>P/L and history</small></span></a>

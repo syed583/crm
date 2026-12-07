@@ -26,7 +26,7 @@ class IBTests(TestCase):
         self.m.save()
         self.staff = make_owner(get_user_model().objects.create_user("staff", password="s" * 12, is_staff=True))
         U = get_user_model()
-        self.ib_client = Client.objects.create(user=U.objects.create_user("ibuser", password="p" * 12, first_name="Ivan"), country="AE", kyc_status="approved")
+        self.ib_client = Client.objects.create(user=U.objects.create_user("ibuser", password="p" * 12, first_name="Ivan"), country="AE", kyc_status="approved", reward_to="mt5")
         self.ib_acc, _ = open_account(self.ib_client, self.m, self.lev, "live", actor=self.staff)
         self.plan = IBPlan.objects.create(name="Standard", per_lot=Decimal("5"), deposit_percent=Decimal("10"))
 

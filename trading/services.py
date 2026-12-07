@@ -64,7 +64,7 @@ def refresh_contest(contest: Contest) -> int:
                     continue
                 state = svc.account_state(e.account.login)
                 net_dep = sum((float(t.signed_amount) for t in e.account.transactions.filter(status="completed", requested_at__gte=e.joined_at,
-                                                                                          type__in=["deposit", "withdrawal"]).exclude(pk=e.entry_fee_tx_id or 0)), 0.0)
+                                                                                          type__in=["deposit", "withdrawal", "wallet_in", "bonus", "ib_commission"]).exclude(pk=e.entry_fee_tx_id or 0)), 0.0)
                 e.last_equity = state.equity
                 e.last_profit = round(state.equity - e.start_equity - net_dep, 2)
                 e.last_return_pct = round(100.0 * e.last_profit / e.start_equity, 2) if e.start_equity else 0.0
@@ -106,10 +106,19 @@ def pay_prizes(contest: Contest, *, actor=None, request=None) -> list[ContestEnt
     paid, failed = [], 0
     tx_type = Transaction.Type.BONUS if contest.prize_form == "bonus" else Transaction.Type.CREDIT_IN
     for e in contest.leaderboard():
-        if not e.rank or e.rank > len(contest.prize_list) or e.prize_tx_id:
+        if not e.rank or e.rank > len(contest.prize_list) or e.prize_tx_id or e.prize_amount is not None:
             continue
         amount = contest.prize_list[e.rank - 1]
         if amount <= 0:
+            continue
+        from clients import wallet
+        # a cash prize goes to the wallet if the client prefers that, and always for practice accounts
+        if contest.prize_form == "bonus" and (wallet.wants_wallet(e.client) or e.account.kind == "demo"):
+            wallet.credit(e.client, amount, "prize", reference=f"prize:{e.pk}", note=f"{contest.name}: place {e.rank}", actor=actor, request=request)
+            e.prize_amount = amount
+            e.save(update_fields=["prize_amount"])
+            paid.append(e)
+            log("contest_prize_paid", actor=actor, client=e.client, account=e.account, request=request, detail=f"{contest.name}: place {e.rank}, {amount} to wallet")
             continue
         try:
             e.prize_tx = staff_post_transaction(e.account, tx_type, amount, method="internal", reference=f"contest {contest.pk} prize",

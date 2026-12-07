@@ -42,6 +42,11 @@ class Client(models.Model):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     kyc_reject_reason = models.CharField(max_length=255, blank=True)
     biometric_consent_at = models.DateTimeField(null=True, blank=True)
+    class RewardTo(models.TextChoices):
+        WALLET = "wallet", "My CRM wallet"
+        MT5 = "mt5", "Straight to my MT5 account"
+
+    reward_to = models.CharField(max_length=6, choices=RewardTo.choices, default=RewardTo.WALLET, help_text="Where bonuses, prizes and partner earnings are paid")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -190,6 +195,7 @@ class Transaction(models.Model):
         BONUS = "bonus", "Bonus"
         ADJUSTMENT = "adjustment", "Correction"
         IB_COMMISSION = "ib_commission", "IB commission"
+        WALLET_IN = "wallet_in", "From CRM wallet"
 
     class Status(models.TextChoices):
         PENDING = "pending", "Pending approval"
@@ -237,3 +243,34 @@ class Transaction(models.Model):
     @property
     def is_money(self) -> bool:
         return self.type in (self.Type.DEPOSIT, self.Type.WITHDRAWAL)
+
+
+class Wallet(models.Model):
+    client = models.OneToOneField(Client, on_delete=models.CASCADE, related_name="wallet")
+    balance = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+
+    def __str__(self) -> str:
+        return f"Wallet of {self.client}: {self.balance}"
+
+
+class WalletEntry(models.Model):
+    class Kind(models.TextChoices):
+        BONUS = "bonus", "Bonus"
+        IB = "ib", "Partner earnings"
+        PRIZE = "prize", "Competition prize"
+        TO_MT5 = "to_mt5", "Moved to MT5"
+        RETURNED = "returned", "Returned"
+
+    client = models.ForeignKey(Client, on_delete=models.PROTECT, related_name="wallet_entries")
+    amount = models.DecimalField(max_digits=14, decimal_places=2, help_text="Positive adds to the wallet, negative takes out")
+    kind = models.CharField(max_length=8, choices=Kind.choices)
+    reference = models.CharField(max_length=60, unique=True, null=True, blank=True, help_text="Stops the same reward being paid twice")
+    note = models.CharField(max_length=255, blank=True)
+    transaction = models.ForeignKey(Transaction, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+
+    def __str__(self) -> str:
+        return f"{self.client}: {self.amount} {self.kind}"

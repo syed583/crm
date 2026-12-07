@@ -35,7 +35,7 @@ class ContestTermsTests(TestCase):
 
     def _client(self, name, deposit):
         u = get_user_model().objects.create_user(name, password="p" * 12, first_name=name.title(), email=f"{name}@x.io")
-        c = Client.objects.create(user=u, country="AE", kyc_status="approved")
+        c = Client.objects.create(user=u, country="AE", kyc_status="approved", reward_to="mt5")
         acc, _ = open_account(c, self.m, self.lev, "live", actor=self.staff)
         staff_post_transaction(acc, "deposit", Decimal(deposit), method="bank", reference="", note="", actor=self.staff)
         c.acc = acc

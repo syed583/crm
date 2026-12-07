@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from decimal import Decimal
 
-from django.db import transaction as db_tx
+from django.db import models, transaction as db_tx
 from django.utils import timezone
 
 from clients.models import Client, TradingAccount, Transaction, log
@@ -212,6 +212,20 @@ def pay_out(ib: IBProfile, *, actor=None, request=None) -> IBPayout | None:
     total = sum((c.amount for c in pending), Decimal("0"))
     if not pending or total <= 0:
         return None
+    from clients import wallet
+    if wallet.wants_wallet(ib.client):
+        with db_tx.atomic():
+            payout = IBPayout.objects.create(ib=ib, amount=total, account=None, created_by=actor, ok=True)
+            claimed = IBCommission.objects.filter(pk__in=[c.pk for c in pending], status=IBCommission.Status.PENDING).update(
+                status=IBCommission.Status.PAID, payout=payout)
+            if claimed != len(pending):
+                raise AccountRuleError("These earnings are already being paid.")
+            wallet.credit(ib.client, total, "ib", reference=f"ib:{payout.pk}", note=f"{len(pending)} partner earning(s)", actor=actor, request=request)
+        if ib.payout_requested_at:
+            ib.payout_requested_at = None
+            ib.save(update_fields=["payout_requested_at"])
+        log("ib_payout", actor=actor, client=ib.client, request=request, detail=f"{total} to wallet for {len(pending)} commission(s)")
+        return payout
     if ib.payout_account is None:
         raise AccountRuleError(f"IB {ib.code} has no payout account set.")
     payout = IBPayout.objects.create(ib=ib, amount=total, account=ib.payout_account, created_by=actor)
@@ -239,7 +253,8 @@ def run_commissions(*, days: int = 2, payout: bool = True, actor=None) -> dict:
     result = scan_lot_commissions(days=days)
     result["payouts"] = []
     if payout:
-        for ib in IBProfile.objects.filter(status=IBProfile.Status.ACTIVE, plan__auto_payout=True, payout_account__isnull=False).select_related("plan"):
+        ready = models.Q(payout_account__isnull=False) | models.Q(client__reward_to="wallet")
+        for ib in IBProfile.objects.filter(ready, status=IBProfile.Status.ACTIVE, plan__auto_payout=True).select_related("plan", "client"):
             if ib.plan.min_payout > 0 and ib.pending_total() < ib.plan.min_payout and not ib.payout_requested_at:
                 result["payouts"].append((ib.code, f"below minimum payout {ib.plan.min_payout}"))
                 continue

@@ -28,7 +28,8 @@
     <a href="{% url 'staff_clients' %}" class="{% if n == 'staff_clients' or n == 'staff_client_detail' or n == 'staff_account_detail' %}active{% endif %}"><i class="ic ic-users"></i>Clients</a>
     <a href="{% url 'staff_kyc_queue' %}" class="{% if n == 'staff_kyc_queue' %}active{% endif %}"><i class="ic ic-id"></i>KYC queue</a>
     <a href="{% url 'staff_transactions' %}" class="{% if n == 'staff_transactions' %}active{% endif %}"><i class="ic ic-money"></i>Deposits &amp; withdrawals</a>
-    <a href="{% url 'staff_tickets' %}" class="{% if n == 'staff_tickets' or n == 'staff_ticket' %}active{% endif %}"><i class="ic ic-chat"></i>Support</a>
+    {% if can_money %}<a href="{% url 'staff_wallets' %}" class="{% if n == 'staff_wallets' %}active{% endif %}"><i class="ic ic-money"></i>Wallets</a>{% endif %}
+    <a href="{% url 'staff_tickets' %}" class="{% if n == 'staff_tickets' or n == 'staff_ticket' %}active{% endif %}"><i class="ic ic-chat"></i>Support<span class="nav-badge" id="support-badge" {% if not support_waiting %}hidden{% endif %}>{{ support_waiting }}</span></a>
     <div class="nav-group">Products</div>
     {% if can_money %}<a href="{% url 'staff_ibs' %}" class="{% if n == 'staff_ibs' or n == 'staff_ib_detail' %}active{% endif %}"><i class="ic ic-share"></i>IB partners</a>
     <a href="{% url 'staff_strategies' %}" class="{% if n == 'staff_strategies' %}active{% endif %}"><i class="ic ic-copy"></i>Copy trading</a>
@@ -47,6 +48,7 @@
     <div class="nav-group">My account</div>
     <a href="{% url 'client_home' %}" class="{% if n == 'client_home' or n == 'client_account_detail' %}active{% endif %}"><i class="ic ic-home"></i>Overview</a>
     <a href="{% url 'client_terminal' %}" class="{% if n == 'client_terminal' %}active{% endif %}"><i class="ic ic-pulse"></i>Web terminal</a>
+    <a href="{% url 'client_wallet' %}" class="{% if n == 'client_wallet' %}active{% endif %}"><i class="ic ic-money"></i>Wallet</a>
     <a href="{% url 'client_summary' %}" class="{% if n == 'client_summary' %}active{% endif %}"><i class="ic ic-chart"></i>Summary &amp; P/L</a>
     <a href="{% url 'client_money' %}" class="{% if n == 'client_money' %}active{% endif %}"><i class="ic ic-money"></i>Deposit &amp; withdraw</a>
     <a href="{% url 'client_kyc' %}" class="{% if n == 'client_kyc' %}active{% endif %}"><i class="ic ic-id"></i>Verification</a>
@@ -114,5 +116,13 @@ document.addEventListener('submit', function (e) {
   document.body.appendChild(box); buttons[0].focus();
 });
 </script>
+{% if user.is_staff %}<script>
+setInterval(function () {
+  fetch('{% url 'support_waiting' %}', {credentials: 'same-origin'}).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+    var badge = document.getElementById('support-badge'); if (!badge || !d) { return; }
+    badge.textContent = d.waiting; badge.hidden = !d.waiting;
+  }).catch(function () {});
+}, 20000);
+</script>{% endif %}
 </body>
 </html>

@@ -171,7 +171,7 @@ class IBCommission(models.Model):
 class IBPayout(models.Model):
     ib = models.ForeignKey(IBProfile, on_delete=models.PROTECT, related_name="payouts")
     amount = models.DecimalField(max_digits=14, decimal_places=2)
-    account = models.ForeignKey(TradingAccount, on_delete=models.PROTECT, related_name="+")
+    account = models.ForeignKey(TradingAccount, null=True, blank=True, on_delete=models.PROTECT, related_name="+", help_text="Empty = paid into the CRM wallet")
     transaction = models.OneToOneField(Transaction, null=True, blank=True, on_delete=models.SET_NULL, related_name="ib_payout")
     ok = models.BooleanField(default=False)
     error = models.CharField(max_length=255, blank=True)

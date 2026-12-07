@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Client wallets - Forex CRM{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Client wallets</h1><p class="muted">Money you owe clients that is still in their CRM wallet. It reaches MT5 only when the client moves it.</p></div></div>
+<div class="kpi-row"><div class="kpi warn"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ total|floatformat:2|intcomma }}</div><div class="lbl">USD held in all wallets</div></div></div></div>
+<div class="cols">
+  <div class="card"><h2>Balances</h2>{% if wallets %}<table class="plain">{% for w in wallets %}<tr><td><a href="{% url 'staff_client_detail' w.client.pk %}">{{ w.client }}</a></td><td class="r">{{ w.balance|floatformat:2|intcomma }}</td></tr>{% endfor %}</table>{% else %}<p class="empty">No money in any wallet.</p>{% endif %}</div>
+  <div class="card"><h2>Latest movements</h2>{% if entries %}<table class="plain small">{% for e in entries %}<tr><td class="muted nowrap">{{ e.created_at|date:"j M H:i" }}</td><td><a href="{% url 'staff_client_detail' e.client.pk %}">{{ e.client }}</a></td><td>{{ e.get_kind_display }}<br><span class="muted">{{ e.note }}</span></td><td class="r {% if e.amount < 0 %}bad{% else %}ok{% endif %}">{{ e.amount|floatformat:2 }}</td></tr>{% endfor %}</table>{% else %}<p class="empty">Nothing yet.</p>{% endif %}</div>
+</div>
+{% endblock %}

@@ -146,6 +146,7 @@ MT5_ACTION_FOR_TYPE = {
     Transaction.Type.WITHDRAWAL: DEAL_BALANCE,
     Transaction.Type.CREDIT_IN: DEAL_CREDIT,
     Transaction.Type.CREDIT_OUT: DEAL_CREDIT,
+    Transaction.Type.WALLET_IN: DEAL_BALANCE,
     Transaction.Type.BONUS: DEAL_BONUS,
     Transaction.Type.ADJUSTMENT: DEAL_CORRECTION,
     Transaction.Type.IB_COMMISSION: DEAL_BALANCE,
@@ -196,7 +197,10 @@ def execute_transaction(tx: Transaction, *, actor, note: str = "", request=None)
                 raise ManagerServiceError(
                     f"Account {account.login} lives on the {account.backend} backend but the CRM is using {svc.backend}.")
             ticket = svc.balance_operation(account.login, amount, MT5_ACTION_FOR_TYPE[tx.type], comment)
-            state = svc.account_state(account.login)
+            try:
+                state = svc.account_state(account.login)
+            except ManagerServiceError:
+                state = None   # the money has moved; only the follow-up reading failed
     except ManagerServiceError as exc:
         tx.status = Transaction.Status.FAILED
         tx.mt5_error = str(exc)[:255]
@@ -206,12 +210,13 @@ def execute_transaction(tx: Transaction, *, actor, note: str = "", request=None)
         raise
     tx.status = Transaction.Status.COMPLETED
     tx.mt5_deal = ticket or None
-    tx.balance_after = state.balance
+    tx.balance_after = state.balance if state else None
     tx.reviewed_by, tx.reviewed_at, tx.staff_note = actor, timezone.now(), note[:255]
     tx.save()
-    account.last_balance, account.last_equity, account.last_credit = state.balance, state.equity, state.credit
-    account.last_synced_at = timezone.now()
-    account.save(update_fields=["last_balance", "last_equity", "last_credit", "last_synced_at"])
+    if state:
+        account.last_balance, account.last_equity, account.last_credit = state.balance, state.equity, state.credit
+        account.last_synced_at = timezone.now()
+        account.save(update_fields=["last_balance", "last_equity", "last_credit", "last_synced_at"])
     log("transaction_completed", actor=actor, client=tx.client, account=account, request=request,
         detail=f"#{tx.pk} {tx.get_type_display()} {tx.amount} {tx.currency}, MT5 deal {ticket}")
     _sync_stage(tx.client)

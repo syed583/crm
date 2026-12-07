@@ -73,6 +73,7 @@ def home(request):
         "cards": cards,
         "rules": rules,
         "claimable": client.bonus_awards.filter(status=BonusAward.Status.CLAIMABLE).count(),
+        "wallet_balance": __import__("clients.wallet", fromlist=["balance_of"]).balance_of(client),
         "hero": {"balance": sum((a.last_balance or 0) for a in accounts if a.kind == "live"), "equity": sum((a.last_equity or 0) for a in accounts if a.kind == "live"),
                  "credit": sum((a.last_credit or 0) for a in accounts if a.kind == "live"), "count": sum(1 for a in accounts if a.kind == "live")},
         "strategies": Strategy.objects.filter(status="active", public=True)[:3],
@@ -397,3 +398,34 @@ def web_terminal(request):
     if url and selected:   # MetaTrader's page fills in the login number from this; the password is never passed
         url += ("&" if "?" in url else "?") + f"login={int(selected.login)}"
     return render(request, "clients/terminal.html", {"terminal_url": url, "accounts": accounts, "selected": selected, "server_name": server_name()})
+
+
+@client_required
+def wallet_page(request):
+    from decimal import InvalidOperation
+    from . import wallet
+    client = request.client
+    accounts = list(client.accounts.filter(kind="live", status="active"))
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "preference" and request.POST.get("reward_to") in ("wallet", "mt5"):
+            client.reward_to = request.POST["reward_to"]
+            client.save(update_fields=["reward_to"])
+            log("reward_destination", actor=request.user, client=client, request=request, detail=client.reward_to)
+            messages.success(request, "Saved.")
+        elif action == "move":
+            account = next((a for a in accounts if str(a.pk) == request.POST.get("account_id")), None)
+            try:
+                amount = Decimal(request.POST.get("amount", "").strip())
+                if not amount.is_finite() or account is None:
+                    raise InvalidOperation
+                wallet.move_to_account(client, account, amount, actor=request.user, request=request)
+            except InvalidOperation:
+                messages.error(request, "Choose a real account and enter an amount.")
+            except AccountRuleError as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(request, f"{amount:.2f} USD moved to MT5 account {account.login}.")
+        return redirect("client_wallet")
+    return render(request, "clients/wallet.html", {"client": client, "balance": wallet.balance_of(client), "accounts": accounts,
+                                                   "entries": client.wallet_entries.all()[:100]})

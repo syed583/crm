@@ -376,3 +376,14 @@ def mt5_users(request):
         "page": page, "pages": pages, "page_range": range(1, pages + 1), "base_query": query.urlencode(),
         "crm_total": Client.objects.count(),
     })
+
+
+@money_role_required
+def wallets(request):
+    from django.db.models import Sum
+    from .models import Wallet, WalletEntry
+    return render(request, "staff/wallets.html", {
+        "wallets": Wallet.objects.exclude(balance=0).select_related("client__user").order_by("-balance"),
+        "total": Wallet.objects.aggregate(s=Sum("balance"))["s"] or 0,
+        "entries": WalletEntry.objects.select_related("client__user", "transaction")[:200],
+    })

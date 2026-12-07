@@ -24,7 +24,7 @@ class BonusTests(TestCase):
         m.save()
         self.staff = make_owner(get_user_model().objects.create_user("staff", password="s" * 12, is_staff=True))
         u = get_user_model().objects.create_user("alice", password="p" * 12, first_name="Alice", email="a@x.io")
-        self.c = Client.objects.create(user=u, country="AE", kyc_status="approved")
+        self.c = Client.objects.create(user=u, country="AE", kyc_status="approved", reward_to="mt5")
         self.acc, _ = open_account(self.c, m, lev, "live", actor=self.staff)
 
     def test_auto_bonus_on_deposit_once(self):

@@ -149,7 +149,7 @@ def ib_detail(request, pk):
                 if p is None:
                     messages.info(request, "Nothing pending to pay.")
                 elif p.ok:
-                    messages.success(request, f"Paid {p.amount} into {p.account.login} (MT5 deal {p.transaction.mt5_deal}).")
+                    messages.success(request, f"Paid {p.amount} into {p.account.login} (MT5 deal {p.transaction.mt5_deal})." if p.account else f"Paid {p.amount} into the partner's CRM wallet.")
                 else:
                     messages.error(request, f"Payout failed: {p.error}")
         except AccountRuleError as exc:

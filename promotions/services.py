@@ -16,6 +16,13 @@ from .models import BonusAward, BonusRule
 
 def _execute(award: BonusAward, actor=None, request=None) -> BonusAward:
     tx_type = Transaction.Type.BONUS if award.rule.form == BonusRule.Form.BONUS else Transaction.Type.CREDIT_IN
+    from clients import wallet
+    if award.rule.form == BonusRule.Form.BONUS and wallet.wants_wallet(award.client):
+        wallet.credit(award.client, award.amount, "bonus", reference=f"bonus:{award.pk}", note=award.rule.name, actor=actor, request=request)
+        award.status, award.error = BonusAward.Status.AWARDED, ""
+        award.save()
+        log("bonus_awarded", actor=actor, client=award.client, account=award.account, request=request, detail=f"{award.rule.name}: {award.amount} to wallet")
+        return award
     try:
         tx = staff_post_transaction(award.account, tx_type, award.amount, method="internal",
                                     reference=f"offer {award.rule.pk}", note=f"{award.rule.name}" + (f" on deposit #{award.deposit_id}" if award.deposit_id else " (welcome)"),

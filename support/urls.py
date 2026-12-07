@@ -1,8 +1,9 @@
 from django.urls import path
 
-from . import views
+from . import views, waiting
 
 urlpatterns = [
+    path("support/staff/waiting.json", waiting.waiting_json, name="support_waiting"),
     path("support/", views.client_tickets, name="client_tickets"),
     path("support/tickets/<int:pk>/", views.client_ticket, name="client_ticket"),
     path("support/tickets/<int:pk>/messages.json", views.client_messages_json, name="client_ticket_messages"),

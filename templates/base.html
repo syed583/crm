@@ -40,7 +40,7 @@
     <a href="{% url 'group_mapping' %}" class="{% if n == 'group_mapping' %}active{% endif %}"><i class="ic ic-layers"></i>Group mapping</a>{% endif %}
     {% if is_owner %}<div class="nav-group">Admin</div>
     <a href="{% url 'settings_general' %}" class="{% if n == 'settings_general' or n == 'staff_users' or n == 'product_settings' or n == 'leverage_settings' or n == 'pipeline_settings' or n == 'templates_settings' or n == 'scoring_settings' or n == 'assignment_settings' or n == 'offer_rules' or n == 'promo_cards' or n == 'ib_plans' or n == 'contest_settings' %}active{% endif %}"><i class="ic ic-cog"></i>Settings</a>
-    <a href="{% url 'admin:index' %}"><i class="ic ic-db"></i>Django admin</a>{% endif %}
+    <a href="{% url 'admin:index' %}"><i class="ic ic-db"></i>Database admin</a>{% endif %}
   </nav>
   {% else %}
   <nav>

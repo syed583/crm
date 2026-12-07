@@ -12,7 +12,7 @@ from clients.tests import make_owner
 from mt5.instruments import instrument, standard_sizes
 from mt5.manager_service import DealInfo, PositionInfo, _FAKE_ACCOUNTS, _FAKE_CONTRACTS, _FAKE_POSITIONS
 from mt5.models import GroupMapping, MT5Group
-from portal.lp import LPError, read_account, read_all
+from portal.lp import LPError, follow_rename, read_account, read_all
 from portal.models import LPSnapshot, LPStatement
 from portal.tally import compute
 
@@ -143,3 +143,11 @@ class LPTerminalTests(TestCase):
             read_account(self.cfg, self.standard, library=Terminal(login=5), is_open=lambda p: True)
         self.assertFalse(LPStatement.objects.exists())
         self.assertEqual(read_all(), [])                          # the simulated server never touches real terminals
+
+    def test_renaming_an_lp_does_not_count_it_twice(self):
+        read_account(self.cfg, self.standard, library=Terminal(), is_open=lambda p: True)
+        renamed = {**self.cfg, "name": "Moneyplant FX"}
+        follow_rename(renamed)
+        read_account(renamed, self.standard, library=Terminal(), is_open=lambda p: True)
+        self.assertEqual(list(LPStatement.objects.values_list("lp_name", flat=True)), ["Moneyplant FX"])
+        self.assertEqual(list(LPSnapshot.objects.values_list("lp_name", flat=True)), ["Moneyplant FX"])

@@ -118,6 +118,18 @@ def read_account(cfg: dict, standard: dict, *, library=None, is_open=terminal_is
     return len(per_day)
 
 
+def follow_rename(cfg: dict) -> None:
+    """The same account under a new LP name keeps its history, so its lots are never counted under both names."""
+    for old in LPSnapshot.objects.filter(login=cfg["login"]).exclude(lp_name=cfg["name"]):
+        for row in LPStatement.objects.filter(lp_name=old.lp_name, source="terminal"):
+            if LPStatement.objects.filter(lp_name=cfg["name"], day=row.day).exists():
+                row.delete()
+            else:
+                row.lp_name = cfg["name"]
+                row.save(update_fields=["lp_name"])
+        old.delete()
+
+
 def read_all(*, library=None, is_open=terminal_is_open) -> list[str]:
     """Read every LP account set up in .env. One line of outcome each."""
     if library is None and using_fake_backend():
@@ -132,6 +144,7 @@ def read_all(*, library=None, is_open=terminal_is_open) -> list[str]:
         return [f"not read, MT5 server unavailable: {exc}"]
     out = []
     for cfg in todo:
+        follow_rename(cfg)
         try:
             out.append(f"{cfg['name']}: read, {read_account(cfg, standard, library=library, is_open=is_open)} day(s)")
         except LPError as exc:

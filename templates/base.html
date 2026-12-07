@@ -63,7 +63,6 @@
   {% endwith %}
   <div class="sidebar-foot">
     <div class="who"><span class="avatar">{{ user.first_name|default:user.username|slice:":1"|upper }}</span><div><div class="who-name">{{ user.get_full_name|default:user.username }}</div><div class="who-role">{% if user.is_staff %}{{ roles|join:", "|default:"Staff" }}{% else %}Client{% endif %}</div></div></div>
-    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link">Log out</button></form>
   </div>
 </aside>
 <div class="backdrop" onclick="document.body.classList.remove('nav-open')"></div>

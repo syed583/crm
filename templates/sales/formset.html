@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
-<h1>{{ title }}</h1><p class="muted">{{ help_text }} Tick Delete to remove a row.</p>
-<form method="post" class="card">{% csrf_token %}{{ formset.management_form }}
-  <table class="grid"><thead><tr>{% for f in formset.empty_form.visible_fields %}<th>{{ f.label }}</th>{% endfor %}<th>Delete</th></tr></thead>
-  {% for f in formset %}<tr>{{ f.id }}{% for field in f.visible_fields %}{% if field.name != 'DELETE' %}<td>{{ field }}{{ field.errors }}</td>{% endif %}{% endfor %}<td class="c">{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td></tr>{% endfor %}
-  </table><button class="primary" style="margin-top:10px">Save</button></form>
+<div class="page-head"><div><h1>{{ title }}</h1><p class="muted">{{ help_text }}</p></div></div>
+<form method="post">{% csrf_token %}{{ formset.management_form }}{{ formset.non_form_errors }}
+  {% for f in formset %}{% include "sales/_form_card.html" with f=f number=forloop.counter %}{% endfor %}
+  <div class="save-bar"><button class="primary">Save changes</button><span class="muted small">Fill in the empty box at the bottom to add a new one.</span></div>
+</form>
 {% endblock %}

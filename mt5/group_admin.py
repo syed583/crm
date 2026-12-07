@@ -138,3 +138,21 @@ def move_account(login: int, target: MT5Group, *, actor, request=None) -> str:
     log("account_group_moved", actor=actor, client=account.client if account else None, account=account, request=request,
         detail=f"{login}: {old} -> {target.name}"[:250])
     return old
+
+
+def create_spread_group(name: str, template: str, points: int, *, actor, request=None) -> MT5Group:
+    """A new group copied from an existing one, with the spread widened by `points` on every symbol.
+
+    Only ever applied to a group created here, so no existing client's prices change.
+    """
+    if not 0 <= int(points) <= 500:
+        raise GroupRuleError("The spread markup must be between 0 and 500 points.")
+    group = create_group(name, template, actor=actor, request=request)
+    with get_admin_service() as adm:
+        adm.set_spread_markup(group.name, int(points))
+        got = adm.spread_markups(group.name)
+    if not got or any(v != int(points) for v in got):
+        raise GroupRuleError(f"The group {group.name} was created but the server did not keep the spread. Check it in MT5 Administrator.")
+    GroupMapping.objects.filter(group=group).update(open_for_new_accounts=False)   # only referred clients are placed here
+    log("mt5_spread_group_created", actor=actor, request=request, detail=f"{group.name}: +{points} points, copied from {template}")
+    return group

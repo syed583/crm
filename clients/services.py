@@ -47,11 +47,12 @@ def open_account(client: Client, mapping: GroupMapping, leverage: LeverageOption
                  *, actor=None, request=None) -> tuple[TradingAccount, AccountCreated]:
     """Create the MT5 account, record it, and return the one-time credentials."""
     check_can_open(client, mapping, leverage, kind)
+    group = referral_group(client, mapping, kind)
     with get_manager_service() as svc:
         created = svc.create_account(
             name=client.full_name or client.user.username,
             email=client.email,
-            group=mapping.group.name,
+            group=group.name,
             leverage=leverage.value,
             country=client.country,
             phone=client.phone,
@@ -60,12 +61,26 @@ def open_account(client: Client, mapping: GroupMapping, leverage: LeverageOption
         backend = svc.backend
     with transaction.atomic():
         account = TradingAccount.objects.create(
-            client=client, login=created.login, group=mapping.group, product=mapping.product, kind=kind,
-            leverage=leverage.value, currency=mapping.group.currency or "USD", created_by=actor, backend=backend,
+            client=client, login=created.login, group=group, product=mapping.product, kind=kind,
+            leverage=leverage.value, currency=group.currency or "USD", created_by=actor, backend=backend,
         )
         log("account_created", actor=actor, client=client, account=account, request=request,
-            detail=f"{kind} account {created.login} in {mapping.group.name} at 1:{leverage.value} ({backend})")
+            detail=f"{kind} account {created.login} in {group.name} at 1:{leverage.value} ({backend})")
     return account, created
+
+
+def referral_group(client: Client, mapping: GroupMapping, kind: str):
+    """A live account of a client who joined through an IB opens in the group carrying the IB's chosen spread."""
+    ib = client.referred_by
+    if kind != "live" or ib is None or ib.status != "active":
+        return mapping.group
+    option = ib.spread_option
+    if option is None or not option.active:
+        return mapping.group
+    group = option.group
+    if not group.present_in_last_import or not group.connection_enabled or (group.currency or "USD") != (mapping.group.currency or "USD"):
+        return mapping.group
+    return group
 
 
 def reset_password(account: TradingAccount, *, actor, request=None, investor: bool = False) -> str:

@@ -13,6 +13,8 @@ RuleFormSet = forms.modelformset_factory(BonusRule, fields=["name", "description
                                                             "lots_to_release", "valid_days", "remove_on_withdrawal", "countries", "product", "once_per_client",
                                                             "requires_kyc", "starts_at", "ends_at", "active"],
                                          extra=1, can_delete=True,
+                                         labels={"requires_kyc": "Needs approved KYC", "code": "Promo code", "kind": "Offer type", "form": "Given as",
+                                                 "percent": "Bonus %", "lots_to_release": "Lots to release per 100 USD", "once_per_client": "Once per client"},
                                          widgets={"description": forms.TextInput(attrs={"size": 24}), "starts_at": forms.DateTimeInput(attrs={"type": "datetime-local"}),
                                                   "ends_at": forms.DateTimeInput(attrs={"type": "datetime-local"}), "code": forms.TextInput(attrs={"size": 8}),
                                                   "countries": forms.TextInput(attrs={"size": 12}), "name": forms.TextInput(attrs={"size": 14})})

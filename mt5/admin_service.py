@@ -61,9 +61,17 @@ class AdminService:
     def delete_group(self, name: str) -> None:
         raise NotImplementedError
 
+    def set_spread_markup(self, name: str, points: int) -> None:
+        raise NotImplementedError
+
+    def spread_markups(self, name: str) -> list[int]:
+        """The spread difference of each symbol setting in the group."""
+        raise NotImplementedError
+
 
 # in-memory groups for development and tests; seeded from the CRM's imported groups on first use
 _FAKE_GROUPS: dict[str, GroupConfig] = {}
+_FAKE_SPREADS: dict[str, int] = {}
 
 
 class FakeAdminService(AdminService):
@@ -94,6 +102,13 @@ class FakeAdminService(AdminService):
 
     def delete_group(self, name):
         _FAKE_GROUPS.pop(name, None)
+        _FAKE_SPREADS.pop(name, None)
+
+    def set_spread_markup(self, name, points):
+        _FAKE_SPREADS[name] = int(points)
+
+    def spread_markups(self, name):
+        return [_FAKE_SPREADS.get(name, 0)]
 
 
 class LiveAdminService(AdminService):
@@ -168,6 +183,24 @@ class LiveAdminService(AdminService):
         g.MarginStopOut = float(stop_out)
         if not self.api.GroupUpdate(g):
             raise ManagerServiceError("The server refused the change: " + self._last_error())
+
+    def set_spread_markup(self, name, points):
+        g = self._raw(name)
+        if g is None:
+            raise ManagerServiceError(f"Group {name} is not on the server.")
+        if g.SymbolTotal() == 0:
+            raise ManagerServiceError("The group has no symbol settings to add a spread to.")
+        for i in range(g.SymbolTotal()):
+            symbol = g.SymbolNext(i)
+            symbol.SpreadDiff = int(points)
+            if not g.SymbolUpdate(i, symbol):
+                raise ManagerServiceError("Could not set the spread: " + self._last_error())
+        if not self.api.GroupUpdate(g):
+            raise ManagerServiceError("The server refused the spread: " + self._last_error())
+
+    def spread_markups(self, name):
+        g = self._raw(name)
+        return [] if g is None else [int(g.SymbolNext(i).SpreadDiff) for i in range(g.SymbolTotal())]
 
     def delete_group(self, name):
         if not self.api.GroupDelete(name):

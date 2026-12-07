@@ -12,7 +12,7 @@ from clients.models import Client, TradingAccount, Transaction, log
 from clients.services import AccountRuleError, staff_post_transaction
 from mt5.manager_service import ManagerServiceError, get_manager_service
 
-from .models import IBCommission, IBPayout, IBPlan, IBProfile
+from .models import IBCommission, IBPayout, IBPlan, IBProfile, IBSpreadOption
 
 
 def _overrides(commission: IBCommission) -> list[IBCommission]:
@@ -110,12 +110,39 @@ def record_deposit_commission(deposit: Transaction) -> IBCommission | None:
     return c
 
 
+def _record_spread(ib: IBProfile, acc: TradingAccount, d, spreads: dict, out: dict) -> None:
+    """The IB's share of the spread on a closed trade made in a spread group, once per deal."""
+    option = spreads.get(acc.group_id)
+    ref = f"spread:{d.ticket}"
+    if option is None or IBCommission.objects.filter(reference=ref).exists():
+        return
+    lots = Decimal(str(round(d.volume_lots, 4)))
+    amount = (lots * option.usd_per_lot).quantize(Decimal("0.01"))
+    if amount <= 0:
+        return
+    c = IBCommission.objects.create(ib=ib, source_client=acc.client, source_account=acc, kind=IBCommission.Kind.SPREAD, reference=ref,
+                                    lots=lots, amount=amount, symbol=d.symbol,
+                                    earned_at=timezone.datetime.fromtimestamp(d.time, tz=timezone.timezone.utc) if d.time else timezone.now())
+    _overrides(c)
+    out["commissions"] += 1
+
+
+def set_spread(ib: IBProfile, option: IBSpreadOption | None, *, actor, request=None) -> IBProfile:
+    if option is not None and not option.active:
+        raise AccountRuleError("That spread option is not available.")
+    ib.spread_option = option
+    ib.save(update_fields=["spread_option"])
+    log("ib_spread_set", actor=actor, client=ib.client, request=request, detail=f"{ib.code}: {option.name if option else 'broker default'}")
+    return ib
+
+
 def scan_lot_commissions(days: int = 2) -> dict:
     """Read closed trades of referred clients' live accounts from MT5 and record per-lot commissions once per deal."""
     out = {"ibs": 0, "accounts": 0, "deals": 0, "commissions": 0, "error": ""}
     now = int(time.time())
     frm = now - days * 86400
     ibs = IBProfile.objects.filter(status=IBProfile.Status.ACTIVE, plan__isnull=False).select_related("plan").prefetch_related("plan__rates")
+    spreads = {o.group_id: o for o in IBSpreadOption.objects.filter(usd_per_lot__gt=0)}
     try:
         with get_manager_service() as svc:
             for ib in ibs:
@@ -127,6 +154,7 @@ def scan_lot_commissions(days: int = 2) -> dict:
                         if d.action not in (0, 1) or d.entry not in (1, 2, 3) or d.volume_lots <= 0:
                             continue
                         out["deals"] += 1
+                        _record_spread(ib, acc, d, spreads, out)
                         ref = f"deal:{d.ticket}"
                         if IBCommission.objects.filter(reference=ref).exists():
                             continue

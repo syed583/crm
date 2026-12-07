@@ -51,6 +51,25 @@ class IBPlanRate(models.Model):
         return s == m
 
 
+class IBSpreadOption(models.Model):
+    """A spread level an IB can choose for the clients who join through them.
+
+    The markup itself lives in the MT5 group's symbol settings; this records which group carries it and what the IB earns per lot.
+    """
+    name = models.CharField(max_length=60, help_text="Shown to partners, e.g. Standard +10")
+    markup_points = models.PositiveIntegerField(default=0, help_text="Points added to the spread in that MT5 group")
+    usd_per_lot = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"), help_text="USD the IB earns per closed lot from the spread")
+    group = models.OneToOneField("mt5.MT5Group", on_delete=models.PROTECT, related_name="ib_spread", help_text="MT5 group where referred clients' live accounts are opened")
+    active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["markup_points", "name"]
+
+    def __str__(self) -> str:
+        return f"{self.name} (+{self.markup_points} points, {self.usd_per_lot} USD per lot)"
+
+
 class IBProfile(models.Model):
     class Status(models.TextChoices):
         PENDING = "pending", "Waiting for approval"
@@ -66,6 +85,8 @@ class IBProfile(models.Model):
     website = models.CharField(max_length=200, blank=True)
     notes = models.CharField(max_length=255, blank=True)
     payout_requested_at = models.DateTimeField(null=True, blank=True, help_text="Set when the partner asks for a payout")
+    spread_option = models.ForeignKey(IBSpreadOption, null=True, blank=True, on_delete=models.SET_NULL, related_name="partners",
+                                      help_text="Spread the IB chose for new clients")
     created_at = models.DateTimeField(auto_now_add=True)
     approved_at = models.DateTimeField(null=True, blank=True)
     approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
@@ -114,6 +135,7 @@ class IBCommission(models.Model):
         DEPOSIT = "deposit", "Deposit share"
         CPA = "cpa", "CPA (funded client)"
         OVERRIDE = "override", "Sub-IB share"
+        SPREAD = "spread", "Spread share"
 
     class Status(models.TextChoices):
         PENDING = "pending", "Pending payout"

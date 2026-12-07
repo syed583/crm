@@ -1,0 +1,12 @@
+<div class="card form-card {% if not f.instance.pk %}new-card{% endif %}">
+  <div class="form-card-head"><h2>{% if f.instance.pk %}{{ f.instance }}{% else %}Add new{% endif %}</h2>
+    {% if f.instance.pk and f.DELETE %}<label class="check small">{{ f.DELETE }} Delete this</label>{% endif %}</div>
+  {{ f.non_field_errors }}{% for hidden in f.hidden_fields %}{{ hidden }}{% endfor %}
+  <div class="form-grid">
+    {% for field in f.visible_fields %}{% if field.name != 'DELETE' %}
+    <div class="fg {% if field.widget_type == 'checkbox' %}fg-check{% elif field.widget_type == 'textarea' %}fg-wide{% endif %}">
+      <label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}
+      {% if field.help_text %}<small class="muted">{{ field.help_text }}</small>{% endif %}
+    </div>{% endif %}{% endfor %}
+  </div>
+</div>

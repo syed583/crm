@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load humanize %}
 {% block title %}My account - {{ brand.company_name }}{% endblock %}
 {% block content %}
 {% if fake_backend %}<div class="msg">Test mode: accounts are created on a local test backend, not on the real MT5 server.</div>{% endif %}
@@ -47,9 +48,9 @@
           <div class="acct-top"><a href="{% url 'client_account_detail' a.pk %}"><strong>{{ a.login }}</strong></a> <span class="tag {% if a.kind == 'live' %}ok-tag{% endif %}">{{ a.get_kind_display }}</span></div>
           <div class="muted small">{{ a.product|default:a.group.short_name }} &middot; 1:{{ a.leverage }} &middot; {{ a.currency }} &middot; server <code>{{ server_name }}</code></div>
           <div class="acct-nums">
-            <div><span class="lbl">Balance</span><span class="lv-balance">{{ a.last_balance|floatformat:2|default:"-" }}</span></div>
-            <div><span class="lbl">Credit</span><span class="lv-credit">{{ a.last_credit|floatformat:2|default:"-" }}</span></div>
-            <div><span class="lbl">Equity</span><span class="lv-equity">{{ a.last_equity|floatformat:2|default:"-" }}</span></div>
+            <div><span class="lbl">Balance</span><span class="lv-balance">{{ a.last_balance|floatformat:2|intcomma|default:"-" }}</span></div>
+            <div><span class="lbl">Credit</span><span class="lv-credit">{{ a.last_credit|floatformat:2|intcomma|default:"-" }}</span></div>
+            <div><span class="lbl">Equity</span><span class="lv-equity">{{ a.last_equity|floatformat:2|intcomma|default:"-" }}</span></div>
             <div><span class="lbl">Floating P/L</span><span class="lv-floating muted">...</span></div>
             <div><span class="lbl">Open pos.</span><span class="lv-pos muted">...</span></div>
           </div>

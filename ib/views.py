@@ -7,12 +7,15 @@ from clients.models import TradingAccount
 from clients.services import AccountRuleError
 from core.decorators import money_role_required, role_required
 
-from .models import IBCommission, IBPlan, IBPlanRate, IBProfile
-from .services import apply_for_ib, approve_ib, pay_out, request_payout, run_commissions
+from .models import IBCommission, IBPlan, IBPlanRate, IBProfile, IBSpreadOption
+from .services import apply_for_ib, approve_ib, pay_out, request_payout, run_commissions, set_spread
 
 PlanFormSet = forms.modelformset_factory(IBPlan, fields=["name", "description", "per_lot", "deposit_percent", "cpa_amount", "cpa_min_deposit",
                                                           "level2_percent", "level3_percent", "min_payout", "auto_payout", "active"], extra=1, can_delete=True,
-                                         widgets={"description": forms.TextInput(attrs={"size": 26})})
+                                         widgets={"description": forms.TextInput(attrs={"size": 26})},
+                                         labels={"per_lot": "USD per lot", "deposit_percent": "Share of deposits %", "cpa_amount": "Per funded client (CPA), USD",
+                                                 "cpa_min_deposit": "CPA minimum deposit", "level2_percent": "Level 2 share %", "level3_percent": "Level 3 share %",
+                                                 "min_payout": "Minimum payout", "auto_payout": "Pay automatically"})
 RateFormSet = forms.modelformset_factory(IBPlanRate, fields=["plan", "symbol_mask", "per_lot"], extra=2, can_delete=True,
                                          widgets={"symbol_mask": forms.TextInput(attrs={"size": 10})})
 
@@ -24,6 +27,15 @@ def partner(request):
     if request.method == "POST" and ib is None:
         ib = apply_for_ib(client, website=request.POST.get("website", ""), notes=request.POST.get("notes", ""), request=request)
         messages.success(request, "Application received. We will activate your partner link shortly.")
+        return redirect("client_partner")
+    if request.method == "POST" and ib is not None and request.POST.get("action") == "spread":
+        if ib.status != "active":
+            messages.error(request, "Your partner account is not active yet.")
+        else:
+            from core.parsing import safe_int
+            option = IBSpreadOption.objects.filter(pk=safe_int(request.POST.get("spread"), 0), active=True).first()
+            set_spread(ib, option, actor=request.user, request=request)
+            messages.success(request, "Spread saved. It applies to accounts your clients open from now on.")
         return redirect("client_partner")
     if request.method == "POST" and ib is not None and request.POST.get("action") == "request_payout":
         if ib.status != "active" or ib.pending_total() <= 0:
@@ -49,6 +61,7 @@ def partner(request):
             "live_accounts": client.accounts.filter(kind="live", status="active"),
             "rates": ib.plan.rates.all() if ib.plan else [],
             "network": _network(ib),
+            "spread_options": IBSpreadOption.objects.filter(active=True),
         })
     return render(request, "ib/partner.html", ctx)
 
@@ -116,6 +129,53 @@ def ib_detail(request, pk):
         "referrals": ib.referrals.select_related("user"), "commissions": ib.commissions.select_related("source_client__user")[:200],
         "payouts": ib.payouts.all()[:50], "pending": ib.pending_total(), "paid": ib.paid_total(),
     })
+
+
+@role_required("Owner")
+def spreads_settings(request):
+    from core.parsing import safe_int
+    from decimal import Decimal, InvalidOperation
+    from mt5.admin_service import manageable
+    from mt5.group_admin import GroupRuleError, create_spread_group
+    from mt5.manager_service import ManagerServiceError
+    from mt5.models import MT5Group
+    def money(v):
+        try:
+            return max(Decimal(str(v or "0")), Decimal("0"))
+        except InvalidOperation:
+            return Decimal("0")
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "update":
+            o = get_object_or_404(IBSpreadOption, pk=safe_int(request.POST.get("option"), 0))
+            o.name = (request.POST.get("name") or o.name)[:60]
+            o.usd_per_lot = money(request.POST.get("usd_per_lot"))
+            o.active = request.POST.get("active") == "on"
+            o.save(update_fields=["name", "usd_per_lot", "active"])
+            messages.success(request, f"{o.name} saved.")
+            return redirect("ib_spreads")
+        if action == "add":
+            points = safe_int(request.POST.get("markup_points"), 0, 0)
+            name = (request.POST.get("name") or f"+{points} points")[:60]
+            try:
+                if request.POST.get("how") == "new":
+                    if request.POST.get("confirm") != "on":
+                        raise GroupRuleError("Tick the box to confirm creating a group on the live server.")
+                    group = create_spread_group(request.POST.get("new_name", ""), request.POST.get("template", ""), points, actor=request.user, request=request)
+                else:
+                    group = MT5Group.objects.filter(pk=safe_int(request.POST.get("group"), 0), present_in_last_import=True).first()
+                    if group is None:
+                        raise GroupRuleError("Choose the MT5 group that carries this spread.")
+                    if IBSpreadOption.objects.filter(group=group).exists():
+                        raise GroupRuleError("That group already has a spread option.")
+            except (GroupRuleError, ManagerServiceError) as exc:
+                messages.error(request, str(exc))
+            else:
+                IBSpreadOption.objects.create(name=name, markup_points=points, usd_per_lot=money(request.POST.get("usd_per_lot")), group=group)
+                messages.success(request, f"Spread option {name} added for {group.name}.")
+            return redirect("ib_spreads")
+    groups = [g for g in MT5Group.objects.filter(present_in_last_import=True).order_by("name") if manageable(g.name) and g.name.startswith("real")]
+    return render(request, "ib/spreads.html", {"options": IBSpreadOption.objects.select_related("group"), "groups": groups})
 
 
 @role_required("Owner")

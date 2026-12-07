@@ -483,3 +483,23 @@ body.public .auth { margin-top:18px; }
 .confirm-back { position:fixed; inset:0; z-index:50; background:rgba(11,31,59,.45); display:grid; place-items:center; padding:16px; }
 .confirm-box { background:#fff; border-radius:14px; padding:20px 22px; max-width:420px; width:100%; box-shadow:0 20px 50px rgba(15,23,42,.3); }
 .confirm-box p { margin:0 0 16px; font-weight:600; color:var(--ink); } .confirm-box > div { display:flex; justify-content:flex-end; gap:8px; }
+
+/* ===== settings forms as cards ===== */
+.form-card { margin-bottom:12px; } .form-card-head { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+.form-card-head h2 { margin-bottom:10px; } .new-card { border-style:dashed; background:#fbfdff; }
+.form-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:12px 16px; align-items:start; }
+.fg { display:flex; flex-direction:column; gap:4px; min-width:0; } .fg label { font-size:12.5px; font-weight:600; color:var(--ink-2); }
+.fg input:not([type=checkbox]):not([type=radio]), .fg select, .fg textarea { width:100%; min-width:0; } .fg small { font-size:11.5px; line-height:1.35; }
+.fg-wide { grid-column:1 / -1; } .fg-check { flex-direction:row; flex-wrap:wrap; align-items:center; gap:8px; padding-top:20px; } .fg-check label { order:2; } .fg-check small { flex-basis:100%; order:3; }
+.save-bar { position:sticky; bottom:0; display:flex; gap:12px; align-items:center; padding:12px 0; background:linear-gradient(180deg, transparent, var(--bg) 40%); }
+/* account cards: figures in three columns so large balances never run into each other */
+.acct-grid { grid-template-columns:repeat(auto-fill, minmax(340px, 1fr)); }
+.acct-nums { grid-template-columns:repeat(3, minmax(0, 1fr)); row-gap:10px; }
+@media (max-width:700px) { .acct-grid { grid-template-columns:1fr; } .fg-check { padding-top:0; } }
+
+.spread-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:10px; }
+.spread { position:relative; display:flex; flex-direction:column; gap:3px; padding:14px; border:1.5px solid var(--line); border-radius:12px; cursor:pointer; background:#fff; }
+.spread input { position:absolute; opacity:0; } .spread.selected { border-color:var(--brand); background:var(--brand-50); box-shadow:0 0 0 3px rgba(37,99,235,.12); }
+.spread b { color:var(--navy); } .spread span { font-size:12px; color:var(--muted); } .spread em { font-style:normal; font-weight:700; color:var(--ok); font-size:13px; }
+
+.fg label.check { display:flex; align-items:center; gap:8px; font-weight:400; } .fg label.check input { width:auto; margin:0; }

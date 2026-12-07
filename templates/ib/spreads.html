@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}IB spread options{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>IB spread options</h1><p class="muted">The spread levels a partner can choose for the clients who join through their link. Each level is an MT5 group with a wider spread. The partner earns the USD per lot you set here on every closed trade in that group.</p></div>
+<div><a class="btn" href="{% url 'ib_plans' %}">Commission plans</a><a class="btn" href="{% url 'staff_ibs' %}">IB partners</a></div></div>
+
+{% for o in options %}
+<form method="post" class="card form-card">{% csrf_token %}<input type="hidden" name="action" value="update"><input type="hidden" name="option" value="{{ o.pk }}">
+  <div class="form-card-head"><h2>{{ o.name }} <span class="tag">+{{ o.markup_points }} points</span>{% if not o.active %} <span class="tag warn">off</span>{% endif %}</h2><span class="muted small">{{ o.group.name }}</span></div>
+  <div class="form-grid">
+    <div class="fg"><label>Name shown to partners</label><input type="text" name="name" value="{{ o.name }}"></div>
+    <div class="fg"><label>Partner earns, USD per lot</label><input type="text" name="usd_per_lot" value="{{ o.usd_per_lot }}"></div>
+    <div class="fg fg-check"><label>Partners can choose it</label><input type="checkbox" name="active" {% if o.active %}checked{% endif %}></div>
+    <div class="fg"><label>&nbsp;</label><button class="primary">Save</button></div>
+  </div>
+</form>
+{% empty %}<div class="card"><div class="empty-state"><div class="e-ico">&#8596;</div><h3>No spread options yet</h3><p>Add the first one below. Until then partners earn only from their commission plan.</p></div></div>{% endfor %}
+
+<form method="post" class="card form-card new-card" data-confirm="Add this spread option?">{% csrf_token %}<input type="hidden" name="action" value="add">
+  <div class="form-card-head"><h2>Add a spread option</h2></div>
+  <div class="form-grid">
+    <div class="fg"><label>Name</label><input type="text" name="name" placeholder="Standard +10"></div>
+    <div class="fg"><label>Extra spread, points</label><input type="text" name="markup_points" value="10"><small class="muted">10 points is 1 pip on a 5-digit forex pair.</small></div>
+    <div class="fg"><label>Partner earns, USD per lot</label><input type="text" name="usd_per_lot" value="7"></div>
+    <div class="fg fg-wide"><label>MT5 group</label>
+      <label class="check"><input type="radio" name="how" value="new" checked> Create a new group on MT5 with this extra spread</label>
+      <label class="check"><input type="radio" name="how" value="existing"> Use a group whose spread I already set in MT5 Administrator</label></div>
+    <div class="fg"><label>New group name</label><input type="text" name="new_name" placeholder="real\IB\Spread-10"></div>
+    <div class="fg"><label>Copy settings from</label><select name="template"><option value="">choose a group</option>{% for g in groups %}<option value="{{ g.name }}">{{ g.name }}</option>{% endfor %}</select></div>
+    <div class="fg"><label>Or existing group</label><select name="group"><option value="">choose a group</option>{% for g in groups %}<option value="{{ g.pk }}">{{ g.name }}</option>{% endfor %}</select></div>
+    <div class="fg fg-wide"><label class="check"><input type="checkbox" name="confirm"> I understand a new group is created on the live server, and its folder name decides where its trades are routed.</label></div>
+  </div>
+  <button class="primary" style="margin-top:12px">Add spread option</button>
+</form>
+{% endblock %}

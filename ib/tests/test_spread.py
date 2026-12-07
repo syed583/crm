@@ -1,0 +1,102 @@
+"""IB spread: partner picks a spread, invited clients open in that group, partner earns from their closed trades."""
+
+import time
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase, override_settings
+from django.urls import reverse
+
+from clients.models import Client, TradingAccount
+from clients.services import open_account
+from clients.tests import make_owner
+from ib.models import IBCommission, IBPlan, IBProfile, IBSpreadOption
+from ib.services import apply_for_ib, approve_ib, run_commissions
+from mt5 import admin_service
+from mt5.importer import import_groups
+from mt5.manager_service import DealInfo, _FAKE_ACCOUNTS
+from mt5.models import GroupMapping, LeverageOption, MT5Group
+from mt5.tests.test_importer import SAMPLE
+
+BS = chr(92)
+
+
+@override_settings(CRM_MT5_FAKE="1")
+class IBSpreadTests(TestCase):
+    def setUp(self):
+        admin_service._FAKE_GROUPS.clear()
+        admin_service._FAKE_SPREADS.clear()
+        import_groups(SAMPLE, "json")
+        self.lev = LeverageOption.objects.create(value=100)
+        self.mapping = GroupMapping.objects.get(group__name=SAMPLE["groups"][0]["name"])
+        self.mapping.kind, self.mapping.open_for_new_accounts = "live", True
+        self.mapping.save()
+        self.staff = make_owner(get_user_model().objects.create_user("staff", password="s" * 12, is_staff=True))
+        u = get_user_model().objects.create_user("ivy", password="p" * 12, first_name="Ivy", email="ivy@x.io")
+        self.partner = Client.objects.create(user=u, country="AE", kyc_status="approved")
+        acc, _ = open_account(self.partner, self.mapping, self.lev, "live", actor=self.staff)
+        plan = IBPlan.objects.create(name="Base", per_lot=Decimal("2"))
+        self.ib = approve_ib(apply_for_ib(self.partner), plan=plan, payout_account=acc, actor=self.staff)
+
+    def _add_option(self, **extra):
+        self.client.force_login(self.staff)
+        data = {"action": "add", "name": "Standard +10", "markup_points": "10", "usd_per_lot": "7", "how": "new",
+                "new_name": BS.join(["real", "IB", "Spread-10"]), "template": self.mapping.group.name, "confirm": "on"}
+        data.update(extra)
+        return self.client.post(reverse("ib_spreads"), data, follow=True)
+
+    def test_owner_creates_spread_group_with_markup(self):
+        r = self._add_option(confirm="")
+        self.assertContains(r, "Tick the box")
+        self.assertFalse(IBSpreadOption.objects.exists())
+        self._add_option()
+        o = IBSpreadOption.objects.get()
+        self.assertEqual((o.markup_points, o.usd_per_lot, o.group.name), (10, Decimal("7"), BS.join(["real", "IB", "Spread-10"])))
+        self.assertEqual(admin_service._FAKE_SPREADS[o.group.name], 10)
+        self.assertFalse(GroupMapping.objects.get(group=o.group).open_for_new_accounts)     # only invited clients go there
+
+    def test_invite_link_then_spread_group_then_earnings(self):
+        self._add_option()
+        option = IBSpreadOption.objects.get()
+        # the partner picks the spread on their partner page and sees their link
+        self.client.force_login(self.partner.user)
+        r = self.client.post(reverse("client_partner"), {"action": "spread", "spread": option.pk}, follow=True)
+        self.assertContains(r, "Spread saved")
+        self.assertContains(r, f"?ref={self.ib.code}")
+        self.client.logout()
+        # a new user joins through the link
+        self.client.post(reverse("register"), {"first_name": "Noah", "last_name": "P", "email": "noah@x.io", "referral_code": self.ib.code,
+                                               "dial_code": "+91", "phone": "9822222222", "country": "India", "date_of_birth": "1990-01-01",
+                                               "accept_terms": "on", "password1": "Very-strong-pass-123", "password2": "Very-strong-pass-123"})
+        noah = Client.objects.get(user__email="noah@x.io")
+        self.assertEqual(noah.referred_by, self.ib)
+        noah.kyc_status = "approved"
+        noah.save()
+        account, _ = open_account(noah, self.mapping, self.lev, "live", actor=self.staff)
+        self.assertEqual((account.group, _FAKE_ACCOUNTS[account.login]["group"]), (option.group, option.group.name))
+        demo_mapping = GroupMapping.objects.create(group=MT5Group.objects.create(name=BS.join(["demo", "CRM", "D"]), currency="USD", permissions_flags=2),
+                                                   kind="demo", open_for_new_accounts=True)
+        demo, _ = open_account(noah, demo_mapping, self.lev, "demo", actor=self.staff)
+        self.assertEqual(demo.group, demo_mapping.group)                                     # practice accounts are not moved
+        # a closed trade of 3 lots: 21 from the spread, plus the plan's 2 per lot
+        _FAKE_ACCOUNTS[account.login]["deals"].append(DealInfo(ticket=8001, time=int(time.time()), action=0, entry=1, symbol="EURUSD",
+                                                                volume_lots=3.0, price=1, profit=0, swap=0, commission=0, comment=""))
+        run_commissions(days=2, payout=False, actor=self.staff)
+        run_commissions(days=2, payout=False, actor=self.staff)                              # never counted twice
+        got = {c.kind: c.amount for c in IBCommission.objects.filter(ib=self.ib, source_client=noah)}
+        self.assertEqual(got, {"spread": Decimal("21.00"), "lot": Decimal("6.00")})
+        self.client.force_login(self.partner.user)
+        r = self.client.get(reverse("client_partner"))
+        self.assertContains(r, "Noah")
+        self.assertContains(r, "Spread share")
+
+    def test_clients_who_did_not_use_the_link_are_not_affected(self):
+        self._add_option()
+        self.ib.spread_option = IBSpreadOption.objects.get()
+        self.ib.save()
+        u = get_user_model().objects.create_user("omar", password="p" * 12, first_name="Omar", email="o@x.io")
+        other = Client.objects.create(user=u, country="AE", kyc_status="approved")
+        account, _ = open_account(other, self.mapping, self.lev, "live", actor=self.staff)
+        self.assertEqual(account.group, self.mapping.group)
+        self.client.force_login(other.user)
+        self.assertNotEqual(self.client.get(reverse("ib_spreads")).status_code, 200)         # clients cannot manage spreads

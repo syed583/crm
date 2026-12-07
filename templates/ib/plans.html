@@ -3,14 +3,10 @@
 {% block content %}
 <div class="page-head"><div><h1>IB commission plans</h1>
 <p class="muted">What a partner earns. Per lot: USD per closed standard lot traded by referred clients (symbol rates below override it). Deposit share: % of each approved deposit. CPA: one-off amount once a referred client's deposits reach the minimum. Level 2 / 3: share of a sub-partner's commissions paid to the partner above. Auto payout pays into the IB's MT5 account when the commission job runs (<code>python manage.py run_ib_commissions</code> or the Run button on IB partners), once pending commission reaches the minimum payout.</p></div>
-<div><a class="btn" href="{% url 'staff_ibs' %}">IB partners</a></div></div>
+<div><a class="btn" href="{% url 'staff_ibs' %}">IB partners</a><a class="btn" href="{% url 'ib_spreads' %}">Spread options</a></div></div>
 <form method="post">{% csrf_token %}
-  <div class="card">{{ formset.management_form }}
-    <h2>Plans</h2>
-    <div class="table-wrap"><table class="grid"><thead><tr>{% for f in formset.empty_form.visible_fields %}{% if f.name != 'DELETE' %}<th title="{{ f.help_text }}">{{ f.label }}</th>{% endif %}{% endfor %}<th>Delete</th></tr></thead>
-    {% for f in formset %}<tr>{{ f.id }}{% for field in f.visible_fields %}{% if field.name != 'DELETE' %}<td>{{ field }}{{ field.errors }}</td>{% endif %}{% endfor %}<td class="c">{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td></tr>{% endfor %}
-    </table></div>
-  </div>
+  {{ formset.management_form }}
+  {% for f in formset %}{% include "sales/_form_card.html" with f=f %}{% endfor %}
   <div class="card" style="margin-top:12px">{{ rates.management_form }}
     <h2>Per-symbol lot rates <span class="muted small">(optional; e.g. XAU* 10, EUR* 7, *JPY 6, BTC* 3)</span></h2>
     <table class="plain"><thead><tr><th>Plan</th><th>Symbol or mask</th><th>USD per lot</th><th>Delete</th></tr></thead>

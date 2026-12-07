@@ -38,6 +38,15 @@
     {% else %}<p class="muted">Your plan is set when the application is approved.</p>{% endif %}
   </div>
 </div>
+{% if ib.status == 'active' %}<div class="card" style="margin-top:12px"><h2>Your spread</h2>
+  <p class="muted small">Choose the spread for the clients who join through your link. You earn from it on every trade they close. Live accounts they open from now on use your choice; accounts already open keep their spread.</p>
+  {% if spread_options %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="spread">
+    <div class="spread-grid">
+      <label class="spread {% if not ib.spread_option %}selected{% endif %}"><input type="radio" name="spread" value="" {% if not ib.spread_option %}checked{% endif %}><b>Normal spread</b><span>No extra</span><em>0 USD per lot</em></label>
+      {% for o in spread_options %}<label class="spread {% if ib.spread_option_id == o.pk %}selected{% endif %}"><input type="radio" name="spread" value="{{ o.pk }}" {% if ib.spread_option_id == o.pk %}checked{% endif %}><b>{{ o.name }}</b><span>+{{ o.markup_points }} points on the spread</span><em>You earn {{ o.usd_per_lot }} USD per lot</em></label>{% endfor %}
+    </div><button class="primary" style="margin-top:10px">Save my spread</button></form>
+  <script>document.querySelectorAll('.spread input').forEach(function(r){ r.addEventListener('change', function(){ document.querySelectorAll('.spread').forEach(function(l){ l.classList.toggle('selected', l.contains(r)); }); }); });</script>
+  {% else %}<p class="empty">Spread choices are not available yet.</p>{% endif %}</div>{% endif %}
 <div class="card" style="margin-top:12px"><h2>Your network</h2>
   {% if network %}<div class="table-wrap"><table class="grid"><thead><tr><th>Level</th><th>Client</th><th>Country</th><th>KYC</th><th class="r">Live accounts</th><th class="r">Lots</th><th class="r">Earned you (USD)</th><th>Joined</th></tr></thead>
   {% for n in network %}<tr><td><span class="tag {% if n.level == 1 %}ok-tag{% endif %}">Level {{ n.level }}</span>{% if n.via %} <span class="muted small">via {{ n.via }}</span>{% endif %}</td><td>{{ n.client.user.first_name }} {{ n.client.user.last_name|slice:":1" }}.</td><td>{{ n.client.country }}</td><td>{{ n.client.get_kyc_status_display }}</td><td class="r">{{ n.accounts }}</td><td class="r">{{ n.lots|floatformat:2 }}</td><td class="r ok">{{ n.amount|floatformat:2 }}</td><td class="muted">{{ n.client.created_at|date:"j M Y" }}</td></tr>{% endfor %}

@@ -47,9 +47,9 @@ def reports(request):
     for r in Task.objects.filter(done=True, done_at__gte=since).values("assigned_to__username").annotate(n=Count("id")):
         agents[r["assigned_to__username"] or "unassigned"]["tasks_done"] = r["n"]
     ctx["agents"] = sorted(agents.items())
-    ctx["funded_per_month"] = (Transaction.objects.filter(type="deposit", status="completed").annotate(m=TruncMonth("reviewed_at"))
+    ctx["funded_per_month"] = (Transaction.objects.filter(type="deposit", status="completed").exclude(account__kind="demo").annotate(m=TruncMonth("reviewed_at"))
                                .values("m").annotate(clients=Count("client", distinct=True), amount=Sum("amount")).order_by("-m")[:12])
-    ctx["money"] = (Transaction.objects.filter(status="completed", reviewed_at__gte=since).values("type")
+    ctx["money"] = (Transaction.objects.filter(status="completed", reviewed_at__gte=since).exclude(account__kind="demo").values("type")
                     .annotate(n=Count("id"), amount=Sum("amount")).order_by("type"))
     ctx["churn"] = {
         "dormant_clients": Client.objects.filter(accounts__isnull=False).exclude(accounts__last_synced_at__gte=since).distinct().count(),
@@ -170,7 +170,7 @@ def client_accounts(request):
     finally:
         if svc is not None:
             svc.__exit__(None, None, None)
-    usd_rows = [r for r in rows if (r["account"].currency or "USD").upper() == "USD"]
+    usd_rows = [r for r in rows if (r["account"].currency or "USD").upper() == "USD" and r["account"].kind != "demo"]
     totals = {k: round(sum((r.get(k) or 0) for r in usd_rows), 2) for k in ("deposits", "withdrawals", "bonus", "net_deposits", "balance", "credit", "equity", "floating", "closed_pnl", "client_result")}
     other = sorted({(r["account"].currency or "USD").upper() for r in rows} - {"USD"})
     return render(request, "portal/client_accounts.html", {"rows": rows, "totals": totals, "live": live, "days": days, "error": error,

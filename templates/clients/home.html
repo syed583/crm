@@ -16,7 +16,7 @@
 </div>
 
 <div class="hero">
-  <div class="h-item"><div class="lbl">Total balance</div><div class="val" id="h-balance">{{ hero.balance|floatformat:2 }}</div><div class="sub">USD across {{ accounts|length }} account{{ accounts|length|pluralize }}</div></div>
+  <div class="h-item"><div class="lbl">Total balance</div><div class="val" id="h-balance">{{ hero.balance|floatformat:2 }}</div><div class="sub">USD across {{ hero.count }} real account{{ hero.count|pluralize }}</div></div>
   <div class="h-item"><div class="lbl">Equity</div><div class="val" id="h-equity">{{ hero.equity|floatformat:2 }}</div><div class="sub">credit {{ hero.credit|floatformat:2 }}</div></div>
   <div class="h-item"><div class="lbl">Floating P/L</div><div class="val" id="h-floating">-</div><div class="sub"><span id="h-positions">-</span> open positions, live</div></div>
   <div class="h-side">
@@ -112,7 +112,7 @@
         var fl = c.querySelector('.lv-floating'); fl.textContent = f(a.floating); fl.className = 'lv-floating ' + (a.floating < 0 ? 'bad' : (a.floating > 0 ? 'ok' : ''));
         c.querySelector('.lv-pos').textContent = a.positions.length; c.querySelector('.lv-pos').className = 'lv-pos'; });
       var s = document.getElementById('lv-home-stamp'); if (s) s.textContent = 'Live from MT5, updated ' + d.at + ' (every 10 seconds).';
-      var ok = d.accounts.filter(function(a){ return !a.error; }), sum = function(k){ return ok.reduce(function(t, a){ return t + (a[k] || 0); }, 0); };
+      var ok = d.accounts.filter(function(a){ return !a.error && !a.demo; }), sum = function(k){ return ok.reduce(function(t, a){ return t + (a[k] || 0); }, 0); };
       var hb = document.getElementById('h-balance'), he = document.getElementById('h-equity'), hf = document.getElementById('h-floating'), hp = document.getElementById('h-positions');
       if (hb) { hb.textContent = f(sum('balance')); he.textContent = f(sum('equity')); var fl = sum('floating'); hf.textContent = f(fl); hf.className = 'val ' + (fl < 0 ? 'bad' : (fl > 0 ? 'ok' : '')); hp.textContent = ok.reduce(function(t, a){ return t + a.positions.length; }, 0); }
     }).catch(function(){}).then(function(){ setTimeout(tick, 10000); });

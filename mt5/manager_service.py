@@ -197,6 +197,17 @@ class ManagerService:
     def deals(self, login: int, from_ts: int, to_ts: int) -> list[DealInfo]:
         raise NotImplementedError
 
+    def count_group_users(self, group: str) -> int:
+        """Number of accounts in a group. Raises when the server cannot be asked, so 'unknown' never reads as 'empty'."""
+        raise NotImplementedError
+
+    def open_trade_counts(self, login: int) -> tuple[int, int]:
+        """(open positions, pending orders). Raises when the server cannot be asked."""
+        raise NotImplementedError
+
+    def move_account(self, login: int, group: str) -> None:
+        raise NotImplementedError
+
     def close(self) -> None:
         pass
 
@@ -260,6 +271,15 @@ class FakeManagerService(ManagerService):
 
     def users_in_group(self, group: str):
         return [self.user_info(l) for l, a in _FAKE_ACCOUNTS.items() if self._mask_match(group, a["group"])]
+
+    def count_group_users(self, group: str) -> int:
+        return sum(1 for a in _FAKE_ACCOUNTS.values() if a.get("group") == group)
+
+    def open_trade_counts(self, login: int) -> tuple[int, int]:
+        return len(_FAKE_POSITIONS.get(login, [])), 0
+
+    def move_account(self, login: int, group: str) -> None:
+        _FAKE_ACCOUNTS[login]["group"] = group
 
     def server_name(self) -> str:
         return "Fake-Test-Server"
@@ -440,6 +460,31 @@ class LiveManagerService(ManagerService):
         if rows is False or rows is None:
             return []
         return [self._user_from(u, with_account=False) for u in rows]
+
+    def _strict_rows(self, result, what: str) -> list:
+        """A False answer means 'none' only when the server says Not found; anything else is an error."""
+        if result is False or result is None:
+            _, retcode, _text = self.sdk.LastError()
+            if str(getattr(retcode, "name", retcode)) in ("MT_RET_ERR_NOTFOUND", "MT_RET_OK"):
+                return []
+            raise ManagerServiceError(f"Could not read {what}: " + self._last_error())
+        return list(result)
+
+    def count_group_users(self, group: str) -> int:
+        return len(self._strict_rows(self.manager.UserRequestByGroup(group), "the accounts of this group"))
+
+    def open_trade_counts(self, login: int) -> tuple[int, int]:
+        positions = self._strict_rows(self.manager.PositionRequest(int(login)), "open positions")
+        orders = self._strict_rows(self.manager.OrderRequestOpen(int(login)), "pending orders") if hasattr(self.manager, "OrderRequestOpen") else []
+        return len(positions), len(orders)
+
+    def move_account(self, login: int, group: str) -> None:
+        user = self.manager.UserRequest(int(login))
+        if user is False or user is None:
+            raise ManagerServiceError("Could not read the account: " + self._last_error())
+        user.Group = group
+        if not self.manager.UserUpdate(user):
+            raise ManagerServiceError("The server refused the move: " + self._last_error())
 
     def server_name(self) -> str:
         try:

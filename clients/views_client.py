@@ -73,8 +73,8 @@ def home(request):
         "cards": cards,
         "rules": rules,
         "claimable": client.bonus_awards.filter(status=BonusAward.Status.CLAIMABLE).count(),
-        "hero": {"balance": sum((a.last_balance or 0) for a in accounts), "equity": sum((a.last_equity or 0) for a in accounts),
-                 "credit": sum((a.last_credit or 0) for a in accounts)},
+        "hero": {"balance": sum((a.last_balance or 0) for a in accounts if a.kind == "live"), "equity": sum((a.last_equity or 0) for a in accounts if a.kind == "live"),
+                 "credit": sum((a.last_credit or 0) for a in accounts if a.kind == "live"), "count": sum(1 for a in accounts if a.kind == "live")},
         "strategies": Strategy.objects.filter(status="active", public=True)[:3],
         "funds": PammFund.objects.filter(status="open").select_related("master_account")[:3],
         "contests": Contest.objects.exclude(status__in=["draft", "finished"])[:3],
@@ -234,7 +234,7 @@ def money(request):
             return redirect("client_money")
     from django.db.models import Sum as _Sum
     live_accounts = list(client.accounts.filter(kind="live", status="active").select_related("group"))
-    done = client.transactions.filter(status="completed")
+    done = client.transactions.filter(status="completed").exclude(account__kind="demo")
     totals = {
         "balance": sum((a.last_balance or 0) for a in live_accounts),
         "deposited": done.filter(type="deposit").aggregate(s=_Sum("amount"))["s"] or 0,
@@ -316,7 +316,7 @@ def accounts_live_json(request):
                 a.last_balance, a.last_equity, a.last_credit, a.last_synced_at = st.balance, st.equity, st.credit, timezone.now()
                 a.save(update_fields=["last_balance", "last_equity", "last_credit", "last_synced_at"])
                 out["accounts"].append({
-                    "id": a.pk, "login": a.login, "kind": a.get_kind_display(), "balance": round(st.balance, 2), "credit": round(st.credit, 2),
+                    "id": a.pk, "login": a.login, "kind": a.get_kind_display(), "demo": a.kind == "demo", "balance": round(st.balance, 2), "credit": round(st.credit, 2),
                     "equity": round(st.equity, 2), "margin": round(st.margin, 2), "margin_free": round(st.margin_free, 2),
                     "margin_level": round(100.0 * st.equity / st.margin, 1) if st.margin > 0 else None, "floating": floating,
                     "positions": [{"ticket": p.ticket, "symbol": p.symbol, "side": p.side, "lots": round(p.volume_lots, 2), "open": p.price_open,
@@ -359,7 +359,8 @@ def my_summary(request):
                      "withdrawals": round(-sum(d.profit for d in deals if d.action == 2 and d.profit < 0), 2)}
                 rows.append(r)
                 for k in ("balance", "credit", "equity", "floating", "positions", "closed", "swap", "commission", "deposits", "withdrawals", "trades"):
-                    totals[k] += r[k]
+                    if a.kind != "demo":   # practice money is listed per account but never added to the totals
+                        totals[k] += r[k]
                 for p in pos:
                     s = per_symbol[p.symbol]
                     s["positions"] += 1; s["buy" if p.side == "buy" else "sell"] += p.volume_lots; s["profit"] += p.profit; s["swap"] += p.swap

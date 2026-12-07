@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Edit group - Forex CRM{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ group.name }}</h1><p class="muted">{{ group.currency }}{% if count is not None %} &middot; {{ count }} account{{ count|pluralize }} on the server now{% endif %}{% if config %} &middot; {{ config.symbols }} symbol setting{{ config.symbols|pluralize }}{% endif %}</p></div>
+<div><a class="btn" href="{% url 'mt5_groups' %}">All groups</a>{% if mapping %}<a class="btn" href="{% url 'group_mapping' %}?q={{ group.name|urlencode }}">Mapping</a>{% endif %}</div></div>
+{% if error %}<div class="msg error">Could not read the server: {{ error }}</div>{% endif %}
+{% if config %}
+<div class="cols">
+  <form method="post" class="card stack">{% csrf_token %}<input type="hidden" name="action" value="save">
+    <h2>Settings</h2>
+    <label class="check"><input type="checkbox" name="connection" {% if config.connection %}checked{% endif %}> Accounts in this group may log in</label>
+    <div class="two"><label>Margin call level % <input type="text" name="margin_call" value="{{ config.margin_call|floatformat:-2 }}"></label>
+    <label>Stop out level % <input type="text" name="stop_out" value="{{ config.stop_out|floatformat:-2 }}"></label></div>
+    <label class="check"><input type="checkbox" name="confirm"> I want to change this on the live server{% if count %}. It affects {{ count }} account{{ count|pluralize }}{% endif %}.</label>
+    <button class="primary">Save on MT5</button>
+  </form>
+  <form method="post" class="card stack">{% csrf_token %}<input type="hidden" name="action" value="remove">
+    <h2>Remove this group</h2>
+    {% if count %}<p class="muted">This group still has {{ count }} account{{ count|pluralize }}. Move them to another group first. Open <a href="{% url 'staff_mt5_users' %}?q={{ group.name|urlencode }}">the list of accounts</a>.</p>
+    {% else %}<p class="muted">The group is empty. Removing it cannot be undone.</p>
+    <label>Type the group name to confirm <input type="text" name="typed_name" autocomplete="off" placeholder="{{ group.name }}"></label>
+    <button class="btn">Remove from MT5</button>{% endif %}
+  </form>
+</div>
+{% endif %}
+{% endblock %}

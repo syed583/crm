@@ -52,7 +52,7 @@ def _client_stats(client):
     from django.db.models import Sum
     accounts = list(client.accounts.all())
     live = [a for a in accounts if a.kind == "live"]
-    done = client.transactions.filter(status="completed")
+    done = client.transactions.filter(status="completed").exclude(account__kind="demo")
     return {
         "live": len(live), "demo": len(accounts) - len(live),
         "balance": sum((a.last_balance or 0) for a in live), "equity": sum((a.last_equity or 0) for a in live),
@@ -222,8 +222,8 @@ def transactions(request):
     if status:
         qs = qs.filter(status=status)
     totals = {
-        "deposits": Transaction.objects.filter(type="deposit", status="completed").aggregate(s=Sum("amount"))["s"] or 0,
-        "withdrawals": Transaction.objects.filter(type="withdrawal", status="completed").aggregate(s=Sum("amount"))["s"] or 0,
+        "deposits": Transaction.objects.filter(type="deposit", status="completed").exclude(account__kind="demo").aggregate(s=Sum("amount"))["s"] or 0,
+        "withdrawals": Transaction.objects.filter(type="withdrawal", status="completed").exclude(account__kind="demo").aggregate(s=Sum("amount"))["s"] or 0,
         "pending": Transaction.objects.filter(status="pending").count(),
     }
     return render(request, "staff/transactions.html", {
@@ -352,9 +352,9 @@ def mt5_users(request):
             "name": lambda r: (r["name"] or "").lower(), "group": lambda r: r["group"], "last": lambda r: -(r["last_access"].timestamp() if r["last_access"] else 0),
             "registered": lambda r: -(r["registration"].timestamp() if r["registration"] else 0)}
     rows.sort(key=keys.get(sort, keys["balance"]))
-    usd = [r for r in rows if r["currency"] == "USD"]
+    usd = [r for r in rows if r["currency"] == "USD" and (kind == "demo" or r["kind"] != "demo")]
     totals = {"accounts": len(rows), "linked": sum(1 for r in rows if r["client"]), "balance": sum(r["balance"] or 0 for r in usd),
-              "equity": sum(r["equity"] or 0 for r in usd), "credit": sum(r["credit"] or 0 for r in usd), "non_usd": len(rows) - len(usd)}
+              "equity": sum(r["equity"] or 0 for r in usd), "credit": sum(r["credit"] or 0 for r in usd), "non_usd": sum(1 for r in rows if r["currency"] != "USD")}
     from core.parsing import safe_int
     page = safe_int(request.GET.get("page"), 1, 1)
     pages = max((len(rows) + MT5_USERS_PAGE - 1) // MT5_USERS_PAGE, 1)

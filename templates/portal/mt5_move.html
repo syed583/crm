@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Move account - Forex CRM{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Move login {{ login }} to another group</h1><p class="muted">{% if account %}Client <a href="{% url 'staff_client_detail' account.client_id %}">{{ account.client }}</a>{% else %}This login is not linked to a CRM client.{% endif %}</p></div></div>
+{% if error %}<div class="msg error">Could not read the server: {{ error }}</div>{% endif %}
+{% if info %}
+<div class="card" style="max-width:720px">
+  <table class="plain terms"><tr><th>Name on MT5</th><td>{{ info.name }}</td></tr><tr><th>Current group</th><td><strong>{{ info.group }}</strong></td></tr>
+    <tr><th>Balance / credit</th><td>{{ info.balance|floatformat:2 }} / {{ info.credit|floatformat:2 }}</td></tr><tr><th>Open positions / pending orders</th><td>{{ positions }} / {{ orders }}</td></tr></table>
+  {% if positions or orders %}<div class="msg error">Close the open positions and pending orders before moving this account.</div>
+  {% elif not movable %}<div class="msg error">This group is outside the folders the CRM can manage.</div>
+  {% else %}
+  <form method="post" class="stack">{% csrf_token %}
+    <label>New group <select name="group" required><option value="">choose a group</option>{% for g in targets %}<option value="{{ g.pk }}">{{ g.name }} &middot; {{ g.book_label }}</option>{% endfor %}</select></label>
+    <p class="muted small">Only groups of the same type and currency that allow login are listed. The new group's trading conditions and routing apply at once.</p>
+    <label class="check"><input type="checkbox" name="confirm"> I want to move this account on the live server.</label>
+    <button class="primary">Move account</button>
+  </form>
+  {% endif %}
+</div>
+{% elif not error %}<div class="card"><p class="muted">That login is not on the server, or the CRM's manager login may not see it.</p></div>{% endif %}
+{% endblock %}

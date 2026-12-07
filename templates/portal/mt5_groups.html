@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}MT5 groups - Forex CRM{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>MT5 groups</h1><p class="muted">Create, edit and remove groups on the live MT5 server. Only <code>real\</code> and <code>demo\CRM\</code> groups are shown. Every change is recorded in the audit log.</p></div>
+<div><a class="btn" href="{% url 'group_mapping' %}">Group mapping</a></div></div>
+
+<div class="card" style="margin-bottom:14px"><h2>Create a group</h2>
+  <p class="muted small">The new group is a copy of an existing one, with the same symbols, margin and commission settings. The folder in the name decides where its trades are routed, so keep it in the same folder as the group you copy unless you have checked your routing rules.</p>
+  <form method="post" class="filters" onsubmit="return confirm('Create this group on the live MT5 server?');">{% csrf_token %}
+    <label class="small">New name <input type="text" name="name" value="{{ posted_name }}" placeholder="demo\CRM\Gold-Demo" size="34" required></label>
+    <label class="small">Copy settings from <select name="template" required><option value="">choose a group</option>{% for g in templates %}<option value="{{ g.name }}">{{ g.name }}</option>{% endfor %}</select></label>
+    <button class="primary">Create on MT5</button></form></div>
+
+<form method="get" class="filters"><input type="text" name="q" value="{{ q }}" placeholder="search by name">
+  <select name="kind"><option value="">Real and demo</option><option value="real" {% if kind == 'real' %}selected{% endif %}>Real</option><option value="demo" {% if kind == 'demo' %}selected{% endif %}>Demo</option></select>
+  <button>Filter</button> <a href="{% url 'mt5_groups' %}" class="muted">clear</a><span class="count">{{ total }} group{{ total|pluralize }}</span></form>
+<div class="table-wrap"><table class="grid"><thead><tr><th>Group</th><th>Type</th><th>Currency</th><th>Login</th><th class="r">Margin call</th><th class="r">Stop out</th><th class="r">Accounts (last sync)</th><th></th></tr></thead>
+{% for g in rows %}<tr><td>{{ g.name }}</td><td><span class="tag {% if not g.demo %}ok-tag{% endif %}">{% if g.demo %}Demo{% else %}Real{% endif %}</span></td><td>{{ g.currency }}</td>
+<td>{% if g.can_login %}allowed{% else %}<span class="tag bad">blocked</span>{% endif %}</td><td class="r">{{ g.margin_call|floatformat:0 }}%</td><td class="r">{{ g.margin_stop_out|floatformat:0 }}%</td><td class="r">{{ g.account_count }}</td>
+<td><a class="btn small-btn" href="{% url 'mt5_group_edit' g.pk %}">Edit</a></td></tr>
+{% empty %}<tr><td colspan="8" class="empty-row">No groups match.</td></tr>{% endfor %}</table></div>
+{% endblock %}

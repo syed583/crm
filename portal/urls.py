@@ -1,7 +1,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
 
-from . import bookcheck, books, livepnl, reports, summary, views
+from . import bookcheck, books, livepnl, reports, summary, views, group_views
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
@@ -9,6 +9,9 @@ urlpatterns = [
     path("settings/leverage/", views.leverage_settings, name="leverage_settings"),
     path("settings/products/", views.product_settings, name="product_settings"),
     path("settings/import/", views.run_import, name="run_import"),
+    path("settings/mt5-groups/", group_views.group_list, name="mt5_groups"),
+    path("settings/mt5-groups/<int:pk>/", group_views.group_edit, name="mt5_group_edit"),
+    path("mt5/move/<int:login>/", group_views.account_move, name="mt5_account_move"),
     path("reports/", reports.reports, name="reports"),
     path("reports/accounts/", reports.client_accounts, name="client_accounts"),
     path("reports/money.csv", reports.money_csv, name="money_csv"),

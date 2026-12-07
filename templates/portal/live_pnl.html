@@ -85,7 +85,7 @@
       document.getElementById(p + 'accounts').textContent = rs.length;
       document.getElementById(p + 'positions').textContent = sum(rs, 'positions');
       document.getElementById(p + 'equity').textContent = f(sum(rs, 'equity')); });
-    var usdAll = rows.filter(function(r){ return !r.error && (r.currency || 'USD') === 'USD'; });
+    var usdAll = rows.filter(function(r){ return !r.error && r.kind !== 'demo' && (r.currency || 'USD') === 'USD'; });
     var A = usdAll.filter(function(r){ return bookOf(r) === 'A'; }), B = usdAll.filter(function(r){ return bookOf(r) === 'B'; }), O = usdAll.filter(function(r){ return bookOf(r) === 'other'; });
     document.getElementById('A_floating').textContent = f(sum(A, 'floating')); document.getElementById('A_accounts').textContent = A.length; document.getElementById('A_positions').textContent = sum(A, 'positions');
     document.getElementById('A_balance').textContent = f(sum(A, 'balance')); document.getElementById('A_credit').textContent = f(sum(A, 'credit')); document.getElementById('A_equity').textContent = f(sum(A, 'equity'));
@@ -113,7 +113,7 @@
     var all = d.rows.slice();
     var shownLogins = {}; d.rows = all.filter(passes); d.rows.forEach(function(r){ shownLogins[r.login] = true; });
     splitTiles(d.rows); showTiles();
-    var okRows = d.rows.filter(function(r){ return !r.error; }), usdRows = okRows.filter(function(r){ return (r.currency || 'USD') === 'USD'; });
+    var okRows = d.rows.filter(function(r){ return !r.error; }), usdRows = okRows.filter(function(r){ return (r.currency || 'USD') === 'USD' && (kindSel() === 'demo' || r.kind !== 'demo'); });
     var others = {}; okRows.forEach(function(r){ var c = r.currency || 'USD'; if (c !== 'USD') { others[c] = others[c] || {currency: c, accounts: 0, balance: 0}; others[c].accounts++; others[c].balance += r.balance || 0; } });
     d.other_currencies = Object.keys(others).map(function(k){ return others[k]; });
     d.totals = {balance: sum(usdRows, 'balance'), credit: sum(usdRows, 'credit'), equity: sum(usdRows, 'equity'), floating: sum(usdRows, 'floating'), swap: sum(usdRows, 'swap'), lots: sum(usdRows, 'lots'),

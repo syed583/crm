@@ -39,8 +39,8 @@ def dashboard(request):
         "clients": Client.objects.count(),
         "kyc_pending": Client.objects.filter(kyc_status="pending").count(),
         "tx_pending": Transaction.objects.filter(status="pending").count(),
-        "deposits": Transaction.objects.filter(type="deposit", status="completed").aggregate(s=_Sum("amount"))["s"] or 0,
-        "withdrawals": Transaction.objects.filter(type="withdrawal", status="completed").aggregate(s=_Sum("amount"))["s"] or 0,
+        "deposits": Transaction.objects.filter(type="deposit", status="completed").exclude(account__kind="demo").aggregate(s=_Sum("amount"))["s"] or 0,
+        "withdrawals": Transaction.objects.filter(type="withdrawal", status="completed").exclude(account__kind="demo").aggregate(s=_Sum("amount"))["s"] or 0,
     }
     from django.utils import timezone as _tz
     from sales.models import Lead, Task

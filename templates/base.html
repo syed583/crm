@@ -37,7 +37,7 @@
     <a href="{% url 'staff_contests' %}" class="{% if n == 'staff_contests' or n == 'staff_leaderboard' %}active{% endif %}"><i class="ic ic-trophy"></i>Competitions</a>
     <div class="nav-group">MT5</div>
     {% if can_money %}<a href="{% url 'staff_mt5_check' %}" class="{% if n == 'staff_mt5_check' or n == 'staff_mt5_reconcile' %}active{% endif %}"><i class="ic ic-server"></i>MT5 check</a>
-    <a href="{% url 'group_mapping' %}" class="{% if n == 'group_mapping' %}active{% endif %}"><i class="ic ic-layers"></i>Group mapping</a>{% endif %}
+    <a href="{% url 'group_mapping' %}" class="{% if n == 'group_mapping' %}active{% endif %}"><i class="ic ic-layers"></i>Group mapping</a>{% if is_owner %}<a href="{% url 'mt5_groups' %}" class="{% if n == 'mt5_groups' or n == 'mt5_group_edit' %}active{% endif %}"><i class="ic ic-db"></i>MT5 groups</a>{% endif %}{% endif %}
     {% if is_owner %}<div class="nav-group">Admin</div>
     <a href="{% url 'settings_general' %}" class="{% if n == 'settings_general' or n == 'staff_users' or n == 'product_settings' or n == 'leverage_settings' or n == 'pipeline_settings' or n == 'templates_settings' or n == 'scoring_settings' or n == 'assignment_settings' or n == 'offer_rules' or n == 'promo_cards' or n == 'ib_plans' or n == 'contest_settings' %}active{% endif %}"><i class="ic ic-cog"></i>Settings</a>
     <a href="{% url 'admin:index' %}"><i class="ic ic-db"></i>Database admin</a>{% endif %}

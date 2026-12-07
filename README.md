@@ -208,10 +208,16 @@ Scheduled jobs for a server: `run_ib_commissions` (daily), `run_trading_jobs` (e
 
 `/reports/live-pnl/` ("Live P/L" in the top bar) refreshes from MT5 every 10 seconds after each answer: per user balance, credit, equity, margin, free margin, margin level, open positions, lots and floating P/L, with totals, plus the open positions list. Scopes: CRM clients, all MT5 users in the market, one group, or a whole folder (every group under a prefix) with a per-group summary. It uses MT5 group masks (`real\MX*`, `*`), so each refresh is two or three server requests. Pause freezes the screen. USD totals on the Live P/L board and the client accounts report include USD accounts only; accounts in other currencies (for example the CNT groups) are listed but reported separately, which is how a risk system totals balances.
 
+### Client portal layout
+
+- **Signup** (`/register/`): first and last name, email (used as the login), phone with country dial code, country of residence, date of birth (18+), password with strength rules, optional partner code, preferred contact, terms acceptance and marketing consents. **Login** accepts the email or a username.
+- **Client home** (`/client/`): user details and KYC status; MT5 account cards with live balance, credit, equity, floating P/L and open positions; Open real account (after KYC) and Open demo account; a button column with Deposit, Withdraw, Support, Claim, Summary and Partner; then **Offers for you** boxes, then Social trading, PAMM funds and Competitions boxes.
+- **Home page boxes** are managed by the Owner under Settings, "Client home page boxes": title, text, badge, picture, button text and link, optional link to a bonus rule (shows its terms), dates, order. With no boxes, active bonus rules are shown instead.
+
 ### Tests
 
 ```powershell
 .venv\Scripts\python manage.py test
 ```
 
-Runs the probe, importer, settings-page and client-flow tests (60 in total, no server needed).
+Runs the probe, importer, settings-page and client-flow tests (68 in total, no server needed).

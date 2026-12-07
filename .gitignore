@@ -20,3 +20,6 @@ db.sqlite3-*
 
 # Uploaded KYC documents (local development)
 media/
+
+# PrimeXM files downloaded for the LP connection (their material, not ours)
+vendor/

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Partner log in - {{ brand.company_name }}{% endblock %}
+{% block content %}
+<div class="auth">
+  <div class="auth-brand">
+    <div class="a-logo"><span class="logo-mark">{{ brand.company_name|slice:":1" }}</span>{{ brand.company_name }} Partners</div>
+    <h1>Partner area</h1>
+    <p>For introducing brokers: your referral link, your clients, your commission and your payouts.</p>
+    <ul class="auth-points"><li>Share your own link</li><li>See who joined and what you earned</li><li>Ask for a payout</li></ul>
+  </div>
+  <div class="card auth-card">
+    <h2>Partner log in</h2>
+    {% if form.errors %}<div class="msg error">{% for e in form.non_field_errors.as_data %}{% if e.code == "locked" %}{{ e.message }}{% else %}Wrong email or password.{% endif %}{% empty %}Wrong email or password.{% endfor %}</div>{% endif %}
+    <form method="post" class="stack">{% csrf_token %}
+      <label>Email or username <input type="text" name="username" autocomplete="username" required autofocus></label>
+      <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+      <input type="hidden" name="next" value="{{ next }}">
+      <button class="primary wide">Log in</button>
+      <p class="small" style="text-align:right;margin:8px 0 0"><a href="{% url 'password_reset' %}">Forgot password?</a></p>
+    </form>
+    <div class="auth-foot"><span>Not a partner yet? <a href="{% url 'partner_join' %}">Become a partner</a>.</span></div>
+  </div>
+</div>
+{% endblock %}

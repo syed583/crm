@@ -1,14 +1,22 @@
+from functools import wraps
+
 from django import forms
 from django.contrib import messages
+from django.contrib.auth import login
+from django.contrib.auth.views import LoginView, PasswordChangeView, redirect_to_login
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse, reverse_lazy
+from django.utils import timezone
 
 from clients.decorators import client_required
-from clients.models import TradingAccount
+from clients.forms import RegisterForm
+from clients.models import TradingAccount, log
 from clients.services import AccountRuleError
+from core.auth_forms import LoginForm
 from core.decorators import money_role_required, role_required
 
 from .models import IBCommission, IBPlan, IBPlanRate, IBProfile, IBSpreadOption
-from .services import add_proofs, apply_for_ib, approve_ib, pay_out, reject_ib, request_payout, run_commissions, set_spread
+from .services import add_proofs, apply_for_ib, approve_ib, attribute_referral, pay_out, reject_ib, request_payout, run_commissions, set_spread
 
 PlanFormSet = forms.modelformset_factory(IBPlan, fields=["name", "description", "per_lot", "deposit_percent", "cpa_amount", "cpa_min_deposit",
                                                           "level2_percent", "level3_percent", "min_payout", "auto_payout", "active"], extra=1, can_delete=True,
@@ -20,7 +28,52 @@ RateFormSet = forms.modelformset_factory(IBPlanRate, fields=["plan", "symbol_mas
                                          widgets={"symbol_mask": forms.TextInput(attrs={"size": 10})})
 
 
-@client_required
+def partner_required(view):
+    """Like client_required, but a visitor who is not logged in is sent to the partner login."""
+    inner = client_required(view)
+
+    @wraps(view)
+    def outer(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return redirect_to_login(request.get_full_path(), reverse("partner_login"))
+        return inner(request, *args, **kwargs)
+    return outer
+
+
+class PartnerLogin(LoginView):
+    template_name = "ib/login.html"
+    authentication_form = LoginForm
+    redirect_authenticated_user = True
+    next_page = "partner_home"
+    extra_context = {"partner_area": True}
+
+
+class PartnerPassword(PasswordChangeView):
+    template_name = "registration/password_change.html"
+    success_url = reverse_lazy("partner_home")
+    extra_context = {"partner_area": True}
+
+
+def partner_join(request):
+    """Sign up as a partner. The application with proof follows on the partner page."""
+    if request.user.is_authenticated:
+        return redirect("partner_home")
+    ref = (request.GET.get("ref") or request.POST.get("ref") or "").strip().upper()
+    form = RegisterForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        user = form.save()
+        user.client.terms_accepted_at = timezone.now()
+        user.client.save(update_fields=["terms_accepted_at"])
+        log("client_registered", actor=user, client=user.client, request=request, detail="signed up as a partner; terms accepted")
+        if ref:
+            attribute_referral(user.client, ref)   # a sub-partner of the partner whose link it was
+        login(request, user, backend="core.backends.EmailOrUsernameBackend")
+        messages.success(request, "Welcome. Send your application below.")
+        return redirect("partner_home")
+    return render(request, "ib/join.html", {"form": form, "ref": ref, "partner_area": True})
+
+
+@partner_required
 def partner(request):
     client = request.client
     ib = getattr(client, "ib", None)
@@ -44,7 +97,7 @@ def partner(request):
                 ib = None
             else:
                 messages.success(request, "Application received. Our team will check your proof and reply here.")
-        return redirect("client_partner")
+        return redirect("partner_home")
     if request.method == "POST" and ib is not None and request.POST.get("action") == "proof":
         if ib.status not in ("pending", "rejected"):
             messages.error(request, "Your application is already decided.")
@@ -55,7 +108,7 @@ def partner(request):
                 messages.error(request, str(exc))
             else:
                 messages.success(request, f"{added} file(s) added.") if added else messages.error(request, "Choose a file to add.")
-        return redirect("client_partner")
+        return redirect("partner_home")
     if request.method == "POST" and ib is not None and request.POST.get("action") == "spread":
         if ib.status != "active":
             messages.error(request, "Your partner account is not active yet.")
@@ -64,24 +117,25 @@ def partner(request):
             option = IBSpreadOption.objects.filter(pk=safe_int(request.POST.get("spread"), 0), active=True).first()
             set_spread(ib, option, actor=request.user, request=request)
             messages.success(request, "Spread saved. It applies to accounts your clients open from now on.")
-        return redirect("client_partner")
+        return redirect("partner_home")
     if request.method == "POST" and ib is not None and request.POST.get("action") == "request_payout":
         if ib.status != "active" or ib.pending_total() <= 0:
             messages.error(request, "Nothing to pay out yet.")
         else:
             request_payout(ib, request=request)
             messages.success(request, "Payout requested. Our team will pay your pending commission into your payout account.")
-        return redirect("client_partner")
+        return redirect("partner_home")
     if request.method == "POST" and ib is not None and request.POST.get("action") == "payout_account":
         acc = get_object_or_404(TradingAccount, pk=request.POST.get("account_id"), client=client, kind="live")
         ib.payout_account = acc
         ib.save(update_fields=["payout_account"])
         messages.success(request, f"Commissions will be paid into {acc.login}.")
-        return redirect("client_partner")
-    ctx = {"client": client, "ib": ib}
+        return redirect("partner_home")
+    ctx = {"client": client, "ib": ib, "partner_area": True}
     if ib:
         ctx.update({
             "link": request.build_absolute_uri(f"/register/?ref={ib.code}"),
+            "sub_link": request.build_absolute_uri(f"{reverse('partner_join')}?ref={ib.code}") if ib.plan and ib.plan.level2_percent > 0 else "",
             "referrals": ib.referrals.select_related("user").order_by("-created_at")[:200],
             "commissions": ib.commissions.select_related("source_client__user")[:100],
             "payouts": ib.payouts.all()[:50],
@@ -164,7 +218,6 @@ def ib_detail(request, pk):
 
 @money_role_required
 def proof_file(request, pk):
-    from clients.models import log
     from core.uploads import serve_upload
     from .models import IBProof
     proof = get_object_or_404(IBProof.objects.select_related("ib__client"), pk=pk)

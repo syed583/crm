@@ -80,18 +80,18 @@ class IBLevelTests(TestCase):
         self.assertTrue(any("below minimum" in m for _, m in res["payouts"]))
         # the partner asks for a payout: the next job pays regardless of the minimum
         self.client.force_login(self.sub.client.user)
-        r = self.client.post(reverse("client_partner"), {"action": "request_payout"}, follow=True)
+        r = self.client.post(reverse("partner_home"), {"action": "request_payout"}, follow=True)
         self.assertContains(r, "Payout requested")
         res = run_commissions(days=2, payout=True, actor=self.staff)
         self.sub.refresh_from_db()
         self.assertEqual(self.sub.payouts.filter(ok=True).count(), 1)
         self.assertIsNone(self.sub.payout_requested_at)
         # partner page shows the plan terms and the network with levels
-        r = self.client.get(reverse("client_partner"))
+        r = self.client.get(reverse("partner_home"))
         self.assertContains(r, "XAU*")
         self.assertContains(r, "Per funded client")
         self.client.force_login(self.top.client.user)
-        r = self.client.get(reverse("client_partner"))
+        r = self.client.get(reverse("partner_home"))
         self.assertContains(r, "Level 2")
         self.assertContains(r, "Sub-partners")
 

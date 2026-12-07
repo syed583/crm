@@ -28,7 +28,7 @@ class ProofTests(TestCase):
         self.client.force_login(u)
 
     def apply(self, **data):
-        return self.client.post(reverse("client_partner"), data, follow=True)
+        return self.client.post(reverse("partner_home"), data, follow=True)
 
     def test_proof_is_required(self):
         self.assertContains(self.apply(previous_broker="Old Broker"), "at least one screenshot")
@@ -64,7 +64,7 @@ class ProofTests(TestCase):
         ib.refresh_from_db()
         self.assertEqual(ib.status, "rejected")
         self.client.force_login(self.c.user)
-        self.assertContains(self.client.get(reverse("client_partner")), "Screenshot is not readable")
+        self.assertContains(self.client.get(reverse("partner_home")), "Screenshot is not readable")
         self.apply(action="proof", proof=upload("better.pdf", b"%PDF-1.7 proof", "application/pdf"))
         ib.refresh_from_db()
         self.assertEqual((ib.status, ib.reject_reason, ib.proofs.count()), ("pending", "", 2))

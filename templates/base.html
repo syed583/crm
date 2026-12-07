@@ -12,7 +12,7 @@
 <body class="{% if user.is_authenticated %}with-sidebar{% else %}public{% endif %}">
 {% if user.is_authenticated %}
 <aside class="sidebar" id="sidebar">
-  <a class="logo" href="{% url 'post_login' %}">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt="">{% else %}<span class="logo-mark">{{ brand.company_name|slice:":1" }}</span>{% endif %}<span class="logo-text">{{ brand.company_name }}</span></a>
+  <a class="logo" href="{% if partner_area %}{% url 'partner_home' %}{% else %}{% url 'post_login' %}{% endif %}">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt="">{% else %}<span class="logo-mark">{{ brand.company_name|slice:":1" }}</span>{% endif %}<span class="logo-text">{{ brand.company_name }}</span></a>
   {% with n=request.resolver_match.url_name %}
   {% if user.is_staff %}
   <nav>
@@ -43,6 +43,14 @@
     <a href="{% url 'settings_general' %}" class="{% if n == 'settings_general' or n == 'staff_users' or n == 'product_settings' or n == 'leverage_settings' or n == 'pipeline_settings' or n == 'templates_settings' or n == 'scoring_settings' or n == 'assignment_settings' or n == 'offer_rules' or n == 'promo_cards' or n == 'ib_plans' or n == 'contest_settings' %}active{% endif %}"><i class="ic ic-cog"></i>Settings</a>
     <a href="{% url 'admin:index' %}"><i class="ic ic-db"></i>Database admin</a>{% endif %}
   </nav>
+  {% elif partner_area %}
+  <nav>
+    <div class="nav-group">Partner area</div>
+    <a href="{% url 'partner_home' %}" class="{% if n == 'partner_home' %}active{% endif %}"><i class="ic ic-share"></i>My partner page</a>
+    <a href="{% url 'partner_password' %}" class="{% if n == 'partner_password' %}active{% endif %}"><i class="ic ic-user"></i>Change password</a>
+    <div class="nav-group">Your money</div>
+    <a href="{% url 'client_wallet' %}"><i class="ic ic-money"></i>Wallet &amp; withdrawals</a>
+  </nav>
   {% else %}
   <nav>
     <div class="nav-group">My account</div>
@@ -57,7 +65,6 @@
     <a href="{% url 'client_strategies' %}" class="{% if n == 'client_strategies' %}active{% endif %}"><i class="ic ic-copy"></i>Copy trading</a>
     <a href="{% url 'client_pamm' %}" class="{% if n == 'client_pamm' %}active{% endif %}"><i class="ic ic-pie"></i>PAMM funds</a>
     <a href="{% url 'client_contests' %}" class="{% if n == 'client_contests' or n == 'client_leaderboard' %}active{% endif %}"><i class="ic ic-trophy"></i>Competitions</a>
-    <a href="{% url 'client_partner' %}" class="{% if n == 'client_partner' %}active{% endif %}"><i class="ic ic-share"></i>Partner programme</a>
     <div class="nav-group">Help</div>
     <a href="{% url 'client_tickets' %}" class="{% if n == 'client_tickets' or n == 'client_ticket' %}active{% endif %}"><i class="ic ic-chat"></i>Support</a>
     <a href="{% url 'client_profile' %}" class="{% if n == 'client_profile' or n == 'twofactor_setup' or n == 'password_change' %}active{% endif %}"><i class="ic ic-user"></i>Profile &amp; security</a>
@@ -65,7 +72,7 @@
   {% endif %}
   {% endwith %}
   <div class="sidebar-foot">
-    <div class="who"><span class="avatar">{{ user.first_name|default:user.username|slice:":1"|upper }}</span><div><div class="who-name">{{ user.get_full_name|default:user.username }}</div><div class="who-role">{% if user.is_staff %}{{ roles|join:", "|default:"Staff" }}{% else %}Client{% endif %}</div></div></div>
+    <div class="who"><span class="avatar">{{ user.first_name|default:user.username|slice:":1"|upper }}</span><div><div class="who-name">{{ user.get_full_name|default:user.username }}</div><div class="who-role">{% if user.is_staff %}{{ roles|join:", "|default:"Staff" }}{% elif partner_area %}Partner{% else %}Client{% endif %}</div></div></div>
   </div>
 </aside>
 <div class="backdrop" onclick="document.body.classList.remove('nav-open')"></div>
@@ -74,17 +81,21 @@
   <div class="crumb">{{ brand.company_name }}{% block crumb %}{% endblock %}</div>
   <div class="top-right">
     {% if user.is_staff %}<a class="btn small-btn" href="{% url 'lead_new' %}">+ Lead</a><span class="top-avatar" title="{{ user.get_full_name|default:user.username }}">{{ user.first_name|default:user.username|slice:":1"|upper }}</span>
+    {% elif partner_area %}<span class="top-avatar" title="{{ user.get_full_name|default:user.username }}">{{ user.first_name|default:user.username|slice:":1"|upper }}</span>
     {% else %}{% if request.client %}{% if request.client.kyc_status == 'approved' %}<span class="top-pill ok">Verified</span>{% else %}<a class="top-pill warn" href="{% url 'client_kyc' %}">Verify identity</a>{% endif %}{% endif %}
     <a class="top-icon" href="{% url 'client_tickets' %}" title="Support"><i class="ic ic-chat"></i></a>
     <a class="btn primary small-btn" href="{% url 'client_money' %}">Deposit</a>
     <a class="top-avatar" href="{% url 'client_profile' %}" title="Profile">{{ user.first_name|default:user.username|slice:":1"|upper }}</a>{% endif %}
-    <form method="post" action="{% url 'logout' %}" class="inline-form">{% csrf_token %}<button class="btn small-btn logout-btn">Log out</button></form>
+    <form method="post" action="{% url 'logout' %}" class="inline-form">{% csrf_token %}{% if partner_area %}<input type="hidden" name="next" value="{% url 'partner_login' %}">{% endif %}<button class="btn small-btn logout-btn">Log out</button></form>
   </div>
 </header>
 {% else %}
 <header class="public-bar">
-  <a class="public-logo" href="{% url 'login' %}"><span class="logo-mark">{{ brand.company_name|slice:":1" }}</span>{{ brand.company_name }}</a>
+{% if partner_area %}  <a class="public-logo" href="{% url 'partner_login' %}"><span class="logo-mark">{{ brand.company_name|slice:":1" }}</span>{{ brand.company_name }} Partners</a>
+  <div><a class="btn small-btn primary" href="{% url 'partner_login' %}">Partner log in</a><a class="btn small-btn" href="{% url 'partner_join' %}">Become a partner</a></div>
+{% else %}  <a class="public-logo" href="{% url 'login' %}"><span class="logo-mark">{{ brand.company_name|slice:":1" }}</span>{{ brand.company_name }}</a>
   <div><a class="btn small-btn primary" href="{% url 'login' %}">Log in</a><a class="btn small-btn" href="{% url 'register' %}">Open an account</a></div>
+{% endif %}
 </header>
 {% endif %}
 <main class="{% if not user.is_authenticated %}public-main{% endif %}">

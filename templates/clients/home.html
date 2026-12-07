@@ -34,7 +34,6 @@
     <a class="action a-support" href="{% url 'client_tickets' %}"><span class="ico">&#9993;</span><span class="txt">Support<small>Live chat and tickets</small></span></a>
     <a class="action a-claim {% if claimable %}pulse{% endif %}" href="{% url 'client_offers' %}"><span class="ico">&#9733;</span><span class="txt">Claim{% if claimable %} ({{ claimable }}){% endif %}<small>{% if claimable %}Bonus waiting for you{% else %}Offers and bonuses{% endif %}</small></span></a>
     <a class="action secondary" href="{% url 'client_summary' %}"><span class="ico">&#8721;</span><span class="txt">Summary<small>P/L and history</small></span></a>
-    <a class="action secondary" href="{% url 'client_partner' %}"><span class="ico">&#9776;</span><span class="txt">Partner<small>Refer and earn</small></span></a>
   </aside>
 
   <section class="main-col">

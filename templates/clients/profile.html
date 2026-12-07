@@ -25,8 +25,6 @@
       <tr><th>Your account manager</th><td>{% if client.owner %}{{ client.owner.get_full_name|default:client.owner.username }}{% if client.owner.email %} ({{ client.owner.email }}){% endif %}{% else %}not assigned yet{% endif %}</td></tr>
       <tr><th>Live accounts</th><td>{{ live_count }}</td></tr>
       <tr><th>Demo accounts</th><td>{{ demo_count }}</td></tr>
-      <tr><th>Partner programme</th><td>{% if client.ib %}{{ client.ib.get_status_display }} (code {{ client.ib.code }}){% else %}<a href="{% url 'client_partner' %}">join</a>{% endif %}</td></tr>
-      {% if client.referred_by %}<tr><th>Referred by partner</th><td>{{ client.referred_by.code }}</td></tr>{% endif %}
       <tr><th>Client since</th><td>{{ client.created_at|date:"j M Y" }}</td></tr>
     </table>
     <p class="muted small">Change your login password from the <a href="{% url 'password_change' %}">password page</a>.</p>

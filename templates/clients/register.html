@@ -7,7 +7,6 @@
     <h1>Open your account</h1>
     <p>Takes two minutes. No deposit needed to start. Verify your identity when you are ready for a live account; a demo account is available right away.</p>
     <ol class="auth-points"><li>Fill in your details</li><li>Verify your identity (KYC)</li><li>Open a live account and fund it</li></ol>
-    {% if ref %}<div class="msg">Partner code <strong>{{ ref }}</strong> will be linked to your account.</div>{% endif %}
     <div class="auth-stats"><div><b>2 min</b><span>To open an account</span></div><div><b>Demo</b><span>Available right away</span></div><div><b>MT5</b><span>Desktop, web and mobile</span></div></div>
   </div>
   <div class="card auth-card">
@@ -20,14 +19,14 @@
       <div class="two phone"><label>Country code {{ form.dial_code }}</label><label>Mobile number {{ form.phone }}{{ form.phone.errors }}</label></div>
       <div class="two"><label>Country of residence {{ form.country }}{{ form.country.errors }}</label><label>Date of birth {{ form.date_of_birth }}{{ form.date_of_birth.errors }}</label></div>
       <div class="two"><label>Password {{ form.password1 }}{{ form.password1.errors }}</label><label>Confirm password {{ form.password2 }}{{ form.password2.errors }}</label></div>
-      <div class="two"><label>Partner / referral code (optional) {{ form.referral_code }}</label><label>Preferred contact {{ form.preferred_channel }}</label></div>
+      <label>Preferred contact {{ form.preferred_channel }}</label>
       <label class="check">{{ form.accept_terms }} <span>I have read and accept the <a href="{% url 'legal_page' 'terms' %}" target="_blank" rel="noopener">client agreement</a>, <a href="{% url 'legal_page' 'risk' %}" target="_blank" rel="noopener">risk disclosure</a> and <a href="{% url 'legal_page' 'privacy' %}" target="_blank" rel="noopener">privacy policy</a></span></label>{{ form.accept_terms.errors }}
       <label class="check">{{ form.consent_email }} {{ form.consent_email.label }}</label>
       <label class="check">{{ form.consent_whatsapp }} {{ form.consent_whatsapp.label }}</label>
       <label class="check">{{ form.consent_call }} {{ form.consent_call.label }}</label>
       <button class="primary wide">Create my account</button>
     </form>
-    <div class="auth-foot"><span>Already registered? <a href="{% url 'login' %}">Log in</a>.</span><span class="secure-note">&#128274; Your data is stored encrypted</span></div>
+    <div class="auth-foot"><span>Already registered? <a href="{% url 'login' %}">Log in</a>.</span></div>
   </div>
 </div>
 {% endblock %}

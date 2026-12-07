@@ -3,7 +3,11 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
-    path("client/partner/", views.partner, name="client_partner"),
+    # the partner area: its own links, separate from the client area
+    path("partner/", views.partner, name="partner_home"),
+    path("partner/login/", views.PartnerLogin.as_view(), name="partner_login"),
+    path("partner/join/", views.partner_join, name="partner_join"),
+    path("partner/password/", views.PartnerPassword.as_view(), name="partner_password"),
     path("ib/", views.ib_list, name="staff_ibs"),
     path("ib/<int:pk>/", views.ib_detail, name="staff_ib_detail"),
     path("ib/proof/<int:pk>/", views.proof_file, name="staff_ib_proof"),

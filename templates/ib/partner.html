@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}Partner programme{% endblock %}
+{% block title %}Partner area{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>Partner (IB) programme</h1><p class="muted">Refer traders with your personal link and earn on their trading and deposits, paid into your MT5 account.</p></div>
+<div class="page-head"><div><h1>Partner (IB) programme</h1><p class="muted">Refer traders with your personal link and earn on their trading and deposits.</p></div>
 {% if ib and ib.status == 'active' %}<div><form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="request_payout"><button class="btn primary" {% if pending <= 0 or ib.payout_requested_at %}disabled{% endif %}>{% if ib.payout_requested_at %}Payout requested{% else %}Request payout{% endif %}</button></form></div>{% endif %}</div>
 {% if not ib %}
 <div class="cols">
@@ -16,7 +16,7 @@
       <label>Tell us about your audience (optional) <input type="text" name="notes"></label>
       <button class="primary">Send application</button></form></div>
   <div class="card"><h2>How it works</h2>
-    <ol class="steps"><li><b>Apply</b> with screenshots as proof, and we review them.</li><li><b>Share</b> your personal link. Everyone who registers through it is yours.</li><li><b>Earn</b> per lot they trade, a share of their deposits and, on some plans, a fixed amount per funded client.</li><li><b>Get paid</b> into your MT5 account automatically or on request.</li></ol></div>
+    <ol class="steps"><li><b>Apply</b> with screenshots as proof, and we review them.</li><li><b>Share</b> your personal link. Everyone who registers through it is yours.</li><li><b>Earn</b> per lot they trade, a share of their deposits and, on some plans, a fixed amount per funded client.</li><li><b>Get paid</b> into your CRM wallet or MT5 account, automatically or on request.</li></ol></div>
 </div>
 {% else %}
 {% if ib.status == 'rejected' %}<div class="msg error">Your application was not accepted{% if ib.reject_reason %}: {{ ib.reject_reason }}{% endif %}. You can add better proof below and it will be checked again.</div>{% endif %}
@@ -34,9 +34,10 @@
     {% if ib.status == 'active' %}<div class="copy-row"><input type="text" id="reflink" value="{{ link }}" readonly><button type="button" class="btn" onclick="navigator.clipboard.writeText(document.getElementById('reflink').value); this.textContent='Copied';">Copy</button></div>
     <p class="muted small">Code <strong>{{ ib.code }}</strong>. Anyone who registers through this link, or enters your code at signup, is attributed to you.</p>
     {% else %}<p class="muted">Your link activates once we approve the application.</p>{% endif %}
+    {% if sub_link and ib.status == 'active' %}<h3>Link for partners you bring</h3><div class="copy-row"><input type="text" value="{{ sub_link }}" readonly aria-label="Link for sub-partners"></div>{% endif %}
     <h3>Payout account</h3>
     <form method="post" class="filters">{% csrf_token %}<input type="hidden" name="action" value="payout_account"><select name="account_id">{% for a in live_accounts %}<option value="{{ a.pk }}" {% if ib.payout_account_id == a.pk %}selected{% endif %}>{{ a.login }}</option>{% endfor %}</select><button>Save</button></form>
-    {% if not live_accounts %}<p class="muted small">Open a live account first; commissions are paid into it.</p>{% endif %}
+    {% if not live_accounts %}<p class="muted small">Earnings go to your CRM wallet unless you choose MT5 on the Wallet page. To be paid into MT5 you need a live account.</p>{% endif %}
   </div>
   <div class="card"><h2>How you earn{% if ib.plan %} <span class="muted small">({{ ib.plan.name }} plan)</span>{% endif %}</h2>
     {% if ib.plan %}{% if ib.plan.description %}<p class="muted">{{ ib.plan.description }}</p>{% endif %}

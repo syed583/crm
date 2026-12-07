@@ -60,7 +60,7 @@ class IBSpreadTests(TestCase):
         option = IBSpreadOption.objects.get()
         # the partner picks the spread on their partner page and sees their link
         self.client.force_login(self.partner.user)
-        r = self.client.post(reverse("client_partner"), {"action": "spread", "spread": option.pk}, follow=True)
+        r = self.client.post(reverse("partner_home"), {"action": "spread", "spread": option.pk}, follow=True)
         self.assertContains(r, "Spread saved")
         self.assertContains(r, f"?ref={self.ib.code}")
         self.client.logout()
@@ -86,7 +86,7 @@ class IBSpreadTests(TestCase):
         got = {c.kind: c.amount for c in IBCommission.objects.filter(ib=self.ib, source_client=noah)}
         self.assertEqual(got, {"spread": Decimal("21.00"), "lot": Decimal("6.00")})
         self.client.force_login(self.partner.user)
-        r = self.client.get(reverse("client_partner"))
+        r = self.client.get(reverse("partner_home"))
         self.assertContains(r, "Noah")
         self.assertContains(r, "Spread share")
 

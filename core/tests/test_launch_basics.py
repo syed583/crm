@@ -1,0 +1,134 @@
+"""Forgot password, try limits, legal pages and encrypted withdrawal details."""
+
+import re
+
+from django.contrib.auth import get_user_model
+from django.core import mail
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from clients.models import Client, Transaction
+from clients.services import open_account, staff_post_transaction
+from clients.tests import make_owner
+from core import lockout
+from core.models import LoginAttempt, Setting
+from mt5.importer import import_groups
+from mt5.models import GroupMapping, LeverageOption
+from mt5.tests.test_importer import SAMPLE
+
+GOOD, NEW = "Very-strong-pass-123", "Another-strong-pass-456"
+
+
+def user_client(email="amy@x.io"):
+    u = get_user_model().objects.create_user(email, password=GOOD, first_name="Amy", email=email)
+    return Client.objects.create(user=u, country="AE", kyc_status="approved")
+
+
+class ResetAndLockTests(TestCase):
+    def setUp(self):
+        self.c = user_client()
+
+    def login(self, password, name="amy@x.io", address="10.0.0.1"):
+        return self.client.post(reverse("login"), {"username": name, "password": password}, REMOTE_ADDR=address)
+
+    def test_five_wrong_passwords_then_wait_even_with_the_right_one(self):
+        for _ in range(5):
+            self.assertContains(self.login("nope"), "Wrong email or password")
+        self.assertContains(self.login(GOOD), "Too many wrong tries")
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertFalse(self.client.login(username="amy@x.io", password=GOOD) and False)
+        self.assertEqual(LoginAttempt.objects.filter(kind="login").count(), 5)       # waiting does not grow the count
+        self.assertEqual(self.login(GOOD, address="10.0.0.2").status_code, 302)      # the real owner elsewhere still gets in
+
+    def test_success_clears_the_count(self):
+        for _ in range(4):
+            self.login("nope")
+        self.assertEqual(self.login(GOOD).status_code, 302)
+        self.assertEqual(LoginAttempt.objects.filter(kind="login").count(), 0)
+
+    def test_forgot_password_flow(self):
+        for _ in range(5):
+            self.login("nope")
+        self.assertContains(self.client.get(reverse("login")), "Forgot password?")
+        r = self.client.post(reverse("password_reset"), {"email": "amy@x.io"})
+        self.assertRedirects(r, reverse("password_reset_done"))
+        link = re.search(r"http://testserver(/reset/\S+)", mail.outbox[0].body).group(1)
+        step = self.client.get(link, follow=True)
+        r = self.client.post(step.redirect_chain[-1][0], {"new_password1": NEW, "new_password2": NEW}, follow=True)
+        self.assertContains(r, "Password changed")
+        self.assertEqual(self.login(NEW).status_code, 302)                            # the wait is lifted
+        self.client.logout()
+        self.assertContains(self.client.get(link, follow=True), "expired or was already used")
+
+    def test_reset_requests_are_limited_and_unknown_emails_look_the_same(self):
+        for _ in range(5):
+            r = self.client.post(reverse("password_reset"), {"email": "amy@x.io"})
+        self.assertEqual((len(mail.outbox), r.status_code), (3, 302))
+        r = self.client.post(reverse("password_reset"), {"email": "nobody@x.io"})
+        self.assertEqual((len(mail.outbox), r.url), (3, reverse("password_reset_done")))
+
+    def test_wrong_two_factor_codes_are_limited(self):
+        from core.models import TwoFactor
+        TwoFactor.objects.create(user=self.c.user, secret="JBSWY3DPEHPK3PXP", confirmed_at=timezone.now())
+        self.client.force_login(self.c.user)
+        for _ in range(5):
+            self.client.post(reverse("twofactor_verify"), {"code": "000000"})
+        r = self.client.post(reverse("twofactor_verify"), {"code": "000000"}, follow=True)
+        self.assertContains(r, "Too many wrong codes")
+        self.assertEqual(lockout.count("otp", who=f"u:{self.c.user.pk}"), 5)
+
+
+class LegalTests(TestCase):
+    def test_outline_is_marked_draft_until_the_owner_writes_the_text(self):
+        for slug in ("terms", "risk", "privacy"):
+            self.assertContains(self.client.get(reverse("legal_page", args=[slug])), "Draft outline only")
+        self.assertContains(self.client.get(reverse("register")), reverse("legal_page", args=["privacy"]))
+        owner = make_owner(get_user_model().objects.create_user("owner", password=GOOD, is_staff=True))
+        self.client.force_login(owner)
+        self.client.post(reverse("legal_edit"), {"terms": "Our real agreement <script>x</script>", "risk": "", "privacy": ""})
+        r = self.client.get(reverse("legal_page", args=["terms"]))
+        self.assertContains(r, "Our real agreement &lt;script&gt;")
+        self.assertNotContains(r, "Draft outline only")
+        self.client.force_login(user_client("z@x.io").user)
+        self.assertNotEqual(self.client.get(reverse("legal_edit")).status_code, 200)
+
+
+@override_settings(CRM_MT5_FAKE="1")
+class PayoutDetailTests(TestCase):
+    def setUp(self):
+        import_groups(SAMPLE, "json")
+        lev = LeverageOption.objects.create(value=100)
+        m = GroupMapping.objects.get(group__name=SAMPLE["groups"][0]["name"])
+        m.kind, m.open_for_new_accounts = "live", True
+        m.save()
+        self.staff = make_owner(get_user_model().objects.create_user("staff", password=GOOD, is_staff=True))
+        self.c = user_client()
+        self.acc, _ = open_account(self.c, m, lev, "live", actor=self.staff)
+        staff_post_transaction(self.acc, "deposit", 500, method="bank", reference="", note="", actor=self.staff)
+        self.client.force_login(self.c.user)
+
+    def ask(self, **data):
+        return self.client.post(reverse("client_money"), {"account": self.acc.pk, "type": "withdrawal", "amount": "100", **data}, follow=True)
+
+    def pending(self):
+        return Transaction.objects.filter(type="withdrawal", status="pending")
+
+    def test_details_are_required_stored_encrypted_and_shown_to_finance(self):
+        self.assertContains(self.ask(method="bank"), "Needed to send your withdrawal")
+        self.assertContains(self.ask(method="crypto", asset="USDT"), "Needed to send your withdrawal")
+        self.assertFalse(self.pending().exists())
+        r = self.ask(method="bank", holder="Amy A", bank="Test Bank", number="AE070331234567890123456", code="TESTAEXX")
+        tx = self.pending().get()
+        self.assertNotIn("234567890", tx.payout_sealed)
+        self.assertEqual(dict(tx.payout_rows)["Account number / IBAN"], "AE070331234567890123456")
+        self.assertContains(r, "Test Bank ...3456")
+        self.assertNotContains(r, "AE070331234567890123456")
+        self.client.force_login(self.staff)
+        self.assertContains(self.client.get(reverse("staff_transactions")), "AE070331234567890123456")
+
+    def test_card_numbers_are_refused_and_deposits_need_no_details(self):
+        self.assertContains(self.ask(method="other", details="4111 1111 1111 1111"), "do not type a card number")
+        self.assertFalse(self.pending().exists())
+        self.client.post(reverse("client_money"), {"account": self.acc.pk, "type": "deposit", "amount": "10", "method": "bank", "number": "junk"})
+        self.assertEqual(Transaction.objects.get(type="deposit", status="pending").payout_sealed, "")

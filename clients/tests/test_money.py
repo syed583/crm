@@ -53,13 +53,13 @@ class MoneyTests(TestCase):
 
     def test_withdrawal_limited_to_balance_and_pending(self):
         staff_post_transaction(self.account, "deposit", Decimal("100"), method="internal", reference="", note="", actor=self.staff)
-        r = self.client.post(reverse("client_money"), {"account": self.account.pk, "type": "withdrawal", "amount": "150",
+        r = self.client.post(reverse("client_money"), {"account": self.account.pk, "type": "withdrawal", "amount": "150", "holder": "A Client", "bank": "Test Bank", "number": "AE070331234567890123456",
                                                        "method": "bank"}, follow=True)
         self.assertContains(r, "Only 100.00 USD is available")
-        r = self.client.post(reverse("client_money"), {"account": self.account.pk, "type": "withdrawal", "amount": "60",
+        r = self.client.post(reverse("client_money"), {"account": self.account.pk, "type": "withdrawal", "amount": "60", "holder": "A Client", "bank": "Test Bank", "number": "AE070331234567890123456",
                                                        "method": "bank"}, follow=True)
         self.assertContains(r, "Withdrawal request of 60.00 USD received")
-        r = self.client.post(reverse("client_money"), {"account": self.account.pk, "type": "withdrawal", "amount": "50",
+        r = self.client.post(reverse("client_money"), {"account": self.account.pk, "type": "withdrawal", "amount": "50", "holder": "A Client", "bank": "Test Bank", "number": "AE070331234567890123456",
                                                        "method": "bank"}, follow=True)
         self.assertContains(r, "Only 40.00 USD is available")
         # staff rejects the first, then the client can withdraw again
@@ -72,7 +72,7 @@ class MoneyTests(TestCase):
     def test_withdrawal_needs_kyc(self):
         self.client_obj.kyc_status = Client.KYC.PENDING
         self.client_obj.save()
-        r = self.client.post(reverse("client_money"), {"account": self.account.pk, "type": "withdrawal", "amount": "10",
+        r = self.client.post(reverse("client_money"), {"account": self.account.pk, "type": "withdrawal", "amount": "10", "holder": "A Client", "bank": "Test Bank", "number": "AE070331234567890123456",
                                                        "method": "bank"}, follow=True)
         self.assertContains(r, "Withdrawals need approved KYC")
 

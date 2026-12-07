@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Password changed - {{ brand.company_name }}{% endblock %}
+{% block content %}
+<div class="card auth-card narrow-card">
+  <h2>Password changed</h2>
+  <p class="lead">You can log in with your new password now.</p>
+  <p><a class="btn primary" href="{% url 'login' %}">Log in</a></p>
+</div>
+{% endblock %}

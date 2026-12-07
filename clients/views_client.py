@@ -33,6 +33,8 @@ def register(request):
     form = RegisterForm(request.POST or None, initial={"referral_code": ref})
     if request.method == "POST" and form.is_valid():
         user = form.save()
+        user.client.terms_accepted_at = timezone.now()
+        user.client.save(update_fields=["terms_accepted_at"])
         log("client_registered", actor=user, client=user.client, request=request, detail="terms accepted at signup")
         ref = (form.cleaned_data.get("referral_code") or ref or "").strip().upper()
         if ref:
@@ -235,7 +237,7 @@ def money(request):
         d = form.cleaned_data
         try:
             tx = request_transaction(client, d["account"], d["type"], Decimal(d["amount"]), method=d["method"],
-                                     reference=d["reference"], note=d["note"], promo_code=d.get("promo_code", ""), actor=request.user, request=request)
+                                     reference=d["reference"], note=d["note"], promo_code=d.get("promo_code", ""), payout=d.get("payout"), actor=request.user, request=request)
         except (AccountRuleError, ManagerServiceError) as exc:
             messages.error(request, str(exc))
         else:

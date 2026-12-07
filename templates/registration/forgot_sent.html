@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Check your email - {{ brand.company_name }}{% endblock %}
+{% block content %}
+<div class="card auth-card narrow-card">
+  <h2>Check your email</h2>
+  <p class="lead">If an account uses that email, a link is on its way. It works for one hour. Look in your spam folder too.</p>
+  <p><a class="btn" href="{% url 'login' %}">Back to log in</a></p>
+</div>
+{% endblock %}

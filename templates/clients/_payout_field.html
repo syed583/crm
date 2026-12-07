@@ -1,0 +1,1 @@
+<label>{{ f.label }}<input type="text" name="{{ f.html_name }}" value="{{ f.value|default:'' }}" maxlength="{{ f.field.max_length }}" autocomplete="off">{% for e in f.errors %}<span class="bad small">{{ e }}</span>{% endfor %}</label>

@@ -18,7 +18,7 @@
     <td><a href="{% url 'staff_client_detail' t.client.pk %}">{{ t.client }}</a><br><span class="muted small">KYC {{ t.client.get_kyc_status_display|lower }}</span></td>
     <td><a href="{% url 'staff_account_detail' t.account.pk %}">{{ t.account.login }}</a><br><span class="muted small">bal {{ t.account.last_balance|floatformat:2|default:"?" }}</span></td>
     <td>{{ t.get_type_display }}</td><td class="r"><strong>{{ t.signed_amount|floatformat:2 }}</strong> {{ t.currency }}</td>
-    <td>{{ t.get_method_display }}<br><span class="muted small">{{ t.reference }}</span></td>
+    <td>{{ t.get_method_display }}<br><span class="muted small">{{ t.reference }}</span>{% if t.payout_sealed and can_money %}<details class="payout-view"><summary class="small">Pay to</summary>{% for label, value in t.payout_rows %}<div class="small"><span class="muted">{{ label }}:</span> <strong>{{ value }}</strong></div>{% endfor %}</details>{% endif %}</td>
     <td><span class="tag {% if t.status == 'completed' %}ok-tag{% elif t.status == 'pending' %}warn{% else %}bad{% endif %}">{{ t.get_status_display }}</span></td>
     <td>{{ t.mt5_deal|default:"-" }}</td>
     <td class="muted small">{{ t.client_note }} {{ t.staff_note }} <span class="bad">{{ t.mt5_error }}</span></td>

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Choose a new password - {{ brand.company_name }}{% endblock %}
+{% block content %}
+<div class="card auth-card narrow-card">
+  <h2>Choose a new password</h2>
+  {% if validlink %}<form method="post" class="stack">{% csrf_token %}
+  <label>New password {{ form.new_password1 }}{{ form.new_password1.errors }}</label>
+  <label>Type it again {{ form.new_password2 }}{{ form.new_password2.errors }}</label>
+  <button class="primary wide">Save password</button></form>
+  {% else %}<p class="lead">This link has expired or was already used.</p><p><a class="btn" href="{% url 'password_reset' %}">Ask for a new link</a></p>{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Forgot your password? - {{ brand.company_name }}{% endblock %}
+{% block content %}
+<div class="card auth-card narrow-card">
+  <h2>Forgot your password?</h2>
+  <p class="lead">Enter the email you log in with. We will send a link to choose a new password.</p>
+  <form method="post" class="stack">{% csrf_token %}<label>Email <input type="email" name="email" required autofocus></label>{{ form.email.errors }}
+  <button class="primary wide">Send the link</button></form>
+  <p class="small"><a href="{% url 'login' %}">Back to log in</a></p>
+</div>
+{% endblock %}

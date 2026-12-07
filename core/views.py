@@ -51,13 +51,20 @@ def twofactor_verify(request):
     if tf is None or not tf.enabled:
         return redirect("twofactor_setup")
     if request.method == "POST":
+        from . import lockout
+        who = f"u:{request.user.pk}"
+        if lockout.count("otp", who=who) >= lockout.OTP_TRIES:
+            messages.error(request, "Too many wrong codes. Please wait 15 minutes.")
+            return redirect("twofactor_verify")
         counter = totp.verify(tf.secret, request.POST.get("code", ""), last_counter=tf.last_used_counter)
         if counter is None:
+            lockout.record("otp", who, lockout.address_of(request))
             log("twofactor_failed", actor=request.user, request=request)
             messages.error(request, "Wrong or already used code.")
         else:
             tf.last_used_counter = counter
             tf.save(update_fields=["last_used_counter"])
+            lockout.clear(who, kinds=("otp",))
             request.session["otp_verified"] = True
             return redirect(request.session.pop("otp_next", None) or "post_login")
     return render(request, "core/twofactor_verify.html")

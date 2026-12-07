@@ -42,6 +42,7 @@ class Client(models.Model):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     kyc_reject_reason = models.CharField(max_length=255, blank=True)
     biometric_consent_at = models.DateTimeField(null=True, blank=True)
+    terms_accepted_at = models.DateTimeField(null=True, blank=True)
     class RewardTo(models.TextChoices):
         WALLET = "wallet", "My CRM wallet"
         MT5 = "mt5", "Straight to my MT5 account"
@@ -218,6 +219,7 @@ class Transaction(models.Model):
     method = models.CharField(max_length=10, choices=Method.choices, default=Method.BANK)
     reference = models.CharField(max_length=120, blank=True, help_text="Bank / payment reference")
     promo_code = models.CharField(max_length=30, blank=True, help_text="Promo code the client entered with the deposit")
+    payout_sealed = models.TextField(blank=True, help_text="Encrypted bank or wallet details for a withdrawal")
     client_note = models.CharField(max_length=255, blank=True)
     staff_note = models.CharField(max_length=255, blank=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
@@ -234,6 +236,24 @@ class Transaction(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_type_display()} {self.amount} {self.currency} on {self.account_id} ({self.status})"
+
+    PAYOUT_LABELS = {"holder": "Account holder", "bank": "Bank", "number": "Account number / IBAN", "code": "SWIFT / IFSC",
+                     "asset": "Coin", "network": "Network", "address": "Wallet address", "details": "Details", "unreadable": "Problem"}
+
+    @property
+    def payout_rows(self) -> list[tuple[str, str]]:
+        """Where to send the money, for the finance team."""
+        from core.crypto import unseal
+        return [(self.PAYOUT_LABELS.get(k, k), v) for k, v in unseal(self.payout_sealed).items()]
+
+    @property
+    def payout_hint(self) -> str:
+        """A shortened form safe to show back to the client."""
+        from core.crypto import unseal
+        data = unseal(self.payout_sealed)
+        value = data.get("number") or data.get("address") or ""
+        name = data.get("bank") or data.get("network") or ""
+        return f"{name} ...{value[-4:]}" if value else name
 
     @property
     def signed_amount(self) -> float:

@@ -92,7 +92,7 @@
     <div class="messages">{% for m in messages %}<div class="msg {{ m.tags }}">{{ m }}</div>{% endfor %}</div>
   {% endif %}
   {% block content %}{% endblock %}
-  <footer>{{ brand.company_name }} &middot; Groups are read from the MT5 server and never typed in. Credentials live only in the server environment.</footer>
+  <footer>{{ brand.company_name }} &middot; <a href="{% url 'legal_page' 'terms' %}">Client agreement</a> &middot; <a href="{% url 'legal_page' 'risk' %}">Risk disclosure</a> &middot; <a href="{% url 'legal_page' 'privacy' %}">Privacy policy</a></footer>
 </main>
 <script>
 /* "Are you sure?" shown inside the page: some embedded browsers answer the built-in pop-up with No without showing it. */

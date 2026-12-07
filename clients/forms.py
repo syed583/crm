@@ -151,6 +151,14 @@ class ClientFilterForm(forms.Form):
     kyc = forms.ChoiceField(required=False, choices=[("", "Any KYC status")] + list(Client.KYC.choices))
 
 
+def _looks_like_card(value: str) -> bool:
+    digits = value.replace(" ", "").replace("-", "")
+    if not (digits.isdigit() and 13 <= len(digits) <= 19):
+        return False
+    total = sum(sum(divmod(int(d) * (2 if i % 2 else 1), 10)) for i, d in enumerate(reversed(digits)))
+    return total % 10 == 0
+
+
 class RequestTransactionForm(forms.Form):
     account = forms.ModelChoiceField(queryset=TradingAccount.objects.none(), empty_label=None)
     type = forms.ChoiceField(choices=[("deposit", "Deposit"), ("withdrawal", "Withdrawal")])
@@ -159,6 +167,35 @@ class RequestTransactionForm(forms.Form):
     reference = forms.CharField(max_length=120, required=False, help_text="Bank or payment reference, if you have one")
     note = forms.CharField(max_length=255, required=False, widget=forms.TextInput(attrs={"placeholder": "optional note"}))
     promo_code = forms.CharField(max_length=30, required=False)
+    # where a withdrawal is paid; card numbers are never collected
+    holder = forms.CharField(max_length=120, required=False, label="Account holder name")
+    bank = forms.CharField(max_length=120, required=False, label="Bank name")
+    number = forms.CharField(max_length=60, required=False, label="Account number or IBAN")
+    code = forms.CharField(max_length=20, required=False, label="SWIFT or IFSC code")
+    asset = forms.CharField(max_length=20, required=False, label="Coin, e.g. USDT")
+    network = forms.CharField(max_length=30, required=False, label="Network, e.g. TRC20")
+    address = forms.CharField(max_length=120, required=False, label="Wallet address")
+    details = forms.CharField(max_length=200, required=False, label="How should we pay you?")
+
+    PAYOUT_FIELDS = {"bank": (("holder", "bank", "number"), ("code",)), "crypto": (("asset", "network", "address"), ()),
+                     "card": ((), ()), "other": (("details",), ())}
+
+    def clean(self):
+        data = super().clean()
+        data["payout"] = {}
+        if data.get("type") != "withdrawal":
+            return data
+        required, optional = self.PAYOUT_FIELDS.get(data.get("method"), ((), ()))
+        for name in required:
+            if not (data.get(name) or "").strip():
+                self.add_error(name, "Needed to send your withdrawal.")
+        for name in (*required, *optional):
+            value = (data.get(name) or "").strip()
+            if name != "number" and _looks_like_card(value):
+                self.add_error(name, "Please do not type a card number here.")
+            elif value:
+                data["payout"][name] = value
+        return data
 
     def __init__(self, *args, client, **kwargs):
         super().__init__(*args, **kwargs)

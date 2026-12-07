@@ -67,6 +67,15 @@
         </div>
       </div>
 
+      <fieldset class="payout" id="payout" {% if initial_type != 'withdrawal' %}hidden{% endif %}>
+        <legend>Where should we send it?</legend>
+        <div class="payout-fields" data-method="bank">{% include "clients/_payout_field.html" with f=form.holder %}{% include "clients/_payout_field.html" with f=form.bank %}{% include "clients/_payout_field.html" with f=form.number %}{% include "clients/_payout_field.html" with f=form.code %}</div>
+        <div class="payout-fields" data-method="crypto">{% include "clients/_payout_field.html" with f=form.asset %}{% include "clients/_payout_field.html" with f=form.network %}{% include "clients/_payout_field.html" with f=form.address %}</div>
+        <div class="payout-fields" data-method="card"><p class="muted small">Card withdrawals go back to the card you deposited with. Never type your card number here.</p></div>
+        <div class="payout-fields" data-method="other">{% include "clients/_payout_field.html" with f=form.details %}</div>
+        <p class="muted small">Check these carefully. They are stored encrypted and only our finance team can read them.</p>
+      </fieldset>
+
       <div class="money-rule" id="rule-deposit">Deposits are credited to your MT5 account as soon as our finance team confirms the payment. Bonus offers you have claimed are added automatically.</div>
       <div class="money-rule warn" id="rule-withdraw" hidden>
         {% if client.kyc_status == 'approved' %}Withdrawals need a free balance on the account: open positions and credit are not withdrawable. Money goes back to the method you deposited with.
@@ -113,7 +122,7 @@
       <td><span class="dir {% if t.type == 'withdrawal' or t.type == 'credit_out' %}out{% else %}in{% endif %}">{% if t.type == 'withdrawal' or t.type == 'credit_out' %}&#8593;{% else %}&#8595;{% endif %}</span> {{ t.get_type_display }}</td>
       <td class="r num {% if t.signed_amount < 0 %}bad{% else %}ok{% endif %}">{{ t.signed_amount|floatformat:2 }} {{ t.currency }}</td><td>{{ t.get_method_display }}</td>
       <td><span class="tag {% if t.status == 'completed' %}ok-tag{% elif t.status == 'pending' %}warn{% else %}bad{% endif %}">{{ t.get_status_display }}</span></td>
-      <td class="muted small">{{ t.staff_note|default:t.client_note }}</td></tr>{% endfor %}
+      <td class="muted small">{{ t.staff_note|default:t.client_note }}{% if t.payout_hint %}<br>to {{ t.payout_hint }}{% endif %}</td></tr>{% endfor %}
   </table></div>
   {% else %}<p class="empty">No transactions yet. Your first deposit will appear here.</p>{% endif %}
 </div>
@@ -129,10 +138,18 @@
     title.textContent = t === 'withdrawal' ? 'Withdraw funds' : 'Deposit funds';
     submit.textContent = t === 'withdrawal' ? 'Request withdrawal' : 'Confirm deposit';
     ruleD.hidden = t === 'withdrawal'; ruleW.hidden = t !== 'withdrawal';
+    showPayout();
+  }
+  function showPayout(){
+    var box = document.getElementById('payout'); if (!box) return;
+    box.hidden = typeInput.value !== 'withdrawal';
+    var m = (document.querySelector('.method-grid input:checked') || {}).value || 'bank';
+    box.querySelectorAll('.payout-fields').forEach(function(d){ d.hidden = d.dataset.method !== m; });
   }
   document.querySelectorAll('.seg-btn').forEach(function(b){ b.addEventListener('click', function(){ setType(b.dataset.type); history.replaceState(null, '', b.dataset.type === 'withdrawal' ? '#withdraw' : '#deposit'); }); });
   function fromHash(){ if (location.hash === '#withdraw') setType('withdrawal'); else if (location.hash === '#deposit') setType('deposit'); }
-  fromHash(); window.addEventListener('hashchange', fromHash);
+  fromHash(); window.addEventListener('hashchange', fromHash); showPayout();
+  document.querySelectorAll('.method-grid input').forEach(function(r){ r.addEventListener('change', showPayout); });
   var amount = document.getElementById('money-amount');
   document.querySelectorAll('.chip[data-amt]').forEach(function(c){ c.addEventListener('click', function(){ amount.value = c.dataset.amt; amount.focus(); }); });
   function selectedBalance(){ var p = document.querySelector('.acct-pick .pick.selected .pick-bal'); return p ? parseFloat(p.textContent.replace(/,/g, '')) || 0 : 0; }

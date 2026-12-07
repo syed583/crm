@@ -12,12 +12,13 @@
   <div class="card auth-card">
     <h2>Log in to your account</h2>
     <p class="lead">Welcome back. Enter your email and password to continue.</p>
-    {% if form.errors %}<div class="msg error">Wrong email or password.</div>{% endif %}
+    {% if form.errors %}<div class="msg error">{% for e in form.non_field_errors.as_data %}{% if e.code == "locked" %}{{ e.message }}{% else %}Wrong email or password.{% endif %}{% empty %}Wrong email or password.{% endfor %}</div>{% endif %}
     <form method="post" class="stack">{% csrf_token %}
       <label>Email or username <input type="text" name="username" autocomplete="username" required autofocus></label>
       <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
       <input type="hidden" name="next" value="{{ next }}">
       <button class="primary wide">Log in</button>
+      <p class="small" style="text-align:right;margin:8px 0 0"><a href="{% url 'password_reset' %}">Forgot password?</a></p>
     </form>
     <div class="auth-foot"><span>New here? <a href="{% url 'register' %}">Open an account</a>.</span><span class="secure-note">&#128274; Encrypted connection, optional 2FA</span></div>
   </div>

@@ -155,8 +155,9 @@ CLIENT_ALLOWED_TYPES = (Transaction.Type.DEPOSIT, Transaction.Type.WITHDRAWAL)
 
 
 def request_transaction(client: Client, account: TradingAccount, type_: str, amount: Decimal, *, method: str,
-                        reference: str = "", note: str = "", promo_code: str = "", actor, request=None) -> Transaction:
+                        reference: str = "", note: str = "", promo_code: str = "", payout: dict | None = None, actor, request=None) -> Transaction:
     """A client asks for a deposit or withdrawal. Nothing moves until staff approve."""
+    from core.crypto import seal
     if account.client_id != client.pk:
         raise AccountRuleError("That account does not belong to this client.")
     if account.kind != TradingAccount.Kind.LIVE:
@@ -178,7 +179,7 @@ def request_transaction(client: Client, account: TradingAccount, type_: str, amo
         if amount + pending > available:
             raise AccountRuleError(f"Only {available - pending:.2f} {account.currency} is available to withdraw.")
     tx = Transaction.objects.create(client=client, account=account, type=type_, amount=amount, currency=account.currency,
-                                    method=method, reference=reference[:120], promo_code=(promo_code or '').strip()[:30], client_note=note[:255], requested_by=actor)
+                                    method=method, reference=reference[:120], promo_code=(promo_code or '').strip()[:30], payout_sealed=seal(payout or {}), client_note=note[:255], requested_by=actor)
     log(f"{type_}_requested", actor=actor, client=client, account=account, request=request,
         detail=f"{amount} {account.currency} via {method} {reference}".strip())
     return tx

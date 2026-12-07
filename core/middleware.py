@@ -9,7 +9,8 @@ from django.http import HttpResponseForbidden
 from django.shortcuts import redirect
 from django.urls import reverse
 
-EXEMPT_NAMES = {"login", "logout", "register", "twofactor_verify", "lead_capture_api", "healthz"}
+EXEMPT_NAMES = {"login", "logout", "register", "twofactor_verify", "lead_capture_api", "healthz", "legal_page", "password_reset",
+                "password_reset_done", "password_reset_confirm", "password_reset_complete"}
 
 
 class TwoFactorMiddleware:

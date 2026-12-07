@@ -86,3 +86,17 @@ class Setting(models.Model):
         out = dict(cls.DEFAULTS)
         out.update({r.key: r.value for r in cls.objects.all() if r.value != ""})
         return out
+
+
+class LoginAttempt(models.Model):
+    """A wrong password, wrong two-factor code or password-reset request, counted for a short time."""
+    kind = models.CharField(max_length=6)
+    who = models.CharField(max_length=150)
+    address = models.CharField(max_length=45, blank=True)
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["kind", "who", "at"])]
+
+    def __str__(self) -> str:
+        return f"{self.kind} {self.who} {self.at:%Y-%m-%d %H:%M}"

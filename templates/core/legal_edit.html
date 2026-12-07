@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Agreement and privacy text{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Agreement and privacy text</h1><p class="muted">Paste the wording from your lawyer. While a box is empty, clients see an outline marked as a draft.</p></div></div>
+<form method="post">{% csrf_token %}
+  {% for slug, title, value, outline in docs %}<div class="card form-card"><div class="form-card-head"><h2>{{ title }}</h2><a class="small" href="{% url 'legal_page' slug %}" target="_blank" rel="noopener">View as client</a></div>
+    <textarea name="{{ slug }}" rows="12" style="width:100%" placeholder="{{ outline }}">{{ value }}</textarea></div>{% endfor %}
+  <div class="save-bar"><button class="primary">Save</button></div>
+</form>
+{% endblock %}

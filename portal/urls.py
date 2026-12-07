@@ -1,6 +1,9 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
 
+from core.auth_forms import LimitedPasswordResetForm, LoginForm
+from core.auth_views import PasswordSetView
+
 from . import bookcheck, books, livepnl, reports, summary, views, group_views
 
 urlpatterns = [
@@ -22,6 +25,11 @@ urlpatterns = [
     path("reports/live-pnl/", livepnl.live_pnl, name="live_pnl"),
     path("reports/live-pnl.json", livepnl.live_pnl_json, name="live_pnl_json"),
     path("reports/volume/", reports.volume_by_book, name="volume_by_book"),
-    path("login/", auth_views.LoginView.as_view(template_name="registration/login.html"), name="login"),
+    path("login/", auth_views.LoginView.as_view(template_name="registration/login.html", authentication_form=LoginForm), name="login"),
+    path("forgot-password/", auth_views.PasswordResetView.as_view(template_name="registration/forgot.html", form_class=LimitedPasswordResetForm,
+         email_template_name="registration/reset_email.txt", subject_template_name="registration/reset_subject.txt"), name="password_reset"),
+    path("forgot-password/sent/", auth_views.PasswordResetDoneView.as_view(template_name="registration/forgot_sent.html"), name="password_reset_done"),
+    path("reset/<uidb64>/<token>/", PasswordSetView.as_view(), name="password_reset_confirm"),
+    path("reset/done/", auth_views.PasswordResetCompleteView.as_view(template_name="registration/reset_done.html"), name="password_reset_complete"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
 ]

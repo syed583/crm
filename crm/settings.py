@@ -190,4 +190,5 @@ CRM_REQUIRE_2FA = os.environ.get('CRM_REQUIRE_2FA', '1') == '1' and 'test' not i
 # text scan of uploaded identity documents (built into Windows, runs on this server); off during tests unless a test turns it on
 CRM_OCR_ENABLED = os.environ.get('CRM_OCR_ENABLED', '1') == '1' and 'test' not in sys.argv
 
-AUTHENTICATION_BACKENDS = ['core.backends.EmailOrUsernameBackend', 'django.contrib.auth.backends.ModelBackend']
+AUTHENTICATION_BACKENDS = ['core.lockout.LockoutBackend', 'core.backends.EmailOrUsernameBackend', 'django.contrib.auth.backends.ModelBackend']
+PASSWORD_RESET_TIMEOUT = 3600  # a reset link works for one hour

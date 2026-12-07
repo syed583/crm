@@ -53,7 +53,7 @@ def register(request):
                 c.save(update_fields=["owner"])
         except Exception:
             pass
-        login(request, user)
+        login(request, user, backend="core.backends.EmailOrUsernameBackend")
         messages.success(request, "Welcome. Next step: complete KYC, or open a demo account right away.")
         return redirect("client_home")
     return render(request, "clients/register.html", {"form": form, "ref": ref})

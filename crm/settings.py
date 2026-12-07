@@ -187,4 +187,4 @@ DEFAULT_FROM_EMAIL = os.environ.get('CRM_FROM_EMAIL', 'crm@localhost')
 import sys
 CRM_REQUIRE_2FA = os.environ.get('CRM_REQUIRE_2FA', '1') == '1' and 'test' not in sys.argv
 
-AUTHENTICATION_BACKENDS = ['core.backends.EmailOrUsernameBackend']
+AUTHENTICATION_BACKENDS = ['core.backends.EmailOrUsernameBackend', 'django.contrib.auth.backends.ModelBackend']

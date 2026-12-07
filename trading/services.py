@@ -20,6 +20,12 @@ from .models import Contest, ContestEntry, FeeSettlement, PammFund, PammInvestme
 def join_contest(contest: Contest, client: Client, account: TradingAccount, *, nickname: str = "", request=None) -> ContestEntry:
     if not contest.is_joinable:
         raise AccountRuleError("This competition is not open for joining.")
+    if contest.is_full:
+        raise AccountRuleError("This competition is full.")
+    if contest.kyc_required and not client.kyc_approved:
+        raise AccountRuleError("This competition needs approved KYC.")
+    if contest.one_entry_per_client and ContestEntry.objects.filter(contest=contest, client=client).exists():
+        raise AccountRuleError("You already take part in this competition with another account.")
     if account.client_id != client.pk:
         raise AccountRuleError("That account is not yours.")
     if contest.account_kind != "any" and account.kind != contest.account_kind:
@@ -30,14 +36,22 @@ def join_contest(contest: Contest, client: Client, account: TradingAccount, *, n
         state = svc.account_state(account.login)
     if Decimal(str(state.equity)) < contest.min_equity or state.equity <= 0:
         raise AccountRuleError(f"Equity must be at least {contest.min_equity} to join.")
-    entry = ContestEntry.objects.create(contest=contest, client=client, account=account, nickname=nickname[:40],
-                                        start_equity=state.equity, last_equity=state.equity, last_updated=timezone.now())
+    fee_tx = None
+    start_equity = state.equity
+    if contest.entry_fee > 0:
+        if Decimal(str(state.equity)) - contest.entry_fee < contest.min_equity:
+            raise AccountRuleError(f"Equity must cover the {contest.entry_fee} USD entry fee and still be at least {contest.min_equity}.")
+        fee_tx = staff_post_transaction(account, Transaction.Type.WITHDRAWAL, contest.entry_fee, method="internal", reference=f"contest {contest.pk} entry",
+                                        note=f"Entry fee {contest.name}", actor=client.user, request=request)
+        start_equity = state.equity - float(contest.entry_fee)
+    entry = ContestEntry.objects.create(contest=contest, client=client, account=account, nickname=nickname[:40], entry_fee_tx=fee_tx,
+                                        start_equity=start_equity, last_equity=start_equity, last_updated=timezone.now())
     log("contest_joined", actor=client.user, client=client, account=account, request=request, detail=f"{contest.name} with {account.login}")
     return entry
 
 
 def refresh_contest(contest: Contest) -> int:
-    """Recompute every entry's return: (equity - start - net deposits since joining) / start."""
+    """Recompute every entry: return and profit net of deposits since joining, closed trades, drawdown disqualification, then ranks."""
     n = 0
     try:
         with get_manager_service() as svc:
@@ -45,15 +59,29 @@ def refresh_contest(contest: Contest) -> int:
                 if e.account.backend != svc.backend:
                     continue
                 state = svc.account_state(e.account.login)
-                net_dep = sum((t.signed_amount for t in e.account.transactions.filter(status="completed", requested_at__gte=e.joined_at,
-                                                                                   type__in=["deposit", "withdrawal"])), 0.0)
+                net_dep = sum((float(t.signed_amount) for t in e.account.transactions.filter(status="completed", requested_at__gte=e.joined_at,
+                                                                                          type__in=["deposit", "withdrawal"]).exclude(pk=e.entry_fee_tx_id or 0)), 0.0)
                 e.last_equity = state.equity
-                e.last_return_pct = round(100.0 * (state.equity - e.start_equity - net_dep) / e.start_equity, 2) if e.start_equity else 0.0
+                e.last_profit = round(state.equity - e.start_equity - net_dep, 2)
+                e.last_return_pct = round(100.0 * e.last_profit / e.start_equity, 2) if e.start_equity else 0.0
+                e.trades = sum(1 for d in svc.deals(e.account.login, int(e.joined_at.timestamp()), int(time.time()) + 86400)
+                               if d.action in (0, 1) and d.entry in (1, 2, 3))
+                if contest.max_drawdown_pct > 0 and not e.disqualified and e.start_equity and state.equity <= e.start_equity * (1 - float(contest.max_drawdown_pct) / 100):
+                    e.disqualified, e.disqualify_reason = True, f"drawdown over {contest.max_drawdown_pct}%"
                 e.last_updated = timezone.now()
-                e.save(update_fields=["last_equity", "last_return_pct", "last_updated"])
+                e.save(update_fields=["last_equity", "last_profit", "last_return_pct", "trades", "disqualified", "disqualify_reason", "last_updated"])
                 n += 1
     except ManagerServiceError:
         pass
+    rank = 0
+    for e in contest.leaderboard():
+        new_rank = None
+        if e.qualified:
+            rank += 1
+            new_rank = rank
+        if e.rank != new_rank:
+            e.rank = new_rank
+            e.save(update_fields=["rank"])
     now = timezone.now()
     if contest.status == Contest.Status.OPEN and now >= contest.starts_at:
         contest.status = Contest.Status.RUNNING
@@ -61,7 +89,35 @@ def refresh_contest(contest: Contest) -> int:
     if contest.status in (Contest.Status.OPEN, Contest.Status.RUNNING) and now >= contest.ends_at:
         contest.status = Contest.Status.FINISHED
         contest.save(update_fields=["status"])
+        if contest.auto_pay_prizes:
+            pay_prizes(contest)
     return n
+
+
+def pay_prizes(contest: Contest, *, actor=None, request=None) -> list[ContestEntry]:
+    """Pay the configured prize per place to the qualified winners' accounts, once."""
+    if contest.prizes_paid_at or not contest.prize_list:
+        return []
+    paid = []
+    tx_type = Transaction.Type.BONUS if contest.prize_form == "bonus" else Transaction.Type.CREDIT_IN
+    for e in contest.leaderboard():
+        if not e.rank or e.rank > len(contest.prize_list):
+            continue
+        amount = contest.prize_list[e.rank - 1]
+        if amount <= 0:
+            continue
+        try:
+            e.prize_tx = staff_post_transaction(e.account, tx_type, amount, method="internal", reference=f"contest {contest.pk} prize",
+                                                note=f"{contest.name}: place {e.rank}", actor=actor, request=request)
+            e.prize_amount = amount
+            e.save(update_fields=["prize_tx", "prize_amount"])
+            paid.append(e)
+            log("contest_prize_paid", actor=actor, client=e.client, account=e.account, request=request, detail=f"{contest.name}: place {e.rank}, {amount}")
+        except (ManagerServiceError, AccountRuleError) as exc:
+            log("contest_prize_failed", actor=actor, client=e.client, account=e.account, request=request, detail=f"{contest.name}: {exc}")
+    contest.prizes_paid_at = timezone.now()
+    contest.save(update_fields=["prizes_paid_at"])
+    return paid
 
 
 # ------------------------------------------------------------------ social trading

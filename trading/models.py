@@ -36,12 +36,44 @@ class Contest(models.Model):
     ends_at = models.DateTimeField()
     account_kind = models.CharField(max_length=8, choices=[("live", "Live accounts"), ("demo", "Demo accounts"), ("any", "Live or demo")], default="any")
     min_equity = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal("0"), help_text="Minimum equity to join")
-    prize_text = models.CharField(max_length=255, blank=True, help_text="e.g. 1st 1000 USD, 2nd 500 USD, 3rd 250 USD")
+    prize_text = models.CharField(max_length=255, blank=True, help_text="Shown to clients, e.g. 1st 1000 USD, 2nd 500 USD, 3rd 250 USD")
+    prize_amounts = models.CharField(max_length=120, blank=True, help_text="USD paid per place, comma separated: 1000,500,250 (empty = no automatic prizes)")
+    prize_form = models.CharField(max_length=6, choices=[("bonus", "Bonus (joins the balance)"), ("credit", "Credit")], default="bonus")
+    auto_pay_prizes = models.BooleanField(default=True, help_text="Pay the prizes to the winners' accounts when the competition finishes")
+    entry_fee = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"), help_text="USD taken from the joining account; 0 = free")
+    max_participants = models.PositiveIntegerField(default=0, help_text="0 = unlimited")
+    one_entry_per_client = models.BooleanField(default=True)
+    kyc_required = models.BooleanField(default=False)
+    min_trades = models.PositiveIntegerField(default=0, help_text="Closed trades needed to qualify for a prize")
+    max_drawdown_pct = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0"), help_text="Disqualify when equity falls this % below the starting equity; 0 = off")
+    ranking = models.CharField(max_length=10, choices=[("return", "Return % on starting equity"), ("profit", "Profit in USD"), ("equity", "Equity")], default="return")
+    rules = models.TextField(blank=True, help_text="Rules shown to clients")
+    prizes_paid_at = models.DateTimeField(null=True, blank=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.OPEN)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-starts_at"]
+
+    @property
+    def prize_list(self) -> list[Decimal]:
+        out = []
+        for part in (self.prize_amounts or "").split(","):
+            part = part.strip()
+            if part:
+                try:
+                    out.append(Decimal(part))
+                except Exception:
+                    pass
+        return out
+
+    @property
+    def participants(self) -> int:
+        return self.entries.count()
+
+    @property
+    def is_full(self) -> bool:
+        return bool(self.max_participants) and self.participants >= self.max_participants
 
     def __str__(self) -> str:
         return self.name
@@ -51,7 +83,8 @@ class Contest(models.Model):
         return self.status in (self.Status.OPEN, self.Status.RUNNING) and timezone.now() < self.ends_at
 
     def leaderboard(self):
-        return self.entries.select_related("client__user", "account").order_by("-last_return_pct", "joined_at")
+        metric = {"return": "-last_return_pct", "profit": "-last_profit", "equity": "-last_equity"}[self.ranking]
+        return self.entries.select_related("client__user", "account").order_by("disqualified", metric, "joined_at")
 
 
 class ContestEntry(models.Model):
@@ -63,10 +96,22 @@ class ContestEntry(models.Model):
     start_equity = models.FloatField()
     last_equity = models.FloatField(null=True, blank=True)
     last_return_pct = models.FloatField(default=0.0)
+    last_profit = models.FloatField(default=0.0)
+    trades = models.PositiveIntegerField(default=0, help_text="Closed trades since joining")
+    disqualified = models.BooleanField(default=False)
+    disqualify_reason = models.CharField(max_length=80, blank=True)
+    rank = models.PositiveIntegerField(null=True, blank=True, help_text="Place among qualified entries at the last refresh")
+    prize_amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    prize_tx = models.ForeignKey(Transaction, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    entry_fee_tx = models.ForeignKey(Transaction, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     last_updated = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         unique_together = [("contest", "account")]
+
+    @property
+    def qualified(self) -> bool:
+        return not self.disqualified and self.trades >= self.contest.min_trades
 
     def __str__(self) -> str:
         return f"{self.display_name} in {self.contest}"

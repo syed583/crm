@@ -13,14 +13,17 @@ from mt5.manager_service import ManagerServiceError
 
 from .copier import run_once
 from .models import Contest, ContestEntry, CopyEvent, PammFund, PammInvestment, Strategy, Subscription
-from .services import (create_strategy, follow, invest, join_contest, redeem, refresh_contest, refresh_strategy_stats, settle_fees,
+from .services import (create_strategy, follow, invest, join_contest, pay_prizes, redeem, refresh_contest, refresh_strategy_stats, settle_fees,
                        unfollow, update_nav)
 
-ContestFormSet = forms.modelformset_factory(Contest, fields=["name", "description", "starts_at", "ends_at", "account_kind", "min_equity", "prize_text", "status"],
+ContestFormSet = forms.modelformset_factory(Contest, fields=["name", "description", "starts_at", "ends_at", "account_kind", "min_equity", "entry_fee", "max_participants",
+                                                              "one_entry_per_client", "kyc_required", "min_trades", "max_drawdown_pct", "ranking", "prize_text", "prize_amounts",
+                                                              "prize_form", "auto_pay_prizes", "rules", "status"],
                                             extra=1, can_delete=True,
                                             widgets={"description": forms.Textarea(attrs={"rows": 2, "cols": 28}),
                                                      "starts_at": forms.DateTimeInput(attrs={"type": "datetime-local"}),
-                                                     "ends_at": forms.DateTimeInput(attrs={"type": "datetime-local"})})
+                                                     "ends_at": forms.DateTimeInput(attrs={"type": "datetime-local"}), "rules": forms.Textarea(attrs={"rows": 2, "cols": 28}),
+                                                     "prize_text": forms.TextInput(attrs={"size": 18}), "prize_amounts": forms.TextInput(attrs={"size": 12}), "name": forms.TextInput(attrs={"size": 14})})
 
 
 def _dec(v, default="0"):
@@ -74,6 +77,12 @@ def staff_contests(request):
             refresh_contest(c)
         messages.success(request, "Leaderboards refreshed.")
         return redirect("staff_contests")
+    if request.method == "POST" and request.POST.get("action") == "pay":
+        c = get_object_or_404(Contest, pk=request.POST.get("contest_id"))
+        refresh_contest(c)
+        paid = pay_prizes(c, actor=request.user, request=request)
+        messages.success(request, f"{c.name}: {len(paid)} prize(s) paid." if paid else f"{c.name}: nothing paid (already paid, no prize amounts or no qualified winner).")
+        return redirect("staff_contests")
     return render(request, "trading/staff_contests.html", {"contests": Contest.objects.all()})
 
 
@@ -96,7 +105,9 @@ def contest_settings(request):
     else:
         fs = ContestFormSet(queryset=Contest.objects.all())
     return render(request, "sales/formset.html", {"formset": fs, "title": "Competitions",
-                  "help_text": "Ranking is return on equity since joining, net of deposits and withdrawals made through the CRM. Leaderboards refresh from MT5 when viewed (every 5 minutes) or with the Refresh button."})
+                  "help_text": "Ranking: return %, profit or equity since joining, net of deposits and withdrawals made through the CRM. Entry fee is taken from the joining account. "
+                               "Min trades and max drawdown decide who qualifies for a prize. Prize amounts (1000,500,250) are paid per place as bonus or credit when the competition finishes "
+                               "(automatically, or with Pay prizes on the Competitions page). Leaderboards refresh from MT5 when viewed or with the Refresh button."})
 
 
 # ------------------------------------------------------------------ social trading

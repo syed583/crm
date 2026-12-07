@@ -6,12 +6,21 @@
 <div class="cols">
 {% for c in contests %}
   <div class="card"><h2>{{ c.name }} <span class="tag {% if c.status == 'running' %}ok-tag{% elif c.status == 'open' %}warn{% endif %}">{{ c.get_status_display }}</span></h2>
-    <p class="muted">{{ c.starts_at|date:"j M Y H:i" }} to {{ c.ends_at|date:"j M Y H:i" }} &middot; {{ c.get_account_kind_display|lower }}{% if c.min_equity %} &middot; min equity {{ c.min_equity }}{% endif %}</p>
+    <p class="muted">{{ c.starts_at|date:"j M Y H:i" }} to {{ c.ends_at|date:"j M Y H:i" }} &middot; {{ c.get_account_kind_display|lower }}{% if c.max_participants %} &middot; {{ c.participants }} of {{ c.max_participants }} places taken{% else %} &middot; {{ c.participants }} taking part{% endif %}</p>
     {% if c.description %}<p>{{ c.description|linebreaksbr }}</p>{% endif %}
-    {% if c.prize_text %}<p><strong>Prizes:</strong> {{ c.prize_text }}</p>{% endif %}
+    {% if c.prize_text %}<p><strong>Prizes:</strong> {{ c.prize_text }}{% if c.prize_amounts %} <span class="muted small">(paid as {{ c.get_prize_form_display|lower }} to the winning account when the competition ends)</span>{% endif %}</p>{% endif %}
+    <ul class="o-terms">
+      <li>Ranked by <strong>{{ c.get_ranking_display|lower }}</strong> since joining; deposits and withdrawals do not count.</li>
+      {% if c.entry_fee > 0 %}<li>Entry fee <strong>{{ c.entry_fee }} USD</strong>, taken from the account you join with.</li>{% else %}<li>Free to join.</li>{% endif %}
+      {% if c.min_equity %}<li>Minimum equity to join: {{ c.min_equity }} USD.</li>{% endif %}
+      {% if c.min_trades %}<li>At least <strong>{{ c.min_trades }} closed trades</strong> to qualify for a prize.</li>{% endif %}
+      {% if c.max_drawdown_pct > 0 %}<li>Disqualified if equity falls <strong>{{ c.max_drawdown_pct }}%</strong> below your starting equity.</li>{% endif %}
+      {% if c.kyc_required %}<li>Needs approved KYC.</li>{% endif %}{% if c.one_entry_per_client %}<li>One account per client.</li>{% endif %}
+      {% if c.rules %}<li>{{ c.rules|linebreaksbr }}</li>{% endif %}
+    </ul>
     <p><a class="btn" href="{% url 'client_leaderboard' c.pk %}">Leaderboard</a></p>
     {% with e=mine|get_item:c.pk %}{% endwith %}
-    {% if c.pk in mine %}<p class="ok">You take part with account {{ mine|get_item:c.pk|get_attr:"account" }}.</p>
+    {% if c.pk in mine %}{% with e=mine|get_item:c.pk %}<p class="ok">You take part with account {{ e.account }}{% if e.rank %}, currently place {{ e.rank }}{% endif %}{% if e.disqualified %} (disqualified: {{ e.disqualify_reason }}){% endif %}{% if e.prize_amount %}. Prize {{ e.prize_amount }} USD paid{% endif %}.</p>{% endwith %}
     {% elif c.is_joinable %}
     <form method="post" class="filters">{% csrf_token %}<input type="hidden" name="contest_id" value="{{ c.pk }}">
       <select name="account_id">{% for a in accounts %}{% if c.account_kind == 'any' or a.kind == c.account_kind %}<option value="{{ a.pk }}">{{ a.login }} ({{ a.get_kind_display }})</option>{% endif %}{% endfor %}</select>

@@ -4,7 +4,7 @@
 <div class="page-head"><div><h1>My summary</h1><p class="muted">All your accounts together, read from MT5 just now. Amounts in USD; your currency is {{ national_currency }}.</p></div>
 <div><a class="btn" href="{% url 'client_summary' %}">Refresh</a> <a class="btn primary" href="{% url 'client_money' %}">Deposit / withdraw</a></div></div>
 {% if error %}<div class="msg error">Live figures unavailable right now: {{ error }}</div>{% endif %}
-<div class="tiles">
+<div class="tiles compact">
   <div class="tile"><div class="num">{{ totals.balance|floatformat:2 }}</div><div class="lbl">Balance</div></div>
   <div class="tile"><div class="num">{{ totals.credit|floatformat:2 }}</div><div class="lbl">Credit / bonus</div></div>
   <div class="tile"><div class="num">{{ totals.equity|floatformat:2 }}</div><div class="lbl">Equity</div></div>
@@ -12,7 +12,7 @@
   <div class="tile"><div class="num {% if totals.result < 0 %}bad{% elif totals.result %}ok{% endif %}">{{ totals.result|floatformat:2 }}</div><div class="lbl">Last 30 days result ({{ totals.trades }} closed trades: P/L {{ totals.closed|floatformat:2 }}, swap {{ totals.swap|floatformat:2 }}, commission {{ totals.commission|floatformat:2 }})</div></div>
   <div class="tile"><div class="num">{{ totals.deposits|floatformat:2 }} / {{ totals.withdrawals|floatformat:2 }}</div><div class="lbl">Deposits / withdrawals, last 30 days</div></div>
 </div>
-<div class="cols">
+<div class="cols" style="grid-template-columns:minmax(0,3fr) minmax(0,2fr)">
   <div class="card"><h2>Per account</h2>
     {% if rows %}<table class="grid"><thead><tr><th>Login</th><th>Type</th><th class="r">Balance</th><th class="r">Credit</th><th class="r">Equity</th><th class="r">Free margin</th><th class="r">Floating</th><th class="r">Pos.</th><th class="r">30d result</th></tr></thead>
     {% for r in rows %}<tr>{% if r.error %}<td><a href="{% url 'client_account_detail' r.account.pk %}">{{ r.account.login }}</a></td><td colspan="8" class="muted">{{ r.error }}</td>{% else %}

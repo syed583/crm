@@ -36,32 +36,34 @@
       </div>
       {{ form.account.errors }}
 
-      <label>Amount (USD)</label>
-      <div class="amount-wrap"><span class="cur">$</span><input type="number" name="amount" id="money-amount" step="0.01" min="1" placeholder="0.00" value="{{ form.amount.value|default:'' }}" required></div>
-      <div class="chips">
-        <button type="button" class="chip" data-amt="100">100</button><button type="button" class="chip" data-amt="250">250</button>
-        <button type="button" class="chip" data-amt="500">500</button><button type="button" class="chip" data-amt="1000">1,000</button>
-        <button type="button" class="chip" data-amt="5000">5,000</button>
-        <button type="button" class="chip chip-max" id="chip-max">Max balance</button>
-      </div>
-      {{ form.amount.errors }}
-
-      <label>Payment method</label>
-      <div class="method-grid">
-        {% for value, label in form.method.field.choices %}
-        <label class="method {% if value == method_selected %}selected{% endif %}">
-          <input type="radio" name="method" value="{{ value }}" {% if value == method_selected %}checked{% endif %}>
-          <span class="m-ico m-{{ value }}">{% if value == 'bank' %}&#127974;{% elif value == 'card' %}&#128179;{% elif value == 'crypto' %}&#8383;{% else %}&#8943;{% endif %}</span>
-          <span class="m-name">{{ label }}</span>
-          <span class="m-note">{% if value == 'bank' %}1-2 business days{% elif value == 'card' %}Instant, after review{% elif value == 'crypto' %}USDT / BTC, 30 min{% else %}We will contact you{% endif %}</span>
-        </label>
-        {% endfor %}
-      </div>
-      {{ form.method.errors }}
-
-      <div class="two">
-        <label>Reference <small class="muted">(optional)</small><input type="text" name="reference" maxlength="120" placeholder="bank or payment reference" value="{{ form.reference.value|default:'' }}"></label>
-        <label>Note <small class="muted">(optional)</small><input type="text" name="note" maxlength="255" placeholder="anything our team should know" value="{{ form.note.value|default:'' }}"></label>
+      <div class="form-cols">
+        <div>
+          <label>Amount (USD)</label>
+          <div class="amount-wrap"><span class="cur">$</span><input type="number" name="amount" id="money-amount" step="0.01" min="1" placeholder="0.00" value="{{ form.amount.value|default:'' }}" required></div>
+          <div class="chips">
+            <button type="button" class="chip" data-amt="100">100</button><button type="button" class="chip" data-amt="250">250</button>
+            <button type="button" class="chip" data-amt="500">500</button><button type="button" class="chip" data-amt="1000">1,000</button>
+            <button type="button" class="chip" data-amt="5000">5,000</button>
+            <button type="button" class="chip chip-max" id="chip-max">Max balance</button>
+          </div>
+          {{ form.amount.errors }}
+          <label>Reference <small class="muted">(optional)</small><input type="text" name="reference" maxlength="120" placeholder="bank or payment reference" value="{{ form.reference.value|default:'' }}"></label>
+          <label>Note <small class="muted">(optional)</small><input type="text" name="note" maxlength="255" placeholder="anything our team should know" value="{{ form.note.value|default:'' }}"></label>
+        </div>
+        <div>
+          <label>Payment method</label>
+          <div class="method-grid">
+            {% for value, label in form.method.field.choices %}
+            <label class="method {% if value == method_selected %}selected{% endif %}">
+              <input type="radio" name="method" value="{{ value }}" {% if value == method_selected %}checked{% endif %}>
+              <span class="m-ico m-{{ value }}">{% if value == 'bank' %}&#127974;{% elif value == 'card' %}&#128179;{% elif value == 'crypto' %}&#8383;{% else %}&#8943;{% endif %}</span>
+              <span class="m-name">{{ label }}</span>
+              <span class="m-note">{% if value == 'bank' %}1-2 business days{% elif value == 'card' %}Instant, after review{% elif value == 'crypto' %}USDT / BTC, 30 min{% else %}We will contact you{% endif %}</span>
+            </label>
+            {% endfor %}
+          </div>
+          {{ form.method.errors }}
+        </div>
       </div>
 
       <div class="money-rule" id="rule-deposit">Deposits are credited to your MT5 account as soon as our finance team confirms the payment. Bonus offers you have claimed are added automatically.</div>

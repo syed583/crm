@@ -245,7 +245,7 @@ button.primary, .btn.primary { background:linear-gradient(180deg, #3b82f6, var(-
 .money-layout { display:grid; grid-template-columns:minmax(0, 1.7fr) minmax(260px, 1fr); gap:16px; align-items:start; }
 .money-side { display:grid; gap:16px; }
 .money-form > form > label { font-weight:600; color:var(--ink); margin-top:6px; }
-.acct-pick { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:10px; }
+.acct-pick { display:grid; grid-template-columns:repeat(auto-fill, minmax(180px, 1fr)); gap:10px; }
 .stack label.pick { position:relative; display:grid; margin:0; font-size:13px; gap:2px; padding:12px 14px; border:1.5px solid var(--line); border-radius:12px; cursor:pointer; background:#fff; font-weight:400; }
 .pick input { position:absolute; opacity:0; } .pick.selected { border-color:var(--brand); background:var(--brand-50); box-shadow:0 0 0 3px rgba(37,99,235,.12); }
 .pick-login { font-weight:700; font-family:var(--mono, ui-monospace, monospace); color:var(--navy); } .pick-meta { font-size:12px; color:var(--muted); }
@@ -257,7 +257,7 @@ button.primary, .btn.primary { background:linear-gradient(180deg, #3b82f6, var(-
 .chips { display:flex; flex-wrap:wrap; gap:8px; }
 .chip { border:1px solid var(--line); background:#fff; border-radius:999px; padding:6px 14px; font-size:13px; font-weight:600; color:var(--ink-2); cursor:pointer; }
 .chip:hover { border-color:var(--brand); color:var(--brand); background:var(--brand-50); } .chip-max { border-style:dashed; }
-.method-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; }
+.method-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
 .stack label.method { position:relative; display:grid; margin:0; font-size:13px; justify-items:center; text-align:center; gap:4px; padding:14px 10px; border:1.5px solid var(--line); border-radius:12px; cursor:pointer; background:#fff; font-weight:400; }
 .method input { position:absolute; opacity:0; } .method.selected { border-color:var(--brand); background:var(--brand-50); box-shadow:0 0 0 3px rgba(37,99,235,.12); }
 .m-ico { width:40px; height:40px; border-radius:12px; display:grid; place-items:center; font-size:20px; background:#eef2f7; }
@@ -275,3 +275,27 @@ button.big { padding:13px 20px; font-size:15px; width:100%; margin-top:4px; }
 .dir.in { background:var(--ok-bg); color:var(--ok); } .dir.out { background:var(--bad-bg, #fee2e2); color:var(--bad); }
 td.num.ok { color:var(--ok); font-weight:600; } td.num.bad { color:var(--bad); font-weight:600; }
 @media (max-width:900px) { .money-layout { grid-template-columns:1fr; } }
+
+/* ===== gap fixes ===== */
+/* paint the sidebar column down the whole page, so no grey strip shows under the menu however tall the page is */
+body.with-sidebar { background:linear-gradient(90deg, var(--navy-2) 0, var(--navy-2) var(--sidebar), var(--bg) var(--sidebar)); }
+@media (max-width:860px) { body.with-sidebar { background:var(--bg); } }
+.form-cols { display:grid; grid-template-columns:1.1fr 1fr; gap:10px 18px; align-items:start; }
+.form-cols > div > label:first-child { margin-top:0; }
+.money-side { position:sticky; top:70px; }
+.money-form > form > .form-cols label.method { padding:12px 8px; }
+@media (max-width:900px) { .form-cols { grid-template-columns:1fr; } .money-side { position:static; } }
+
+/* ===== layout gap fixes (all pages) ===== */
+/* 1. the page can never grow wider than the window: wide tables scroll inside their card instead */
+body.with-sidebar { grid-template-columns: var(--sidebar) minmax(0, 1fr); }
+main { min-width:0; display:flex; flex-direction:column; }
+main > * { max-width:100%; }
+.cols > *, .two > *, .tiles > *, .kpi-row > *, .money-layout > *, .client-layout > *, .form-cols > * { min-width:0; }
+.card { min-width:0; }
+.card:has(> table.grid), .card:has(> table.plain) { overflow-x:auto; }
+/* 2. short pages: the footer stays at the bottom of the window instead of floating under the last card */
+footer { margin-top:auto; padding-top:32px; }
+/* 3. tile rows with many tiles fit on one line */
+.tiles.compact { grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); }
+.tiles.compact .tile .num { font-size:20px; }

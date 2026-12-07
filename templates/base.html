@@ -4,60 +4,80 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}{{ brand.company_name }}{% endblock %}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{% static 'css/app.css' %}">
-<style>:root { --brand: {{ brand.brand_colour|default:"#0f5fd6" }}; }</style>
+<style>:root { --brand: {{ brand.brand_colour|default:"#2563eb" }}; }</style>
 </head>
-<body>
-<header class="topbar">
-  <a class="brand" href="{% url 'post_login' %}">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt="" style="height:26px;vertical-align:middle;margin-right:6px">{% endif %}{{ brand.company_name }}</a>
+<body class="{% if user.is_authenticated %}with-sidebar{% else %}public{% endif %}">
+{% if user.is_authenticated %}
+<aside class="sidebar" id="sidebar">
+  <a class="logo" href="{% url 'post_login' %}">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt="">{% else %}<span class="logo-mark">{{ brand.company_name|slice:":1" }}</span>{% endif %}<span class="logo-text">{{ brand.company_name }}</span></a>
+  {% with n=request.resolver_match.url_name %}
+  {% if user.is_staff %}
   <nav>
-    {% if user.is_authenticated and user.is_staff %}
-    {% with n=request.resolver_match.url_name %}
-    <a href="{% url 'dashboard' %}" class="{% if n == 'dashboard' %}active{% endif %}">Dashboard</a>
-    <a href="{% url 'leads' %}" class="{% if n == 'leads' or n == 'kanban' or n == 'lead_detail' or n == 'lead_new' or n == 'lead_import' %}active{% endif %}">Leads</a>
-    <a href="{% url 'tasks' %}" class="{% if n == 'tasks' %}active{% endif %}">Tasks</a>
-    <a href="{% url 'staff_clients' %}" class="{% if n == 'staff_clients' or n == 'staff_client_detail' or n == 'staff_account_detail' %}active{% endif %}">Clients</a>
-    <a href="{% url 'staff_kyc_queue' %}" class="{% if n == 'staff_kyc_queue' %}active{% endif %}">KYC</a>
-    <a href="{% url 'staff_transactions' %}" class="{% if n == 'staff_transactions' %}active{% endif %}">Money</a>
-    <a href="{% url 'staff_tickets' %}" class="{% if n == 'staff_tickets' or n == 'staff_ticket' %}active{% endif %}">Support</a>
-    <a href="{% url 'reports' %}" class="{% if n == 'reports' or n == 'volume_by_book' %}active{% endif %}">Reports</a>
-    {% if can_money %}<a href="{% url 'live_pnl' %}" class="{% if n == 'live_pnl' %}active{% endif %}">Live P/L</a>
-    <a href="{% url 'books_live' %}" class="{% if n == 'books_live' %}active{% endif %}">Books</a>
-    <a href="{% url 'staff_ibs' %}" class="{% if n == 'staff_ibs' or n == 'staff_ib_detail' %}active{% endif %}">IB</a>
-    <a href="{% url 'staff_strategies' %}" class="{% if n == 'staff_strategies' %}active{% endif %}">Copy</a>
-    <a href="{% url 'staff_pamm' %}" class="{% if n == 'staff_pamm' %}active{% endif %}">PAMM</a>{% endif %}
-    <a href="{% url 'staff_contests' %}" class="{% if n == 'staff_contests' or n == 'staff_leaderboard' %}active{% endif %}">Contests</a>
-    {% if can_money %}<a href="{% url 'staff_mt5_check' %}" class="{% if n == 'staff_mt5_check' or n == 'staff_mt5_reconcile' %}active{% endif %}">MT5</a>
-    <a href="{% url 'group_mapping' %}" class="{% if n == 'group_mapping' %}active{% endif %}">Groups</a>{% endif %}
-    {% if is_owner %}<a href="{% url 'settings_general' %}" class="{% if n == 'settings_general' or n == 'staff_users' or n == 'product_settings' or n == 'leverage_settings' or n == 'pipeline_settings' or n == 'templates_settings' or n == 'scoring_settings' or n == 'assignment_settings' %}active{% endif %}">Settings</a>{% endif %}
-    {% endwith %}
-    {% elif user.is_authenticated %}
-    <a href="{% url 'client_home' %}" class="{% if request.resolver_match.url_name == 'client_home' %}active{% endif %}">My accounts</a>
-    <a href="{% url 'client_summary' %}" class="{% if request.resolver_match.url_name == 'client_summary' %}active{% endif %}">Summary</a>
-    <a href="{% url 'client_money' %}" class="{% if request.resolver_match.url_name == 'client_money' %}active{% endif %}">Deposit / Withdraw</a>
-    <a href="{% url 'client_kyc' %}" class="{% if request.resolver_match.url_name == 'client_kyc' %}active{% endif %}">Verification (KYC)</a>
-    <a href="{% url 'client_offers' %}" class="{% if request.resolver_match.url_name == 'client_offers' %}active{% endif %}">Offers</a>
-    <a href="{% url 'client_strategies' %}" class="{% if request.resolver_match.url_name == 'client_strategies' %}active{% endif %}">Copy trading</a>
-    <a href="{% url 'client_pamm' %}" class="{% if request.resolver_match.url_name == 'client_pamm' %}active{% endif %}">PAMM</a>
-    <a href="{% url 'client_contests' %}" class="{% if request.resolver_match.url_name == 'client_contests' or request.resolver_match.url_name == 'client_leaderboard' %}active{% endif %}">Competitions</a>
-    <a href="{% url 'client_partner' %}" class="{% if request.resolver_match.url_name == 'client_partner' %}active{% endif %}">Partner</a>
-    <a href="{% url 'client_tickets' %}" class="{% if request.resolver_match.url_name == 'client_tickets' or request.resolver_match.url_name == 'client_ticket' %}active{% endif %}">Support</a>
-    <a href="{% url 'client_profile' %}" class="{% if request.resolver_match.url_name == 'client_profile' or request.resolver_match.url_name == 'twofactor_setup' %}active{% endif %}">Profile</a>
-    {% endif %}
+    <div class="nav-group">Overview</div>
+    <a href="{% url 'dashboard' %}" class="{% if n == 'dashboard' %}active{% endif %}"><i class="ic ic-home"></i>Dashboard</a>
+    <a href="{% url 'reports' %}" class="{% if n == 'reports' or n == 'volume_by_book' or n == 'client_accounts' %}active{% endif %}"><i class="ic ic-chart"></i>Reports</a>
+    {% if can_money %}<a href="{% url 'live_pnl' %}" class="{% if n == 'live_pnl' %}active{% endif %}"><i class="ic ic-pulse"></i>Live P/L</a>
+    <a href="{% url 'books_live' %}" class="{% if n == 'books_live' or n == 'summary' or n == 'book_check' %}active{% endif %}"><i class="ic ic-book"></i>Books &amp; LP</a>{% endif %}
+    <div class="nav-group">Sales</div>
+    <a href="{% url 'leads' %}" class="{% if n == 'leads' or n == 'kanban' or n == 'lead_detail' or n == 'lead_new' or n == 'lead_import' %}active{% endif %}"><i class="ic ic-funnel"></i>Leads &amp; pipeline</a>
+    <a href="{% url 'tasks' %}" class="{% if n == 'tasks' %}active{% endif %}"><i class="ic ic-check"></i>Tasks</a>
+    <div class="nav-group">Clients</div>
+    <a href="{% url 'staff_clients' %}" class="{% if n == 'staff_clients' or n == 'staff_client_detail' or n == 'staff_account_detail' %}active{% endif %}"><i class="ic ic-users"></i>Clients</a>
+    <a href="{% url 'staff_kyc_queue' %}" class="{% if n == 'staff_kyc_queue' %}active{% endif %}"><i class="ic ic-id"></i>KYC queue</a>
+    <a href="{% url 'staff_transactions' %}" class="{% if n == 'staff_transactions' %}active{% endif %}"><i class="ic ic-money"></i>Deposits &amp; withdrawals</a>
+    <a href="{% url 'staff_tickets' %}" class="{% if n == 'staff_tickets' or n == 'staff_ticket' %}active{% endif %}"><i class="ic ic-chat"></i>Support</a>
+    <div class="nav-group">Products</div>
+    {% if can_money %}<a href="{% url 'staff_ibs' %}" class="{% if n == 'staff_ibs' or n == 'staff_ib_detail' %}active{% endif %}"><i class="ic ic-share"></i>IB partners</a>
+    <a href="{% url 'staff_strategies' %}" class="{% if n == 'staff_strategies' %}active{% endif %}"><i class="ic ic-copy"></i>Copy trading</a>
+    <a href="{% url 'staff_pamm' %}" class="{% if n == 'staff_pamm' %}active{% endif %}"><i class="ic ic-pie"></i>PAMM</a>
+    <a href="{% url 'offer_awards' %}" class="{% if n == 'offer_awards' %}active{% endif %}"><i class="ic ic-gift"></i>Bonuses</a>{% endif %}
+    <a href="{% url 'staff_contests' %}" class="{% if n == 'staff_contests' or n == 'staff_leaderboard' %}active{% endif %}"><i class="ic ic-trophy"></i>Competitions</a>
+    <div class="nav-group">MT5</div>
+    {% if can_money %}<a href="{% url 'staff_mt5_check' %}" class="{% if n == 'staff_mt5_check' or n == 'staff_mt5_reconcile' %}active{% endif %}"><i class="ic ic-server"></i>MT5 check</a>
+    <a href="{% url 'group_mapping' %}" class="{% if n == 'group_mapping' %}active{% endif %}"><i class="ic ic-layers"></i>Group mapping</a>{% endif %}
+    {% if is_owner %}<div class="nav-group">Admin</div>
+    <a href="{% url 'settings_general' %}" class="{% if n == 'settings_general' or n == 'staff_users' or n == 'product_settings' or n == 'leverage_settings' or n == 'pipeline_settings' or n == 'templates_settings' or n == 'scoring_settings' or n == 'assignment_settings' or n == 'offer_rules' or n == 'promo_cards' or n == 'ib_plans' or n == 'contest_settings' %}active{% endif %}"><i class="ic ic-cog"></i>Settings</a>
+    <a href="{% url 'admin:index' %}"><i class="ic ic-db"></i>Django admin</a>{% endif %}
   </nav>
-  <div class="user">
-    {% if user.is_authenticated %}
-      <span>{{ user.username }}</span>
-      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link">Log out</button></form>
-    {% endif %}
+  {% else %}
+  <nav>
+    <div class="nav-group">My account</div>
+    <a href="{% url 'client_home' %}" class="{% if n == 'client_home' or n == 'client_account_detail' %}active{% endif %}"><i class="ic ic-home"></i>Overview</a>
+    <a href="{% url 'client_summary' %}" class="{% if n == 'client_summary' %}active{% endif %}"><i class="ic ic-chart"></i>Summary &amp; P/L</a>
+    <a href="{% url 'client_money' %}" class="{% if n == 'client_money' %}active{% endif %}"><i class="ic ic-money"></i>Deposit &amp; withdraw</a>
+    <a href="{% url 'client_kyc' %}" class="{% if n == 'client_kyc' %}active{% endif %}"><i class="ic ic-id"></i>Verification</a>
+    <div class="nav-group">Grow</div>
+    <a href="{% url 'client_offers' %}" class="{% if n == 'client_offers' %}active{% endif %}"><i class="ic ic-gift"></i>Offers &amp; claims</a>
+    <a href="{% url 'client_strategies' %}" class="{% if n == 'client_strategies' %}active{% endif %}"><i class="ic ic-copy"></i>Copy trading</a>
+    <a href="{% url 'client_pamm' %}" class="{% if n == 'client_pamm' %}active{% endif %}"><i class="ic ic-pie"></i>PAMM funds</a>
+    <a href="{% url 'client_contests' %}" class="{% if n == 'client_contests' or n == 'client_leaderboard' %}active{% endif %}"><i class="ic ic-trophy"></i>Competitions</a>
+    <a href="{% url 'client_partner' %}" class="{% if n == 'client_partner' %}active{% endif %}"><i class="ic ic-share"></i>Partner programme</a>
+    <div class="nav-group">Help</div>
+    <a href="{% url 'client_tickets' %}" class="{% if n == 'client_tickets' or n == 'client_ticket' %}active{% endif %}"><i class="ic ic-chat"></i>Support</a>
+    <a href="{% url 'client_profile' %}" class="{% if n == 'client_profile' or n == 'twofactor_setup' or n == 'password_change' %}active{% endif %}"><i class="ic ic-user"></i>Profile &amp; security</a>
+  </nav>
+  {% endif %}
+  {% endwith %}
+  <div class="sidebar-foot">
+    <div class="who"><span class="avatar">{{ user.first_name|default:user.username|slice:":1"|upper }}</span><div><div class="who-name">{{ user.get_full_name|default:user.username }}</div><div class="who-role">{% if user.is_staff %}{{ roles|join:", "|default:"Staff" }}{% else %}Client{% endif %}</div></div></div>
+    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="link">Log out</button></form>
   </div>
+</aside>
+<header class="topbar">
+  <button class="burger" onclick="document.body.classList.toggle('nav-open')" aria-label="Menu">&#9776;</button>
+  <div class="crumb">{{ brand.company_name }}{% block crumb %}{% endblock %}</div>
+  <div class="top-right">{% if user.is_staff %}<a class="btn small-btn" href="{% url 'lead_new' %}">+ Lead</a>{% else %}<a class="btn primary small-btn" href="{% url 'client_money' %}">Deposit</a>{% endif %}</div>
 </header>
-<main>
+{% endif %}
+<main class="{% if not user.is_authenticated %}public-main{% endif %}">
   {% if messages %}
     <div class="messages">{% for m in messages %}<div class="msg {{ m.tags }}">{{ m }}</div>{% endfor %}</div>
   {% endif %}
   {% block content %}{% endblock %}
+  <footer>{{ brand.company_name }} &middot; Groups are read from the MT5 server and never typed in. Credentials live only in the server environment.</footer>
 </main>
-<footer>{{ brand.company_name }} CRM. Groups are read from the MT5 server and never typed in. Credentials live only in the server environment.</footer>
 </body>
 </html>

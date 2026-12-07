@@ -66,21 +66,23 @@ def refresh_contest(contest: Contest) -> int:
 
 # ------------------------------------------------------------------ social trading
 
-def create_strategy(client: Client, account: TradingAccount, *, name: str, description: str, fee_pct: Decimal, request=None) -> Strategy:
+def create_strategy(client: Client, account: TradingAccount, *, name: str, description: str, fee_pct: Decimal, request=None, **terms) -> Strategy:
     if account.client_id != client.pk or account.kind != TradingAccount.Kind.LIVE:
         raise AccountRuleError("Choose one of your live accounts.")
     if hasattr(account, "strategy"):
         raise AccountRuleError("This account is already a strategy.")
     if Subscription.objects.filter(account=account, status="active").exists():
         raise AccountRuleError("An account that copies others cannot be a strategy.")
-    s = Strategy.objects.create(client=client, account=account, name=name[:60], description=description[:2000], performance_fee_pct=fee_pct)
+    s = Strategy.objects.create(client=client, account=account, name=name[:60], description=description[:2000], performance_fee_pct=fee_pct, **terms)
     log("strategy_created", actor=client.user, client=client, account=account, request=request, detail=name)
     return s
 
 
-def follow(strategy: Strategy, client: Client, account: TradingAccount, *, mode: str, ratio: Decimal, max_lot: Decimal, request=None) -> Subscription:
+def follow(strategy: Strategy, client: Client, account: TradingAccount, *, mode: str, ratio: Decimal, max_lot: Decimal, max_drawdown_pct: Decimal = Decimal("0"), request=None) -> Subscription:
     if strategy.status != Strategy.Status.ACTIVE:
         raise AccountRuleError("This strategy is not active.")
+    if strategy.max_followers and strategy.subscriptions.filter(status="active").exclude(account=account).count() >= strategy.max_followers:
+        raise AccountRuleError("This strategy has reached its maximum number of followers.")
     if account.client_id != client.pk or account.kind != TradingAccount.Kind.LIVE:
         raise AccountRuleError("Choose one of your live accounts.")
     if account.pk == strategy.account_id:
@@ -96,19 +98,20 @@ def follow(strategy: Strategy, client: Client, account: TradingAccount, *, mode:
         raise AccountRuleError(f"Equity must be at least {strategy.min_follow_equity} to follow.")
     sub, _ = Subscription.objects.update_or_create(strategy=strategy, account=account, defaults={
         "client": client, "mode": mode, "ratio": ratio, "max_lot": max_lot, "status": Subscription.Status.ACTIVE,
-        "stopped_at": None, "last_master_deal": last})
+        "stopped_at": None, "last_master_deal": last, "max_drawdown_pct": max_drawdown_pct, "start_equity": state.equity, "peak_equity": state.equity,
+        "stop_reason": "", "carried_loss": Decimal("0")})
     strategy.stat_followers = strategy.subscriptions.filter(status="active").count()
     strategy.save(update_fields=["stat_followers"])
     log("strategy_followed", actor=client.user, client=client, account=account, request=request, detail=f"{strategy.name} {mode} x{ratio}")
     return sub
 
 
-def unfollow(sub: Subscription, *, actor, request=None) -> Subscription:
-    sub.status, sub.stopped_at = Subscription.Status.STOPPED, timezone.now()
-    sub.save(update_fields=["status", "stopped_at"])
+def unfollow(sub: Subscription, *, actor, request=None, reason: str = "") -> Subscription:
+    sub.status, sub.stopped_at, sub.stop_reason = Subscription.Status.STOPPED, timezone.now(), reason[:60]
+    sub.save(update_fields=["status", "stopped_at", "stop_reason"])
     sub.strategy.stat_followers = sub.strategy.subscriptions.filter(status="active").count()
     sub.strategy.save(update_fields=["stat_followers"])
-    log("strategy_unfollowed", actor=actor, client=sub.client, account=sub.account, request=request, detail=sub.strategy.name)
+    log("strategy_unfollowed", actor=actor, client=sub.client, account=sub.account, request=request, detail=sub.strategy.name + (f" ({reason})" if reason else ""))
     return sub
 
 
@@ -146,25 +149,47 @@ def settle_fees(days: int = 30, *, actor=None) -> list[FeeSettlement]:
         start = last.period_end if last else sub.started_at
         try:
             with get_manager_service() as svc:
-                deals = [d for d in svc.deals(sub.account.login, int(start.timestamp()), now_ts + 86400)
-                         if d.action in (0, 1) and d.entry in (1, 2, 3) and d.time >= int(start.timestamp())]
+                deals = [d for d in svc.deals(sub.account.login, int(start.timestamp()) - 60, now_ts + 86400)
+                         if d.action in (0, 1) and d.entry in (1, 2, 3) and d.ticket > sub.settled_deal]
         except ManagerServiceError as exc:
             out.append(FeeSettlement.objects.create(subscription=sub, period_start=start, period_end=now, net_profit=0, fee=0, ok=False, error=str(exc)[:255]))
             continue
+        max_ticket = max([d.ticket for d in deals] or [sub.settled_deal])
+        strat = sub.strategy
         net = Decimal(str(round(sum(d.profit + d.swap + d.commission for d in deals), 2)))
-        fee = (net * sub.strategy.performance_fee_pct / Decimal("100")).quantize(Decimal("0.01")) if net > 0 else Decimal("0")
-        st = FeeSettlement(subscription=sub, period_start=start, period_end=now, net_profit=net, fee=fee)
+        # performance fee, with the high-water mark carrying earlier losses forward
+        chargeable = net - sub.carried_loss if strat.high_water_mark else net
+        perf = (chargeable * strat.performance_fee_pct / Decimal("100")).quantize(Decimal("0.01")) if chargeable > 0 else Decimal("0")
+        new_carry = Decimal("0") if chargeable > 0 else -chargeable
+        # fixed subscription fee pro-rata per 30 days, and a fee per lot copied in the period
+        days = Decimal(max((now - start).total_seconds(), 0)) / Decimal(86400)
+        sub_fee = (strat.subscription_fee * days / Decimal(30)).quantize(Decimal("0.01")) if strat.subscription_fee > 0 else Decimal("0")
+        lots = sum((Decimal(str(e.follower_lots)) for e in sub.events.filter(action="open", executed=True, created_at__gte=start, created_at__lt=now)), Decimal("0"))
+        lot_fee = (lots * strat.fee_per_lot).quantize(Decimal("0.01")) if strat.fee_per_lot > 0 else Decimal("0")
+        fee = perf + sub_fee + lot_fee
+        broker_fee = (fee * strat.broker_share_pct / Decimal("100")).quantize(Decimal("0.01")) if strat.broker_share_pct > 0 else Decimal("0")
+        st = FeeSettlement(subscription=sub, period_start=start, period_end=now, net_profit=net, fee=fee, performance_fee=perf,
+                           subscription_fee=sub_fee, lot_fee=lot_fee, broker_fee=broker_fee)
         if fee <= 0:
             st.ok = True
             st.save()
+            if strat.high_water_mark:
+                sub.carried_loss = new_carry
+            sub.settled_deal = max_ticket
+            sub.save(update_fields=["carried_loss", "settled_deal"])
             out.append(st)
             continue
         try:
             st.charge_tx = staff_post_transaction(sub.account, Transaction.Type.WITHDRAWAL, fee, method="internal",
-                                                  reference=f"perf fee {sub.strategy.pk}", note=f"Performance fee for {sub.strategy.name}", actor=actor)
-            st.payout_tx = staff_post_transaction(sub.strategy.account, Transaction.Type.DEPOSIT, fee, method="internal",
-                                                  reference=f"perf fee from {sub.account.login}", note="Performance fee income", actor=actor)
+                                                  reference=f"copy fee {strat.pk}", note=f"Copy trading fee for {strat.name}", actor=actor)
+            if fee - broker_fee > 0:
+                st.payout_tx = staff_post_transaction(strat.account, Transaction.Type.DEPOSIT, fee - broker_fee, method="internal",
+                                                      reference=f"copy fee from {sub.account.login}", note="Copy trading fee income", actor=actor)
             st.ok = True
+            if strat.high_water_mark:
+                sub.carried_loss = new_carry
+            sub.settled_deal = max_ticket
+            sub.save(update_fields=["carried_loss", "settled_deal"])
         except (ManagerServiceError, AccountRuleError) as exc:
             st.ok, st.error = False, str(exc)[:255]
         st.save()

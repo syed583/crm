@@ -2,24 +2,44 @@
 {% block title %}Copy trading{% endblock %}
 {% block content %}
 <h1>Copy trading</h1>
-<p class="muted">Follow a strategy and its trades are copied to your account. You can stop any time. The strategy's performance fee is charged on your net profit per period.</p>
+<p class="muted">Follow a strategy and its trades are copied to your account. You can stop any time, and you can set a loss limit that stops copying automatically. Fees are shown on each strategy and charged from your copying account at settlement.</p>
 <div class="card"><h2>Strategies</h2>
-  {% if strategies %}<table class="grid"><thead><tr><th>Strategy</th><th class="r">30-day return</th><th class="r">Trades</th><th class="r">Win rate</th><th class="r">Followers</th><th class="r">Fee</th><th>Follow with</th></tr></thead>
-  {% for s in strategies %}<tr><td><strong>{{ s.name }}</strong><br><span class="muted small">{{ s.description|truncatechars:120 }}</span></td><td class="r {% if s.stat_return_30d < 0 %}bad{% else %}ok{% endif %}">{{ s.stat_return_30d|floatformat:2 }}%</td><td class="r">{{ s.stat_trades_30d }}</td><td class="r">{{ s.stat_win_rate }}%</td><td class="r">{{ s.stat_followers }}</td><td class="r">{{ s.performance_fee_pct }}%</td>
-    <td><form method="post" class="filters">{% csrf_token %}<input type="hidden" name="action" value="follow"><input type="hidden" name="strategy_id" value="{{ s.pk }}">
-      <select name="account_id">{% for a in accounts %}<option value="{{ a.pk }}">{{ a.login }}</option>{% endfor %}</select>
-      <select name="mode"><option value="equity">Proportional to equity</option><option value="ratio">Fixed ratio</option></select>
-      <input type="text" name="ratio" value="1" size="3" title="ratio"> <input type="text" name="max_lot" value="5" size="3" title="max lot"> <button class="primary small-btn">Follow</button></form></td></tr>{% endfor %}</table>
+  {% if strategies %}<div class="strategy-grid">
+  {% for s in strategies %}<div class="strategy">
+    <div class="s-head"><div><div class="s-name">{{ s.name }}</div><div class="muted small">by {{ s.client.user.first_name }} &middot; <span class="tag {% if s.risk_level == 'low' %}ok-tag{% elif s.risk_level == 'high' %}bad{% else %}warn{% endif %}">{{ s.get_risk_level_display }} risk</span></div></div>
+      <div class="s-ret {% if s.stat_return_30d < 0 %}bad{% else %}ok{% endif %}">{{ s.stat_return_30d|floatformat:2 }}%<small>30 days</small></div></div>
+    {% if s.description %}<p class="small">{{ s.description|truncatechars:160 }}</p>{% endif %}
+    <div class="s-stats"><span><b>{{ s.stat_trades_30d }}</b> trades</span><span><b>{{ s.stat_win_rate }}%</b> win rate</span><span><b>{{ s.stat_followers }}</b>{% if s.max_followers %} / {{ s.max_followers }}{% endif %} followers</span></div>
+    <ul class="o-terms">
+      <li>Performance fee <strong>{{ s.performance_fee_pct }}%</strong> of your net profit{% if s.high_water_mark %}, only above earlier losses{% endif %}.</li>
+      {% if s.subscription_fee > 0 %}<li>Subscription <strong>{{ s.subscription_fee }} USD</strong> per 30 days.</li>{% endif %}
+      {% if s.fee_per_lot > 0 %}<li><strong>{{ s.fee_per_lot }} USD</strong> per lot copied.</li>{% endif %}
+      <li>Minimum equity to follow: <strong>{{ s.min_follow_equity }} USD</strong>.</li>
+      {% if s.terms %}<li>{{ s.terms }}</li>{% endif %}
+    </ul>
+    <form method="post" class="s-follow">{% csrf_token %}<input type="hidden" name="action" value="follow"><input type="hidden" name="strategy_id" value="{{ s.pk }}">
+      <label>Copy with <select name="account_id">{% for a in accounts %}<option value="{{ a.pk }}">{{ a.login }}</option>{% endfor %}</select></label>
+      <label>Sizing <select name="mode"><option value="equity">Proportional to equity</option><option value="ratio">Fixed ratio</option></select></label>
+      <label>Ratio <input type="text" name="ratio" value="1" size="3"></label>
+      <label>Max lot <input type="text" name="max_lot" value="5" size="3"></label>
+      <label>Stop if equity falls <input type="text" name="max_drawdown" value="20" size="3">%</label>
+      <button class="primary small-btn">Follow</button></form>
+  </div>{% endfor %}</div>
   {% else %}<div class="empty-state"><div class="e-ico">&#128200;</div><h3>No public strategies yet</h3><p>Traders who publish a strategy will be listed here with their results. You can offer your own account as a strategy below.</p></div>{% endif %}</div>
 <div class="cols" style="margin-top:12px">
-  <div class="card"><h2>Your subscriptions</h2>{% if my_subs %}<table class="plain small">{% for sub in my_subs %}<tr><td>{{ sub.account.login }} copies <strong>{{ sub.strategy.name }}</strong></td><td>{{ sub.get_mode_display }}{% if sub.mode == 'ratio' %} x{{ sub.ratio }}{% endif %}</td><td>{{ sub.get_status_display }}</td><td>{% if sub.status == 'active' %}<form method="post" class="inline-form" onsubmit="return confirm('Stop copying?');">{% csrf_token %}<input type="hidden" name="action" value="unfollow"><input type="hidden" name="subscription_id" value="{{ sub.pk }}"><button class="small-btn">Stop</button></form>{% endif %}</td></tr>{% endfor %}</table>{% else %}<p class="empty">You are not copying anyone yet.</p>{% endif %}</div>
+  <div class="card"><h2>Your subscriptions</h2>{% if my_subs %}<table class="plain small">{% for sub in my_subs %}<tr><td>{{ sub.account.login }} copies <strong>{{ sub.strategy.name }}</strong></td><td>{{ sub.get_mode_display }}{% if sub.mode == 'ratio' %} x{{ sub.ratio }}{% endif %}, max {{ sub.max_lot }} lot</td><td>{% if sub.max_drawdown_pct > 0 %}stops at -{{ sub.max_drawdown_pct }}%{% else %}no loss limit{% endif %}</td><td>{{ sub.get_status_display }}{% if sub.stop_reason %} <span class="muted small">({{ sub.stop_reason }})</span>{% endif %}</td><td>{% if sub.status == 'active' %}<form method="post" class="inline-form" onsubmit="return confirm('Stop copying?');">{% csrf_token %}<input type="hidden" name="action" value="unfollow"><input type="hidden" name="subscription_id" value="{{ sub.pk }}"><button class="small-btn">Stop</button></form>{% endif %}</td></tr>{% endfor %}</table>{% else %}<p class="empty">You are not copying anyone yet.</p>{% endif %}</div>
   <div class="card"><h2>Offer your own strategy</h2>
-    {% if my_strategies %}<table class="plain small">{% for s in my_strategies %}<tr><td>{{ s.name }} ({{ s.account.login }})</td><td>{{ s.get_status_display }}</td><td>{{ s.stat_followers }} followers</td></tr>{% endfor %}</table>{% endif %}
+    {% if my_strategies %}<table class="plain small">{% for s in my_strategies %}<tr><td>{{ s.name }} ({{ s.account.login }})</td><td>{{ s.get_status_display }}</td><td>{{ s.stat_followers }} followers</td><td>{{ s.performance_fee_pct }}%{% if s.subscription_fee > 0 %} + {{ s.subscription_fee }}/30d{% endif %}</td></tr>{% endfor %}</table>{% endif %}
     <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="create">
       <label>Account <select name="account_id">{% for a in accounts %}<option value="{{ a.pk }}">{{ a.login }}</option>{% endfor %}</select></label>
       <label>Name <input type="text" name="name" required maxlength="60"></label>
       <label>Description <textarea name="description" rows="2"></textarea></label>
-      <label>Performance fee % <input type="text" name="fee" value="20"></label>
-      <button>Submit for approval</button></form></div>
+      <div class="two"><label>Performance fee % <input type="text" name="fee" value="20"></label><label>Subscription fee per 30 days (USD) <input type="text" name="subscription_fee" value="0"></label></div>
+      <div class="two"><label>Fee per lot copied (USD) <input type="text" name="fee_per_lot" value="0"></label><label>Minimum equity to follow <input type="text" name="min_follow_equity" value="100"></label></div>
+      <div class="two"><label>Max followers (0 = unlimited) <input type="text" name="max_followers" value="0"></label><label>Risk level <select name="risk_level"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label></div>
+      <label>Terms for followers (optional) <input type="text" name="terms" maxlength="500"></label>
+      <button>Submit for approval</button></form>
+    <p class="muted small">Our team reviews the strategy and its fees before it is listed. The broker may keep a share of the fees.</p>
+  </div>
 </div>
 {% endblock %}

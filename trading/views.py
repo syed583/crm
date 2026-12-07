@@ -113,7 +113,7 @@ def strategies(request):
                 s = get_object_or_404(Strategy, pk=request.POST.get("strategy_id"), status="active", public=True)
                 acc = get_object_or_404(TradingAccount, pk=request.POST.get("account_id"), client=client)
                 follow(s, client, acc, mode=request.POST.get("mode", "equity"), ratio=_dec(request.POST.get("ratio"), "1"),
-                       max_lot=_dec(request.POST.get("max_lot"), "5"), request=request)
+                       max_lot=_dec(request.POST.get("max_lot"), "5"), max_drawdown_pct=_dec(request.POST.get("max_drawdown"), "0"), request=request)
                 messages.success(request, f"Account {acc.login} now copies {s.name}.")
             elif action == "unfollow":
                 sub = get_object_or_404(Subscription, pk=request.POST.get("subscription_id"), client=client)
@@ -122,7 +122,11 @@ def strategies(request):
             elif action == "create":
                 acc = get_object_or_404(TradingAccount, pk=request.POST.get("account_id"), client=client)
                 create_strategy(client, acc, name=request.POST.get("name", ""), description=request.POST.get("description", ""),
-                                fee_pct=_dec(request.POST.get("fee"), "20"), request=request)
+                                fee_pct=_dec(request.POST.get("fee"), "20"), request=request,
+                                subscription_fee=_dec(request.POST.get("subscription_fee"), "0"), fee_per_lot=_dec(request.POST.get("fee_per_lot"), "0"),
+                                min_follow_equity=_dec(request.POST.get("min_follow_equity"), "100"), max_followers=int(request.POST.get("max_followers") or 0),
+                                risk_level=request.POST.get("risk_level") if request.POST.get("risk_level") in ("low", "medium", "high") else "medium",
+                                terms=request.POST.get("terms", "")[:500])
                 messages.success(request, "Strategy submitted. It appears to others once approved.")
         except (AccountRuleError, ManagerServiceError) as exc:
             messages.error(request, str(exc))
@@ -144,6 +148,15 @@ def staff_strategies(request):
             s.status = Strategy.Status.ACTIVE if action == "approve" else Strategy.Status.PAUSED
             s.save(update_fields=["status"])
             messages.success(request, f"{s.name}: {s.get_status_display()}.")
+        elif action == "terms":
+            s = get_object_or_404(Strategy, pk=request.POST.get("strategy_id"))
+            s.performance_fee_pct = _dec(request.POST.get("fee"), str(s.performance_fee_pct)); s.subscription_fee = _dec(request.POST.get("subscription_fee"), str(s.subscription_fee))
+            s.fee_per_lot = _dec(request.POST.get("fee_per_lot"), str(s.fee_per_lot)); s.min_follow_equity = _dec(request.POST.get("min_follow_equity"), str(s.min_follow_equity))
+            s.broker_share_pct = _dec(request.POST.get("broker_share_pct"), str(s.broker_share_pct)); s.max_followers = int(request.POST.get("max_followers") or 0)
+            s.risk_level = request.POST.get("risk_level") if request.POST.get("risk_level") in ("low", "medium", "high") else s.risk_level
+            s.high_water_mark = request.POST.get("high_water_mark") == "on"; s.public = request.POST.get("public") == "on"; s.terms = request.POST.get("terms", "")[:500]
+            s.save()
+            messages.success(request, f"{s.name}: terms saved.")
         elif action == "copier_once":
             r = run_once()
             messages.success(request, f"Copier pass ({'dry run' if r['dry_run'] else 'LIVE'}): opened {r['opened']}, closed {r['closed']}, skipped {r['skipped']}, errors {r['errors']} {r.get('error', '')}")

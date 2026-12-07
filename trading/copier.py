@@ -18,6 +18,24 @@ from mt5.manager_service import ManagerServiceError, get_manager_service
 from .models import CopyEvent, Strategy, Subscription
 
 
+def _drawdown_check(sub: Subscription, equity: float) -> bool:
+    """Track the follower's peak equity; stop copying when it falls max_drawdown_pct below the peak. Returns True when stopped."""
+    changed = []
+    if sub.start_equity is None:
+        sub.start_equity = equity
+        changed.append("start_equity")
+    if sub.peak_equity is None or equity > sub.peak_equity:
+        sub.peak_equity = equity
+        changed.append("peak_equity")
+    if changed:
+        sub.save(update_fields=changed)
+    if sub.max_drawdown_pct > 0 and sub.peak_equity and equity <= sub.peak_equity * (1 - float(sub.max_drawdown_pct) / 100):
+        from .services import unfollow
+        unfollow(sub, actor=None, reason=f"drawdown {sub.max_drawdown_pct}% reached")
+        return True
+    return False
+
+
 def _follower_lots(sub: Subscription, master_lots: float, master_equity: float, follower_equity: float) -> float:
     if sub.mode == Subscription.Mode.RATIO:
         lots = master_lots * float(sub.ratio)
@@ -45,11 +63,14 @@ def run_once(execute: bool | None = None) -> dict:
                 master_state = svc.account_state(strategy.account.login)
                 for sub in subs:
                     out["subscriptions"] += 1
+                    f_state = svc.account_state(sub.account.login)
+                    if _drawdown_check(sub, f_state.equity):
+                        out["stopped"] = out.get("stopped", 0) + 1
+                        continue
                     new = [d for d in deals if d.ticket > sub.last_master_deal and d.action in (0, 1)]
                     for d in new:
                         side = "buy" if d.action == 0 else "sell"
                         if d.entry == 0:  # master opened
-                            f_state = svc.account_state(sub.account.login)
                             lots = _follower_lots(sub, d.volume_lots, master_state.equity, f_state.equity)
                             ev, created = CopyEvent.objects.get_or_create(subscription=sub, master_deal=d.ticket, action="open", defaults={
                                 "symbol": d.symbol, "side": side, "master_lots": d.volume_lots, "follower_lots": lots})

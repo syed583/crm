@@ -461,3 +461,12 @@ tr.muted td { color:var(--muted); }
 .o-head .name { font-weight:700; } .o-terms { margin:8px 0 0; padding-left:18px; font-size:13px; color:var(--ink-2); display:grid; gap:4px; }
 .terms th { text-align:left; width:36%; color:var(--muted); font-weight:600; font-size:12.5px; } .terms td { font-size:13.5px; }
 .copy-row { display:flex; gap:8px; } .copy-row input { flex:1; font-family:var(--mono, ui-monospace, monospace); font-size:12.5px; }
+
+/* copy trading */
+.strategy-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:12px; }
+.strategy { border:1px solid var(--line); border-radius:14px; padding:14px 16px; background:linear-gradient(135deg, #eff6ff 0%, #fff 55%); display:flex; flex-direction:column; gap:8px; }
+.s-head { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; } .s-name { font-weight:700; font-size:15px; }
+.s-ret { font-size:22px; font-weight:800; letter-spacing:-.02em; text-align:right; } .s-ret small { display:block; font-size:11px; font-weight:500; color:var(--muted); }
+.s-stats { display:flex; gap:14px; font-size:12.5px; color:var(--muted); } .s-stats b { color:var(--ink); }
+.s-follow { display:flex; flex-wrap:wrap; gap:8px; align-items:flex-end; margin-top:auto; padding-top:8px; border-top:1px dashed var(--line); }
+.s-follow label { font-size:11.5px; color:var(--muted); display:flex; flex-direction:column; gap:3px; } .s-follow input, .s-follow select { min-height:32px; padding:4px 8px; }

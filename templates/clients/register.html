@@ -3,13 +3,16 @@
 {% block content %}
 <div class="auth">
   <div class="auth-brand">
+    <div class="a-logo"><span class="logo-mark">{{ brand.company_name|slice:":1" }}</span>{{ brand.company_name }}</div>
     <h1>Open your account</h1>
     <p>Takes two minutes. No deposit needed to start. Verify your identity when you are ready for a live account; a demo account is available right away.</p>
     <ol class="auth-points"><li>Fill in your details</li><li>Verify your identity (KYC)</li><li>Open a live account and fund it</li></ol>
     {% if ref %}<div class="msg">Partner code <strong>{{ ref }}</strong> will be linked to your account.</div>{% endif %}
+    <div class="auth-stats"><div><b>2 min</b><span>To open an account</span></div><div><b>Demo</b><span>Available right away</span></div><div><b>MT5</b><span>Desktop, web and mobile</span></div></div>
   </div>
   <div class="card auth-card">
     <h2>Your details</h2>
+    <p class="lead">Use your real name as on your ID; it is needed for verification.</p>
     <form method="post" class="stack">{% csrf_token %}{% if ref %}<input type="hidden" name="ref" value="{{ ref }}">{% endif %}
       {% if form.non_field_errors %}<div class="msg error">{{ form.non_field_errors }}</div>{% endif %}
       <div class="two"><label>First name {{ form.first_name }}{{ form.first_name.errors }}</label><label>Last name {{ form.last_name }}{{ form.last_name.errors }}</label></div>
@@ -24,7 +27,7 @@
       <label class="check">{{ form.consent_call }} {{ form.consent_call.label }}</label>
       <button class="primary wide">Create my account</button>
     </form>
-    <p class="muted" style="margin-top:14px">Already registered? <a href="{% url 'login' %}">Log in</a>.</p>
+    <div class="auth-foot"><span>Already registered? <a href="{% url 'login' %}">Log in</a>.</span><span class="secure-note">&#128274; Your data is stored encrypted</span></div>
   </div>
 </div>
 {% endblock %}

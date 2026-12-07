@@ -69,7 +69,13 @@
 <header class="topbar">
   <button class="burger" onclick="document.body.classList.toggle('nav-open')" aria-label="Menu">&#9776;</button>
   <div class="crumb">{{ brand.company_name }}{% block crumb %}{% endblock %}</div>
-  <div class="top-right">{% if user.is_staff %}<a class="btn small-btn" href="{% url 'lead_new' %}">+ Lead</a>{% else %}<a class="btn primary small-btn" href="{% url 'client_money' %}">Deposit</a>{% endif %}</div>
+  <div class="top-right">
+    {% if user.is_staff %}<a class="btn small-btn" href="{% url 'lead_new' %}">+ Lead</a><span class="top-avatar" title="{{ user.get_full_name|default:user.username }}">{{ user.first_name|default:user.username|slice:":1"|upper }}</span>
+    {% else %}{% if request.client %}{% if request.client.kyc_status == 'approved' %}<span class="top-pill ok">Verified</span>{% else %}<a class="top-pill warn" href="{% url 'client_kyc' %}">Verify identity</a>{% endif %}{% endif %}
+    <a class="top-icon" href="{% url 'client_tickets' %}" title="Support"><i class="ic ic-chat"></i></a>
+    <a class="btn primary small-btn" href="{% url 'client_money' %}">Deposit</a>
+    <a class="top-avatar" href="{% url 'client_profile' %}" title="Profile">{{ user.first_name|default:user.username|slice:":1"|upper }}</a>{% endif %}
+  </div>
 </header>
 {% endif %}
 <main class="{% if not user.is_authenticated %}public-main{% endif %}">

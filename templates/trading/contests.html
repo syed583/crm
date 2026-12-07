@@ -18,6 +18,6 @@
       <input type="text" name="nickname" placeholder="nickname (optional)" size="14"><button class="primary">Join</button></form>
     {% endif %}
   </div>
-{% empty %}<div class="card"><p class="muted">No competitions right now.</p></div>{% endfor %}
+{% empty %}<div class="card" style="grid-column:1/-1"><div class="empty-state"><div class="e-ico">&#127942;</div><h3>No competitions right now</h3><p>When a trading competition opens you can join it here with a live or demo account and follow the leaderboard.</p></div></div>{% endfor %}
 </div>
 {% endblock %}

@@ -3,12 +3,15 @@
 {% block content %}
 <div class="auth">
   <div class="auth-brand">
-    <h1>{{ brand.company_name }}</h1>
+    <div class="a-logo"><span class="logo-mark">{{ brand.company_name|slice:":1" }}</span>{{ brand.company_name }}</div>
+    <h1>Your trading account, all in one place</h1>
     <p>Trade on MetaTrader 5 with live and demo accounts, instant deposits, bonuses, copy trading, PAMM funds and competitions, all from one client area.</p>
     <ul class="auth-points"><li>Open a live or demo MT5 account in minutes</li><li>Deposit, withdraw and claim offers</li><li>Follow top traders or run your own strategy</li><li>Support chat inside your account</li></ul>
+    <div class="auth-stats"><div><b>MT5</b><span>Live and demo accounts</span></div><div><b>2FA</b><span>Two-factor security</span></div><div><b>24/5</b><span>Support chat</span></div></div>
   </div>
   <div class="card auth-card">
     <h2>Log in to your account</h2>
+    <p class="lead">Welcome back. Enter your email and password to continue.</p>
     {% if form.errors %}<div class="msg error">Wrong email or password.</div>{% endif %}
     <form method="post" class="stack">{% csrf_token %}
       <label>Email or username <input type="text" name="username" autocomplete="username" required autofocus></label>
@@ -16,7 +19,7 @@
       <input type="hidden" name="next" value="{{ next }}">
       <button class="primary wide">Log in</button>
     </form>
-    <p class="muted" style="margin-top:14px">New here? <a href="{% url 'register' %}">Open an account</a>.</p>
+    <div class="auth-foot"><span>New here? <a href="{% url 'register' %}">Open an account</a>.</span><span class="secure-note">&#128274; Encrypted connection, optional 2FA</span></div>
   </div>
 </div>
 {% endblock %}

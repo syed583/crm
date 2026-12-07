@@ -30,6 +30,36 @@ TA_DEALER_POS_EXECUTE = 200   # a dealer filling a market trade for an account (
 MAX_PRICE_AGE = 60            # seconds; never fill a trade at an older price than this
 
 
+def symbol_stem(name: str) -> str:
+    """The instrument without the account-type ending: EURUSD.b and EURUSD.sc are both EURUSD."""
+    return name.rsplit(".", 1)[0]
+
+
+def pick_symbol(wanted: str, spec: tuple, available: dict) -> str:
+    """The follower's name for the leader's symbol.
+
+    spec is (contract size, profit currency) of the leader's symbol; available is {name: spec} the follower's group
+    can trade (it should include its EURUSD, which shows the group's usual ending). Raises rather than guess.
+    """
+    if wanted in available:
+        return wanted
+    stem = symbol_stem(wanted)
+    same = [n for n in available if symbol_stem(n) == stem]
+    if not same:
+        raise ManagerServiceError(f"The follower's account type has no {stem}")
+    fit = [n for n in same if available[n] == spec]
+    if not fit:
+        raise ManagerServiceError(f"{stem} has a different contract size on the follower's account type (such as a cent account)")
+    if len(fit) > 1:
+        usual = {n[len("EURUSD"):] for n in available if symbol_stem(n) == "EURUSD"}
+        if len(usual) == 1:
+            ending = usual.pop()
+            fit = [n for n in fit if n[len(stem):] == ending] or fit
+    if len(fit) > 1:
+        raise ManagerServiceError(f"The follower's account type has several symbols for {stem}: {', '.join(sorted(fit))}")
+    return fit[0]
+
+
 @dataclass
 class AccountCreated:
     login: int
@@ -192,6 +222,10 @@ class ManagerService:
     def server_name(self) -> str:
         return ""
 
+    def match_symbol(self, symbol: str, login: int) -> str:
+        """The name this account trades the given instrument under."""
+        raise NotImplementedError
+
     def server_time(self) -> int:
         """Now on the server's clock, the clock deal times are written in."""
         import time
@@ -224,6 +258,7 @@ class ManagerService:
 # ---------------------------------------------------------------- fake backend
 
 _FAKE_ACCOUNTS: dict[int, dict] = {}
+_FAKE_SYMBOLS: dict = {}   # group -> {symbol: (contract size, currency)}, used by tests
 _FAKE_NEXT_LOGIN = [900001]
 _FAKE_NEXT_DEAL = [5000000]
 _FAKE_POSITIONS: dict[int, list] = {}  # tests may seed open positions here
@@ -231,6 +266,12 @@ _FAKE_POSITIONS: dict[int, list] = {}  # tests may seed open positions here
 
 class FakeManagerService(ManagerService):
     backend = "fake"
+
+    def match_symbol(self, symbol: str, login: int) -> str:
+        group = _FAKE_ACCOUNTS.get(login, {}).get("group", "")
+        if group not in _FAKE_SYMBOLS:
+            return symbol
+        return pick_symbol(symbol, (100000.0, "USD"), _FAKE_SYMBOLS[group])
 
     def create_account(self, *, name, email, group, leverage, country="", phone="", comment="") -> AccountCreated:
         login = _FAKE_NEXT_LOGIN[0]
@@ -555,17 +596,42 @@ class LiveManagerService(ManagerService):
     def server_time(self) -> int:
         return int(self.manager.TimeServer())
 
+    def _load_symbols(self) -> None:
+        """Prices and group symbol lists need symbols and groups loaded, which the ordinary connection does not do."""
+        if getattr(self, "_symbols_on", False):
+            return
+        modes = self.sdk.ManagerAPI.EnPumpModes
+        self.manager.Disconnect()
+        if not self.manager.Connect(self.config.server, self.config.login, self.config.password,
+                                    modes.PUMP_MODE_SYMBOLS | modes.PUMP_MODE_GROUPS, self.config.timeout_ms):
+            raise ManagerServiceError("Could not connect to the MT5 server: " + self._last_error())
+        self._symbols_on = True
+
+    def group_symbols(self, group: str, stems: set) -> dict:
+        """{name: (contract size, profit currency)} the group can trade, for the given instruments."""
+        self._load_symbols()
+        out = {}
+        for i in range(self.manager.SymbolTotal()):
+            name = str(self.manager.SymbolNext(i).Symbol)
+            if symbol_stem(name) in stems:
+                s = self.manager.SymbolGet(name, group)
+                if s and int(s.TradeMode) != 0:     # 0 = trading disabled
+                    out[name] = (float(s.ContractSize), str(s.CurrencyProfit))
+        return out
+
+    def match_symbol(self, symbol: str, login: int) -> str:
+        self._load_symbols()
+        user = self.manager.UserRequest(int(login))
+        leader = self.manager.SymbolGet(symbol)
+        if not user or not leader:
+            raise ManagerServiceError(f"Could not read the account or {symbol}: " + self._last_error())
+        return pick_symbol(symbol, (float(leader.ContractSize), str(leader.CurrencyProfit)),
+                           self.group_symbols(user.Group, {symbol_stem(symbol), "EURUSD"}))
+
     def _market_price(self, login: int, symbol: str, side: str) -> float:
         """The current price of the account's group (with its markup). Refuses an old price, e.g. a closed market."""
         import time
-        if not getattr(self, "_prices_on", False):
-            # prices need symbols and groups loaded, which the ordinary connection does not do
-            modes = self.sdk.ManagerAPI.EnPumpModes
-            self.manager.Disconnect()
-            if not self.manager.Connect(self.config.server, self.config.login, self.config.password,
-                                        modes.PUMP_MODE_SYMBOLS | modes.PUMP_MODE_GROUPS, self.config.timeout_ms):
-                raise ManagerServiceError("Could not connect to the MT5 server: " + self._last_error())
-            self._prices_on = True
+        self._load_symbols()
         user = self.manager.UserRequest(int(login))
         if not user:
             raise ManagerServiceError("Could not read the account: " + self._last_error())

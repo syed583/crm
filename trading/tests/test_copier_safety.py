@@ -12,8 +12,9 @@ from trading.services import follow
 from trading.tests.test_fee_safety import Base
 
 
-@override_settings(CRM_MT5_FAKE="1")
-class CopierSafetyTests(Base):
+class CopierBase(Base):
+    """A follower, and a leader position just opened."""
+
     def setUp(self):
         super().setUp()
         self.s = Strategy.objects.create(client=self.leader, account=self.leader.acc, name="Alpha", status="active")
@@ -28,6 +29,9 @@ class CopierSafetyTests(Base):
         for d in _FAKE_ACCOUNTS[self.leader.acc.login]["deals"]:
             d.time -= seconds
 
+
+@override_settings(CRM_MT5_FAKE="1")
+class CopierSafetyTests(CopierBase):
     def test_close_days_after_the_open(self):
         run_once(execute=True)
         self.age_master_deals(3 * 86400)

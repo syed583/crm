@@ -108,17 +108,19 @@ def run_once(execute: bool | None = None) -> dict:
                                 ev.result = "too old to copy"
                                 ev.save()
                                 out["skipped"] += 1
-                            elif execute:
+                            else:
                                 try:
-                                    ev.follower_ticket = svc.open_position(sub.account.login, d.symbol, side, lots, comment=f"copy:{d.position_id or d.ticket}")
-                                    ev.executed, ev.result = True, "opened"
-                                    out["opened"] += 1
+                                    symbol = svc.match_symbol(d.symbol, sub.account.login)   # account types name symbols differently
+                                    named = f" as {symbol}" if symbol != d.symbol else ""
+                                    if execute:
+                                        ev.follower_ticket = svc.open_position(sub.account.login, symbol, side, lots, comment=f"copy:{d.position_id or d.ticket}")
+                                        ev.executed, ev.result = True, "opened" + named
+                                        out["opened"] += 1
+                                    else:
+                                        ev.result = "dry run" + named
                                 except ManagerServiceError as exc:
                                     ev.result = str(exc)[:255]
                                     out["errors"] += 1
-                                ev.save()
-                            else:
-                                ev.result = "dry run"
                                 ev.save()
                         else:  # master closed (fully or partly): close the follower position opened for that master position
                             opener = _opener(sub, d.position_id)

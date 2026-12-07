@@ -16,6 +16,8 @@ from dataclasses import dataclass, replace
 
 from django.conf import settings
 
+from .instruments import lot_value
+
 LETTERS_UP = string.ascii_uppercase
 LETTERS_LOW = string.ascii_lowercase
 DIGITS = string.digits
@@ -632,7 +634,7 @@ class LiveManagerService(ManagerService):
         out = {}
         for i in range(self.manager.SymbolTotal()):
             s = self.manager.SymbolNext(i)
-            out[str(s.Symbol)] = float(s.ContractSize)
+            out[str(s.Symbol)] = lot_value(float(s.ContractSize), int(s.CalcMode), float(s.TickSize), float(s.TickValue))
         return out
 
     def group_symbols(self, group: str, stems: set | None = None) -> dict:

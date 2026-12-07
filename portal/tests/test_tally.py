@@ -1,7 +1,7 @@
 """The LP tally: passed against kept, LP figures against the volume passed, cent lots converted."""
 
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from types import SimpleNamespace as NS
 
 from django.contrib.auth import get_user_model
@@ -9,7 +9,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from clients.tests import make_owner
-from mt5.instruments import instrument, standard_sizes
+from mt5.instruments import instrument, lot_value, standard_sizes
 from mt5.manager_service import DealInfo, PositionInfo, _FAKE_ACCOUNTS, _FAKE_CONTRACTS, _FAKE_POSITIONS
 from mt5.models import GroupMapping, MT5Group
 from portal.lp import LPError, follow_rename, read_account, read_all
@@ -103,7 +103,7 @@ class Terminal:
         return self.deals
 
     def symbol_info(self, name):
-        return NS(trade_contract_size={"XAUUSD.1kg.b": 32.15075, "EURUSD.b": 100000.0}[name])
+        return NS(trade_contract_size={"XAUUSD.1kg.b": 32.15075, "EURUSD.b": 100000.0}[name], trade_calc_mode=0, trade_tick_size=0.01, trade_tick_value=1.0)
 
     def last_error(self):
         return (1, "")
@@ -117,6 +117,10 @@ class InstrumentTests(SimpleTestCase):
         for name, key in (("EURUSD.cnt", "EURUSD"), ("XAUUSD.1kg.b", "XAUUSD"), ("XAUUSD_10oz.m", "XAUUSD"), ("GC.1kg.G27", "GCG27"),
                           ("GC1ozG27.m", "GCG27"), ("GCG27.a", "GCG27"), ("NQ.Z26", "NQZ26"), ("100GBP.c", "100GBP"), ("JPN225.c", "JPN225")):
             self.assertEqual(instrument(name), key, name)
+        for name, key in (("GC_02.vg", "GCG27"), ("SI_03", "SIH27"), ("GC_12", "GCZ26"), ("DINR_11", "DINRX26")):
+            self.assertEqual(instrument(name, today=date(2026, 12, 7)), key, name)
+        self.assertEqual(lot_value(1.0, 1, 0.1, 10.0), 100.0)          # a futures lot stated as 1 but worth 100 per point
+        self.assertEqual(lot_value(100000.0, 0, 0.00001, 0.6), 100000.0)
         self.assertEqual(standard_sizes({"XAUUSD.b": 100.0, "XAUUSD_1kg.m": 32.15075, "XAUUSD_1oz.m": 1.0})["XAUUSD"], 100.0)
 
 

@@ -16,7 +16,7 @@ from decimal import Decimal
 
 from django.utils import timezone
 
-from mt5.instruments import instrument, standard_lots, standard_sizes
+from mt5.instruments import instrument, lot_value, standard_lots, standard_sizes
 from mt5.manager_service import ManagerServiceError, get_manager_service, using_fake_backend
 
 from .models import LPSnapshot, LPStatement
@@ -79,7 +79,7 @@ def read_account(cfg: dict, standard: dict, *, library=None, is_open=terminal_is
             for name in {d.symbol for d in deals if d.type in (0, 1)} | {p.symbol for p in positions}:
                 symbol = library.symbol_info(name)
                 if symbol:
-                    contracts[name] = symbol.trade_contract_size
+                    contracts[name] = lot_value(symbol.trade_contract_size, symbol.trade_calc_mode, symbol.trade_tick_size, symbol.trade_tick_value)
         finally:
             library.shutdown()      # closes our connection only; the terminal stays as it is
 

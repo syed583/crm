@@ -1,5 +1,9 @@
 """Staff pages: client list, client detail with KYC review and account opening, KYC queue, document download."""
 
+from datetime import datetime, timezone as dt_timezone
+
+from django.utils import timezone
+
 from django.contrib import messages
 from django.db.models import Q
 from django.http import FileResponse, Http404
@@ -278,4 +282,86 @@ def staff_account_detail(request, pk):
     overview = account_overview(account)
     return render(request, "staff/account_detail.html", {
         "account": account, "o": overview, "transactions": account.transactions.all()[:100],
+    })
+
+# ---------------------------------------------------------------- every account on the MT5 server
+
+MT5_USERS_CACHE_KEY = "staff.mt5_users"
+MT5_USERS_CACHE_SECONDS = 60
+MT5_USERS_PAGE = 100
+
+
+def _mt5_users_rows():
+    """Every login on the server with its balance, read through the Manager API and cached for a minute."""
+    from django.core.cache import cache
+    from mt5.manager_service import get_manager_service
+    from mt5.models import GroupMapping
+    data = cache.get(MT5_USERS_CACHE_KEY)
+    if data is None:
+        with get_manager_service() as svc:
+            users = svc.users_in_group("*")
+            states = svc.account_states([u.login for u in users])
+        data = {"at": timezone.now(), "rows": []}
+        for u in users:
+            st = states.get(u.login)
+            data["rows"].append({
+                "login": u.login, "name": u.name, "email": u.email, "group": u.group, "country": u.country, "phone": u.phone,
+                "leverage": u.leverage, "enabled": u.enabled,
+                "balance": st.balance if st else u.balance, "equity": st.equity if st else u.equity, "credit": st.credit if st else u.credit,
+                "registration": datetime.fromtimestamp(u.registration, tz=dt_timezone.utc) if u.registration else None,
+                "last_access": datetime.fromtimestamp(u.last_access, tz=dt_timezone.utc) if u.last_access else None,
+            })
+        cache.set(MT5_USERS_CACHE_KEY, data, MT5_USERS_CACHE_SECONDS)
+    meta = {m.group.name: m for m in GroupMapping.objects.select_related("group")}
+    linked = {a.login: a for a in TradingAccount.objects.select_related("client__user")}
+    for r in data["rows"]:
+        m = meta.get(r["group"])
+        r["kind"] = m.kind if m else ""
+        r["book"] = m.book if m else ""
+        r["currency"] = m.group.currency if m else "USD"
+        acc = linked.get(r["login"])
+        r["account"] = acc
+        r["client"] = acc.client if acc else None
+        r["folder"] = r["group"].split("\\")[0] if "\\" in r["group"] else r["group"]
+    return data
+
+
+@staff_required
+def mt5_users(request):
+    from mt5.manager_service import ManagerServiceError
+    error = ""
+    try:
+        data = _mt5_users_rows()
+    except ManagerServiceError as exc:
+        error, data = str(exc), {"at": None, "rows": []}
+    rows = data["rows"]
+    folders = sorted({r["folder"] for r in rows})
+    q = (request.GET.get("q") or "").strip().lower()
+    folder, kind, linked, sort = request.GET.get("folder", ""), request.GET.get("kind", ""), request.GET.get("linked", ""), request.GET.get("sort", "balance")
+    if q:
+        rows = [r for r in rows if q in str(r["login"]) or q in (r["name"] or "").lower() or q in (r["email"] or "").lower() or q in r["group"].lower()]
+    if folder:
+        rows = [r for r in rows if r["folder"] == folder]
+    if kind:
+        rows = [r for r in rows if r["kind"] == kind]
+    if linked == "yes":
+        rows = [r for r in rows if r["client"]]
+    elif linked == "no":
+        rows = [r for r in rows if not r["client"]]
+    keys = {"balance": lambda r: -(r["balance"] or 0), "equity": lambda r: -(r["equity"] or 0), "login": lambda r: r["login"],
+            "name": lambda r: (r["name"] or "").lower(), "group": lambda r: r["group"], "last": lambda r: -(r["last_access"].timestamp() if r["last_access"] else 0),
+            "registered": lambda r: -(r["registration"].timestamp() if r["registration"] else 0)}
+    rows.sort(key=keys.get(sort, keys["balance"]))
+    usd = [r for r in rows if r["currency"] == "USD"]
+    totals = {"accounts": len(rows), "linked": sum(1 for r in rows if r["client"]), "balance": sum(r["balance"] or 0 for r in usd),
+              "equity": sum(r["equity"] or 0 for r in usd), "credit": sum(r["credit"] or 0 for r in usd), "non_usd": len(rows) - len(usd)}
+    page = max(int(request.GET.get("page", 1) or 1), 1)
+    pages = max((len(rows) + MT5_USERS_PAGE - 1) // MT5_USERS_PAGE, 1)
+    page = min(page, pages)
+    query = request.GET.copy(); query.pop("page", None)
+    return render(request, "staff/mt5_users.html", {
+        "rows": rows[(page - 1) * MT5_USERS_PAGE: page * MT5_USERS_PAGE], "totals": totals, "all_count": len(data["rows"]), "at": data["at"], "error": error,
+        "folders": folders, "q": request.GET.get("q", ""), "folder": folder, "kind": kind, "linked": linked, "sort": sort,
+        "page": page, "pages": pages, "page_range": range(1, pages + 1), "base_query": query.urlencode(),
+        "crm_total": Client.objects.count(),
     })

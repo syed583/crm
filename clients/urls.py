@@ -28,6 +28,7 @@ urlpatterns = [
     path("mt5/reconcile/", m.mt5_reconcile, name="staff_mt5_reconcile"),
     path("mt5/attach/", m.mt5_attach, name="staff_mt5_attach"),
     path("clients/", s.client_list, name="staff_clients"),
+    path("clients/mt5/", s.mt5_users, name="staff_mt5_users"),
     path("clients/kyc-queue/", s.kyc_queue, name="staff_kyc_queue"),
     path("clients/<int:pk>/", s.client_detail, name="staff_client_detail"),
     path("clients/documents/<int:pk>/", s.document_download, name="staff_document"),

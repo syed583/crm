@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}All MT5 accounts - Forex CRM{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>All MT5 accounts</h1>
+  <p class="muted">Every login on the MT5 server, read through the Manager API{% if at %} at {{ at|date:"H:i:s" }} (cached for one minute){% endif %}. Linked accounts belong to a CRM client; the rest were opened outside the CRM.</p></div>
+  <div><a class="btn" href="{% url 'staff_mt5_check' %}">MT5 check</a><a class="btn" href="{% url 'staff_mt5_users' %}?{{ base_query }}">Refresh</a></div></div>
+<div class="tabs"><a class="tab" href="{% url 'staff_clients' %}">CRM clients <span class="count">{{ crm_total }}</span></a><a class="tab active" href="{% url 'staff_mt5_users' %}">All MT5 accounts on the server <span class="count">{{ all_count }}</span></a></div>
+{% if error %}<div class="msg error">Could not read the server: {{ error }}</div>{% endif %}
+
+<div class="kpi-row">
+  <div class="kpi"><div class="kico"><i class="ic ic-users"></i></div><div><div class="num">{{ totals.accounts }}</div><div class="lbl">Accounts in this view</div></div></div>
+  <div class="kpi ok"><div class="kico"><i class="ic ic-check"></i></div><div><div class="num">{{ totals.linked }}</div><div class="lbl">Linked to a CRM client</div></div></div>
+  <div class="kpi"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ totals.balance|floatformat:2|intcomma }}</div><div class="lbl">Balance (USD accounts)</div></div></div>
+  <div class="kpi"><div class="kico"><i class="ic ic-pulse"></i></div><div><div class="num">{{ totals.equity|floatformat:2|intcomma }}</div><div class="lbl">Equity (USD accounts)</div></div></div>
+  <div class="kpi"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ totals.credit|floatformat:2|intcomma }}</div><div class="lbl">Credit (USD accounts){% if totals.non_usd %} &middot; {{ totals.non_usd }} non-USD excluded{% endif %}</div></div></div>
+</div>
+
+<form method="get" class="filters">
+  <input type="text" name="q" value="{{ q }}" placeholder="login, name, email or group">
+  <select name="folder"><option value="">All folders</option>{% for f in folders %}<option value="{{ f }}" {% if f == folder %}selected{% endif %}>{{ f }}</option>{% endfor %}</select>
+  <select name="kind"><option value="">Real and demo</option><option value="live" {% if kind == 'live' %}selected{% endif %}>Real only</option><option value="demo" {% if kind == 'demo' %}selected{% endif %}>Demo only</option><option value="internal" {% if kind == 'internal' %}selected{% endif %}>Internal / test</option><option value="coverage" {% if kind == 'coverage' %}selected{% endif %}>Coverage / LP</option></select>
+  <select name="linked"><option value="">Linked and not linked</option><option value="yes" {% if linked == 'yes' %}selected{% endif %}>In the CRM</option><option value="no" {% if linked == 'no' %}selected{% endif %}>Not in the CRM</option></select>
+  <select name="sort"><option value="balance" {% if sort == 'balance' %}selected{% endif %}>Highest balance</option><option value="equity" {% if sort == 'equity' %}selected{% endif %}>Highest equity</option><option value="last" {% if sort == 'last' %}selected{% endif %}>Last login</option><option value="registered" {% if sort == 'registered' %}selected{% endif %}>Newest</option><option value="login" {% if sort == 'login' %}selected{% endif %}>Login number</option><option value="name" {% if sort == 'name' %}selected{% endif %}>Name</option><option value="group" {% if sort == 'group' %}selected{% endif %}>Group</option></select>
+  <button>Filter</button> <a href="{% url 'staff_mt5_users' %}" class="muted">clear</a>
+  <span class="count">{{ totals.accounts }} account{{ totals.accounts|pluralize }}{% if pages > 1 %}, page {{ page }} of {{ pages }}{% endif %}</span>
+</form>
+
+<div class="table-wrap"><table class="grid">
+  <thead><tr><th>Login</th><th>Name</th><th>Email / phone</th><th>Country</th><th>Group</th><th>Kind</th><th>Lev.</th><th class="r">Balance</th><th class="r">Credit</th><th class="r">Equity</th><th>Last login</th><th>Registered</th><th>CRM client</th><th></th></tr></thead>
+  {% for r in rows %}
+  <tr class="{% if not r.enabled %}muted{% endif %}">
+    <td><strong>{{ r.login }}</strong>{% if not r.enabled %}<br><span class="tag bad">disabled</span>{% endif %}</td>
+    <td>{{ r.name|default:"-" }}</td>
+    <td class="small">{{ r.email|default:"" }}{% if r.phone %}<br><span class="muted">{{ r.phone }}</span>{% endif %}</td>
+    <td>{{ r.country|default:"-" }}</td>
+    <td class="small">{{ r.group }}</td>
+    <td>{% if r.kind %}<span class="tag {% if r.kind == 'live' %}ok-tag{% elif r.kind == 'coverage' %}warn{% endif %}">{{ r.kind }}{% if r.book %} &middot; {{ r.book }}{% endif %}</span>{% else %}<span class="muted small">not mapped</span>{% endif %}</td>
+    <td>1:{{ r.leverage }}</td>
+    <td class="r">{{ r.balance|floatformat:2|intcomma }}{% if r.currency != 'USD' %} <span class="muted small">{{ r.currency }}</span>{% endif %}</td>
+    <td class="r">{{ r.credit|floatformat:2|intcomma }}</td>
+    <td class="r">{{ r.equity|floatformat:2|intcomma }}</td>
+    <td class="muted small nowrap">{{ r.last_access|date:"j M Y H:i"|default:"never" }}</td>
+    <td class="muted small nowrap">{{ r.registration|date:"j M Y"|default:"-" }}</td>
+    <td>{% if r.client %}<a href="{% url 'staff_client_detail' r.client.pk %}">{{ r.client.full_name|default:r.client.user.username }}</a>{% else %}<span class="muted small">not in CRM</span>{% endif %}</td>
+    <td class="nowrap"><a class="btn small-btn" href="{% url 'staff_mt5_check' %}?login={{ r.login }}">{% if r.client %}Check{% else %}Check / attach{% endif %}</a></td>
+  </tr>
+  {% empty %}<tr><td colspan="14" class="empty-row">{% if error %}The server could not be read.{% else %}No account matches this filter.{% endif %}</td></tr>{% endfor %}
+</table></div>
+{% if pages > 1 %}<div class="pager">{% for n in page_range %}<a class="btn small-btn {% if n == page %}primary{% endif %}" href="?{{ base_query }}&page={{ n }}">{{ n }}</a>{% endfor %}</div>{% endif %}
+{% endblock %}

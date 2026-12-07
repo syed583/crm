@@ -448,3 +448,9 @@ table.plain td { padding:8px; border-bottom:1px solid #f1f4f8; } table.plain tr:
 
 .kpi-row.six { grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); } .kpi-row.six .kpi { padding:12px 14px; gap:10px; } .kpi-row.six .kico { width:36px; height:36px; } .kpi-row.six .num { font-size:19px; }
 @media (max-width:700px) { .kpi-row.six { grid-template-columns:1fr 1fr; } }
+
+.tabs a.tab { text-decoration:none; } .tabs a.tab:hover { text-decoration:none; }
+.pager { display:flex; gap:6px; flex-wrap:wrap; margin-top:12px; }
+tr.muted td { color:var(--muted); }
+
+.tag { white-space:nowrap; }

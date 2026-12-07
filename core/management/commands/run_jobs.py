@@ -1,6 +1,7 @@
 """python manage.py run_jobs [--every SECONDS]
 
-Does the automatic work: record partner earnings and pay them, release or expire bonus credit, and update
+Does the automatic work: record partner earnings and pay them, release or expire bonus credit, collect copy-trading
+fees when due, and update
 competitions (paying prizes when they finish). With --every it repeats until stopped.
 """
 
@@ -12,7 +13,7 @@ from django.utils import timezone
 from ib.services import run_commissions
 from promotions.services import check_bonus_conditions
 from trading.models import Contest
-from trading.services import refresh_contest
+from trading.services import refresh_contest, settle_fees
 
 
 class Command(BaseCommand):
@@ -21,7 +22,7 @@ class Command(BaseCommand):
 
     def once(self):
         stamp = timezone.localtime().strftime("%d %b %H:%M:%S")
-        for name, job in (("partners", self.partners), ("bonuses", self.bonuses), ("competitions", self.competitions)):
+        for name, job in (("partners", self.partners), ("bonuses", self.bonuses), ("copy fees", self.copy_fees), ("competitions", self.competitions)):
             try:
                 self.stdout.write(f"{stamp} {name}: {job()}")
             except Exception as exc:  # one failing job must not stop the others or the loop
@@ -34,6 +35,11 @@ class Command(BaseCommand):
     def bonuses(self):
         r = check_bonus_conditions()
         return f"checked {r['checked']}, released {r['released']}, removed {r['removed']}" + (f", error: {r['error']}" if r["error"] else "")
+
+    def copy_fees(self):
+        res = settle_fees(due_only=True)
+        problems = [s for s in res if s.error]
+        return f"{len(res)} due, collected {sum(s.fee for s in res if s.ok)}" + (f", {len(problems)} problem(s)" if problems else "")
 
     def competitions(self):
         todo = [c for c in Contest.objects.exclude(status="draft") if c.status != "finished" or (c.auto_pay_prizes and c.prize_list and not c.prizes_paid_at)]

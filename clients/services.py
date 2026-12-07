@@ -174,6 +174,15 @@ def request_transaction(client: Client, account: TradingAccount, type_: str, amo
         except ManagerServiceError:
             pass  # fall back to the last known figure
         available = Decimal(str(account.last_balance or 0.0))
+        from trading import pamm_guard
+        fund = pamm_guard.fund_of(account)
+        if fund is not None and pamm_guard.investor_units(fund) > 0:
+            from trading.services import update_nav
+            try:
+                nav = update_nav(fund)
+            except ManagerServiceError:
+                nav = fund.last_nav
+            available = min(available, pamm_guard.manager_value(fund, nav))   # only the manager's own share
         pending = sum((t.amount for t in account.transactions.filter(
             type=Transaction.Type.WITHDRAWAL, status=Transaction.Status.PENDING)), Decimal("0"))
         if amount + pending > available:
@@ -192,7 +201,9 @@ def execute_transaction(tx: Transaction, *, actor, note: str = "", request=None)
     account = tx.account
     amount = tx.signed_amount
     comment = f"CRM {tx.get_type_display()} #{tx.pk}"
+    from trading import pamm_guard
     try:
+        pamm = pamm_guard.before(tx)   # a PAMM manager can never take investors' money
         with get_manager_service() as svc:
             if svc.backend != account.backend:
                 raise ManagerServiceError(
@@ -209,6 +220,7 @@ def execute_transaction(tx: Transaction, *, actor, note: str = "", request=None)
         tx.save()
         log("transaction_failed", actor=actor, client=tx.client, account=account, request=request, detail=f"#{tx.pk} {exc}")
         raise
+    pamm_guard.after(tx, pamm)
     tx.status = Transaction.Status.COMPLETED
     tx.mt5_deal = ticket or None
     tx.balance_after = state.balance if state else None
@@ -283,7 +295,13 @@ def staff_post_transaction(account: TradingAccount, type_: str, amount: Decimal,
                                     staff_note=note[:255], requested_by=actor)
     log(f"{type_}_posted", actor=actor, client=account.client, account=account, request=request,
         detail=f"{amount} {account.currency} via {method} {reference}".strip())
-    return execute_transaction(tx, actor=actor, note=note, request=request)
+    try:
+        return execute_transaction(tx, actor=actor, note=note, request=request)
+    except AccountRuleError as exc:
+        # a rule refused it before MT5 was touched: do not leave it waiting in the approval queue
+        tx.status, tx.mt5_error = Transaction.Status.FAILED, str(exc)[:255]
+        tx.save(update_fields=["status", "mt5_error"])
+        raise
 
 
 def account_overview(account: TradingAccount, days: int = 30) -> dict:

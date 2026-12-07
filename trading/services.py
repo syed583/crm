@@ -6,6 +6,7 @@ import time
 from decimal import Decimal
 
 from django.db import transaction as db_tx
+from django.db.models import Q
 from django.utils import timezone
 
 from clients.models import Client, TradingAccount, Transaction, log
@@ -213,18 +214,32 @@ def refresh_strategy_stats(days: int = 30) -> int:
     return n
 
 
-def settle_fees(days: int = 30, *, actor=None) -> list[FeeSettlement]:
-    """Charge each active follower the performance fee on net closed profit since the last settlement; pay it to the strategy owner."""
+def settle_fees(days: int = 30, *, actor=None, due_only: bool = False) -> list[FeeSettlement]:
+    """Charge followers their copy-trading fees and pay the strategy owner.
+
+    The performance fee counts only trades the copier opened for the follower, never the follower's own.
+    A follower who has stopped is still settled, so stopping does not avoid the fee on trades already copied.
+    With due_only, a subscription is settled only once every copy_settle_days (Settings).
+    """
+    import os
+    from core.models import Setting
+    from core.parsing import safe_int
     out = []
     now = timezone.now()
     now_ts = int(time.time())
-    for sub in Subscription.objects.filter(status="active").select_related("strategy__account", "account", "strategy__client"):
+    interval = timezone.timedelta(days=safe_int(Setting.get("copy_settle_days"), 7, 1))
+    recent_stop = Q(status="stopped", stopped_at__gte=now - timezone.timedelta(days=90))
+    for sub in Subscription.objects.filter(Q(status="active") | recent_stop).select_related("strategy__account", "account", "strategy__client"):
         last = sub.settlements.filter(ok=True).order_by("-period_end").first()
         start = last.period_end if last else sub.started_at
+        if due_only and now - start < interval:
+            continue
+        copied = set(sub.events.filter(action="open", executed=True, follower_ticket__isnull=False).values_list("follower_ticket", flat=True))
         try:
             with get_manager_service() as svc:
+                backend = svc.backend
                 deals = [d for d in svc.deals(sub.account.login, int(start.timestamp()) - 60, now_ts + 86400)
-                         if d.action in (0, 1) and d.entry in (1, 2, 3) and d.ticket > sub.settled_deal]
+                         if d.action in (0, 1) and d.position_id in copied and d.ticket > sub.settled_deal] if copied else []
         except ManagerServiceError as exc:
             out.append(FeeSettlement.objects.create(subscription=sub, period_start=start, period_end=now, net_profit=0, fee=0, ok=False, error=str(exc)[:255]))
             continue
@@ -235,37 +250,41 @@ def settle_fees(days: int = 30, *, actor=None) -> list[FeeSettlement]:
         chargeable = net - sub.carried_loss if strat.high_water_mark else net
         perf = (chargeable * strat.performance_fee_pct / Decimal("100")).quantize(Decimal("0.01")) if chargeable > 0 else Decimal("0")
         new_carry = Decimal("0") if chargeable > 0 else -chargeable
-        # fixed subscription fee pro-rata per 30 days, and a fee per lot copied in the period
-        days = Decimal(max((now - start).total_seconds(), 0)) / Decimal(86400)
-        sub_fee = (strat.subscription_fee * days / Decimal(30)).quantize(Decimal("0.01")) if strat.subscription_fee > 0 else Decimal("0")
+        # fixed fee pro-rata per 30 days up to the day copying stopped; nothing while real copying is switched off
+        until = sub.stopped_at if sub.status == "stopped" and sub.stopped_at else now
+        paid_days = Decimal(max((until - start).total_seconds(), 0)) / Decimal(86400)
+        copying = backend != "live" or os.environ.get("CRM_COPIER_EXECUTE", "0") == "1"
+        sub_fee = (strat.subscription_fee * paid_days / Decimal(30)).quantize(Decimal("0.01")) if strat.subscription_fee > 0 and copying else Decimal("0")
         lots = sum((Decimal(str(e.follower_lots)) for e in sub.events.filter(action="open", executed=True, created_at__gte=start, created_at__lt=now)), Decimal("0"))
         lot_fee = (lots * strat.fee_per_lot).quantize(Decimal("0.01")) if strat.fee_per_lot > 0 else Decimal("0")
         fee = perf + sub_fee + lot_fee
+        if sub.status == "stopped" and fee <= 0 and not deals:
+            continue
         broker_fee = (fee * strat.broker_share_pct / Decimal("100")).quantize(Decimal("0.01")) if strat.broker_share_pct > 0 else Decimal("0")
         st = FeeSettlement(subscription=sub, period_start=start, period_end=now, net_profit=net, fee=fee, performance_fee=perf,
                            subscription_fee=sub_fee, lot_fee=lot_fee, broker_fee=broker_fee)
-        if fee <= 0:
-            st.ok = True
-            st.save()
-            if strat.high_water_mark:
-                sub.carried_loss = new_carry
-            sub.settled_deal = max_ticket
-            sub.save(update_fields=["carried_loss", "settled_deal"])
-            out.append(st)
-            continue
-        try:
-            st.charge_tx = staff_post_transaction(sub.account, Transaction.Type.WITHDRAWAL, fee, method="internal",
-                                                  reference=f"copy fee {strat.pk}", note=f"Copy trading fee for {strat.name}", actor=actor)
-            if fee - broker_fee > 0:
+        if fee > 0:
+            try:
+                st.charge_tx = staff_post_transaction(sub.account, Transaction.Type.WITHDRAWAL, fee, method="internal",
+                                                      reference=f"copy fee {strat.pk}", note=f"Copy trading fee for {strat.name}", actor=actor)
+            except (ManagerServiceError, AccountRuleError) as exc:
+                st.ok, st.error = False, str(exc)[:255]       # nothing was taken: it is tried again next time
+                st.save()
+                out.append(st)
+                continue
+        # the follower has paid (or owes nothing): move the markers now so this is never charged again
+        if strat.high_water_mark:
+            sub.carried_loss = new_carry
+        sub.settled_deal = max_ticket
+        sub.save(update_fields=["carried_loss", "settled_deal"])
+        st.ok = True
+        if fee - broker_fee > 0:
+            try:
                 st.payout_tx = staff_post_transaction(strat.account, Transaction.Type.DEPOSIT, fee - broker_fee, method="internal",
                                                       reference=f"copy fee from {sub.account.login}", note="Copy trading fee income", actor=actor)
-            st.ok = True
-            if strat.high_water_mark:
-                sub.carried_loss = new_carry
-            sub.settled_deal = max_ticket
-            sub.save(update_fields=["carried_loss", "settled_deal"])
-        except (ManagerServiceError, AccountRuleError) as exc:
-            st.ok, st.error = False, str(exc)[:255]
+            except (ManagerServiceError, AccountRuleError) as exc:
+                st.error = f"Collected, but the strategy owner was not paid {fee - broker_fee}: {exc}"[:255]
+                log("copy_fee_owner_unpaid", actor=actor, client=strat.client, account=strat.account, detail=st.error)
         st.save()
         out.append(st)
     return out
@@ -276,6 +295,7 @@ def settle_fees(days: int = 30, *, actor=None) -> list[FeeSettlement]:
 def update_nav(fund: PammFund) -> float:
     with get_manager_service() as svc:
         state = svc.account_state(fund.master_account.login)
+    fund.refresh_from_db(fields=["total_units"])
     fund.last_equity = state.equity
     if fund.total_units <= 0 and state.equity > 0:
         # the manager's own money is the first capital in the fund: it gets units at a value of 1.0 per unit
@@ -309,6 +329,7 @@ def invest(fund: PammFund, client: Client, source: TradingAccount, amount: Decim
         raise AccountRuleError(f"Investment failed: {exc}")
     inv.units = (amount / Decimal(str(nav))).quantize(Decimal("0.000001"))
     inv.save()
+    fund.refresh_from_db(fields=["total_units"])
     fund.total_units = (fund.total_units or Decimal("0")) + inv.units
     fund.save(update_fields=["total_units"])
     log("pamm_invested", actor=client.user, client=client, account=source, request=request, detail=f"{amount} into {fund.name} at NAV {nav:.4f}")
@@ -335,6 +356,17 @@ def redeem(inv: PammInvestment, *, actor, request=None) -> PammInvestment:
     try:
         staff_post_transaction(fund.master_account, Transaction.Type.WITHDRAWAL, gross, method="internal",
                                reference=f"PAMM {fund.pk} out", note=f"Redemption investor {inv.client_id}", actor=actor, request=request)
+    except (ManagerServiceError, AccountRuleError) as exc:
+        inv.error = str(exc)[:255]
+        inv.save(update_fields=["error"])
+        raise AccountRuleError(f"Redemption failed: {exc}")
+    # the money has left the fund: close the units now, so a retry can never take it a second time
+    inv.status, inv.redeemed_amount, inv.redeemed_fee, inv.redeemed_at = PammInvestment.Status.REDEEMED, payout, fee, timezone.now()
+    inv.save()
+    fund.refresh_from_db(fields=["total_units"])
+    fund.total_units = max(fund.total_units - inv.units, Decimal("0"))
+    fund.save(update_fields=["total_units"])
+    try:
         staff_post_transaction(inv.source_account, Transaction.Type.DEPOSIT, payout, method="internal",
                                reference=f"PAMM {fund.pk} redemption", note=f"Redemption from {fund.name}", actor=actor, request=request)
         if fee > 0:
@@ -342,12 +374,9 @@ def redeem(inv: PammInvestment, *, actor, request=None) -> PammInvestment:
             staff_post_transaction(manager_acc, Transaction.Type.DEPOSIT, fee, method="internal",
                                    reference=f"PAMM {fund.pk} fee", note="Performance fee", actor=actor, request=request)
     except (ManagerServiceError, AccountRuleError) as exc:
-        inv.error = str(exc)[:255]
+        inv.error = f"Taken from the fund but not fully paid out, post it by hand: {exc}"[:255]
         inv.save(update_fields=["error"])
-        raise AccountRuleError(f"Redemption failed: {exc}")
-    inv.status, inv.redeemed_amount, inv.redeemed_fee, inv.redeemed_at = PammInvestment.Status.REDEEMED, payout, fee, timezone.now()
-    inv.save()
-    fund.total_units = max(fund.total_units - inv.units, Decimal("0"))
-    fund.save(update_fields=["total_units"])
+        log("pamm_payout_failed", actor=actor, client=inv.client, account=inv.source_account, request=request, detail=inv.error)
+        raise AccountRuleError(inv.error)
     log("pamm_redeemed", actor=actor, client=inv.client, account=inv.source_account, request=request, detail=f"{payout} (fee {fee}) from {fund.name}")
     return inv

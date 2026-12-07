@@ -70,6 +70,7 @@ class Setting(models.Model):
         "kyc_expiry_alert_days": "30",
         "session_hours": "8",
         "webterminal_url": "",
+        "copy_settle_days": "7",
     }
 
     @classmethod

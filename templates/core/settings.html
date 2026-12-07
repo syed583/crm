@@ -13,6 +13,8 @@
   <h2>Web terminal</h2>
   <label>Web terminal address <input type="text" name="webterminal_url" value="{{ vals.webterminal_url }}" placeholder="https://trade.yourbroker.com/terminal"></label>
   <p class="muted small">Your MetaTrader 5 web terminal. Clients see it under Web terminal and log in there with their MT5 password. Leave empty to hide the menu item.</p>
+  <h2>Copy trading</h2>
+  <label>Collect copy fees every (days) <input type="text" name="copy_settle_days" value="{{ vals.copy_settle_days }}"></label>
   <h2>Leads</h2>
   <label>Lead capture API key <input type="text" name="lead_api_key" value="{{ vals.lead_api_key }}" placeholder="leave empty to disable the web-form API"></label>
   <p class="muted small">Web forms post JSON to <code>/api/leads/</code> with header <code>X-API-Key</code>. Fields: first_name, last_name, email, phone, country, language, source, utm_source, utm_medium, utm_campaign, landing_page.</p>

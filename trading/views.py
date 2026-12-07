@@ -13,7 +13,7 @@ from core.parsing import safe_int
 from mt5.manager_service import ManagerServiceError
 
 from .copier import run_once
-from .models import Contest, ContestEntry, CopyEvent, PammFund, PammInvestment, Strategy, Subscription
+from .models import Contest, ContestEntry, CopyEvent, PammFund, PammInvestment, Strategy, Subscription, FeeSettlement
 from .services import (create_strategy, follow, invest, join_contest, pay_prizes, redeem, refresh_contest, refresh_strategy_stats, settle_fees,
                        unfollow, update_nav)
 
@@ -183,6 +183,7 @@ def staff_strategies(request):
         "strategies": Strategy.objects.select_related("account", "client__user"),
         "subs": Subscription.objects.select_related("strategy", "account", "client__user")[:200],
         "events": CopyEvent.objects.select_related("subscription__account")[:100],
+        "problems": FeeSettlement.objects.exclude(error="").select_related("subscription__account", "subscription__strategy").order_by("-created_at")[:20],
         "execute": os.environ.get("CRM_COPIER_EXECUTE", "0") == "1",
     })
 

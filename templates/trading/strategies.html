@@ -11,7 +11,7 @@
     {% if s.description %}<p class="small">{{ s.description|truncatechars:160 }}</p>{% endif %}
     <div class="s-stats"><span><b>{{ s.stat_trades_30d }}</b> trades</span><span><b>{{ s.stat_win_rate }}%</b> win rate</span><span><b>{{ s.stat_followers }}</b>{% if s.max_followers %} / {{ s.max_followers }}{% endif %} followers</span></div>
     <ul class="o-terms">
-      <li>Performance fee <strong>{{ s.performance_fee_pct }}%</strong> of your net profit{% if s.high_water_mark %}, only above earlier losses{% endif %}.</li>
+      <li>Performance fee <strong>{{ s.performance_fee_pct }}%</strong> of your net profit on copied trades{% if s.high_water_mark %}, only above earlier losses{% endif %}.</li>
       {% if s.subscription_fee > 0 %}<li>Subscription <strong>{{ s.subscription_fee }} USD</strong> per 30 days.</li>{% endif %}
       {% if s.fee_per_lot > 0 %}<li><strong>{{ s.fee_per_lot }} USD</strong> per lot copied.</li>{% endif %}
       <li>Minimum equity to follow: <strong>{{ s.min_follow_equity }} USD</strong>.</li>

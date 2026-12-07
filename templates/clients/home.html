@@ -55,6 +55,7 @@
             <div><span class="lbl">Open pos.</span><span class="lv-pos muted">...</span></div>
           </div>
           <div class="acct-actions">
+            <a class="small-btn btn primary" href="{% url 'client_terminal' %}?login={{ a.login }}">Trade</a>
             <a class="small-btn btn" href="{% url 'client_account_detail' a.pk %}">Details</a>
             <form method="post" action="{% url 'client_account_reset_password' a.pk %}" class="inline-form" data-confirm="Reset the trading password for {{ a.login }}?">{% csrf_token %}<button class="small-btn" name="which" value="main">Reset password</button></form>
             <form method="post" action="{% url 'client_account_reset_password' a.pk %}" class="inline-form" data-confirm="Reset the investor password for {{ a.login }}?">{% csrf_token %}<button class="small-btn" name="which" value="investor">Investor pw</button></form>

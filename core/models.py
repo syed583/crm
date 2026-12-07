@@ -69,6 +69,7 @@ class Setting(models.Model):
         "kyc_retention_years": "7",
         "kyc_expiry_alert_days": "30",
         "session_hours": "8",
+        "webterminal_url": "",
     }
 
     @classmethod

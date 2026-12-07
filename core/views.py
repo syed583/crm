@@ -65,8 +65,12 @@ def twofactor_verify(request):
 
 @role_required(ROLE_OWNER)
 def settings_general(request):
-    keys = ["company_name", "brand_colour", "logo_url", "support_email", "lead_api_key", "kyc_retention_years", "kyc_expiry_alert_days"]
+    keys = ["company_name", "brand_colour", "logo_url", "support_email", "lead_api_key", "kyc_retention_years", "kyc_expiry_alert_days", "webterminal_url"]
     if request.method == "POST":
+        url = request.POST.get("webterminal_url", "").strip()
+        if url and not url.lower().startswith("https://"):
+            messages.error(request, "The web terminal address must start with https://. Nothing was saved.")
+            return redirect("settings_general")
         for k in keys:
             Setting.set(k, request.POST.get(k, "").strip())
         log("settings_changed", actor=request.user, request=request, detail=", ".join(keys))

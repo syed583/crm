@@ -382,3 +382,18 @@ def my_summary(request):
     totals["result"] = round(totals["closed"] + totals["swap"] + totals["commission"], 2)
     return render(request, "clients/summary.html", {"client": client, "rows": rows, "symbols": symbols, "totals": totals, "error": error,
                                                      "national_currency": client.national_currency})
+
+
+@client_required
+def web_terminal(request):
+    """The broker's MetaTrader 5 web terminal inside the client area. The MT5 password is typed into MetaTrader's page, never into the CRM."""
+    from core.models import Setting
+    url = Setting.get("webterminal_url").strip()
+    if not url.lower().startswith("https://"):
+        url = ""
+    accounts = list(request.client.accounts.filter(status="active").order_by("kind", "-created_at"))
+    wanted = request.GET.get("login", "")
+    selected = next((a for a in accounts if str(a.login) == wanted), accounts[0] if accounts else None)
+    if url and selected:   # MetaTrader's page fills in the login number from this; the password is never passed
+        url += ("&" if "?" in url else "?") + f"login={int(selected.login)}"
+    return render(request, "clients/terminal.html", {"terminal_url": url, "accounts": accounts, "selected": selected, "server_name": server_name()})

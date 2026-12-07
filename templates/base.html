@@ -124,5 +124,14 @@ setInterval(function () {
   }).catch(function () {});
 }, 20000);
 </script>{% endif %}
+<script>
+/* keep the side menu where it was, so choosing a lower item does not jump the menu back to the top */
+(function () {
+  var nav = document.querySelector('.sidebar nav'); if (!nav) { return; }
+  try { nav.scrollTop = Number(sessionStorage.getItem('nav-scroll')) || 0; } catch (e) {}
+  var active = nav.querySelector('a.active'); if (active) { active.scrollIntoView({ block: 'nearest' }); }
+  nav.addEventListener('scroll', function () { try { sessionStorage.setItem('nav-scroll', nav.scrollTop); } catch (e) {} });
+})();
+</script>
 </body>
 </html>

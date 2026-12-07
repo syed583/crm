@@ -530,3 +530,72 @@ main:has(.term-frame) { max-width:none; } main:has(.term-frame) footer { display
 .proof-pdf { display:grid; place-items:center; font-weight:700; color:var(--muted); }
 
 .nav-badge { margin-left:auto; min-width:20px; height:20px; padding:0 6px; border-radius:999px; background:var(--bad); color:#fff; font-size:11px; font-weight:700; display:grid; place-items:center; } .nav-badge[hidden] { display:none; }
+
+/* =====================================================================
+   FINAL THEME: one navy, one blue, neutral surfaces.
+   Green, red and amber are used only where they mean profit, loss or waiting.
+   ===================================================================== */
+:root {
+  --navy:#0f1b2d; --navy-2:#0f1b2d; --navy-3:#1b2b45;
+  --brand:#2563eb; --brand-700:#1d4ed8; --brand-50:#eef4ff;
+  --ink:#101828; --ink-2:#344054; --muted:#667085; --line:#e4e7ec; --bg:#f7f8fa; --card:#fff;
+  --ok:#067647; --ok-bg:#ecfdf3; --bad:#b42318; --bad-bg:#fef3f2; --warn:#b54708; --warn-bg:#fffaeb; --warn-line:#fedf89; --gold:#b54708;
+  --shadow:0 1px 2px rgba(16,24,40,.05); --shadow-2:0 8px 24px rgba(16,24,40,.10);
+}
+
+/* ---- layout: the menu and top bar stay put, only the page scrolls ---- */
+html { scroll-behavior:auto; }
+body.with-sidebar { display:block; background:var(--bg); padding-left:var(--sidebar); min-height:100vh; }
+body.with-sidebar .sidebar { position:fixed; top:0; bottom:0; left:0; width:var(--sidebar); height:auto; display:flex; flex-direction:column; overflow:hidden; z-index:20; background:var(--navy); }
+.sidebar nav { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; position:relative; padding-bottom:12px; scrollbar-width:thin; scrollbar-color:rgba(255,255,255,.18) transparent; }
+.sidebar .logo, .sidebar-foot { flex:0 0 auto; }
+.sidebar-foot { margin:8px 12px 12px; }
+.topbar { position:sticky; top:0; z-index:10; background:#fff; backdrop-filter:none; border-bottom:1px solid var(--line); }
+main { max-width:1360px; margin:0 auto; width:100%; }
+table.grid th { position:static; }
+.table-wrap, .card:has(> table.grid), .card:has(> table.plain) { scrollbar-width:thin; }
+.action-col { position:static; }
+@media (max-width:860px) {
+  body.with-sidebar { padding-left:0; }
+  body.with-sidebar .sidebar { left:calc(-1 * 280px); width:260px; transition:left .2s; }
+  body.with-sidebar.nav-open .sidebar { left:0; }
+}
+
+/* ---- calmer colours: no gradients, one accent ---- */
+body.public { background:var(--bg); }
+.sidebar nav a { color:#cbd5e1; } .sidebar nav a:hover { background:rgba(255,255,255,.06); transform:none; }
+.sidebar nav a.active { background:var(--brand); color:#fff; box-shadow:none; } .sidebar nav a.active::before { display:none; }
+.logo-mark, .avatar, .top-avatar, .p-avatar { background:var(--brand); color:#fff; box-shadow:none; }
+.card, .tile, .kpi { box-shadow:var(--shadow); }
+.card h2::before { display:none; }
+.tile::before { display:none; } .tile.warn { border-color:var(--warn-line); background:var(--warn-bg); }
+button.primary, .btn.primary { background:var(--brand); border-color:var(--brand); box-shadow:none; }
+button.primary:hover, .btn.primary:hover { background:var(--brand-700); box-shadow:none; transform:none; }
+.logout-btn { color:var(--ink-2); border-color:var(--line); } .logout-btn:hover { background:var(--bg); color:var(--bad); }
+.hero { background:var(--navy); box-shadow:none; } .hero::after { display:none; }
+.hero .h-item .lbl { color:#98a2b3; } .hero .h-item .sub { color:#98a2b3; } .hero .h-side { background:transparent; border:0; padding:0; }
+.auth-brand { background:var(--navy); } .auth-brand::after { display:none; }
+.action .ico, .action.a-withdraw .ico, .action.a-support .ico, .action.a-claim .ico, .action.secondary .ico { background:var(--brand-50); color:var(--brand); filter:none; }
+.action.pulse .ico { background:var(--warn-bg); color:var(--warn); }
+.action:hover { transform:none; box-shadow:var(--shadow-2); }
+.acct-top, .acct.demo .acct-top { background:#fff; }
+.box, .box.offer, .box.product, .box.news, .strategy, .offer-card { background:#fff; border:1px solid var(--line); box-shadow:var(--shadow); }
+.box::before { display:none; } .box:hover { transform:none; box-shadow:var(--shadow-2); }
+.box .badge { background:var(--brand-50); color:var(--brand-700); }
+.o-amount { color:var(--brand); }
+.bar .fill { background:var(--brand); }
+.m-ico, .m-bank, .m-card, .m-crypto { background:var(--brand-50); filter:none; }
+.empty-state .e-ico, td.empty-row::before { background:var(--brand-50); }
+.kpi .kico { background:var(--brand-50); color:var(--brand); }
+.kpi.ok .kico { background:var(--ok-bg); color:var(--ok); } .kpi.warn .kico { background:var(--warn-bg); color:var(--warn); }
+.kpi .num, .tile .num { color:var(--ink); } .kpi.ok .num { color:var(--ink); }
+.tile .num.ok { color:var(--ok); } .tile .num.bad { color:var(--bad); }
+
+/* ---- client home: products side by side instead of one long column ---- */
+.home-sections { margin-top:4px; }
+.home-three { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:14px; align-items:start; }
+.home-three .boxes { grid-template-columns:1fr; }
+@media (max-width:1100px) { .home-three { grid-template-columns:1fr; } }
+
+.box .badge, .box.offer .badge, .box.news .badge, .box.product .badge { background:var(--brand-50); color:var(--brand-700); }
+.box:has(.badge) h3 { padding-right:104px; }

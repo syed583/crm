@@ -30,7 +30,7 @@
   <aside class="action-col">
     <a class="action a-deposit" href="{% url 'client_money' %}"><span class="ico">&#43;</span><span class="txt">Deposit<small>Fund an account</small></span></a>
     <a class="action a-withdraw" href="{% url 'client_money' %}#withdraw"><span class="ico">&#8722;</span><span class="txt">Withdraw<small>To your bank or wallet</small></span></a>
-    <a class="action" href="{% url 'client_wallet' %}"><span class="ico">&#128091;</span><span class="txt">Wallet<small>{{ wallet_balance|floatformat:2 }} USD</small></span></a>
+    <a class="action" href="{% url 'client_wallet' %}"><span class="ico"><i class="ic ic-money"></i></span><span class="txt">Wallet<small>{{ wallet_balance|floatformat:2 }} USD</small></span></a>
     <a class="action a-support" href="{% url 'client_tickets' %}"><span class="ico">&#9993;</span><span class="txt">Support<small>Live chat and tickets</small></span></a>
     <a class="action a-claim {% if claimable %}pulse{% endif %}" href="{% url 'client_offers' %}"><span class="ico">&#9733;</span><span class="txt">Claim{% if claimable %} ({{ claimable }}){% endif %}<small>{% if claimable %}Bonus waiting for you{% else %}Offers and bonuses{% endif %}</small></span></a>
     <a class="action secondary" href="{% url 'client_summary' %}"><span class="ico">&#8721;</span><span class="txt">Summary<small>P/L and history</small></span></a>
@@ -70,6 +70,10 @@
       {% endif %}
     </div>
 
+  </section>
+</div>
+
+<section class="home-sections">
     <h2 class="section-title">Offers for you</h2>
     <div class="boxes">
       {% for c in cards %}
@@ -85,25 +89,30 @@
       {% endfor %}
     </div>
 
+    <div class="home-three">
+      <div>
     <h2 class="section-title">Social trading</h2>
     <div class="boxes">
       {% for s in strategies %}<div class="box product"><span class="badge">{{ s.stat_return_30d|floatformat:1 }}% 30d</span><h3>{{ s.name }}</h3><p>{{ s.description|truncatechars:90 }}</p><p class="muted small">{{ s.stat_trades_30d }} trades &middot; win rate {{ s.stat_win_rate }}% &middot; {{ s.stat_followers }} followers &middot; fee {{ s.performance_fee_pct }}%</p><a class="btn primary small-btn" href="{% url 'client_strategies' %}">Follow</a></div>
       {% empty %}<div class="box"><h3>Copy top traders</h3><p class="muted">No public strategies yet. You can offer your own account as a strategy.</p><a class="btn small-btn" href="{% url 'client_strategies' %}">Open copy trading</a></div>{% endfor %}
     </div>
-
+      </div>
+      <div>
     <h2 class="section-title">PAMM funds</h2>
     <div class="boxes">
       {% for f in funds %}<div class="box product"><span class="badge">NAV {{ f.last_nav|floatformat:4 }}</span><h3>{{ f.name }}</h3><p>{{ f.description|truncatechars:90 }}</p><p class="muted small">fund equity {{ f.last_equity|floatformat:2 }} &middot; fee {{ f.performance_fee_pct }}% &middot; min {{ f.min_investment }}</p><a class="btn primary small-btn" href="{% url 'client_pamm' %}">Invest</a></div>
       {% empty %}<div class="box"><h3>Invest with a manager</h3><p class="muted">No open funds yet. You can apply to run a fund.</p><a class="btn small-btn" href="{% url 'client_pamm' %}">Open PAMM</a></div>{% endfor %}
     </div>
-
+      </div>
+      <div>
     <h2 class="section-title">Competitions</h2>
     <div class="boxes">
       {% for c in contests %}<div class="box product"><span class="badge">{{ c.get_status_display }}</span><h3>{{ c.name }}</h3><p>{{ c.description|truncatechars:90 }}</p><p class="muted small">{{ c.starts_at|date:"j M" }} to {{ c.ends_at|date:"j M Y" }}{% if c.prize_text %} &middot; {{ c.prize_text }}{% endif %}</p><a class="btn primary small-btn" href="{% url 'client_contests' %}">Join</a></div>
       {% empty %}<div class="box"><h3>Trading competitions</h3><p class="muted">No competition is running right now.</p><a class="btn small-btn" href="{% url 'client_contests' %}">See competitions</a></div>{% endfor %}
     </div>
-  </section>
-</div>
+      </div>
+    </div>
+</section>
 <script>
 (function(){
   var cards = document.querySelectorAll('[data-account]'); if (!cards.length) return;

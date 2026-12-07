@@ -10,6 +10,7 @@ from django.views.decorators.http import require_POST
 
 from mt5.manager_service import ManagerServiceError, using_fake_backend
 
+from .symbols import symbols_of, symbol_sets
 from .decorators import client_required
 from .forms import KYCUploadForm, OpenAccountForm, RegisterForm
 from .models import Client, TradingAccount, log
@@ -159,6 +160,7 @@ def open_account_view(request, kind):
             return redirect("client_account_created", pk=account.pk)
     return render(request, "clients/open_account.html", {
         "client": client, "form": form, "kind": kind, "kind_label": dict(TradingAccount.Kind.choices)[kind],
+        "symbol_sets": symbol_sets(kind),
     })
 
 
@@ -186,7 +188,7 @@ def account_created(request, pk):
         return redirect("client_home")
     log("credentials_shown", actor=request.user, client=request.client, account=account, request=request)
     return render(request, "clients/account_created.html", {
-        "account": account, "creds": creds, "server_name": server_name(), "server_address": server_address(),
+        "symbols": symbols_of(account.group), "account": account, "creds": creds, "server_name": server_name(), "server_address": server_address(),
     })
 
 
@@ -269,6 +271,7 @@ def account_detail(request, pk):
     account = get_object_or_404(TradingAccount, pk=pk, client=request.client)
     overview = account_overview(account)
     return render(request, "clients/account_detail.html", {
+        "symbols": symbols_of(account.group),
         "account": account, "o": overview, "server_name": server_name(), "server_address": server_address(),
         "transactions": account.transactions.all()[:50],
         "national_currency": request.client.national_currency,

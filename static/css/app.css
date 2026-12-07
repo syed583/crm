@@ -607,3 +607,10 @@ fieldset.payout { border:1px solid var(--line); border-radius:12px; padding:10px
 .payout-fields { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0 12px; } .payout-fields[hidden] { display:none; } .payout-fields p { grid-column:1 / -1; }
 @media (max-width:700px) { .payout-fields { grid-template-columns:1fr; } }
 .payout-view summary { cursor:pointer; color:var(--brand); }
+
+/* symbol names of an account type */
+.symbols { margin: 4px 0 8px; }
+.symbol-search { width: 100%; max-width: 260px; margin-bottom: 6px; }
+.symbol-list { display: flex; flex-wrap: wrap; gap: 4px; max-height: 168px; overflow: auto; }
+.symbol-list code { padding: 2px 7px; border: 1px solid rgba(15, 35, 70, .14); border-radius: 6px; font-size: 12px; }
+.symbol-list code[hidden] { display: none; }

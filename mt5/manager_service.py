@@ -222,6 +222,10 @@ class ManagerService:
     def server_name(self) -> str:
         return ""
 
+    def symbol_names(self, group: str) -> list[str]:
+        """Every symbol the group can trade."""
+        raise NotImplementedError
+
     def match_symbol(self, symbol: str, login: int) -> str:
         """The name this account trades the given instrument under."""
         raise NotImplementedError
@@ -266,6 +270,9 @@ _FAKE_POSITIONS: dict[int, list] = {}  # tests may seed open positions here
 
 class FakeManagerService(ManagerService):
     backend = "fake"
+
+    def symbol_names(self, group: str) -> list[str]:
+        return sorted(_FAKE_SYMBOLS.get(group) or ["EURUSD", "GBPUSD", "XAUUSD"])
 
     def match_symbol(self, symbol: str, login: int) -> str:
         group = _FAKE_ACCOUNTS.get(login, {}).get("group", "")
@@ -607,13 +614,16 @@ class LiveManagerService(ManagerService):
             raise ManagerServiceError("Could not connect to the MT5 server: " + self._last_error())
         self._symbols_on = True
 
-    def group_symbols(self, group: str, stems: set) -> dict:
-        """{name: (contract size, profit currency)} the group can trade, for the given instruments."""
+    def symbol_names(self, group: str) -> list[str]:
+        return sorted(self.group_symbols(group))
+
+    def group_symbols(self, group: str, stems: set | None = None) -> dict:
+        """{name: (contract size, profit currency)} the group can trade, for the given instruments (all when None)."""
         self._load_symbols()
         out = {}
         for i in range(self.manager.SymbolTotal()):
             name = str(self.manager.SymbolNext(i).Symbol)
-            if symbol_stem(name) in stems:
+            if stems is None or symbol_stem(name) in stems:
                 s = self.manager.SymbolGet(name, group)
                 if s and int(s.TradeMode) != 0:     # 0 = trading disabled
                     out[name] = (float(s.ContractSize), str(s.CurrencyProfit))

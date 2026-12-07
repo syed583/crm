@@ -164,7 +164,7 @@ def timeline(*, lead: Lead | None = None, client: Client | None = None, limit: i
         for tx in Transaction.objects.filter(client=client).select_related("account")[:limit]:
             items.append({"at": tx.requested_at, "kind": "money", "title": f"{tx.get_type_display()} {tx.signed_amount:.2f} {tx.currency} on {tx.account.login}",
                           "body": tx.staff_note or tx.client_note, "who": tx.requested_by, "extra": tx.get_status_display()})
-        for e in AuditLog.objects.filter(client=client).select_related("actor")[:limit]:
+        for e in AuditLog.objects.filter(client=client).exclude(action="client_login").select_related("actor")[:limit]:
             items.append({"at": e.at, "kind": "audit", "title": e.action.replace("_", " "), "body": e.detail, "who": e.actor, "extra": ""})
     items.sort(key=lambda x: x["at"] or timezone.now(), reverse=True)
     return items[:limit]

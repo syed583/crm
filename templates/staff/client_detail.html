@@ -74,6 +74,13 @@
     {% else %}<div class="empty-state"><div class="e-ico">&#128179;</div><h3>No accounts</h3><p>Open a live or demo account for this client under Accounts &amp; money.</p></div>{% endif %}
   </div>
 
+  <div class="card" style="margin-top:12px">
+    <h2>Logins and IP addresses</h2>
+    {% if visits %}<table class="plain small"><thead><tr><th>When</th><th>What</th><th>IP address</th><th>Device / by</th></tr></thead>
+    {% for v in visits %}<tr><td class="muted nowrap">{{ v.at|date:"j M Y H:i" }}</td><td>{% if v.action == "client_login" %}Logged in{% elif v.action == "client_registered" %}Signed up{% else %}Opened {{ v.account.kind }} account {{ v.account.login }}{% endif %}</td><td><code>{{ v.ip|default:"-" }}</code></td><td class="muted">{% if v.action == "client_login" %}{{ v.detail }}{% elif v.actor and v.actor != client.user %}by staff {{ v.actor }}{% else %}by client{% endif %}</td></tr>{% endfor %}</table>
+    {% else %}<p class="empty">Nothing recorded yet.</p>{% endif %}
+  </div>
+
   <div class="cols" style="margin-top:12px">
     <div class="card">
       <h2>Recent transactions</h2>
@@ -122,12 +129,12 @@
       {% if not client.can_open_live %}<p class="muted small">Needs approved KYC.</p>
       {% elif live_form.has_choices %}
       <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="open_live">
-        <label>Type {{ live_form.mapping }}</label><label>Leverage {{ live_form.leverage }}</label><button class="primary">Open live account</button></form>
+        <label>Type {{ live_form.mapping }}</label>{% include "clients/_symbol_sets.html" with sets=live_symbols select_id=live_form.mapping.id_for_label %}<label>Leverage {{ live_form.leverage }}</label><button class="primary">Open live account</button></form>
       {% else %}<p class="muted small">No live group is open for new accounts. Set one on <a href="{% url 'group_mapping' %}?kind=live">Group mapping</a>.</p>{% endif %}
       <h3>Demo</h3>
       {% if demo_form.has_choices %}
       <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="open_demo">
-        <label>Type {{ demo_form.mapping }}</label><label>Leverage {{ demo_form.leverage }}</label><button>Open demo account</button></form>
+        <label>Type {{ demo_form.mapping }}</label>{% include "clients/_symbol_sets.html" with sets=demo_symbols select_id=demo_form.mapping.id_for_label %}<label>Leverage {{ demo_form.leverage }}</label><button>Open demo account</button></form>
       {% else %}<p class="muted small">No demo group is open for new accounts. The server currently has no group mapped as Demo.</p>{% endif %}
     </div>
     <div class="card">

@@ -1,0 +1,6 @@
+<div class="symbols">
+  {% if symbols %}<p class="small muted"><strong>{{ symbols|length }}</strong> symbol{{ symbols|length|pluralize }} you can trade</p>
+  {% if symbols|length > 20 %}<input type="search" class="symbol-search" placeholder="Search, e.g. EURUSD" aria-label="Search symbols">{% endif %}
+  <div class="symbol-list">{% for n in symbols %}<code>{{ n }}</code>{% endfor %}</div>
+  {% else %}<p class="small muted">The symbol list is not available right now.</p>{% endif %}
+</div>

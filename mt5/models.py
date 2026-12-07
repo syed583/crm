@@ -58,6 +58,8 @@ class MT5Group(models.Model):
     first_seen = models.DateTimeField(auto_now_add=True)
     last_seen = models.DateTimeField(auto_now=True)
     present_in_last_import = models.BooleanField(default=True)
+    symbols = models.JSONField(default=list, blank=True, help_text="Symbol names the group can trade, as last read from the server")
+    symbols_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["name"]

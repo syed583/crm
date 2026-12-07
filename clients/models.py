@@ -7,7 +7,9 @@ A client who has not passed KYC may open a demo account.
 from __future__ import annotations
 
 from django.conf import settings
+from django.contrib.auth.signals import user_logged_in
 from django.db import models
+from django.dispatch import receiver
 from django.utils import timezone
 
 from mt5.models import GroupMapping, LeverageOption, MT5Group, ProductTier
@@ -167,6 +169,21 @@ def log(action: str, *, actor=None, client=None, account=None, detail: str = "",
     if request is not None:
         ip = request.META.get("REMOTE_ADDR") or None
     return AuditLog.objects.create(actor=actor, client=client, account=account, action=action, detail=detail[:255], ip=ip)
+
+
+def device_of(request) -> str:
+    """A short "browser on system" from what the browser says about itself."""
+    agent = request.META.get("HTTP_USER_AGENT", "") if request is not None else ""
+    browser = next((n for key, n in (("Edg/", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"), ("Chrome/", "Chrome"), ("Safari/", "Safari")) if key in agent), "")
+    system = next((n for key, n in (("Android", "Android"), ("iPhone", "iPhone"), ("iPad", "iPad"), ("Windows", "Windows"), ("Mac OS", "Mac"), ("Linux", "Linux")) if key in agent), "")
+    return " on ".join(x for x in (browser, system) if x)
+
+
+@receiver(user_logged_in)
+def _record_client_login(sender, request, user, **kwargs):
+    client = getattr(user, "client", None)
+    if client is not None:
+        log("client_login", actor=user, client=client, request=request, detail=device_of(request))
 
 
 # every permission-flag value (bits 0..9) that lacks bit 2 (Enable connection)

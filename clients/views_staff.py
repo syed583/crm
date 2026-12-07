@@ -5,7 +5,7 @@ from datetime import datetime, timezone as dt_timezone
 from django.utils import timezone
 
 from django.contrib import messages
-from django.db.models import Q
+from django.db.models import OuterRef, Q, Subquery
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
@@ -18,6 +18,8 @@ from .forms import ClientFilterForm, DocumentReviewForm, KYCReviewForm, OpenAcco
 from .models import AuditLog, Client, KYCDocument, TradingAccount, log
 from .services import AccountRuleError, open_account, refresh_account, reset_password, review_kyc
 
+from .symbols import symbols_of, symbol_sets
+
 STAFF_ONE_TIME_KEY = "staff_one_time_credentials"
 
 
@@ -25,6 +27,8 @@ STAFF_ONE_TIME_KEY = "staff_one_time_credentials"
 def client_list(request):
     form = ClientFilterForm(request.GET or None)
     qs = Client.objects.select_related("user").prefetch_related("accounts")
+    logins = AuditLog.objects.filter(client=OuterRef("pk"), action="client_login").order_by("-at")
+    qs = qs.annotate(last_login_at=Subquery(logins.values("at")[:1]), last_ip=Subquery(logins.values("ip")[:1]))
     if form.is_valid():
         q = form.cleaned_data.get("q")
         kyc = form.cleaned_data.get("kyc")
@@ -196,6 +200,8 @@ def client_detail(request, pk):
         "documents": client.documents.all(),
         "accounts": client.accounts.select_related("group", "product"),
         "audit": AuditLog.objects.filter(client=client).select_related("actor")[:30],
+        "visits": AuditLog.objects.filter(client=client, action__in=("client_login", "client_registered", "account_created")).select_related("actor", "account")[:20],
+        "live_symbols": symbol_sets("live"), "demo_symbols": symbol_sets("demo"),
         "review_form": review_form, "live_form": live_form, "demo_form": demo_form,
         "doc_statuses": KYCDocument.Status.choices,
         "creds": creds,
@@ -291,6 +297,8 @@ def staff_account_detail(request, pk):
     account = get_object_or_404(TradingAccount.objects.select_related("client__user", "group", "product"), pk=pk)
     overview = account_overview(account)
     return render(request, "staff/account_detail.html", {
+        "symbols": symbols_of(account.group),
+        "opened": account.audit.filter(action="account_created").first(),
         "account": account, "o": overview, "transactions": account.transactions.all()[:100],
     })
 

@@ -125,6 +125,20 @@ setInterval(function () {
 }, 20000);
 </script>{% endif %}
 <script>
+/* symbol lists: show the chosen account type's list, and search inside a long list */
+document.addEventListener('change', function (e) {
+  document.querySelectorAll('.symbol-sets').forEach(function (box) {
+    if (box.dataset.for !== e.target.id) { return; }
+    box.querySelectorAll('[data-value]').forEach(function (set) { set.hidden = set.dataset.value !== e.target.value; });
+  });
+});
+document.addEventListener('input', function (e) {
+  if (!e.target.classList.contains('symbol-search')) { return; }
+  var q = e.target.value.trim().toUpperCase();
+  e.target.parentNode.querySelectorAll('.symbol-list code').forEach(function (c) { c.hidden = c.textContent.toUpperCase().indexOf(q) < 0; });
+});
+</script>
+<script>
 /* keep the side menu where it was, so choosing a lower item does not jump the menu back to the top */
 (function () {
   var nav = document.querySelector('.sidebar nav'); if (!nav) { return; }

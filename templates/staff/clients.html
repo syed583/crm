@@ -5,11 +5,11 @@
 <div class="tabs"><a class="tab active" href="{% url 'staff_clients' %}">CRM clients <span class="count">{{ total }}</span></a><a class="tab" href="{% url 'staff_mt5_users' %}">All MT5 accounts on the server</a></div>
 <form method="get" class="filters">{{ form.q }} {{ form.kyc }} <button>Filter</button> <a href="{% url 'staff_clients' %}" class="muted">clear</a></form>
 <div class="table-wrap"><table class="grid">
-  <thead><tr><th>Name</th><th>Email</th><th>Country</th><th>KYC</th><th class="r">Accounts</th><th>Registered</th></tr></thead>
+  <thead><tr><th>Name</th><th>Email</th><th>Country</th><th>KYC</th><th class="r">Accounts</th><th>Registered</th><th>Last login</th><th>IP address</th></tr></thead>
   {% for c in clients %}
   <tr><td><a href="{% url 'staff_client_detail' c.pk %}"><strong>{{ c.full_name|default:c.user.username }}</strong></a></td><td>{{ c.email }}</td><td>{{ c.country }}</td>
     <td><span class="tag {% if c.kyc_status == 'approved' %}ok-tag{% elif c.kyc_status == 'pending' %}warn{% elif c.kyc_status == 'rejected' %}bad{% endif %}">{{ c.get_kyc_status_display }}</span></td>
-    <td class="r">{{ c.accounts.count }}</td><td class="muted">{{ c.created_at|date:"j M Y" }}</td></tr>
-  {% empty %}<tr><td colspan="6" class="empty-row">No clients yet. Clients register themselves at <a href="{% url 'register' %}">/register/</a>.</td></tr>{% endfor %}
+    <td class="r">{{ c.accounts.count }}</td><td class="muted">{{ c.created_at|date:"j M Y" }}</td><td class="muted nowrap">{{ c.last_login_at|date:"j M H:i"|default:"-" }}</td><td>{% if c.last_ip %}<code>{{ c.last_ip }}</code>{% else %}-{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="8" class="empty-row">No clients yet. Clients register themselves at <a href="{% url 'register' %}">/register/</a>.</td></tr>{% endfor %}
 </table></div>
 {% endblock %}

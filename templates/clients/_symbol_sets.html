@@ -1,0 +1,3 @@
+<div class="symbol-sets" data-for="{{ select_id }}">
+  {% for s in sets %}<div data-value="{{ s.value }}"{% if not forloop.first %} hidden{% endif %}>{% include "clients/_symbols.html" with symbols=s.symbols %}</div>{% endfor %}
+</div>

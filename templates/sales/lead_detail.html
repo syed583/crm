@@ -7,7 +7,7 @@
 </div>
 <div>
   <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="move"><select name="stage" onchange="this.form.submit()">{% for s in stages %}<option value="{{ s.pk }}" {% if s.pk == lead.stage_id %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></form>
-  {% if not lead.client %}<form method="post" class="inline-form" onsubmit="return confirm('Create a client login for this lead?');">{% csrf_token %}<input type="hidden" name="action" value="convert"><button class="primary">Convert to client</button></form>{% endif %}
+  {% if not lead.client %}<form method="post" class="inline-form" data-confirm="Create a client login for this lead?">{% csrf_token %}<input type="hidden" name="action" value="convert"><button class="primary">Convert to client</button></form>{% endif %}
 </div></div>
 
 {% include "sales/_contact_actions.html" with phone=lead.phone email=lead.email consent_call=lead.consent_call consent_email=lead.consent_email consent_whatsapp=lead.consent_whatsapp %}

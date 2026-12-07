@@ -92,5 +92,27 @@
   {% block content %}{% endblock %}
   <footer>{{ brand.company_name }} &middot; Groups are read from the MT5 server and never typed in. Credentials live only in the server environment.</footer>
 </main>
+<script>
+/* "Are you sure?" shown inside the page: some embedded browsers answer the built-in pop-up with No without showing it. */
+document.addEventListener('submit', function (e) {
+  var form = e.target, question = form.getAttribute('data-confirm');
+  if (!question || form.dataset.confirmed === '1') { return; }
+  e.preventDefault();
+  var button = e.submitter;
+  var box = document.createElement('div'); box.className = 'confirm-back';
+  box.innerHTML = '<div class="confirm-box" role="dialog" aria-modal="true"><p></p><div><button type="button" class="btn">Cancel</button><button type="button" class="btn primary">Yes, continue</button></div></div>';
+  box.querySelector('p').textContent = question;
+  var buttons = box.querySelectorAll('button');
+  function close() { box.remove(); }
+  buttons[0].addEventListener('click', close);
+  buttons[1].addEventListener('click', function () {
+    close(); form.dataset.confirmed = '1';
+    if (button) { form.requestSubmit(button); } else { form.requestSubmit(); }
+    form.dataset.confirmed = '';
+  });
+  box.addEventListener('keydown', function (k) { if (k.key === 'Escape') { close(); } });
+  document.body.appendChild(box); buttons[0].focus();
+});
+</script>
 </body>
 </html>

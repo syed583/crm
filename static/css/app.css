@@ -478,3 +478,8 @@ tr.muted td { color:var(--muted); }
 .public-logo { display:flex; align-items:center; gap:10px; font-weight:700; color:var(--navy); text-decoration:none; }
 .public-logo:hover { text-decoration:none; }
 body.public .auth { margin-top:18px; }
+
+/* in-page confirmation */
+.confirm-back { position:fixed; inset:0; z-index:50; background:rgba(11,31,59,.45); display:grid; place-items:center; padding:16px; }
+.confirm-box { background:#fff; border-radius:14px; padding:20px 22px; max-width:420px; width:100%; box-shadow:0 20px 50px rgba(15,23,42,.3); }
+.confirm-box p { margin:0 0 16px; font-weight:600; color:var(--ink); } .confirm-box > div { display:flex; justify-content:flex-end; gap:8px; }

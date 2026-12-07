@@ -6,7 +6,7 @@
 
 <div class="card" style="margin-bottom:14px"><h2>Create a group</h2>
   <p class="muted small">The new group is a copy of an existing one, with the same symbols, margin and commission settings. The folder in the name decides where its trades are routed, so keep it in the same folder as the group you copy unless you have checked your routing rules.</p>
-  <form method="post" class="filters" onsubmit="return confirm('Create this group on the live MT5 server?');">{% csrf_token %}
+  <form method="post" class="filters" data-confirm="Create this group on the live MT5 server?">{% csrf_token %}
     <label class="small">New name <input type="text" name="name" value="{{ posted_name }}" placeholder="demo\CRM\Gold-Demo" size="34" required></label>
     <label class="small">Copy settings from <select name="template" required><option value="">choose a group</option>{% for g in templates %}<option value="{{ g.name }}">{{ g.name }}</option>{% endfor %}</select></label>
     <button class="primary">Create on MT5</button></form></div>

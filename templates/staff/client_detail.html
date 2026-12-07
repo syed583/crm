@@ -68,7 +68,7 @@
         <td class="muted small">{{ a.created_at|date:"j M Y" }} {% if a.created_by %}by {{ a.created_by }}{% else %}by client{% endif %}</td>
         <td class="nowrap">
           <a class="small-btn btn" href="{% url 'staff_mt5_check' %}?login={{ a.login }}">Check on MT5</a> {% if is_owner %}<a class="small-btn btn" href="{% url 'mt5_account_move' a.login %}">Move group</a>{% endif %} <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="refresh"><input type="hidden" name="account_id" value="{{ a.pk }}"><button class="small-btn">Refresh</button></form>
-          <form method="post" class="inline-form" onsubmit="return confirm('Reset the trading password for {{ a.login }}?');">{% csrf_token %}<input type="hidden" name="action" value="reset_password"><input type="hidden" name="account_id" value="{{ a.pk }}"><button class="small-btn" name="which" value="main">Reset password</button></form>
+          <form method="post" class="inline-form" data-confirm="Reset the trading password for {{ a.login }}?">{% csrf_token %}<input type="hidden" name="action" value="reset_password"><input type="hidden" name="account_id" value="{{ a.pk }}"><button class="small-btn" name="which" value="main">Reset password</button></form>
         </td></tr>{% endfor %}
     </table></div>
     {% else %}<div class="empty-state"><div class="e-ico">&#128179;</div><h3>No accounts</h3><p>Open a live or demo account for this client under Accounts &amp; money.</p></div>{% endif %}
@@ -133,7 +133,7 @@
       <h2>Post a deposit, withdrawal, credit or bonus</h2>
       {% if accounts %}
       <p class="muted small">Executes on MT5 immediately and is recorded as a completed transaction. Use this for money that has arrived by bank transfer or for manual corrections. Choose <em>Internal / manual</em> only for corrections and transfers: that method triggers no offers or IB commission.</p>
-      <form method="post" action="{% url 'staff_post_transaction' client.pk %}" class="stack" onsubmit="return confirm('Execute this balance operation on MT5 now?');">{% csrf_token %}
+      <form method="post" action="{% url 'staff_post_transaction' client.pk %}" class="stack" data-confirm="Execute this balance operation on MT5 now?">{% csrf_token %}
         <label>Account {{ money_form.account }}</label>
         <div class="two"><label>Type {{ money_form.type }}</label><label>Amount (USD) {{ money_form.amount }}</label></div>
         <div class="two"><label>Method {{ money_form.method }}</label><label>Reference {{ money_form.reference }}</label></div>

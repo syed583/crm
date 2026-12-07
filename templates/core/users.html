@@ -15,7 +15,7 @@
       <td>{% if r.tf and r.tf.enabled %}<span class="ok">on</span>{% else %}<span class="bad">off</span>{% endif %}</td>
       <td class="c"><input type="checkbox" name="active" {% if r.user.is_active %}checked{% endif %}></td>
       <td class="nowrap"><button class="small-btn">Save</button></form>
-        <form method="post" class="inline-form" onsubmit="return confirm('Reset 2FA for {{ r.user.username }}?');">{% csrf_token %}<input type="hidden" name="action" value="reset_2fa"><input type="hidden" name="user_id" value="{{ r.user.pk }}"><button class="small-btn">Reset 2FA</button></form></td>
+        <form method="post" class="inline-form" data-confirm="Reset 2FA for {{ r.user.username }}?">{% csrf_token %}<input type="hidden" name="action" value="reset_2fa"><input type="hidden" name="user_id" value="{{ r.user.pk }}"><button class="small-btn">Reset 2FA</button></form></td>
     </tr>{% endfor %}</table>
   </div>
   <div class="card">

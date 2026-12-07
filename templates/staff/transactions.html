@@ -23,7 +23,7 @@
     <td>{{ t.mt5_deal|default:"-" }}</td>
     <td class="muted small">{{ t.client_note }} {{ t.staff_note }} <span class="bad">{{ t.mt5_error }}</span></td>
     <td>{% if t.status == 'pending' %}
-      <form method="post" action="{% url 'staff_transaction_review' t.pk %}" class="stack" onsubmit="return confirm('Apply this decision for {{ t.get_type_display|lower }} of {{ t.amount }} {{ t.currency }} on {{ t.account.login }}?');">{% csrf_token %}
+      <form method="post" action="{% url 'staff_transaction_review' t.pk %}" class="stack" data-confirm="Apply this decision for {{ t.get_type_display|lower }} of {{ t.amount }} {{ t.currency }} on {{ t.account.login }}?">{% csrf_token %}
         <input type="hidden" name="next" value="{{ request.get_full_path }}">
         <select name="decision"><option value="approve">Approve and execute</option><option value="reject">Reject</option></select>
         <input type="text" name="note" placeholder="note / reason" size="14">

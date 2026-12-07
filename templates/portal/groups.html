@@ -23,7 +23,7 @@
 {% if rows %}
 <details class="card" style="margin-bottom:12px" {% if request.GET.q or request.GET.kind %}open{% endif %}>
   <summary><strong>Apply to all {{ total }} group{{ total|pluralize }} in this filter</strong> <span class="muted small">({{ filtered_accounts }} accounts). Filter first (for example type <code>real\B</code> or <code>10A90B</code> in the search box), then set the values below once.</span></summary>
-  <form method="post" class="filters" style="margin-top:10px" onsubmit="return confirm('Apply these values to all {{ total }} groups in the current filter?');">{% csrf_token %}<input type="hidden" name="bulk" value="1">
+  <form method="post" class="filters" style="margin-top:10px" data-confirm="Apply these values to all {{ total }} groups in the current filter?">{% csrf_token %}<input type="hidden" name="bulk" value="1">
     <select name="bulk_book"><option value="">Book: leave as is</option><option value="A">Book: A-book</option><option value="B">Book: B-book</option><option value="mixed">Book: Mixed (split)</option><option value="none">Book: not set</option></select>
     <select name="bulk_kind"><option value="">Kind: leave as is</option>{% for v, l in kinds %}<option value="{{ v }}">Kind: {{ l }}</option>{% endfor %}</select>
     <select name="bulk_product"><option value="">Product: leave as is</option>{% for p in products %}<option value="{{ p.pk }}">Product: {{ p.name }}</option>{% endfor %}<option value="none">Product: none</option></select>

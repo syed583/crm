@@ -44,7 +44,8 @@ def _maybe_cpa(client: Client, ib: IBProfile) -> IBCommission | None:
     if IBCommission.objects.filter(reference=ref).exists():
         return None
     from django.db.models import Sum
-    total = client.transactions.filter(type=Transaction.Type.DEPOSIT, status=Transaction.Status.COMPLETED).aggregate(s=Sum("amount"))["s"] or Decimal("0")
+    total = (client.transactions.filter(type=Transaction.Type.DEPOSIT, status=Transaction.Status.COMPLETED)
+             .exclude(method=Transaction.Method.INTERNAL).aggregate(s=Sum("amount"))["s"] or Decimal("0"))
     if total < plan.cpa_min_deposit:
         return None
     c = IBCommission.objects.create(ib=ib, source_client=client, kind=IBCommission.Kind.CPA, reference=ref, base_amount=total, amount=plan.cpa_amount)

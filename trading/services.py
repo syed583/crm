@@ -51,8 +51,12 @@ def join_contest(contest: Contest, client: Client, account: TradingAccount, *, n
 
 
 def refresh_contest(contest: Contest) -> int:
-    """Recompute every entry: return and profit net of deposits since joining, closed trades, drawdown disqualification, then ranks."""
+    """Recompute every entry: return and profit net of deposits since joining, closed trades, drawdown disqualification, then ranks.
+
+    Prizes are paid only after a successful read from MT5, so a finished competition is never settled on stale figures.
+    """
     n = 0
+    read_ok = True
     try:
         with get_manager_service() as svc:
             for e in contest.entries.select_related("account"):
@@ -72,7 +76,7 @@ def refresh_contest(contest: Contest) -> int:
                 e.save(update_fields=["last_equity", "last_profit", "last_return_pct", "trades", "disqualified", "disqualify_reason", "last_updated"])
                 n += 1
     except ManagerServiceError:
-        pass
+        read_ok = False
     rank = 0
     for e in contest.leaderboard():
         new_rank = None
@@ -89,19 +93,20 @@ def refresh_contest(contest: Contest) -> int:
     if contest.status in (Contest.Status.OPEN, Contest.Status.RUNNING) and now >= contest.ends_at:
         contest.status = Contest.Status.FINISHED
         contest.save(update_fields=["status"])
-        if contest.auto_pay_prizes:
-            pay_prizes(contest)
+    if contest.status == Contest.Status.FINISHED and contest.auto_pay_prizes and read_ok and not contest.prizes_paid_at and contest.prize_list:
+        pay_prizes(contest)   # retried on later refreshes until every due prize is paid
     return n
 
 
 def pay_prizes(contest: Contest, *, actor=None, request=None) -> list[ContestEntry]:
-    """Pay the configured prize per place to the qualified winners' accounts, once."""
+    """Pay the configured prize per place to the qualified winners' accounts. Each entry is paid once; a failed payment is retried on
+    the next call, and prizes_paid_at is set only when every due prize has gone out."""
     if contest.prizes_paid_at or not contest.prize_list:
         return []
-    paid = []
+    paid, failed = [], 0
     tx_type = Transaction.Type.BONUS if contest.prize_form == "bonus" else Transaction.Type.CREDIT_IN
     for e in contest.leaderboard():
-        if not e.rank or e.rank > len(contest.prize_list):
+        if not e.rank or e.rank > len(contest.prize_list) or e.prize_tx_id:
             continue
         amount = contest.prize_list[e.rank - 1]
         if amount <= 0:
@@ -114,9 +119,11 @@ def pay_prizes(contest: Contest, *, actor=None, request=None) -> list[ContestEnt
             paid.append(e)
             log("contest_prize_paid", actor=actor, client=e.client, account=e.account, request=request, detail=f"{contest.name}: place {e.rank}, {amount}")
         except (ManagerServiceError, AccountRuleError) as exc:
+            failed += 1
             log("contest_prize_failed", actor=actor, client=e.client, account=e.account, request=request, detail=f"{contest.name}: {exc}")
-    contest.prizes_paid_at = timezone.now()
-    contest.save(update_fields=["prizes_paid_at"])
+    if not failed:
+        contest.prizes_paid_at = timezone.now()
+        contest.save(update_fields=["prizes_paid_at"])
     return paid
 
 

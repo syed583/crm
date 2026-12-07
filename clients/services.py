@@ -208,7 +208,12 @@ def execute_transaction(tx: Transaction, *, actor, note: str = "", request=None)
 
 
 def _after_withdrawal(tx, *, actor=None, request=None) -> None:
-    """Offers whose credit is removed on withdrawal. Failures are logged, never raised."""
+    """Offers whose credit is removed on withdrawal. Failures are logged, never raised.
+
+    Internal movements (PAMM transfers, copy-trading fees, competition entry fees, corrections) are not client withdrawals.
+    """
+    if tx.method == Transaction.Method.INTERNAL:
+        return
     try:
         from promotions.services import remove_credit_on_withdrawal
         remove_credit_on_withdrawal(tx, actor=actor, request=request)
@@ -217,7 +222,12 @@ def _after_withdrawal(tx, *, actor=None, request=None) -> None:
 
 
 def _after_deposit(tx, *, actor=None, request=None) -> None:
-    """Offers and IB commissions triggered by a completed deposit. Failures are logged, never raised."""
+    """Offers and IB commissions triggered by a completed deposit. Failures are logged, never raised.
+
+    Internal movements (PAMM transfers, fee income, corrections) are not client deposits and earn nothing.
+    """
+    if tx.method == Transaction.Method.INTERNAL:
+        return
     try:
         from promotions.services import apply_deposit_bonuses
         apply_deposit_bonuses(tx, actor=actor, request=request)

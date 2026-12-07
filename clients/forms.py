@@ -174,7 +174,8 @@ class StaffTransactionForm(forms.Form):
     account = forms.ModelChoiceField(queryset=TradingAccount.objects.none(), empty_label=None)
     type = forms.ChoiceField(choices=__import__("clients.models", fromlist=["Transaction"]).Transaction.Type.choices)
     amount = forms.DecimalField(min_value=Decimal("0.01"), max_digits=14, decimal_places=2)
-    method = forms.ChoiceField(choices=__import__("clients.models", fromlist=["Transaction"]).Transaction.Method.choices, initial="internal")
+    method = forms.ChoiceField(choices=__import__("clients.models", fromlist=["Transaction"]).Transaction.Method.choices, initial="bank",
+                               help_text="Internal / manual is for corrections and transfers: it triggers no offers or IB commission")
     reference = forms.CharField(max_length=120, required=False)
     note = forms.CharField(max_length=255, required=False)
 

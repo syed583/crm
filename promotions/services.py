@@ -101,10 +101,17 @@ def _remove_credit(award: BonusAward, *, reason: str, actor=None, request=None) 
 
 
 def _release(award: BonusAward, *, actor=None, request=None) -> BonusAward:
-    """Credit becomes real balance: take the credit out and add the same amount as a bonus deal."""
+    """Credit becomes real balance: take the credit out and add the same amount as a bonus deal.
+
+    Two MT5 operations. The credit-out is recorded on the award as soon as it succeeds (remove_tx), so a failure on the
+    second step is resumed from the bonus step next time and the credit is never taken twice.
+    """
     try:
-        staff_post_transaction(award.account, Transaction.Type.CREDIT_OUT, award.amount, method="internal",
-                               reference=f"offer {award.rule.pk} release", note=f"{award.rule.name}: trading condition met", actor=actor, request=request)
+        if award.remove_tx_id is None:
+            out = staff_post_transaction(award.account, Transaction.Type.CREDIT_OUT, award.amount, method="internal",
+                                         reference=f"offer {award.rule.pk} release", note=f"{award.rule.name}: trading condition met", actor=actor, request=request)
+            award.remove_tx = out
+            award.save(update_fields=["remove_tx"])
         tx = staff_post_transaction(award.account, Transaction.Type.BONUS, award.amount, method="internal",
                                     reference=f"offer {award.rule.pk} released", note=f"{award.rule.name}: released to balance", actor=actor, request=request)
     except (ManagerServiceError, AccountRuleError) as exc:
@@ -126,6 +133,12 @@ def check_bonus_conditions(*, actor=None) -> dict:
     try:
         with get_manager_service() as svc:
             for award in awards:
+                if award.remove_tx_id is not None:
+                    # a release that took the credit out but failed to add the bonus: finish it before anything else
+                    out["checked"] += 1
+                    if _release(award, actor=actor).status == BonusAward.Status.RELEASED:
+                        out["released"] += 1
+                    continue
                 if award.rule.lots_to_release <= 0 and not award.expires_at:
                     continue
                 out["checked"] += 1
@@ -138,8 +151,8 @@ def check_bonus_conditions(*, actor=None) -> dict:
                     award.lots_traded = lots.quantize(Decimal("0.01"))
                     award.save(update_fields=["lots_traded"])
                     if award.lots_traded >= award.rule.required_lots(award.amount):
-                        _release(award, actor=actor)
-                        out["released"] += 1
+                        if _release(award, actor=actor).status == BonusAward.Status.RELEASED:
+                            out["released"] += 1
                         continue
                 if award.expires_at and award.expires_at <= now:
                     _remove_credit(award, reason="expired", actor=actor)

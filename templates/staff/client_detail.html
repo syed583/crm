@@ -132,7 +132,7 @@
     <div class="card">
       <h2>Post a deposit, withdrawal, credit or bonus</h2>
       {% if accounts %}
-      <p class="muted small">Executes on MT5 immediately and is recorded as a completed transaction. Use this for money that has arrived by bank transfer or for manual corrections.</p>
+      <p class="muted small">Executes on MT5 immediately and is recorded as a completed transaction. Use this for money that has arrived by bank transfer or for manual corrections. Choose <em>Internal / manual</em> only for corrections and transfers: that method triggers no offers or IB commission.</p>
       <form method="post" action="{% url 'staff_post_transaction' client.pk %}" class="stack" onsubmit="return confirm('Execute this balance operation on MT5 now?');">{% csrf_token %}
         <label>Account {{ money_form.account }}</label>
         <div class="two"><label>Type {{ money_form.type }}</label><label>Amount (USD) {{ money_form.amount }}</label></div>

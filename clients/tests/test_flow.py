@@ -53,6 +53,7 @@ class ClientFlowTests(TestCase):
         # clients cannot reach staff pages
         self.assertEqual(self.client.get(reverse("group_mapping")).status_code, 302)
         self.assertEqual(self.client.get(reverse("staff_clients")).status_code, 302)
+        self.assertEqual(self.client.get(reverse("staff_client_detail", args=[client.pk])).status_code, 302)
 
     def test_demo_without_kyc_but_live_needs_kyc(self):
         client = self.register()

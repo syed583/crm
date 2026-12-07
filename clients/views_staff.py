@@ -44,6 +44,21 @@ def kyc_queue(request):
     return render(request, "staff/kyc_queue.html", {"clients": clients})
 
 
+def _client_stats(client):
+    from django.db.models import Sum
+    accounts = list(client.accounts.all())
+    live = [a for a in accounts if a.kind == "live"]
+    done = client.transactions.filter(status="completed")
+    return {
+        "live": len(live), "demo": len(accounts) - len(live),
+        "balance": sum((a.last_balance or 0) for a in live), "equity": sum((a.last_equity or 0) for a in live),
+        "deposits": done.filter(type="deposit").aggregate(s=Sum("amount"))["s"] or 0,
+        "withdrawals": done.filter(type="withdrawal").aggregate(s=Sum("amount"))["s"] or 0,
+        "pending_tx": client.transactions.filter(status="pending").count(),
+        "open_tasks": client.tasks.filter(done=False).count(),
+    }
+
+
 @staff_required
 def client_detail(request, pk):
     client = get_object_or_404(Client.objects.select_related("user"), pk=pk)
@@ -171,6 +186,7 @@ def client_detail(request, pk):
         "fake_backend": using_fake_backend(),
         "money_form": StaffTransactionForm(client=client, prefix="tx"),
         "transactions": client.transactions.select_related("account")[:20],
+        "stats": _client_stats(client),
     })
 
 

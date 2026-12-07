@@ -1,18 +1,37 @@
 {% extends "base.html" %}
 {% block title %}{{ client }} - Forex CRM{% endblock %}
 {% block content %}
-<div class="page-head">
-  <div><h1>{{ client.full_name|default:client.user.username }}</h1>
-  <p class="muted">{{ client.email }} &middot; {{ client.phone|default:"no phone" }} &middot; {{ client.country }}{% if client.language %} &middot; {{ client.language }}{% endif %}{% if client.timezone %} &middot; {{ client.timezone }}{% endif %}{% if client.preferred_channel %} &middot; prefers {{ client.get_preferred_channel_display|lower }}{% endif %} &middot; shows USD and {{ client.national_currency }} &middot; owner {{ client.owner|default:"unassigned" }} &middot; registered {{ client.created_at|date:"j M Y" }}{% if lead_obj %} &middot; pipeline: <a href="{% url 'lead_detail' lead_obj.pk %}">{{ lead_obj.stage }}</a>{% endif %}{% if client.referred_by %} &middot; referred by IB <a href="{% url 'staff_ib_detail' client.referred_by.pk %}">{{ client.referred_by.code }}</a>{% endif %}{% if client.ib %} &middot; is IB <a href="{% url 'staff_ib_detail' client.ib.pk %}">{{ client.ib.code }}</a>{% endif %}</p></div>
-  <div><span class="tag big {% if client.kyc_status == 'approved' %}ok-tag{% elif client.kyc_status == 'pending' %}warn{% elif client.kyc_status == 'rejected' %}bad{% endif %}">KYC: {{ client.get_kyc_status_display }}</span></div>
+<div class="profile-head">
+  <div class="p-avatar">{{ client.full_name|default:client.user.username|slice:":1"|upper }}</div>
+  <div class="p-main">
+    <div class="p-title"><h1>{{ client.full_name|default:client.user.username }}</h1>
+      <span class="tag {% if client.kyc_status == 'approved' %}ok-tag{% elif client.kyc_status == 'pending' %}warn{% elif client.kyc_status == 'rejected' %}bad{% endif %}">KYC: {{ client.get_kyc_status_display }}</span>
+      {% if client.ib %}<a class="tag" href="{% url 'staff_ib_detail' client.ib.pk %}">IB {{ client.ib.code }}</a>{% endif %}</div>
+    <div class="p-meta">
+      <span>&#9993; {{ client.email }}</span>{% if client.phone %}<span>&#9742; {{ client.phone }}</span>{% endif %}<span>&#127758; {{ client.country }}</span>
+      {% if client.language %}<span>{{ client.language }}</span>{% endif %}{% if client.timezone %}<span>{{ client.timezone }}</span>{% endif %}
+      {% if client.preferred_channel %}<span>prefers {{ client.get_preferred_channel_display|lower }}</span>{% endif %}
+      <span>USD + {{ client.national_currency }}</span><span>owner {{ client.owner|default:"unassigned" }}</span><span>registered {{ client.created_at|date:"j M Y" }}</span>
+      {% if lead_obj %}<a href="{% url 'lead_detail' lead_obj.pk %}">pipeline: {{ lead_obj.stage }}</a>{% endif %}
+      {% if client.referred_by %}<a href="{% url 'staff_ib_detail' client.referred_by.pk %}">referred by IB {{ client.referred_by.code }}</a>{% endif %}
+    </div>
+  </div>
+  <div class="p-actions">
+    {% if client.phone %}<a class="btn" href="tel:{{ client.phone }}">&#9742; Call</a><a class="btn" href="https://wa.me/{{ phone_digits }}" target="_blank" rel="noopener">WhatsApp</a>{% endif %}
+    <a class="btn" href="mailto:{{ client.email }}">&#9993; Email</a>
+  </div>
 </div>
+
+<div class="kpi-row six">
+  <div class="kpi"><div class="kico"><i class="ic ic-users"></i></div><div><div class="num">{{ stats.live }} <small class="muted">/ {{ stats.demo }}</small></div><div class="lbl">Live / demo accounts</div></div></div>
+  <div class="kpi ok"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ stats.balance|floatformat:2 }}</div><div class="lbl">Balance on live accounts</div></div></div>
+  <div class="kpi"><div class="kico"><i class="ic ic-pulse"></i></div><div><div class="num">{{ stats.equity|floatformat:2 }}</div><div class="lbl">Equity (last sync)</div></div></div>
+  <div class="kpi"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ stats.deposits|floatformat:2 }}</div><div class="lbl">Deposited in total</div></div></div>
+  <div class="kpi"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ stats.withdrawals|floatformat:2 }}</div><div class="lbl">Withdrawn in total</div></div></div>
+  <div class="kpi {% if stats.pending_tx or stats.open_tasks %}warn{% endif %}"><div class="kico"><i class="ic ic-check"></i></div><div><div class="num">{{ stats.pending_tx }} <small class="muted">/ {{ stats.open_tasks }}</small></div><div class="lbl">Money to approve / open tasks</div></div></div>
+</div>
+
 {% if fake_backend %}<div class="msg">Test mode: accounts are created on a local test backend, not on the real MT5 server.</div>{% endif %}
-
-{% include "sales/_contact_actions.html" with phone=client.phone email=client.email consent_call=client.consent_call consent_email=client.consent_email consent_whatsapp=client.consent_whatsapp %}
-<div style="height:12px"></div>
-{% include "sales/_log_forms.html" with log_action=client_activity_url %}
-<div style="height:12px"></div>
-
 {% if creds %}
 <div class="card creds-box">
   <h2>One-time credentials for {{ creds.login }}</h2>
@@ -25,7 +44,51 @@
 </div>
 {% endif %}
 
-<div class="cols">
+<div class="tabs" role="tablist">
+  <button type="button" class="tab active" data-tab="overview">Overview</button>
+  <button type="button" class="tab" data-tab="kyc">KYC {% if documents %}<span class="count">{{ documents|length }}</span>{% endif %}</button>
+  <button type="button" class="tab" data-tab="accounts">Accounts &amp; money</button>
+  <button type="button" class="tab" data-tab="contact">Contact &amp; tasks {% if tasks %}<span class="count">{{ tasks|length }}</span>{% endif %}</button>
+</div>
+
+<section class="tab-panel" data-panel="overview">
+  <div class="card">
+    <div class="page-head" style="margin-bottom:6px"><h2>MT5 accounts</h2>
+    <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="reconcile"><button class="small-btn">Match all with MT5 now</button></form></div>
+    {% if reconcile %}<table class="plain small" style="margin-bottom:10px"><tr><th>Login</th><th>On MT5?</th><th>MT5 group</th><th>MT5 leverage</th><th class="r">MT5 balance</th><th>Last login</th><th>Result</th></tr>
+      {% for r in reconcile %}<tr><td>{{ r.login }}</td><td>{% if r.found %}yes{% else %}<span class="bad">no</span>{% endif %}</td><td>{{ r.group_mt5 }}</td><td>{% if r.leverage_mt5 %}1:{{ r.leverage_mt5 }}{% endif %}</td><td class="r">{{ r.balance_mt5|floatformat:2|default:"-" }}</td><td class="muted">{{ r.last_seen|default:"never" }}</td>
+      <td>{% if r.ok %}<span class="ok">match</span>{% else %}<span class="bad">mismatch{% if r.mismatch %}: {{ r.mismatch|join:", " }}{% endif %}</span>{% endif %}</td></tr>{% endfor %}</table>{% endif %}
+    {% if accounts %}
+    <div class="table-wrap"><table class="grid">
+      <thead><tr><th>Login</th><th>Type</th><th>Group</th><th>Product</th><th>Leverage</th><th class="r">Balance</th><th class="r">Equity</th><th>Synced</th><th>Backend</th><th>Opened</th><th></th></tr></thead>
+      {% for a in accounts %}<tr>
+        <td><a href="{% url 'staff_account_detail' a.pk %}"><strong>{{ a.login }}</strong></a></td><td><span class="tag {% if a.kind == 'live' %}ok-tag{% endif %}">{{ a.get_kind_display }}</span></td><td class="small">{{ a.group.name }}</td><td>{{ a.product|default:"-" }}</td><td>1:{{ a.leverage }}</td>
+        <td class="r">{{ a.last_balance|floatformat:2|default:"-" }}</td><td class="r">{{ a.last_equity|floatformat:2|default:"-" }}</td>
+        <td class="muted small">{{ a.last_synced_at|date:"j M H:i"|default:"never" }}</td><td>{{ a.backend }}</td>
+        <td class="muted small">{{ a.created_at|date:"j M Y" }} {% if a.created_by %}by {{ a.created_by }}{% else %}by client{% endif %}</td>
+        <td class="nowrap">
+          <a class="small-btn btn" href="{% url 'staff_mt5_check' %}?login={{ a.login }}">Check on MT5</a> <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="refresh"><input type="hidden" name="account_id" value="{{ a.pk }}"><button class="small-btn">Refresh</button></form>
+          <form method="post" class="inline-form" onsubmit="return confirm('Reset the trading password for {{ a.login }}?');">{% csrf_token %}<input type="hidden" name="action" value="reset_password"><input type="hidden" name="account_id" value="{{ a.pk }}"><button class="small-btn" name="which" value="main">Reset password</button></form>
+        </td></tr>{% endfor %}
+    </table></div>
+    {% else %}<div class="empty-state"><div class="e-ico">&#128179;</div><h3>No accounts</h3><p>Open a live or demo account for this client under Accounts &amp; money.</p></div>{% endif %}
+  </div>
+
+  <div class="cols" style="margin-top:12px">
+    <div class="card">
+      <h2>Recent transactions</h2>
+      {% if transactions %}<table class="plain small">{% for t in transactions %}<tr><td class="muted nowrap">{{ t.requested_at|date:"j M H:i" }}</td><td>{{ t.account.login }}</td><td>{{ t.get_type_display }}</td><td class="r {% if t.signed_amount < 0 %}bad{% else %}ok{% endif %}">{{ t.signed_amount|floatformat:2 }}</td><td><span class="tag {% if t.status == 'completed' %}ok-tag{% elif t.status == 'pending' %}warn{% else %}bad{% endif %}">{{ t.get_status_display }}</span></td><td class="muted">{{ t.mt5_deal|default:"" }}</td></tr>{% endfor %}</table>
+      <p><a href="{% url 'staff_transactions' %}?status=pending">Open the approval queue</a></p>
+      {% else %}<p class="empty">None.</p>{% endif %}
+    </div>
+    <div class="card">
+      <h2>Timeline (activities, tasks, money, audit)</h2>
+      {% include "sales/_timeline.html" %}
+    </div>
+  </div>
+</section>
+
+<section class="tab-panel" data-panel="kyc" hidden>
   <div class="card">
     <h2>KYC documents</h2>
     {% if documents %}
@@ -37,7 +100,7 @@
           <input type="text" name="review_note" value="{{ d.review_note }}" placeholder="note" size="14"> <button class="small-btn">Save</button></form></td></tr>
       {% endfor %}
     </table>
-    {% else %}<p class="empty">No documents uploaded.</p>{% endif %}
+    {% else %}<div class="empty-state"><div class="e-ico">&#129706;</div><h3>No documents uploaded</h3><p>The client uploads ID and proof of address from the Verification page in their account.</p></div>{% endif %}
     {% if client.kyc_status == 'pending' or client.kyc_status == 'rejected' or client.kyc_status == 'approved' %}
     <h3>Decision</h3>
     <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="review_kyc">
@@ -48,69 +111,58 @@
     {% if client.kyc_reviewed_at %}<p class="muted small">Last decision {{ client.kyc_reviewed_at|date:"j M Y H:i" }} by {{ client.kyc_reviewed_by|default:"-" }}.</p>{% endif %}
     {% else %}<p class="muted small">The client has not submitted documents for review yet.</p>{% endif %}
   </div>
+</section>
 
-  <div class="card">
-    <h2>Open an account for this client</h2>
-    <h3>Live</h3>
-    {% if not client.can_open_live %}<p class="muted small">Needs approved KYC.</p>
-    {% elif live_form.has_choices %}
-    <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="open_live">
-      <label>Type {{ live_form.mapping }}</label><label>Leverage {{ live_form.leverage }}</label><button class="primary">Open live account</button></form>
-    {% else %}<p class="muted small">No live group is open for new accounts. Set one on <a href="{% url 'group_mapping' %}?kind=live">Group mapping</a>.</p>{% endif %}
-    <h3>Demo</h3>
-    {% if demo_form.has_choices %}
-    <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="open_demo">
-      <label>Type {{ demo_form.mapping }}</label><label>Leverage {{ demo_form.leverage }}</label><button>Open demo account</button></form>
-    {% else %}<p class="muted small">No demo group is open for new accounts. The server currently has no group mapped as Demo.</p>{% endif %}
+<section class="tab-panel" data-panel="accounts" hidden>
+  <div class="cols">
+    <div class="card">
+      <h2>Open an account for this client</h2>
+      <h3>Live</h3>
+      {% if not client.can_open_live %}<p class="muted small">Needs approved KYC.</p>
+      {% elif live_form.has_choices %}
+      <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="open_live">
+        <label>Type {{ live_form.mapping }}</label><label>Leverage {{ live_form.leverage }}</label><button class="primary">Open live account</button></form>
+      {% else %}<p class="muted small">No live group is open for new accounts. Set one on <a href="{% url 'group_mapping' %}?kind=live">Group mapping</a>.</p>{% endif %}
+      <h3>Demo</h3>
+      {% if demo_form.has_choices %}
+      <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="open_demo">
+        <label>Type {{ demo_form.mapping }}</label><label>Leverage {{ demo_form.leverage }}</label><button>Open demo account</button></form>
+      {% else %}<p class="muted small">No demo group is open for new accounts. The server currently has no group mapped as Demo.</p>{% endif %}
+    </div>
+    <div class="card">
+      <h2>Post a deposit, withdrawal, credit or bonus</h2>
+      {% if accounts %}
+      <p class="muted small">Executes on MT5 immediately and is recorded as a completed transaction. Use this for money that has arrived by bank transfer or for manual corrections.</p>
+      <form method="post" action="{% url 'staff_post_transaction' client.pk %}" class="stack" onsubmit="return confirm('Execute this balance operation on MT5 now?');">{% csrf_token %}
+        <label>Account {{ money_form.account }}</label>
+        <div class="two"><label>Type {{ money_form.type }}</label><label>Amount (USD) {{ money_form.amount }}</label></div>
+        <div class="two"><label>Method {{ money_form.method }}</label><label>Reference {{ money_form.reference }}</label></div>
+        <label>Note {{ money_form.note }}</label>
+        <button class="primary">Execute on MT5</button>
+      </form>
+      {% else %}<p class="empty">No accounts yet.</p>{% endif %}
+    </div>
   </div>
-</div>
+</section>
 
-<div class="card" style="margin-top:12px">
-  <div class="page-head"><h2>MT5 accounts</h2>
-  <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="reconcile"><button class="small-btn">Match all with MT5 now</button></form></div>
-  {% if reconcile %}<table class="plain small" style="margin-bottom:10px"><tr><th>Login</th><th>On MT5?</th><th>MT5 group</th><th>MT5 leverage</th><th class="r">MT5 balance</th><th>Last login</th><th>Result</th></tr>
-    {% for r in reconcile %}<tr><td>{{ r.login }}</td><td>{% if r.found %}yes{% else %}<span class="bad">no</span>{% endif %}</td><td>{{ r.group_mt5 }}</td><td>{% if r.leverage_mt5 %}1:{{ r.leverage_mt5 }}{% endif %}</td><td class="r">{{ r.balance_mt5|floatformat:2|default:"-" }}</td><td class="muted">{{ r.last_seen|default:"never" }}</td>
-    <td>{% if r.ok %}<span class="ok">match</span>{% else %}<span class="bad">mismatch{% if r.mismatch %}: {{ r.mismatch|join:", " }}{% endif %}</span>{% endif %}</td></tr>{% endfor %}</table>{% endif %}
-  {% if accounts %}
-  <table class="grid">
-    <thead><tr><th>Login</th><th>Type</th><th>Group</th><th>Product</th><th>Leverage</th><th class="r">Balance</th><th class="r">Equity</th><th>Synced</th><th>Backend</th><th>Opened</th><th></th></tr></thead>
-    {% for a in accounts %}<tr>
-      <td><a href="{% url 'staff_account_detail' a.pk %}"><strong>{{ a.login }}</strong></a></td><td>{{ a.get_kind_display }}</td><td class="small">{{ a.group.name }}</td><td>{{ a.product|default:"-" }}</td><td>1:{{ a.leverage }}</td>
-      <td class="r">{{ a.last_balance|floatformat:2|default:"-" }}</td><td class="r">{{ a.last_equity|floatformat:2|default:"-" }}</td>
-      <td class="muted small">{{ a.last_synced_at|date:"j M H:i"|default:"never" }}</td><td>{{ a.backend }}</td>
-      <td class="muted small">{{ a.created_at|date:"j M Y" }} {% if a.created_by %}by {{ a.created_by }}{% else %}by client{% endif %}</td>
-      <td class="nowrap">
-        <a class="small-btn btn" href="{% url 'staff_mt5_check' %}?login={{ a.login }}">Check on MT5</a> <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="refresh"><input type="hidden" name="account_id" value="{{ a.pk }}"><button class="small-btn">Refresh</button></form>
-        <form method="post" class="inline-form" onsubmit="return confirm('Reset the trading password for {{ a.login }}?');">{% csrf_token %}<input type="hidden" name="action" value="reset_password"><input type="hidden" name="account_id" value="{{ a.pk }}"><button class="small-btn" name="which" value="main">Reset password</button></form>
-      </td></tr>{% endfor %}
-  </table>
-  {% else %}<p class="empty">No accounts.</p>{% endif %}
-</div>
+<section class="tab-panel" data-panel="contact" hidden>
+  {% include "sales/_contact_actions.html" with phone=client.phone email=client.email consent_call=client.consent_call consent_email=client.consent_email consent_whatsapp=client.consent_whatsapp %}
+  <div style="height:12px"></div>
+  {% include "sales/_log_forms.html" with log_action=client_activity_url %}
+</section>
 
-<div class="cols" style="margin-top:12px">
-  <div class="card">
-    <h2>Post a deposit, withdrawal, credit or bonus</h2>
-    {% if accounts %}
-    <p class="muted small">Executes on MT5 immediately and is recorded as a completed transaction. Use this for money that has arrived by bank transfer or for manual corrections.</p>
-    <form method="post" action="{% url 'staff_post_transaction' client.pk %}" class="stack" onsubmit="return confirm('Execute this balance operation on MT5 now?');">{% csrf_token %}
-      <label>Account {{ money_form.account }}</label>
-      <div class="two"><label>Type {{ money_form.type }}</label><label>Amount (USD) {{ money_form.amount }}</label></div>
-      <div class="two"><label>Method {{ money_form.method }}</label><label>Reference {{ money_form.reference }}</label></div>
-      <label>Note {{ money_form.note }}</label>
-      <button class="primary">Execute on MT5</button>
-    </form>
-    {% else %}<p class="empty">No accounts yet.</p>{% endif %}
-  </div>
-  <div class="card">
-    <h2>Recent transactions</h2>
-    {% if transactions %}<table class="plain small">{% for t in transactions %}<tr><td class="muted nowrap">{{ t.requested_at|date:"j M H:i" }}</td><td>{{ t.account.login }}</td><td>{{ t.get_type_display }}</td><td class="r">{{ t.signed_amount|floatformat:2 }}</td><td><span class="tag {% if t.status == 'completed' %}ok-tag{% elif t.status == 'pending' %}warn{% else %}bad{% endif %}">{{ t.get_status_display }}</span></td><td class="muted">{{ t.mt5_deal|default:"" }}</td></tr>{% endfor %}</table>
-    <p><a href="{% url 'staff_transactions' %}?status=pending">Open the approval queue</a></p>
-    {% else %}<p class="empty">None.</p>{% endif %}
-  </div>
-</div>
-
-<div class="card" style="margin-top:12px">
-  <h2>Timeline (activities, tasks, money, audit)</h2>
-  {% include "sales/_timeline.html" %}
-</div>
+<script>
+(function(){
+  var tabs = document.querySelectorAll('.tabs .tab'), panels = document.querySelectorAll('.tab-panel');
+  function show(name){
+    var ok = false; panels.forEach(function(p){ if (p.dataset.panel === name) ok = true; });
+    if (!ok) name = 'overview';
+    tabs.forEach(function(t){ t.classList.toggle('active', t.dataset.tab === name); });
+    panels.forEach(function(p){ p.hidden = p.dataset.panel !== name; });
+  }
+  tabs.forEach(function(t){ t.addEventListener('click', function(){ show(t.dataset.tab); history.replaceState(null, '', '#' + t.dataset.tab); }); });
+  show((location.hash || '#overview').slice(1));
+  window.addEventListener('hashchange', function(){ show(location.hash.slice(1)); });
+})();
+</script>
 {% endblock %}

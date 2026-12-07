@@ -431,3 +431,20 @@ table.plain td { padding:8px; border-bottom:1px solid #f1f4f8; } table.plain tr:
 }
 
 .backdrop { display:none; } @media (max-width:860px) { body.nav-open .backdrop { display:block; position:fixed; inset:0; background:rgba(11,31,59,.45); z-index:15; backdrop-filter:blur(2px); } }
+
+/* ===== client 360 page ===== */
+.profile-head { display:flex; gap:18px; align-items:center; background:#fff; border:1px solid var(--line); border-radius:16px; padding:18px 22px; box-shadow:var(--shadow); margin-bottom:14px; }
+.p-avatar { width:60px; height:60px; border-radius:18px; flex:none; display:grid; place-items:center; font-size:26px; font-weight:700; color:#fff; background:linear-gradient(135deg, #22d3ee, var(--brand)); box-shadow:0 8px 20px rgba(37,99,235,.25); }
+.p-main { min-width:0; flex:1; } .p-title { display:flex; align-items:center; gap:10px; flex-wrap:wrap; } .p-title h1 { margin:0; font-size:24px; }
+.p-meta { display:flex; flex-wrap:wrap; gap:6px 14px; margin-top:8px; font-size:13px; color:var(--ink-2); } .p-meta span, .p-meta a { white-space:nowrap; }
+.p-actions { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+.kpi .num small { font-size:14px; font-weight:500; }
+.tabs { display:flex; gap:4px; border-bottom:1px solid var(--line); margin:4px 0 14px; overflow-x:auto; }
+.tab { border:0; background:transparent; padding:10px 14px; font-weight:600; font-size:14px; color:var(--muted); border-bottom:2px solid transparent; margin-bottom:-1px; border-radius:0; cursor:pointer; white-space:nowrap; min-height:0; }
+.tab:hover { color:var(--ink); background:transparent; } .tab.active { color:var(--brand); border-bottom-color:var(--brand); }
+.tab .count { display:inline-grid; place-items:center; min-width:18px; height:18px; padding:0 5px; border-radius:999px; background:var(--brand-50); color:var(--brand); font-size:11px; margin-left:4px; }
+.tab-panel[hidden] { display:none; }
+@media (max-width:700px) { .profile-head { flex-direction:column; align-items:flex-start; } .p-actions { justify-content:flex-start; } }
+
+.kpi-row.six { grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); } .kpi-row.six .kpi { padding:12px 14px; gap:10px; } .kpi-row.six .kico { width:36px; height:36px; } .kpi-row.six .num { font-size:19px; }
+@media (max-width:700px) { .kpi-row.six { grid-template-columns:1fr 1fr; } }

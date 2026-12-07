@@ -3,6 +3,7 @@
 Does the automatic work: record partner earnings and pay them, release or expire bonus credit, collect copy-trading
 fees when due, and update
 competitions (paying prizes when they finish). With --every it repeats until stopped.
+The development server does this by itself (core/scheduler.py).
 """
 
 import time
@@ -10,6 +11,7 @@ import time
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
+from core.models import Setting
 from ib.services import run_commissions
 from promotions.services import check_bonus_conditions
 from trading.models import Contest
@@ -22,11 +24,16 @@ class Command(BaseCommand):
 
     def once(self):
         stamp = timezone.localtime().strftime("%d %b %H:%M:%S")
+        Setting.set("jobs_started_at", str(int(time.time())))
+        report = []
         for name, job in (("partners", self.partners), ("bonuses", self.bonuses), ("copy fees", self.copy_fees), ("competitions", self.competitions)):
             try:
-                self.stdout.write(f"{stamp} {name}: {job()}")
+                report.append(f"{stamp} {name}: {job()}")
+                self.stdout.write(report[-1])
             except Exception as exc:  # one failing job must not stop the others or the loop
-                self.stderr.write(f"{stamp} {name} failed: {type(exc).__name__}: {exc}")
+                report.append(f"{stamp} {name} failed: {type(exc).__name__}: {exc}")
+                self.stderr.write(report[-1])
+        Setting.set("jobs_report", "\n".join(report)[:2000])
 
     def partners(self):
         r = run_commissions(days=2, payout=True)

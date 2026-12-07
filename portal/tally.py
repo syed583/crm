@@ -1,0 +1,249 @@
+"""LP tally for Owner and Finance: what went to the liquidity provider, what the broker kept, and whether the two agree.
+
+A client trade counts as passed to the LP when its deal carries an LP ticket or gateway name, whatever its group is called.
+Days are the MT5 server's days. Money totals are USD groups only; demo groups are left out; lots are in standard lots
+(cent contracts are converted).
+"""
+
+from __future__ import annotations
+
+import calendar
+import csv
+from collections import Counter, defaultdict
+from datetime import date, datetime, timedelta, timezone as dt_tz
+from decimal import Decimal, InvalidOperation
+
+from django import forms
+from django.contrib import messages
+from django.http import HttpResponse
+from django.shortcuts import redirect, render
+
+from clients.models import log
+from core.decorators import money_role_required
+from mt5.manager_service import ManagerServiceError, get_manager_service, symbol_stem
+from mt5.models import GroupMapping, MT5Group
+
+from .models import LPStatement
+
+BS = chr(92)
+MAX_DAYS = 93
+
+
+class LPStatementForm(forms.ModelForm):
+    class Meta:
+        model = LPStatement
+        fields = ["lp_name", "day", "lots", "result", "equity"]
+        widgets = {"day": forms.DateInput(attrs={"type": "date"}), "lp_name": forms.TextInput(attrs={"placeholder": "e.g. PrimeXM"})}
+
+    def validate_unique(self):
+        pass   # entering the same provider and day again replaces the figures
+
+
+def _row():
+    return {"passed_lots": 0.0, "kept_lots": 0.0, "passed_result": 0.0, "kept_result": 0.0, "lp_lots": 0.0, "lp_result": 0.0, "trades": 0}
+
+
+def compute(start: date | None, end: date | None) -> dict:
+    out = {"error": "", "start": start, "end": end, "totals": _row(), "symbols": [], "groups": [], "coverage": [], "open": [],
+           "checks": [], "gateways": [], "other_ccy": [], "statements": [], "lp": {}}
+    mappings = {m.group.name: m for m in GroupMapping.objects.select_related("group")}
+    currency = {g.name: (g.currency or "USD").upper() for g in MT5Group.objects.all()}
+    try:
+        with get_manager_service() as svc:
+            contracts = svc.contract_sizes()
+            now = svc.server_time()
+            today = datetime.fromtimestamp(now, dt_tz.utc).date()
+            end = min(end or today, today)
+            start = max(min(start or end - timedelta(days=6), end), end - timedelta(days=MAX_DAYS - 1))
+            out["start"], out["end"] = start, end
+            frm, to = calendar.timegm(start.timetuple()), calendar.timegm(end.timetuple()) + 86399
+            users = {u.login: u for u in svc.users_in_group("*")}
+            deals = svc.deals_in_group("*", frm, to)
+            positions = svc.positions_in_group("*")
+
+            def is_coverage(group):
+                m = mappings.get(group)
+                return bool(m and m.kind == "coverage") or group.lower().startswith("coverage")
+
+            def is_demo(group):
+                m = mappings.get(group)
+                return bool(m and m.kind == "demo") or group.lower().startswith("demo")
+
+            cov_logins = [l for l, u in users.items() if is_coverage(u.group)]
+            states = svc.account_states(cov_logins) if cov_logins else {}
+            # which open positions went to the LP: look at each opening deal
+            routed = {d.position_id: d.hedged for d in deals if d.action in (0, 1) and d.entry == 0}
+            missing = defaultdict(list)
+            for p in positions:
+                if p.ticket not in routed and p.login in users:
+                    missing[p.login].append(p)
+            for login, plist in missing.items():
+                oldest = min((p.opened_at for p in plist if p.opened_at), default=frm)
+                for d in svc.deals(login, oldest - 86400, now + 86400):
+                    if d.action in (0, 1) and d.entry == 0:
+                        routed[d.position_id] = d.hedged
+    except ManagerServiceError as exc:
+        out["error"] = str(exc)
+        return out
+
+    sizes = defaultdict(Counter)
+    for name, size in contracts.items():
+        sizes[symbol_stem(name)][size] += 1
+    standard = {stem: max(c.items(), key=lambda kv: (kv[1], kv[0]))[0] for stem, c in sizes.items()}
+
+    def lots_of(symbol, lots):
+        stem = symbol_stem(symbol)
+        return lots * contracts[symbol] / standard[stem] if symbol in contracts and standard.get(stem) else lots
+
+    symbols, groups = defaultdict(_row), defaultdict(_row)
+    cov = {l: {"login": l, "name": users[l].name, "group": users[l].group, "lots": 0.0, "result": 0.0, "money_in_out": 0.0, "trades": 0} for l in cov_logins}
+    gateways, other_ccy = Counter(), Counter()
+    unrouted_a, routed_b, unset = Counter(), Counter(), Counter()
+    total = out["totals"]
+    for d in deals:
+        user = users.get(d.login)
+        if user is None:
+            continue
+        group = user.group
+        result = d.profit + d.swap + d.commission + d.fee
+        if d.login in cov:
+            if d.action in (0, 1):
+                c, s = cov[d.login], symbols[symbol_stem(d.symbol)]
+                lots = lots_of(d.symbol, d.volume_lots)
+                c["lots"] += lots; c["result"] += result; c["trades"] += 1
+                s["lp_lots"] += lots; s["lp_result"] += result
+            elif d.action == 2:
+                cov[d.login]["money_in_out"] += d.profit
+            continue
+        if d.action not in (0, 1) or is_demo(group):
+            continue
+        side = "passed" if d.hedged else "kept"
+        lots = lots_of(d.symbol, d.volume_lots)
+        usd = currency.get(group, "USD") == "USD"
+        if not usd:
+            other_ccy[currency[group]] += 1
+        for row in (total, symbols[symbol_stem(d.symbol)], groups[group]):
+            row[side + "_lots"] += lots
+            row["trades"] += 1
+            if usd:
+                row[side + "_result"] += result
+        if d.hedged:
+            gateways[d.gateway or "ticket only, no gateway name"] += 1
+        m = mappings.get(group)
+        book = m.book if m else ""
+        if book == "A" and not d.hedged:
+            unrouted_a[group] += lots
+        elif book == "B" and d.hedged:
+            routed_b[group] += lots
+        elif not book:
+            unset[group] += lots
+
+    for c in cov.values():
+        st = states.get(c["login"])
+        mine = [p for p in positions if p.login == c["login"]]
+        c.update(balance=st.balance if st else users[c["login"]].balance, equity=st.equity if st else users[c["login"]].equity,
+                 floating=sum(p.profit for p in mine), positions=len(mine))
+    out["coverage"] = sorted(cov.values(), key=lambda c: c["login"])
+
+    statements = list(LPStatement.objects.filter(day__gte=out["start"], day__lte=out["end"]))
+    out["statements"] = statements
+    cov_lots = sum(c["lots"] for c in cov.values())
+    cov_result = sum(c["result"] for c in cov.values())
+    if statements:
+        source, lp_lots, lp_result = "LP statements", float(sum(s.lots for s in statements)), float(sum(s.result for s in statements))
+    else:
+        source, lp_lots, lp_result = "MT5 coverage accounts", cov_lots, cov_result
+    passed = total["passed_lots"]
+    known = bool(statements) or any(c["trades"] for c in cov.values())
+    gap = passed - lp_lots
+    complete = known and abs(gap) <= max(0.02 * passed, 0.01)
+    b_gain = -total["kept_result"]
+    # a result worked out from only part of the LP side would be badly wrong, so none is given until the lots match
+    a_gain = lp_result - total["passed_result"] if complete else None
+    out["lp"] = {"source": source, "known": known, "complete": complete, "lots": lp_lots, "result": lp_result, "gap": gap,
+                 "b_gain": b_gain, "a_gain": a_gain, "total": b_gain + a_gain if a_gain is not None else None,
+                 "passed_share": 100.0 * passed / (passed + total["kept_lots"]) if passed + total["kept_lots"] else 0.0}
+
+    # open positions right now: what clients hold that went to the LP, against what the coverage accounts hold
+    now_rows = defaultdict(lambda: {"passed": 0.0, "kept": 0.0, "coverage": 0.0})
+    for p in positions:
+        user = users.get(p.login)
+        if user is None or (p.login not in cov and is_demo(user.group)):
+            continue
+        signed = lots_of(p.symbol, p.volume_lots) * (1 if p.side == "buy" else -1)
+        key = "coverage" if p.login in cov else ("passed" if routed.get(p.ticket) else "kept")
+        now_rows[symbol_stem(p.symbol)][key] += signed
+    out["open"] = sorted(({"symbol": k, **v, "difference": v["passed"] - v["coverage"]} for k, v in now_rows.items()),
+                         key=lambda r: -abs(r["difference"]))
+
+    out["symbols"] = sorted(({"symbol": k, **v} for k, v in symbols.items()), key=lambda r: -(r["passed_lots"] + r["kept_lots"]))
+    out["groups"] = sorted(({"group": k, "book": (mappings[k].get_book_display() if k in mappings and mappings[k].book else "not set"), **v}
+                            for k, v in groups.items()), key=lambda r: -(r["passed_lots"] + r["kept_lots"]))
+    out["gateways"] = gateways.most_common()
+    out["other_ccy"] = sorted(other_ccy.items())
+
+    def check(title, found, what):
+        out["checks"].append({"title": title, "ok": not found, "what": what, "rows": found})
+
+    def top(counter):
+        return [f"{g}: {v:.2f} lots" for g, v in counter.most_common(8)]
+
+    check("A-book groups: every trade reached the LP", top(unrouted_a), f"{sum(unrouted_a.values()):.2f} lots on A-book groups have no LP ticket")
+    check("B-book groups: nothing sent to the LP", top(routed_b), f"{sum(routed_b.values()):.2f} lots on B-book groups carry an LP ticket")
+    check("Every trading group has a book set", top(unset), f"{len(unset)} group(s) traded with no book set")
+    check("LP figures match the volume passed", [] if complete else [f"passed {passed:.2f} lots, {source} show {lp_lots:.2f} lots"],
+          "No LP figures for these days yet" if not known else f"{gap:.2f} lots are not covered by {source}")
+    open_gaps = [f"{r['symbol']}: clients passed {r['passed']:.2f}, coverage holds {r['coverage']:.2f}" for r in out["open"] if abs(r["difference"]) >= 0.005]
+    check("Open positions are covered on MT5", open_gaps[:12], f"{len(open_gaps)} instrument(s) differ")
+    return out
+
+
+def _date(value):
+    try:
+        return date.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _csv(data) -> HttpResponse:
+    response = HttpResponse(content_type="text/csv")
+    response["Content-Disposition"] = f'attachment; filename="lp-tally-{data["start"]}-to-{data["end"]}.csv"'
+    w = csv.writer(response)
+    heads = ["passed lots", "LP lots (MT5 coverage)", "kept lots", "clients' result passed", "clients' result kept", "coverage result"]
+    keys = ["passed_lots", "lp_lots", "kept_lots", "passed_result", "kept_result", "lp_result"]
+    w.writerow(["instrument"] + heads)
+    for r in data["symbols"]:
+        w.writerow([r["symbol"]] + [round(r[k], 2) for k in keys])
+    w.writerow([])
+    w.writerow(["group", "book", "passed lots", "kept lots", "clients' result passed", "clients' result kept"])
+    for r in data["groups"]:
+        w.writerow([r["group"], r["book"]] + [round(r[k], 2) for k in ("passed_lots", "kept_lots", "passed_result", "kept_result")])
+    return response
+
+
+@money_role_required
+def tally(request):
+    if request.method == "POST":
+        if request.POST.get("action") == "delete":
+            gone = LPStatement.objects.filter(pk=request.POST.get("id") or 0).first()
+            if gone:
+                log("lp_statement_removed", actor=request.user, request=request, detail=str(gone))
+                gone.delete()
+        else:
+            form = LPStatementForm(request.POST)
+            if form.is_valid():
+                d = form.cleaned_data
+                LPStatement.objects.update_or_create(lp_name=d["lp_name"].strip(), day=d["day"], defaults={
+                    "lots": d["lots"], "result": d["result"], "equity": d["equity"], "entered_by": request.user})
+                log("lp_statement_entered", actor=request.user, request=request, detail=f"{d['lp_name']} {d['day']} lots {d['lots']} result {d['result']}")
+                messages.success(request, "LP figures saved.")
+            else:
+                messages.error(request, "Not saved: " + "; ".join(f"{k}: {', '.join(v)}" for k, v in form.errors.items()))
+        return redirect(request.get_full_path())
+    data = compute(_date(request.GET.get("from")), _date(request.GET.get("to")))
+    if request.GET.get("csv") == "1" and not data["error"]:
+        return _csv(data)
+    anchor = data["end"] or date.today()
+    ranges = [("Today", anchor, anchor), ("7 days", anchor - timedelta(days=6), anchor), ("30 days", anchor - timedelta(days=29), anchor),
+              ("This month", anchor.replace(day=1), anchor)]
+    return render(request, "portal/tally.html", {**data, "form": LPStatementForm(initial={"day": anchor}), "ranges": ranges})

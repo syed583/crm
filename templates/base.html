@@ -20,7 +20,8 @@
     <a href="{% url 'dashboard' %}" class="{% if n == 'dashboard' %}active{% endif %}"><i class="ic ic-home"></i>Dashboard</a>
     <a href="{% url 'reports' %}" class="{% if n == 'reports' or n == 'volume_by_book' or n == 'client_accounts' %}active{% endif %}"><i class="ic ic-chart"></i>Reports</a>
     {% if can_money %}<a href="{% url 'live_pnl' %}" class="{% if n == 'live_pnl' %}active{% endif %}"><i class="ic ic-pulse"></i>Live P/L</a>
-    <a href="{% url 'books_live' %}" class="{% if n == 'books_live' or n == 'summary' or n == 'book_check' %}active{% endif %}"><i class="ic ic-book"></i>Books &amp; LP</a>{% endif %}
+    <a href="{% url 'books_live' %}" class="{% if n == 'books_live' or n == 'summary' or n == 'book_check' %}active{% endif %}"><i class="ic ic-book"></i>Books &amp; LP</a>
+    <a href="{% url 'lp_tally' %}" class="{% if n == 'lp_tally' %}active{% endif %}"><i class="ic ic-chart"></i>LP tally</a>{% endif %}
     <div class="nav-group">Sales</div>
     <a href="{% url 'leads' %}" class="{% if n == 'leads' or n == 'kanban' or n == 'lead_detail' or n == 'lead_new' or n == 'lead_import' %}active{% endif %}"><i class="ic ic-funnel"></i>Leads &amp; pipeline</a>
     <a href="{% url 'tasks' %}" class="{% if n == 'tasks' %}active{% endif %}"><i class="ic ic-check"></i>Tasks</a>

@@ -71,6 +71,7 @@ class Setting(models.Model):
         "session_hours": "8",
         "webterminal_url": "",
         "copy_settle_days": "7",
+        "auto_jobs_minutes": "5",
     }
 
     @classmethod

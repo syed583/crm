@@ -6,3 +6,5 @@ class CoreConfig(AppConfig):
 
     def ready(self):
         from . import lockout  # noqa: F401  connects the login signals
+        from .scheduler import start_with_server
+        start_with_server()

@@ -12,7 +12,7 @@ from __future__ import annotations
 import os
 import secrets
 import string
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from django.conf import settings
 
@@ -114,6 +114,8 @@ class DealInfo:
     position_id: int = 0
     gateway: str = ""      # LP / gateway name when the deal was hedged (A-book); empty for B-book
     external_id: str = ""  # LP ticket, also only present on hedged deals
+    login: int = 0
+    fee: float = 0.0
 
     @property
     def hedged(self) -> bool:
@@ -230,6 +232,10 @@ class ManagerService:
         """The name this account trades the given instrument under."""
         raise NotImplementedError
 
+    def contract_sizes(self) -> dict[str, float]:
+        """{symbol: contract size}, to compare lots of cent and standard symbols."""
+        raise NotImplementedError
+
     def server_time(self) -> int:
         """Now on the server's clock, the clock deal times are written in."""
         import time
@@ -263,6 +269,7 @@ class ManagerService:
 
 _FAKE_ACCOUNTS: dict[int, dict] = {}
 _FAKE_SYMBOLS: dict = {}   # group -> {symbol: (contract size, currency)}, used by tests
+_FAKE_CONTRACTS: dict = {}  # symbol -> contract size, used by tests
 _FAKE_NEXT_LOGIN = [900001]
 _FAKE_NEXT_DEAL = [5000000]
 _FAKE_POSITIONS: dict[int, list] = {}  # tests may seed open positions here
@@ -270,6 +277,9 @@ _FAKE_POSITIONS: dict[int, list] = {}  # tests may seed open positions here
 
 class FakeManagerService(ManagerService):
     backend = "fake"
+
+    def contract_sizes(self) -> dict[str, float]:
+        return dict(_FAKE_CONTRACTS)
 
     def symbol_names(self, group: str) -> list[str]:
         return sorted(_FAKE_SYMBOLS.get(group) or ["EURUSD", "GBPUSD", "XAUUSD"])
@@ -386,7 +396,7 @@ class FakeManagerService(ManagerService):
         out = []
         for login, acc in _FAKE_ACCOUNTS.items():
             if self._mask_match(group, acc["group"]):
-                out.extend(d for d in acc.get("deals", []) if from_ts <= d.time <= to_ts)
+                out.extend(replace(d, login=login) for d in acc.get("deals", []) if from_ts <= d.time <= to_ts)
         return out
 
 
@@ -617,6 +627,14 @@ class LiveManagerService(ManagerService):
     def symbol_names(self, group: str) -> list[str]:
         return sorted(self.group_symbols(group))
 
+    def contract_sizes(self) -> dict[str, float]:
+        self._load_symbols()
+        out = {}
+        for i in range(self.manager.SymbolTotal()):
+            s = self.manager.SymbolNext(i)
+            out[str(s.Symbol)] = float(s.ContractSize)
+        return out
+
     def group_symbols(self, group: str, stems: set | None = None) -> dict:
         """{name: (contract size, profit currency)} the group can trade, for the given instruments (all when None)."""
         self._load_symbols()
@@ -706,7 +724,8 @@ class LiveManagerService(ManagerService):
                 profit=float(getattr(d, "Profit", 0) or 0), swap=float(getattr(d, "Storage", 0) or 0),
                 commission=float(getattr(d, "Commission", 0) or 0), comment=str(getattr(d, "Comment", "")),
                 position_id=int(getattr(d, "PositionID", 0) or 0),
-                gateway=str(getattr(d, "Gateway", "") or "").strip(), external_id=str(getattr(d, "ExternalID", "") or "").strip()))
+                gateway=str(getattr(d, "Gateway", "") or "").strip(), external_id=str(getattr(d, "ExternalID", "") or "").strip(),
+                login=int(getattr(d, "Login", 0) or 0), fee=float(getattr(d, "Fee", 0) or 0)))
         return out
 
 

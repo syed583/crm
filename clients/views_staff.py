@@ -91,6 +91,18 @@ def client_detail(request, pk):
                     detail=f"{doc.get_doc_type_display()}: {doc.status}")
                 messages.success(request, "Document updated.")
                 return redirect("staff_client_detail", pk=pk)
+        elif action == "scan_document":
+            from .ocr import scan_document
+            doc = get_object_or_404(KYCDocument, pk=request.POST.get("doc_id"), client=client)
+            found = scan_document(doc)
+            log("kyc_document_scanned", actor=request.user, client=client, request=request, detail=doc.get_doc_type_display())
+            if not found:
+                messages.info(request, "This kind of document is not scanned.")
+            elif found.get("error"):
+                messages.error(request, found["error"])
+            else:
+                messages.success(request, "Document scanned.")
+            return redirect("staff_client_detail", pk=pk)
         elif action in ("open_live", "open_demo"):
             kind = TradingAccount.Kind.LIVE if action == "open_live" else TradingAccount.Kind.DEMO
             form = OpenAccountForm(request.POST, kind=kind, prefix=kind)

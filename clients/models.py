@@ -93,6 +93,9 @@ class KYCDocument(models.Model):
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
     review_note = models.CharField(max_length=255, blank=True)
     expires_on = models.DateField(null=True, blank=True, help_text="Document expiry, if any")
+    ocr_data = models.JSONField(null=True, blank=True, help_text="What the text scan found, to help the reviewer")
+    ocr_text = models.TextField(blank=True)
+    ocr_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-uploaded_at"]

@@ -1,0 +1,17 @@
+<div class="scan">
+  {% with s=d.ocr_data %}
+  {% if d.doc_type == 'selfie' %}<span class="muted small">Selfies are not scanned. Compare the face with the ID yourself.</span>
+  {% elif not s %}<span class="muted small">Not scanned yet.</span>
+  {% elif s.error %}<span class="tag warn">scan failed</span> <span class="muted small">{{ s.error }}</span>
+  {% else %}
+    {% if not s.readable %}<span class="tag bad">hard to read</span>{% endif %}
+    <span class="tag {% if s.name_match == 'yes' %}ok-tag{% elif s.name_match == 'partly' %}warn{% else %}bad{% endif %}">name {% if s.name_match == 'yes' %}matches{% elif s.name_match == 'partly' %}partly matches{% else %}not found{% endif %}</span>
+    {% if s.dob_match is True %}<span class="tag ok-tag">birth date matches</span>{% elif s.dob_match is False %}<span class="tag bad">birth date not found</span>{% endif %}
+    {% if s.expired %}<span class="tag bad">expired {{ s.expiry }}</span>{% elif s.expiry %}<span class="tag ok-tag">valid until {{ s.expiry }}</span>{% endif %}
+    {% if s.document_number %}<span class="muted small">number <strong>{{ s.document_number }}</strong></span>{% endif %}
+    {% if s.mrz %}<span class="tag {% if s.mrz_checks_ok %}ok-tag{% else %}warn{% endif %}">coded lines {% if s.mrz_checks_ok %}check out{% else %}do not check out{% endif %}</span>{% endif %}
+    {% if d.ocr_text %}<details><summary class="small">Text read from the document</summary><pre class="small scan-text">{{ d.ocr_text }}</pre></details>{% endif %}
+  {% endif %}
+  {% endwith %}
+  {% if d.doc_type != 'selfie' %}<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="scan_document"><input type="hidden" name="doc_id" value="{{ d.pk }}"><button class="small-btn">{% if d.ocr_data %}Scan again{% else %}Scan{% endif %}</button></form>{% endif %}
+</div>

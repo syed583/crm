@@ -98,6 +98,7 @@
         <td><form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="review_document"><input type="hidden" name="doc_id" value="{{ d.pk }}">
           <select name="status">{% for v, l in doc_statuses %}<option value="{{ v }}" {% if d.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
           <input type="text" name="review_note" value="{{ d.review_note }}" placeholder="note" size="14"> <button class="small-btn">Save</button></form></td></tr>
+      <tr><td colspan="2" class="scan-row">{% include "staff/_scan.html" with d=d %}</td></tr>
       {% endfor %}
     </table>
     {% else %}<div class="empty-state"><div class="e-ico">&#129706;</div><h3>No documents uploaded</h3><p>The client uploads ID and proof of address from the Verification page in their account.</p></div>{% endif %}

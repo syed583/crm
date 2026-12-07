@@ -6,21 +6,28 @@
 
 <div class="cols">
   <div class="card">
-    <h2>Upload a document</h2>
-    <p class="muted small">Upload your national ID, passport or driving licence, a selfie, and proof of address. JPEG, PNG or PDF, up to 10 MB each.</p>
-    <form method="post" enctype="multipart/form-data" class="stack">{% csrf_token %}
+    <h2>Add a document</h2>
+    <p class="muted small">Add your national ID, passport or driving licence, a selfie, and proof of address. Take a photo or choose a file: JPEG, PNG or PDF, up to 10 MB each.</p>
+    <form method="post" enctype="multipart/form-data" class="stack" id="kyc-form">{% csrf_token %}
       <label>Document type {{ form.doc_type }}{{ form.doc_type.errors }}</label>
+      <div class="capture-row">
+        <button type="button" class="btn primary" id="open-camera">&#128247; Take a photo</button>
+        <span class="muted small">or choose a file</span>
+      </div>
       <label>File {{ form.file }}{{ form.file.errors }}</label>
+      <div id="shot-preview" class="shot-preview" hidden><img alt="Your photo"><span class="muted small">This photo will be uploaded.</span></div>
+      <p id="camera-error" class="msg error" hidden></p>
       <label>Expiry date (if printed on it) {{ form.expires_on }}{{ form.expires_on.errors }}</label>
       {% if needs_consent %}<label class="check">{{ form.consent }} {{ form.consent.label }}</label>{{ form.consent.errors }}{% endif %}
       <button class="primary">Upload</button>
+      <p class="muted small">Documents are read on our own server to help check your name and expiry date. They are not sent to any outside service.</p>
     </form>
   </div>
   <div class="card">
     <h2>Your documents</h2>
     {% if documents %}
     <table class="plain">
-      {% for d in documents %}<tr><td>{{ d.get_doc_type_display }}</td><td class="muted small">{{ d.uploaded_at|date:"j M Y H:i" }}</td><td>{{ d.get_status_display }}</td><td class="muted small">{{ d.review_note }}</td></tr>{% endfor %}
+      {% for d in documents %}<tr><td>{{ d.get_doc_type_display }}{% if d.ocr_data and not d.ocr_data.error %}<br>{% if not d.ocr_data.readable %}<span class="tag bad">hard to read, retake</span>{% elif d.ocr_data.expired %}<span class="tag bad">expired</span>{% else %}<span class="tag ok-tag">text read</span>{% endif %}{% endif %}</td><td class="muted small">{{ d.uploaded_at|date:"j M Y H:i" }}</td><td>{{ d.get_status_display }}</td><td class="muted small">{{ d.review_note }}</td></tr>{% endfor %}
     </table>
     {% if client.kyc_status != 'pending' and client.kyc_status != 'approved' %}
     <form method="post" style="margin-top:12px">{% csrf_token %}<button name="submit_for_review" value="1" class="primary">Submit for review</button></form>
@@ -28,4 +35,68 @@
     {% else %}<div class="empty-state"><div class="e-ico">&#129706;</div><h3>Nothing uploaded yet</h3><p>Upload your ID and a proof of address to unlock real accounts and withdrawals.</p></div>{% endif %}
   </div>
 </div>
+
+<div class="camera-back" id="camera" hidden>
+  <div class="camera-box" role="dialog" aria-modal="true" aria-label="Camera">
+    <div class="camera-stage"><video id="cam-video" autoplay playsinline muted></video><canvas id="cam-canvas" hidden></canvas><div class="camera-frame" id="cam-frame"></div></div>
+    <p class="muted small" id="cam-hint">Hold the document inside the frame, in good light, without glare.</p>
+    <div class="camera-actions">
+      <button type="button" class="btn" id="cam-cancel">Cancel</button>
+      <button type="button" class="btn" id="cam-switch">Switch camera</button>
+      <button type="button" class="btn" id="cam-retake" hidden>Retake</button>
+      <button type="button" class="btn primary" id="cam-shot">Capture</button>
+      <button type="button" class="btn primary" id="cam-use" hidden>Use this photo</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var form = $('kyc-form'), fileInput = form.querySelector('input[type=file]'), typeSelect = form.querySelector('select[name=doc_type]');
+  var box = $('camera'), video = $('cam-video'), canvas = $('cam-canvas'), preview = $('shot-preview'), error = $('camera-error');
+  var stream = null, facing = 'environment';
+  fileInput.setAttribute('accept', 'image/jpeg,image/png,application/pdf');
+
+  function stop() { if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } }
+  function live(on) {
+    video.hidden = !on; canvas.hidden = on; $('cam-shot').hidden = !on; $('cam-switch').hidden = !on;
+    $('cam-retake').hidden = on; $('cam-use').hidden = on; $('cam-frame').hidden = !on || typeSelect.value === 'selfie';
+  }
+  function fail(text) { stop(); box.hidden = true; error.textContent = text; error.hidden = false; }
+  function start() {
+    stop(); live(true);
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
+      .then(function (s) { stream = s; video.srcObject = s; })
+      .catch(function () { fail('The camera could not be opened. Allow camera access for this page, or choose a file instead.'); });
+  }
+  $('open-camera').addEventListener('click', function () {
+    error.hidden = true;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { fail('This browser cannot use the camera here. Please choose a file instead.'); return; }
+    facing = typeSelect.value === 'selfie' ? 'user' : 'environment';
+    $('cam-hint').textContent = typeSelect.value === 'selfie' ? 'Look at the camera with your whole face visible.' : 'Hold the document inside the frame, in good light, without glare.';
+    box.hidden = false; start();
+  });
+  $('cam-switch').addEventListener('click', function () { facing = facing === 'user' ? 'environment' : 'user'; start(); });
+  $('cam-cancel').addEventListener('click', function () { stop(); box.hidden = true; });
+  $('cam-retake').addEventListener('click', start);
+  $('cam-shot').addEventListener('click', function () {
+    if (!video.videoWidth) { return; }
+    canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    stop(); live(false);
+  });
+  $('cam-use').addEventListener('click', function () {
+    canvas.toBlob(function (blob) {
+      if (!blob) { fail('The photo could not be saved. Please try again.'); return; }
+      var files = new DataTransfer();
+      files.items.add(new File([blob], 'camera-photo.jpg', { type: 'image/jpeg' }));
+      fileInput.files = files.files;
+      preview.querySelector('img').src = URL.createObjectURL(blob); preview.hidden = false; box.hidden = true;
+    }, 'image/jpeg', 0.92);
+  });
+  fileInput.addEventListener('change', function () { preview.hidden = true; });
+  window.addEventListener('pagehide', stop);
+})();
+</script>
 {% endblock %}

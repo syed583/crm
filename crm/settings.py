@@ -187,5 +187,7 @@ DEFAULT_FROM_EMAIL = os.environ.get('CRM_FROM_EMAIL', 'crm@localhost')
 # Two-factor: set to 0 only in automated tests
 import sys
 CRM_REQUIRE_2FA = os.environ.get('CRM_REQUIRE_2FA', '1') == '1' and 'test' not in sys.argv
+# text scan of uploaded identity documents (built into Windows, runs on this server); off during tests unless a test turns it on
+CRM_OCR_ENABLED = os.environ.get('CRM_OCR_ENABLED', '1') == '1' and 'test' not in sys.argv
 
 AUTHENTICATION_BACKENDS = ['core.backends.EmailOrUsernameBackend', 'django.contrib.auth.backends.ModelBackend']

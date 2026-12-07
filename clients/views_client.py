@@ -116,7 +116,16 @@ def kyc(request):
                     pass  # stays until the client clicks "Submit for review"
                 log("kyc_document_uploaded", actor=request.user, client=client, request=request,
                     detail=doc.get_doc_type_display())
+                from .ocr import scan_document
+                found = scan_document(doc)
                 messages.success(request, f"{doc.get_doc_type_display()} uploaded.")
+                if found and not found.get("error"):
+                    if not found["readable"]:
+                        messages.error(request, "We could not read the text on it. Please take a sharper photo in good light, with the whole document in view.")
+                    elif found["expired"]:
+                        messages.error(request, "This document looks expired. Please upload a valid one.")
+                    elif found["name_match"] == "no":
+                        messages.info(request, "We could not find your name on it. Check that it is your own document and the photo is clear.")
                 return redirect("client_kyc")
     return render(request, "clients/kyc.html", {
         "client": client, "form": form, "documents": client.documents.all(),

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-from collections import Counter, defaultdict
 from datetime import date
 
 _METALS = ("XAU", "XAG", "GC", "SI")
@@ -20,9 +19,13 @@ def lot_value(contract: float, calc_mode: int, tick_size: float, tick_value: flo
     return tick_value / tick_size if calc_mode in FUTURES_CALC_MODES and tick_size > 0 and tick_value > 0 else contract
 
 
+_ALIASES = {"DOGUSD": "DOGEUSD", "DASHUSD": "DSHUSD"}     # the same coin spelt two ways
+_CRYPTO_I = re.compile(r"USDT?i$")                        # BTCUSDi, DOGEUSDTi
+
+
 def instrument(symbol: str, today: date | None = None) -> str:
     """EURUSD.b, EURUSD.cnt -> EURUSD; XAUUSD.1kg.b, XAUUSD_10oz.m -> XAUUSD; GC.1kg.G27, GC1ozG27.m, GC_02 -> GCG27."""
-    name = symbol.upper()
+    name = (symbol[:-1] if _CRYPTO_I.search(symbol) else symbol).upper()
     numbered = _NUMBERED.match(name)
     if numbered:      # month written as a number: the contract expiring in that month, this year or next
         today, month = today or date.today(), int(numbered.group(2))
@@ -33,20 +36,27 @@ def instrument(symbol: str, today: date | None = None) -> str:
     future = _FUTURE.match(name)
     if future:
         return future.group(1) + future.group(2)
-    return re.split(r"[._]", name)[0]
+    key = re.split(r"[._]", name)[0]
+    if key.endswith("USDT"):
+        key = key[:-1]
+    return _ALIASES.get(key, key)
 
 
 def standard_sizes(contracts: dict[str, float]) -> dict[str, float]:
-    """The usual contract size of each instrument: the commonest one, ignoring the small-bar (1oz, 1kg ...) symbols."""
-    plain, small = defaultdict(Counter), defaultdict(Counter)
+    """One lot of each instrument for counting: its largest contract, ignoring the small-bar (1oz, 1kg ...) symbols.
+
+    The largest is the full-size lot the providers use (100 oz of gold, 100,000 of a currency, 10,000 XRP), so smaller
+    contracts count as fractions of it and a lot total is never inflated.
+    """
+    plain, small = {}, {}
     for name, size in contracts.items():
         upper = name.upper()
-        tagged = upper.startswith(_METALS) and bool(_SIZE_TAG.search(upper))
-        (small if tagged else plain)[instrument(name)][size] += 1
-    out = {key: max(c.items(), key=lambda kv: (kv[1], kv[0]))[0] for key, c in plain.items()}
-    for key, c in small.items():
-        out.setdefault(key, max(c))
-    return out
+        found = small if upper.startswith(_METALS) and _SIZE_TAG.search(upper) else plain
+        key = instrument(name)
+        found[key] = max(size, found.get(key, 0))
+    for key, size in small.items():
+        plain.setdefault(key, size)
+    return plain
 
 
 def standard_lots(symbol: str, lots: float, contract: float | None, standard: dict[str, float]) -> float:

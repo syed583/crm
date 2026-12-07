@@ -119,6 +119,9 @@ class InstrumentTests(SimpleTestCase):
             self.assertEqual(instrument(name), key, name)
         for name, key in (("GC_02.vg", "GCG27"), ("SI_03", "SIH27"), ("GC_12", "GCZ26"), ("DINR_11", "DINRX26")):
             self.assertEqual(instrument(name, today=date(2026, 12, 7)), key, name)
+        for name, key in (("BTCUSDi", "BTCUSD"), ("DOGEUSDTi", "DOGEUSD"), ("DOGUSD.b", "DOGEUSD"), ("DASHUSD.sc", "DSHUSD"), ("ADS.de", "ADS")):
+            self.assertEqual(instrument(name), key, name)
+        self.assertEqual(standard_sizes({"XRPUSD.b": 1.0, "XRPUSD.c": 1.0, "XRPUSD.sf": 10000.0})["XRPUSD"], 10000.0)
         self.assertEqual(lot_value(1.0, 1, 0.1, 10.0), 100.0)          # a futures lot stated as 1 but worth 100 per point
         self.assertEqual(lot_value(100000.0, 0, 0.00001, 0.6), 100000.0)
         self.assertEqual(standard_sizes({"XAUUSD.b": 100.0, "XAUUSD_1kg.m": 32.15075, "XAUUSD_1oz.m": 1.0})["XAUUSD"], 100.0)

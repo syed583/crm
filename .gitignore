@@ -15,6 +15,7 @@ Thumbs.db
 # Local cache the MT5 Manager API DLL writes into the working directory on import
 bases/
 db.sqlite3
+db.sqlite3-*
 .claude/settings.local.json
 
 # Uploaded KYC documents (local development)

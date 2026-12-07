@@ -14,6 +14,7 @@ from collections import defaultdict
 from datetime import date, datetime, time, timedelta, timezone as dt_tz
 from decimal import Decimal
 
+from django.db import transaction
 from django.utils import timezone
 
 from mt5.instruments import instrument, lot_value, standard_lots, standard_sizes
@@ -103,18 +104,19 @@ def read_account(cfg: dict, standard: dict, *, library=None, is_open=terminal_is
 
     money = lambda x: Decimal(str(round(x, 2)))
     latest = max(per_day, default=now.date())
-    for day, row in per_day.items():
-        values = {"lots": money(row["lots"]), "result": money(row["result"]), "money": money(row["money"]), "source": "terminal",
-                  "by_symbol": {k: [round(v[0], 4), round(v[1], 2)] for k, v in row["by"].items()}}
-        if day == latest:
-            values["equity"] = money(info.equity)
-        LPStatement.objects.update_or_create(lp_name=cfg["name"], day=day, defaults=values)
-    held = [{"symbol": p.symbol, "instrument": instrument(p.symbol), "side": "buy" if p.type == 0 else "sell", "lots": p.volume,
-             "standard_lots": round(standard_lots(p.symbol, p.volume, contracts.get(p.symbol), standard), 4), "profit": round(p.profit, 2)}
-            for p in positions]
-    LPSnapshot.objects.update_or_create(lp_name=cfg["name"], defaults={
-        "login": cfg["login"], "balance": money(info.balance), "equity": money(info.equity), "floating": money(info.profit),
-        "positions": held, "read_at": timezone.now(), "error": ""})
+    with transaction.atomic():
+        for day, row in per_day.items():
+            values = {"lots": money(row["lots"]), "result": money(row["result"]), "money": money(row["money"]), "source": "terminal",
+                      "by_symbol": {k: [round(v[0], 4), round(v[1], 2)] for k, v in row["by"].items()}}
+            if day == latest:
+                values["equity"] = money(info.equity)
+            LPStatement.objects.update_or_create(lp_name=cfg["name"], day=day, defaults=values)
+        held = [{"symbol": p.symbol, "instrument": instrument(p.symbol), "side": "buy" if p.type == 0 else "sell", "lots": p.volume,
+                 "standard_lots": round(standard_lots(p.symbol, p.volume, contracts.get(p.symbol), standard), 4), "profit": round(p.profit, 2)}
+                for p in positions]
+        LPSnapshot.objects.update_or_create(lp_name=cfg["name"], defaults={
+            "login": cfg["login"], "balance": money(info.balance), "equity": money(info.equity), "floating": money(info.profit),
+            "positions": held, "read_at": timezone.now(), "error": ""})
     return len(per_day)
 
 

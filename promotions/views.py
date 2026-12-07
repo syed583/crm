@@ -9,11 +9,13 @@ from core.decorators import money_role_required, role_required
 from .models import BonusAward, BonusRule
 from .services import claim
 
-RuleFormSet = forms.modelformset_factory(BonusRule, fields=["name", "description", "percent", "min_deposit", "max_bonus", "mode", "form",
-                                                            "product", "once_per_client", "requires_kyc", "starts_at", "ends_at", "active"],
+RuleFormSet = forms.modelformset_factory(BonusRule, fields=["name", "description", "kind", "percent", "fixed_amount", "min_deposit", "max_bonus", "code", "mode", "form",
+                                                            "lots_to_release", "valid_days", "remove_on_withdrawal", "countries", "product", "once_per_client",
+                                                            "requires_kyc", "starts_at", "ends_at", "active"],
                                          extra=1, can_delete=True,
                                          widgets={"description": forms.TextInput(attrs={"size": 24}), "starts_at": forms.DateTimeInput(attrs={"type": "datetime-local"}),
-                                                  "ends_at": forms.DateTimeInput(attrs={"type": "datetime-local"})})
+                                                  "ends_at": forms.DateTimeInput(attrs={"type": "datetime-local"}), "code": forms.TextInput(attrs={"size": 8}),
+                                                  "countries": forms.TextInput(attrs={"size": 12}), "name": forms.TextInput(attrs={"size": 14})})
 
 
 @client_required
@@ -21,6 +23,8 @@ def offers(request):
     client = request.client
     rules = [r for r in BonusRule.objects.filter(active=True) if r.is_live]
     awards = client.bonus_awards.select_related("rule", "account")
+    for a in awards:
+        a.required = a.rule.required_lots(a.amount)
     return render(request, "promotions/offers.html", {"rules": rules, "awards": awards, "client": client})
 
 
@@ -50,12 +54,21 @@ def rules_settings(request):
     else:
         fs = RuleFormSet(queryset=BonusRule.objects.all())
     return render(request, "sales/formset.html", {"formset": fs, "title": "Offers and deposit bonuses",
-                  "help_text": "Automatic offers pay when a deposit is approved. Claim offers appear on the client's Offers page until claimed. Credit can be removed later; bonus joins the balance."})
+                  "help_text": "Deposit offers pay a % of each approved deposit (Automatic) or wait for the client to claim. Welcome offers pay the fixed amount when KYC is approved. "
+                               "Promo code: only deposits made with that code qualify. Lots to release: closed lots per 100 USD of credit before it turns into withdrawable balance (the bonus job checks MT5 deals). "
+                               "Valid days: credit is removed after that time if not released. Remove on withdrawal: credit goes when the client withdraws from that account. Countries: names or ISO codes, comma separated."})
 
 
 @money_role_required
 def awards_list(request):
+    if request.method == "POST" and request.POST.get("action") == "check":
+        from .services import check_bonus_conditions
+        r = check_bonus_conditions(actor=request.user)
+        messages.success(request, f"Checked {r['checked']} award(s): {r['released']} released to balance, {r['removed']} removed." + (f" Error: {r['error']}" if r["error"] else ""))
+        return redirect("offer_awards")
     awards = BonusAward.objects.select_related("rule", "client__user", "account", "deposit")[:300]
+    for a in awards:
+        a.required = a.rule.required_lots(a.amount)
     return render(request, "promotions/awards.html", {"awards": awards})
 
 

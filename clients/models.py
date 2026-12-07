@@ -208,6 +208,7 @@ class Transaction(models.Model):
     currency = models.CharField(max_length=8, default="USD")
     method = models.CharField(max_length=10, choices=Method.choices, default=Method.BANK)
     reference = models.CharField(max_length=120, blank=True, help_text="Bank / payment reference")
+    promo_code = models.CharField(max_length=30, blank=True, help_text="Promo code the client entered with the deposit")
     client_note = models.CharField(max_length=255, blank=True)
     staff_note = models.CharField(max_length=255, blank=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)

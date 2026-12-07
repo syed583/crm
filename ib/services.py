@@ -15,6 +15,50 @@ from mt5.manager_service import ManagerServiceError, get_manager_service
 from .models import IBCommission, IBPayout, IBPlan, IBProfile
 
 
+def _overrides(commission: IBCommission) -> list[IBCommission]:
+    """Level-2 and level-3 shares: the IB who referred this IB earns level2_percent of the commission, and so on one level up."""
+    out, child, level = [], commission.ib, 2
+    while level <= 3:
+        parent = child.parent
+        if parent is None or parent.plan is None:
+            break
+        pct = parent.plan.level2_percent if level == 2 else parent.plan.level3_percent
+        ref = f"{commission.reference}:L{level}:{parent.pk}"
+        if pct > 0 and not IBCommission.objects.filter(reference=ref).exists():
+            amount = (commission.amount * pct / Decimal("100")).quantize(Decimal("0.01"))
+            if amount > 0:
+                out.append(IBCommission.objects.create(ib=parent, source_client=commission.source_client, source_account=commission.source_account,
+                                                       kind=IBCommission.Kind.OVERRIDE, reference=ref, lots=commission.lots, base_amount=commission.amount,
+                                                       amount=amount, level=level, symbol=commission.symbol, source_commission=commission,
+                                                       earned_at=commission.earned_at))
+        child, level = parent, level + 1
+    return out
+
+
+def _maybe_cpa(client: Client, ib: IBProfile) -> IBCommission | None:
+    """One-off CPA once a referred client's completed deposits reach the plan's minimum."""
+    plan = ib.plan
+    if plan is None or plan.cpa_amount <= 0:
+        return None
+    ref = f"cpa:{client.pk}"
+    if IBCommission.objects.filter(reference=ref).exists():
+        return None
+    from django.db.models import Sum
+    total = client.transactions.filter(type=Transaction.Type.DEPOSIT, status=Transaction.Status.COMPLETED).aggregate(s=Sum("amount"))["s"] or Decimal("0")
+    if total < plan.cpa_min_deposit:
+        return None
+    c = IBCommission.objects.create(ib=ib, source_client=client, kind=IBCommission.Kind.CPA, reference=ref, base_amount=total, amount=plan.cpa_amount)
+    _overrides(c)
+    return c
+
+
+def request_payout(ib: IBProfile, *, request=None) -> IBProfile:
+    ib.payout_requested_at = timezone.now()
+    ib.save(update_fields=["payout_requested_at"])
+    log("ib_payout_requested", actor=ib.client.user, client=ib.client, request=request, detail=f"{ib.code}: {ib.pending_total()} pending")
+    return ib
+
+
 def apply_for_ib(client: Client, *, website: str = "", notes: str = "", request=None) -> IBProfile:
     ib, created = IBProfile.objects.get_or_create(client=client, defaults={"code": IBProfile.new_code(), "website": website, "notes": notes})
     if created:
@@ -46,9 +90,12 @@ def attribute_referral(client: Client, code: str) -> IBProfile | None:
 def record_deposit_commission(deposit: Transaction) -> IBCommission | None:
     """A completed deposit by a referred client earns the IB plan's deposit share."""
     ib = deposit.client.referred_by
-    if ib is None or ib.status != IBProfile.Status.ACTIVE or ib.plan is None or ib.plan.deposit_percent <= 0:
+    if ib is None or ib.status != IBProfile.Status.ACTIVE or ib.plan is None:
         return None
     if deposit.type != Transaction.Type.DEPOSIT or deposit.status != Transaction.Status.COMPLETED:
+        return None
+    _maybe_cpa(deposit.client, ib)
+    if ib.plan.deposit_percent <= 0:
         return None
     ref = f"tx:{deposit.pk}"
     if IBCommission.objects.filter(reference=ref).exists():
@@ -56,8 +103,10 @@ def record_deposit_commission(deposit: Transaction) -> IBCommission | None:
     amount = (deposit.amount * ib.plan.deposit_percent / Decimal("100")).quantize(Decimal("0.01"))
     if amount <= 0:
         return None
-    return IBCommission.objects.create(ib=ib, source_client=deposit.client, source_account=deposit.account, kind=IBCommission.Kind.DEPOSIT,
-                                       reference=ref, base_amount=deposit.amount, amount=amount)
+    c = IBCommission.objects.create(ib=ib, source_client=deposit.client, source_account=deposit.account, kind=IBCommission.Kind.DEPOSIT,
+                                    reference=ref, base_amount=deposit.amount, amount=amount)
+    _overrides(c)
+    return c
 
 
 def scan_lot_commissions(days: int = 2) -> dict:
@@ -65,7 +114,7 @@ def scan_lot_commissions(days: int = 2) -> dict:
     out = {"ibs": 0, "accounts": 0, "deals": 0, "commissions": 0, "error": ""}
     now = int(time.time())
     frm = now - days * 86400
-    ibs = IBProfile.objects.filter(status=IBProfile.Status.ACTIVE, plan__isnull=False, plan__per_lot__gt=0).select_related("plan")
+    ibs = IBProfile.objects.filter(status=IBProfile.Status.ACTIVE, plan__isnull=False).select_related("plan").prefetch_related("plan__rates")
     try:
         with get_manager_service() as svc:
             for ib in ibs:
@@ -81,12 +130,13 @@ def scan_lot_commissions(days: int = 2) -> dict:
                         if IBCommission.objects.filter(reference=ref).exists():
                             continue
                         lots = Decimal(str(round(d.volume_lots, 4)))
-                        amount = (lots * ib.plan.per_lot).quantize(Decimal("0.01"))
+                        amount = (lots * ib.rate_for(d.symbol)).quantize(Decimal("0.01"))
                         if amount <= 0:
                             continue
-                        IBCommission.objects.create(ib=ib, source_client=acc.client, source_account=acc, kind=IBCommission.Kind.LOT,
-                                                    reference=ref, lots=lots, amount=amount,
-                                                    earned_at=timezone.datetime.fromtimestamp(d.time, tz=timezone.timezone.utc) if d.time else timezone.now())
+                        c = IBCommission.objects.create(ib=ib, source_client=acc.client, source_account=acc, kind=IBCommission.Kind.LOT,
+                                                        reference=ref, lots=lots, amount=amount, symbol=d.symbol,
+                                                        earned_at=timezone.datetime.fromtimestamp(d.time, tz=timezone.timezone.utc) if d.time else timezone.now())
+                        _overrides(c)
                         out["commissions"] += 1
     except ManagerServiceError as exc:
         out["error"] = str(exc)
@@ -113,6 +163,9 @@ def pay_out(ib: IBProfile, *, actor=None, request=None) -> IBPayout | None:
         return payout
     payout.ok, payout.transaction = True, tx
     payout.save()
+    if ib.payout_requested_at:
+        ib.payout_requested_at = None
+        ib.save(update_fields=["payout_requested_at"])
     IBCommission.objects.filter(pk__in=[c.pk for c in pending]).update(status=IBCommission.Status.PAID, payout=payout)
     log("ib_payout", actor=actor, client=ib.client, account=ib.payout_account, request=request, detail=f"{total} for {len(pending)} commission(s)")
     return payout
@@ -123,7 +176,10 @@ def run_commissions(*, days: int = 2, payout: bool = True, actor=None) -> dict:
     result = scan_lot_commissions(days=days)
     result["payouts"] = []
     if payout:
-        for ib in IBProfile.objects.filter(status=IBProfile.Status.ACTIVE, plan__auto_payout=True, payout_account__isnull=False):
+        for ib in IBProfile.objects.filter(status=IBProfile.Status.ACTIVE, plan__auto_payout=True, payout_account__isnull=False).select_related("plan"):
+            if ib.plan.min_payout > 0 and ib.pending_total() < ib.plan.min_payout and not ib.payout_requested_at:
+                result["payouts"].append((ib.code, f"below minimum payout {ib.plan.min_payout}"))
+                continue
             try:
                 p = pay_out(ib, actor=actor)
             except AccountRuleError as exc:

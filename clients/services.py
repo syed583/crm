@@ -110,6 +110,12 @@ def review_kyc(client: Client, *, approve: bool, reviewer, reason: str = "", req
     client.save(update_fields=["kyc_status", "kyc_reviewed_at", "kyc_reviewed_by", "kyc_reject_reason"])
     log("kyc_approved" if approve else "kyc_rejected", actor=reviewer, client=client, detail=reason, request=request)
     _sync_stage(client)
+    if approve:
+        try:
+            from promotions.services import award_welcome_bonuses
+            award_welcome_bonuses(client, actor=reviewer, request=request)
+        except Exception as exc:  # pragma: no cover
+            log("bonus_hook_error", actor=reviewer, client=client, request=request, detail=str(exc)[:255])
 
 
 # ---------------------------------------------------------------- money movements
@@ -133,7 +139,7 @@ CLIENT_ALLOWED_TYPES = (Transaction.Type.DEPOSIT, Transaction.Type.WITHDRAWAL)
 
 
 def request_transaction(client: Client, account: TradingAccount, type_: str, amount: Decimal, *, method: str,
-                        reference: str = "", note: str = "", actor, request=None) -> Transaction:
+                        reference: str = "", note: str = "", promo_code: str = "", actor, request=None) -> Transaction:
     """A client asks for a deposit or withdrawal. Nothing moves until staff approve."""
     if account.client_id != client.pk:
         raise AccountRuleError("That account does not belong to this client.")
@@ -156,7 +162,7 @@ def request_transaction(client: Client, account: TradingAccount, type_: str, amo
         if amount + pending > available:
             raise AccountRuleError(f"Only {available - pending:.2f} {account.currency} is available to withdraw.")
     tx = Transaction.objects.create(client=client, account=account, type=type_, amount=amount, currency=account.currency,
-                                    method=method, reference=reference[:120], client_note=note[:255], requested_by=actor)
+                                    method=method, reference=reference[:120], promo_code=(promo_code or '').strip()[:30], client_note=note[:255], requested_by=actor)
     log(f"{type_}_requested", actor=actor, client=client, account=account, request=request,
         detail=f"{amount} {account.currency} via {method} {reference}".strip())
     return tx
@@ -196,7 +202,18 @@ def execute_transaction(tx: Transaction, *, actor, note: str = "", request=None)
     _sync_stage(tx.client)
     if tx.type == Transaction.Type.DEPOSIT:
         _after_deposit(tx, actor=actor, request=request)
+    elif tx.type == Transaction.Type.WITHDRAWAL:
+        _after_withdrawal(tx, actor=actor, request=request)
     return tx
+
+
+def _after_withdrawal(tx, *, actor=None, request=None) -> None:
+    """Offers whose credit is removed on withdrawal. Failures are logged, never raised."""
+    try:
+        from promotions.services import remove_credit_on_withdrawal
+        remove_credit_on_withdrawal(tx, actor=actor, request=request)
+    except Exception as exc:  # pragma: no cover
+        log("bonus_hook_error", actor=actor, client=tx.client, account=tx.account, request=request, detail=str(exc)[:255])
 
 
 def _after_deposit(tx, *, actor=None, request=None) -> None:

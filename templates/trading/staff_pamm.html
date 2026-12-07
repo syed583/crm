@@ -1,10 +1,21 @@
 {% extends "base.html" %}
 {% block title %}PAMM{% endblock %}
 {% block content %}
-<h1>PAMM funds</h1>
-<div class="card"><table class="grid"><thead><tr><th>Fund</th><th>Manager</th><th>Master login</th><th>Status</th><th class="r">Equity</th><th class="r">Units</th><th class="r">NAV</th><th class="r">Fee</th><th></th></tr></thead>
-{% for f in funds %}<tr><td>{{ f.name }}</td><td><a href="{% url 'staff_client_detail' f.manager.pk %}">{{ f.manager }}</a></td><td>{{ f.master_account.login }}</td><td>{{ f.get_status_display }}</td><td class="r">{{ f.last_equity|floatformat:2 }}</td><td class="r">{{ f.total_units }}</td><td class="r">{{ f.last_nav|floatformat:4 }}</td><td class="r">{{ f.performance_fee_pct }}%</td>
-<td><form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="fund_id" value="{{ f.pk }}">{% if f.status != 'open' %}<button class="small-btn primary" name="action" value="open">Open</button>{% else %}<button class="small-btn" name="action" value="close">Close</button>{% endif %} <button class="small-btn" name="action" value="nav">Update NAV</button></form></td></tr>
-{% empty %}<tr><td colspan="9" class="empty-row">No funds yet.</td></tr>{% endfor %}</table></div>
-<div class="card" style="margin-top:12px"><h2>Investments</h2><table class="plain small">{% for i in investments %}<tr><td class="muted">{{ i.created_at|date:"j M H:i" }}</td><td>{{ i.fund.name }}</td><td><a href="{% url 'staff_client_detail' i.client.pk %}">{{ i.client }}</a></td><td>{{ i.source_account.login }}</td><td class="r">{{ i.amount }}</td><td>{{ i.units }} u</td><td>{{ i.get_status_display }}{% if i.redeemed_amount %} {{ i.redeemed_amount }} (fee {{ i.redeemed_fee }}){% endif %} <span class="bad">{{ i.error }}</span></td></tr>{% empty %}<tr><td class="muted">None.</td></tr>{% endfor %}</table></div>
+<div class="page-head"><div><h1>PAMM funds</h1><p class="muted">Approve a manager's fund (Open), set what investors pay and how long their money is locked, and refresh NAV. Fees are charged at redemption: performance fee on profit, management fee pro-rata per year on the invested value.</p></div></div>
+{% for f in funds %}
+<div class="card" style="margin-bottom:12px">
+  <div class="page-head" style="margin-bottom:6px"><div><h2>{{ f.name }} <span class="tag {% if f.status == 'open' %}ok-tag{% elif f.status == 'pending' %}warn{% endif %}">{{ f.get_status_display }}</span></h2>
+    <p class="muted small">Manager <a href="{% url 'staff_client_detail' f.manager.pk %}">{{ f.manager }}</a> &middot; master login {{ f.master_account.login }} &middot; equity {{ f.last_equity|floatformat:2 }} &middot; {{ f.total_units }} units &middot; NAV {{ f.last_nav|floatformat:4 }}{% if f.nav_updated %} at {{ f.nav_updated|date:"j M H:i" }}{% endif %}</p></div>
+    <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="fund_id" value="{{ f.pk }}">{% if f.status != 'open' %}<button class="small-btn primary" name="action" value="open">Open to investors</button>{% else %}<button class="small-btn" name="action" value="close">Close</button>{% endif %} <button class="small-btn" name="action" value="nav">Update NAV</button></form></div>
+  <form method="post" class="filters" style="margin:0">{% csrf_token %}<input type="hidden" name="fund_id" value="{{ f.pk }}"><input type="hidden" name="action" value="terms">
+    <label class="small">Performance fee % <input type="text" name="fee" value="{{ f.performance_fee_pct }}" size="5"></label>
+    <label class="small">Management fee % / year <input type="text" name="mgmt_fee" value="{{ f.management_fee_pct }}" size="5"></label>
+    <label class="small">Min investment <input type="text" name="min_investment" value="{{ f.min_investment }}" size="7"></label>
+    <label class="small">Max fund equity (0 = none) <input type="text" name="max_fund_equity" value="{{ f.max_fund_equity }}" size="8"></label>
+    <label class="small">Lock-in days <input type="text" name="lockin_days" value="{{ f.lockin_days }}" size="4"></label>
+    <label class="small">Terms shown to investors <input type="text" name="terms" value="{{ f.terms }}" size="30"></label>
+    <button class="small-btn">Save terms</button></form>
+</div>
+{% empty %}<div class="card"><div class="empty-state"><div class="e-ico">&#128188;</div><h3>No funds yet</h3><p>Clients apply to run a fund from their PAMM page; it appears here for approval.</p></div></div>{% endfor %}
+<div class="card" style="margin-top:12px"><h2>Investments</h2><table class="plain small"><thead><tr><th>When</th><th>Fund</th><th>Investor</th><th>From account</th><th class="r">Amount</th><th>Units</th><th>Status</th></tr></thead>{% for i in investments %}<tr><td class="muted">{{ i.created_at|date:"j M H:i" }}</td><td>{{ i.fund.name }}</td><td><a href="{% url 'staff_client_detail' i.client.pk %}">{{ i.client }}</a></td><td>{{ i.source_account.login }}</td><td class="r">{{ i.amount }}</td><td>{{ i.units }} u</td><td>{{ i.get_status_display }}{% if i.redeemed_amount %} {{ i.redeemed_amount }} (fee {{ i.redeemed_fee }}){% endif %} <span class="bad">{{ i.error }}</span></td></tr>{% empty %}<tr><td colspan="7" class="empty-row">None.</td></tr>{% endfor %}</table></div>
 {% endblock %}

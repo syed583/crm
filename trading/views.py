@@ -185,7 +185,8 @@ def pamm(request):
                     raise AccountRuleError("This account already runs a fund.")
                 PammFund.objects.create(manager=client, master_account=acc, name=request.POST.get("name", "")[:60],
                                         description=request.POST.get("description", "")[:2000], performance_fee_pct=_dec(request.POST.get("fee"), "20"),
-                                        min_investment=_dec(request.POST.get("min_investment"), "100"))
+                                        min_investment=_dec(request.POST.get("min_investment"), "100"), management_fee_pct=_dec(request.POST.get("mgmt_fee"), "0"),
+                                        lockin_days=int(request.POST.get("lockin_days") or 0), terms=request.POST.get("terms", "")[:500])
                 messages.success(request, "Fund submitted for approval.")
         except (AccountRuleError, ManagerServiceError) as exc:
             messages.error(request, str(exc))
@@ -212,6 +213,12 @@ def staff_pamm(request):
             f.status = PammFund.Status.OPEN if action == "open" else PammFund.Status.CLOSED
             f.save(update_fields=["status"])
             messages.success(request, f"{f.name}: {f.get_status_display()}.")
+        elif action == "terms":
+            f.performance_fee_pct = _dec(request.POST.get("fee"), str(f.performance_fee_pct)); f.management_fee_pct = _dec(request.POST.get("mgmt_fee"), str(f.management_fee_pct))
+            f.min_investment = _dec(request.POST.get("min_investment"), str(f.min_investment)); f.max_fund_equity = _dec(request.POST.get("max_fund_equity"), str(f.max_fund_equity))
+            f.lockin_days = int(request.POST.get("lockin_days") or 0); f.terms = request.POST.get("terms", "")[:500]
+            f.save(update_fields=["performance_fee_pct", "management_fee_pct", "min_investment", "max_fund_equity", "lockin_days", "terms"])
+            messages.success(request, f"{f.name}: terms saved.")
         elif action == "nav":
             try:
                 messages.success(request, f"{f.name}: NAV {update_nav(f):.4f}")

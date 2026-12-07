@@ -162,6 +162,7 @@ class RequestTransactionForm(forms.Form):
     method = forms.ChoiceField(choices=[(v, l) for v, l in __import__("clients.models", fromlist=["Transaction"]).Transaction.Method.choices if v != "internal"])
     reference = forms.CharField(max_length=120, required=False, help_text="Bank or payment reference, if you have one")
     note = forms.CharField(max_length=255, required=False, widget=forms.TextInput(attrs={"placeholder": "optional note"}))
+    promo_code = forms.CharField(max_length=30, required=False)
 
     def __init__(self, *args, client, **kwargs):
         super().__init__(*args, **kwargs)

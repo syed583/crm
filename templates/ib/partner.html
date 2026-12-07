@@ -1,30 +1,49 @@
 {% extends "base.html" %}
 {% block title %}Partner programme{% endblock %}
 {% block content %}
-<h1>Partner (IB) programme</h1>
+<div class="page-head"><div><h1>Partner (IB) programme</h1><p class="muted">Refer traders with your personal link and earn on their trading and deposits, paid into your MT5 account.</p></div>
+{% if ib and ib.status == 'active' %}<div><form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="request_payout"><button class="btn primary" {% if pending <= 0 or ib.payout_requested_at %}disabled{% endif %}>{% if ib.payout_requested_at %}Payout requested{% else %}Request payout{% endif %}</button></form></div>{% endif %}</div>
 {% if not ib %}
-<div class="card narrow wide"><p>Refer traders with your personal link and earn commission on their trading and deposits, paid straight into your MT5 account.</p>
-  <form method="post" class="stack">{% csrf_token %}<label>Website or channel (optional) <input type="text" name="website"></label><label>Tell us about your audience (optional) <input type="text" name="notes"></label><button class="primary">Apply to become a partner</button></form></div>
+<div class="cols">
+  <div class="card"><h2>Apply to become a partner</h2>
+    <form method="post" class="stack">{% csrf_token %}<label>Website or channel (optional) <input type="text" name="website"></label><label>Tell us about your audience (optional) <input type="text" name="notes"></label><button class="primary">Apply to become a partner</button></form></div>
+  <div class="card"><h2>How it works</h2>
+    <ol class="steps"><li><b>Apply</b> and we review your application.</li><li><b>Share</b> your personal link. Everyone who registers through it is yours.</li><li><b>Earn</b> per lot they trade, a share of their deposits and, on some plans, a fixed amount per funded client.</li><li><b>Get paid</b> into your MT5 account automatically or on request.</li></ol></div>
+</div>
 {% else %}
-<div class="tiles">
-  <div class="tile"><div class="num small-num">{{ ib.get_status_display }}</div><div class="lbl">Status</div></div>
-  <div class="tile"><div class="num">{{ referrals|length }}</div><div class="lbl">Referred clients</div></div>
-  <div class="tile"><div class="num">{{ pending|floatformat:2 }}</div><div class="lbl">Pending commission (USD)</div></div>
-  <div class="tile"><div class="num">{{ paid|floatformat:2 }}</div><div class="lbl">Paid out (USD)</div></div>
+<div class="kpi-row">
+  <div class="kpi {% if ib.status == 'active' %}ok{% else %}warn{% endif %}"><div class="kico"><i class="ic ic-check"></i></div><div><div class="num">{{ ib.get_status_display }}</div><div class="lbl">Status</div></div></div>
+  <div class="kpi"><div class="kico"><i class="ic ic-users"></i></div><div><div class="num">{{ referrals|length }}</div><div class="lbl">Referred clients</div></div></div>
+  <div class="kpi"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ pending|floatformat:2 }}</div><div class="lbl">Pending commission (USD)</div></div></div>
+  <div class="kpi ok"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ paid|floatformat:2 }}</div><div class="lbl">Paid out (USD)</div></div></div>
 </div>
 <div class="cols">
   <div class="card"><h2>Your link</h2>
-    {% if ib.status == 'active' %}<p><code>{{ link }}</code></p><p class="muted small">Code <strong>{{ ib.code }}</strong>. Anyone who registers through this link is attributed to you.{% if ib.plan %} Plan: {{ ib.plan.per_lot }} USD per lot and {{ ib.plan.deposit_percent }}% of deposits.{% endif %}</p>
+    {% if ib.status == 'active' %}<div class="copy-row"><input type="text" id="reflink" value="{{ link }}" readonly><button type="button" class="btn" onclick="navigator.clipboard.writeText(document.getElementById('reflink').value); this.textContent='Copied';">Copy</button></div>
+    <p class="muted small">Code <strong>{{ ib.code }}</strong>. Anyone who registers through this link, or enters your code at signup, is attributed to you.</p>
     {% else %}<p class="muted">Your link activates once we approve the application.</p>{% endif %}
     <h3>Payout account</h3>
     <form method="post" class="filters">{% csrf_token %}<input type="hidden" name="action" value="payout_account"><select name="account_id">{% for a in live_accounts %}<option value="{{ a.pk }}" {% if ib.payout_account_id == a.pk %}selected{% endif %}>{{ a.login }}</option>{% endfor %}</select><button>Save</button></form>
     {% if not live_accounts %}<p class="muted small">Open a live account first; commissions are paid into it.</p>{% endif %}
   </div>
-  <div class="card"><h2>Referred clients</h2>
-    {% if referrals %}<table class="plain small">{% for c in referrals %}<tr><td>{{ c.user.first_name }} {{ c.user.last_name|slice:":1" }}.</td><td>{{ c.country }}</td><td>{{ c.get_kyc_status_display }}</td><td class="muted">{{ c.created_at|date:"j M Y" }}</td></tr>{% endfor %}</table>{% else %}<p class="empty">None yet.</p>{% endif %}</div>
+  <div class="card"><h2>How you earn{% if ib.plan %} <span class="muted small">({{ ib.plan.name }} plan)</span>{% endif %}</h2>
+    {% if ib.plan %}{% if ib.plan.description %}<p class="muted">{{ ib.plan.description }}</p>{% endif %}
+    <table class="plain terms">
+      <tr><th>Per closed lot</th><td><strong>{{ ib.plan.per_lot }} USD</strong>{% if rates %} standard rate; by symbol: {% for r in rates %}<span class="tag">{{ r.symbol_mask }} {{ r.per_lot }}</span> {% endfor %}{% endif %}</td></tr>
+      {% if ib.plan.deposit_percent > 0 %}<tr><th>Deposit share</th><td><strong>{{ ib.plan.deposit_percent }}%</strong> of every approved deposit by your clients</td></tr>{% endif %}
+      {% if ib.plan.cpa_amount > 0 %}<tr><th>Per funded client</th><td><strong>{{ ib.plan.cpa_amount }} USD</strong> once a client's deposits reach {{ ib.plan.cpa_min_deposit }} USD</td></tr>{% endif %}
+      {% if ib.plan.level2_percent > 0 %}<tr><th>Sub-partners</th><td><strong>{{ ib.plan.level2_percent }}%</strong> of what partners you referred earn{% if ib.plan.level3_percent > 0 %}, and {{ ib.plan.level3_percent }}% one level further{% endif %}</td></tr>{% endif %}
+      <tr><th>Payout</th><td>{% if ib.plan.auto_payout %}Automatic into your payout account{% if ib.plan.min_payout > 0 %} once pending commission reaches {{ ib.plan.min_payout }} USD{% endif %}{% else %}On request, paid by our team{% endif %}</td></tr>
+    </table>
+    {% else %}<p class="muted">Your plan is set when the application is approved.</p>{% endif %}
+  </div>
 </div>
+<div class="card" style="margin-top:12px"><h2>Your network</h2>
+  {% if network %}<div class="table-wrap"><table class="grid"><thead><tr><th>Level</th><th>Client</th><th>Country</th><th>KYC</th><th class="r">Live accounts</th><th class="r">Lots</th><th class="r">Earned you (USD)</th><th>Joined</th></tr></thead>
+  {% for n in network %}<tr><td><span class="tag {% if n.level == 1 %}ok-tag{% endif %}">Level {{ n.level }}</span>{% if n.via %} <span class="muted small">via {{ n.via }}</span>{% endif %}</td><td>{{ n.client.user.first_name }} {{ n.client.user.last_name|slice:":1" }}.</td><td>{{ n.client.country }}</td><td>{{ n.client.get_kyc_status_display }}</td><td class="r">{{ n.accounts }}</td><td class="r">{{ n.lots|floatformat:2 }}</td><td class="r ok">{{ n.amount|floatformat:2 }}</td><td class="muted">{{ n.client.created_at|date:"j M Y" }}</td></tr>{% endfor %}
+  </table></div>{% else %}<div class="empty-state"><div class="e-ico">&#128101;</div><h3>No referred clients yet</h3><p>Share your link. Clients who sign up through it appear here with the lots they trade and what they earn you.</p></div>{% endif %}</div>
 <div class="cols" style="margin-top:12px">
-  <div class="card"><h2>Commissions</h2>{% if commissions %}<table class="plain small">{% for c in commissions %}<tr><td class="muted">{{ c.earned_at|date:"j M H:i" }}</td><td>{{ c.get_kind_display }}{% if c.lots %} {{ c.lots|floatformat:2 }} lots{% endif %}</td><td>{{ c.source_client.user.first_name }}</td><td class="r">{{ c.amount }}</td><td>{{ c.get_status_display }}</td></tr>{% endfor %}</table>{% else %}<p class="empty">None yet.</p>{% endif %}</div>
+  <div class="card"><h2>Commissions</h2>{% if commissions %}<div class="table-wrap"><table class="plain small">{% for c in commissions %}<tr><td class="muted nowrap">{{ c.earned_at|date:"j M H:i" }}</td><td>{{ c.get_kind_display }}{% if c.level > 1 %} (level {{ c.level }}){% endif %}{% if c.symbol %} {{ c.symbol }}{% endif %}{% if c.lots %} {{ c.lots|floatformat:2 }} lots{% endif %}</td><td>{{ c.source_client.user.first_name }}</td><td class="r">{{ c.amount }}</td><td><span class="tag {% if c.status == 'paid' %}ok-tag{% elif c.status == 'pending' %}warn{% else %}bad{% endif %}">{{ c.get_status_display }}</span></td></tr>{% endfor %}</table></div>{% else %}<p class="empty">None yet.</p>{% endif %}</div>
   <div class="card"><h2>Payouts</h2>{% if payouts %}<table class="plain small">{% for p in payouts %}<tr><td class="muted">{{ p.created_at|date:"j M Y H:i" }}</td><td class="r">{{ p.amount }}</td><td>{{ p.account.login }}</td><td>{% if p.ok %}<span class="ok">paid</span>{% else %}<span class="bad">failed</span>{% endif %}</td></tr>{% endfor %}</table>{% else %}<p class="empty">None yet.</p>{% endif %}</div>
 </div>
 {% endif %}

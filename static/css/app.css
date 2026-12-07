@@ -454,3 +454,10 @@ table.plain td { padding:8px; border-bottom:1px solid #f1f4f8; } table.plain tr:
 tr.muted td { color:var(--muted); }
 
 .tag { white-space:nowrap; }
+
+/* offers, partner terms */
+.offer-card { border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin-bottom:10px; background:linear-gradient(135deg, #fffbeb 0%, #fff 55%); }
+.o-head { display:flex; gap:14px; align-items:center; } .o-amount { font-size:22px; font-weight:800; color:var(--gold); letter-spacing:-.02em; min-width:64px; }
+.o-head .name { font-weight:700; } .o-terms { margin:8px 0 0; padding-left:18px; font-size:13px; color:var(--ink-2); display:grid; gap:4px; }
+.terms th { text-align:left; width:36%; color:var(--muted); font-weight:600; font-size:12.5px; } .terms td { font-size:13.5px; }
+.copy-row { display:flex; gap:8px; } .copy-row input { flex:1; font-family:var(--mono, ui-monospace, monospace); font-size:12.5px; }

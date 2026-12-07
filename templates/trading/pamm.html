@@ -5,7 +5,7 @@
 <p class="muted">Invest money with a fund manager. Your money moves into the fund's account and you receive units at the current value per unit. Redeem any time: you get your units' current value, minus the manager's fee on profit.</p>
 <div class="card"><h2>Open funds</h2>
   {% if funds %}<table class="grid"><thead><tr><th>Fund</th><th>Manager</th><th class="r">Fund equity</th><th class="r">Value per unit</th><th class="r">Fee</th><th class="r">Minimum</th><th>Invest</th></tr></thead>
-  {% for f in funds %}<tr><td><strong>{{ f.name }}</strong><br><span class="muted small">{{ f.description|truncatechars:120 }}</span></td><td>{{ f.manager.user.first_name }}</td><td class="r">{{ f.last_equity|floatformat:2 }}</td><td class="r">{{ f.last_nav|floatformat:4 }}</td><td class="r">{{ f.performance_fee_pct }}%</td><td class="r">{{ f.min_investment }}</td>
+  {% for f in funds %}<tr><td><strong>{{ f.name }}</strong><br><span class="muted small">{{ f.description|truncatechars:120 }}</span>{% if f.lockin_days or f.terms %}<br><span class="muted small">{% if f.lockin_days %}Locked for {{ f.lockin_days }} days. {% endif %}{{ f.terms }}</span>{% endif %}</td><td>{{ f.manager.user.first_name }}</td><td class="r">{{ f.last_equity|floatformat:2 }}</td><td class="r">{{ f.last_nav|floatformat:4 }}</td><td class="r">{{ f.performance_fee_pct }}%{% if f.management_fee_pct > 0 %}<br><span class="muted small">+ {{ f.management_fee_pct }}%/yr</span>{% endif %}</td><td class="r">{{ f.min_investment }}</td>
     <td><form method="post" class="filters">{% csrf_token %}<input type="hidden" name="action" value="invest"><input type="hidden" name="fund_id" value="{{ f.pk }}"><select name="account_id">{% for a in accounts %}<option value="{{ a.pk }}">{{ a.login }}</option>{% endfor %}</select><input type="text" name="amount" placeholder="USD" size="7"><button class="primary small-btn">Invest</button></form></td></tr>{% endfor %}</table>
   {% else %}<div class="empty-state"><div class="e-ico">&#128188;</div><h3>No open funds</h3><p>Funds that are open to investors will be listed here with their value per unit and fee. You can apply to run a fund below.</p></div>{% endif %}</div>
 <div class="cols" style="margin-top:12px">
@@ -16,6 +16,8 @@
       <label>Master account <select name="account_id">{% for a in accounts %}<option value="{{ a.pk }}">{{ a.login }}</option>{% endfor %}</select></label>
       <label>Name <input type="text" name="name" required maxlength="60"></label><label>Description <textarea name="description" rows="2"></textarea></label>
       <div class="two"><label>Performance fee % <input type="text" name="fee" value="20"></label><label>Minimum investment <input type="text" name="min_investment" value="100"></label></div>
+      <div class="two"><label>Management fee % per year <input type="text" name="mgmt_fee" value="0"></label><label>Lock-in days <input type="text" name="lockin_days" value="0"></label></div>
+      <label>Terms for investors (optional) <input type="text" name="terms" maxlength="500"></label>
       <button>Submit for approval</button></form></div>
 </div>
 {% endblock %}

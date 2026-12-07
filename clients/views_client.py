@@ -225,7 +225,7 @@ def money(request):
         d = form.cleaned_data
         try:
             tx = request_transaction(client, d["account"], d["type"], Decimal(d["amount"]), method=d["method"],
-                                     reference=d["reference"], note=d["note"], actor=request.user, request=request)
+                                     reference=d["reference"], note=d["note"], promo_code=d.get("promo_code", ""), actor=request.user, request=request)
         except (AccountRuleError, ManagerServiceError) as exc:
             messages.error(request, str(exc))
         else:

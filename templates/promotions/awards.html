@@ -1,8 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Bonus awards{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>Bonus awards</h1></div>{% if is_owner %}<div><a class="btn" href="{% url 'offer_rules' %}">Edit offers</a></div>{% endif %}</div>
-<div class="table-wrap"><table class="grid"><thead><tr><th>When</th><th>Client</th><th>Account</th><th>Offer</th><th>Deposit</th><th class="r">Bonus</th><th>Status</th><th>MT5 deal</th></tr></thead>
-{% for a in awards %}<tr><td class="muted small">{{ a.created_at|date:"j M Y H:i" }}</td><td><a href="{% url 'staff_client_detail' a.client.pk %}">{{ a.client }}</a></td><td>{{ a.account.login }}</td><td>{{ a.rule.name }}</td><td class="r">{{ a.deposit.amount }}</td><td class="r">{{ a.amount }}</td><td>{{ a.get_status_display }} <span class="bad small">{{ a.error }}</span></td><td>{{ a.bonus_transaction.mt5_deal|default:"-" }}</td></tr>
-{% empty %}<tr><td colspan="8" class="empty-row">No bonuses awarded yet.</td></tr>{% endfor %}</table></div>
+<div class="page-head"><div><h1>Bonus awards</h1><p class="muted">Every bonus given to a client. The bonus job counts closed lots on MT5, releases credit that met its trading condition and removes credit that expired. Schedule <code>python manage.py run_bonus_checks</code> daily or run it here.</p></div>
+<div><form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="check"><button class="btn primary">Run bonus checks now</button></form>{% if is_owner %}<a class="btn" href="{% url 'offer_rules' %}">Edit offers</a>{% endif %}</div></div>
+<div class="table-wrap"><table class="grid"><thead><tr><th>When</th><th>Client</th><th>Account</th><th>Offer</th><th class="r">Deposit</th><th class="r">Bonus</th><th>Trading condition</th><th>Expires</th><th>Status</th><th>MT5 deal</th></tr></thead>
+{% for a in awards %}<tr><td class="muted small nowrap">{{ a.created_at|date:"j M Y H:i" }}</td><td><a href="{% url 'staff_client_detail' a.client.pk %}">{{ a.client }}</a></td><td>{{ a.account.login }}</td><td>{{ a.rule.name }}</td><td class="r">{% if a.deposit %}{{ a.deposit.amount }}{% else %}<span class="muted">welcome</span>{% endif %}</td><td class="r">{{ a.amount }}</td>
+<td>{% if a.required > 0 %}{{ a.lots_traded|floatformat:2 }} / {{ a.required }} lots{% else %}<span class="muted">none</span>{% endif %}</td><td class="muted small nowrap">{{ a.expires_at|date:"j M Y"|default:"-" }}</td>
+<td><span class="tag {% if a.status == 'awarded' or a.status == 'released' %}ok-tag{% elif a.status == 'claimable' %}warn{% elif a.status == 'failed' %}bad{% endif %}">{{ a.get_status_display }}</span> <span class="bad small">{{ a.error }}</span></td><td>{{ a.bonus_transaction.mt5_deal|default:"-" }}</td></tr>
+{% empty %}<tr><td colspan="10" class="empty-row">No bonuses awarded yet.</td></tr>{% endfor %}</table></div>
 {% endblock %}

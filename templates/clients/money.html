@@ -49,6 +49,7 @@
           {{ form.amount.errors }}
           <label>Reference <small class="muted">(optional)</small><input type="text" name="reference" maxlength="120" placeholder="bank or payment reference" value="{{ form.reference.value|default:'' }}"></label>
           <label>Note <small class="muted">(optional)</small><input type="text" name="note" maxlength="255" placeholder="anything our team should know" value="{{ form.note.value|default:'' }}"></label>
+          <label>Promo code <small class="muted">(optional, deposits only)</small><input type="text" name="promo_code" maxlength="30" placeholder="from an offer" value="{{ form.promo_code.value|default:'' }}" style="text-transform:uppercase"></label>
         </div>
         <div>
           <label>Payment method</label>

@@ -4,14 +4,25 @@
 <h1>Offers</h1>
 <div class="cols">
   <div class="card"><h2>Current offers</h2>
-    {% for r in rules %}<div class="kcard"><div class="name">{{ r.name }}: {{ r.percent }}% {% if r.form == 'credit' %}credit{% else %}bonus{% endif %} on deposits{% if r.min_deposit %} from {{ r.min_deposit }} USD{% endif %}{% if r.max_bonus %}, up to {{ r.max_bonus }} USD{% endif %}</div>
-      <div class="sub">{{ r.description }} {% if r.mode == 'auto' %}Added automatically when your deposit is approved.{% else %}Appears below after your deposit; click Claim.{% endif %}{% if r.requires_kyc and not client.kyc_approved %} Needs approved KYC.{% endif %}{% if r.ends_at %} Ends {{ r.ends_at|date:"j M Y" }}.{% endif %}</div></div>
+    {% for r in rules %}<div class="offer-card">
+      <div class="o-head"><span class="o-amount">{% if r.kind == 'welcome' %}{{ r.fixed_amount }} USD{% else %}{{ r.percent }}%{% endif %}</span><div><div class="name">{{ r.name }}</div>
+        <div class="muted small">{% if r.kind == 'welcome' %}Welcome {% if r.form == 'credit' %}credit{% else %}bonus{% endif %} when your identity is verified{% else %}{% if r.form == 'credit' %}Credit{% else %}Bonus{% endif %} on deposits{% if r.min_deposit %} from {{ r.min_deposit }} USD{% endif %}{% if r.max_bonus %}, up to {{ r.max_bonus }} USD{% endif %}{% endif %}</div></div></div>
+      {% if r.description %}<p class="small">{{ r.description }}</p>{% endif %}
+      <ul class="o-terms">
+        <li>{% if r.mode == 'auto' %}Added automatically{% if r.kind == 'deposit' %} when your deposit is approved{% endif %}.{% else %}Appears below once you qualify; click Claim.{% endif %}</li>
+        {% if r.code %}<li>Enter promo code <strong>{{ r.code }}</strong> when you deposit.</li>{% endif %}
+        {% if r.form == 'credit' %}<li>Credit can be used as margin; profit made with it is yours to withdraw.{% if r.lots_to_release > 0 %} Trade <strong>{{ r.lots_to_release }} lots per 100 USD</strong> of credit and it becomes withdrawable balance.{% endif %}</li>{% else %}<li>Added straight to your balance.</li>{% endif %}
+        {% if r.valid_days %}<li>Credit stays for <strong>{{ r.valid_days }} days</strong> unless released by trading.</li>{% endif %}
+        {% if r.remove_on_withdrawal %}<li>The credit is removed if you withdraw from that account.</li>{% endif %}
+        {% if r.requires_kyc and not client.kyc_approved %}<li>Needs approved KYC.</li>{% endif %}{% if r.countries %}<li>Available in: {{ r.countries }}.</li>{% endif %}
+        {% if r.ends_at %}<li>Ends {{ r.ends_at|date:"j M Y" }}.</li>{% endif %}{% if r.terms %}<li>{{ r.terms }}</li>{% endif %}
+      </ul></div>
     {% empty %}<div class="empty-state"><div class="e-ico">&#127873;</div><h3>No offers at the moment</h3><p>New bonuses and promotions appear here as soon as they go live.</p></div>{% endfor %}
     <p><a class="btn primary" href="{% url 'client_money' %}">Make a deposit</a></p>
   </div>
   <div class="card"><h2>Your bonuses</h2>
-    {% if awards %}<table class="plain">{% for a in awards %}<tr><td>{{ a.rule.name }}</td><td>{{ a.account.login }}</td><td class="r">{{ a.amount }} {{ a.account.currency }}</td>
-      <td>{% if a.status == 'claimable' %}<form method="post" action="{% url 'client_claim_offer' a.pk %}" class="inline-form">{% csrf_token %}<button class="primary small-btn">Claim</button></form>{% else %}<span class="tag {% if a.status == 'awarded' %}ok-tag{% elif a.status == 'failed' %}bad{% endif %}">{{ a.get_status_display }}</span>{% endif %}</td><td class="muted small">{{ a.created_at|date:"j M Y" }}</td></tr>{% endfor %}</table>
+    {% if awards %}<table class="plain">{% for a in awards %}<tr><td>{{ a.rule.name }}{% if a.required > 0 and a.status == 'awarded' %}<br><span class="muted small">{{ a.lots_traded|floatformat:2 }} of {{ a.required }} lots traded</span>{% endif %}{% if a.expires_at and a.status == 'awarded' %}<br><span class="muted small">until {{ a.expires_at|date:"j M Y" }}</span>{% endif %}</td><td>{{ a.account.login }}</td><td class="r">{{ a.amount }} {{ a.account.currency }}</td>
+      <td>{% if a.status == 'claimable' %}<form method="post" action="{% url 'client_claim_offer' a.pk %}" class="inline-form">{% csrf_token %}<button class="primary small-btn">Claim</button></form>{% else %}<span class="tag {% if a.status == 'awarded' or a.status == 'released' %}ok-tag{% elif a.status == 'failed' or a.status == 'removed' %}bad{% endif %}">{{ a.get_status_display }}</span>{% endif %}</td><td class="muted small">{{ a.created_at|date:"j M Y" }}</td></tr>{% endfor %}</table>
     {% else %}<div class="empty-state"><div class="e-ico">&#11088;</div><h3>No bonuses yet</h3><p>None yet. Bonuses appear here after a deposit.</p></div>{% endif %}
   </div>
 </div>

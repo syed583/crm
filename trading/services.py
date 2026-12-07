@@ -178,6 +178,10 @@ def update_nav(fund: PammFund) -> float:
     with get_manager_service() as svc:
         state = svc.account_state(fund.master_account.login)
     fund.last_equity = state.equity
+    if fund.total_units <= 0 and state.equity > 0:
+        # the manager's own money is the first capital in the fund: it gets units at a value of 1.0 per unit
+        fund.total_units = Decimal(str(round(state.equity, 2)))
+        fund.save(update_fields=["total_units"])
     fund.last_nav = (state.equity / float(fund.total_units)) if fund.total_units > 0 else 1.0
     fund.nav_updated = timezone.now()
     fund.save(update_fields=["last_equity", "last_nav", "nav_updated"])
@@ -192,6 +196,8 @@ def invest(fund: PammFund, client: Client, source: TradingAccount, amount: Decim
     if amount < fund.min_investment:
         raise AccountRuleError(f"Minimum investment is {fund.min_investment}.")
     nav = update_nav(fund)
+    if fund.max_fund_equity > 0 and Decimal(str(fund.last_equity)) + amount > fund.max_fund_equity:
+        raise AccountRuleError(f"The fund accepts at most {fund.max_fund_equity} in total and is nearly full.")
     inv = PammInvestment(fund=fund, client=client, source_account=source, amount=amount, nav_in=nav)
     try:
         inv.invest_out_tx = staff_post_transaction(source, Transaction.Type.WITHDRAWAL, amount, method="internal",
@@ -214,10 +220,18 @@ def redeem(inv: PammInvestment, *, actor, request=None) -> PammInvestment:
     if inv.status != PammInvestment.Status.ACTIVE:
         raise AccountRuleError("Already redeemed.")
     fund = inv.fund
+    now = timezone.now()
+    if fund.lockin_days and not getattr(actor, "is_staff", False) and inv.created_at + timezone.timedelta(days=fund.lockin_days) > now:
+        until = inv.created_at + timezone.timedelta(days=fund.lockin_days)
+        raise AccountRuleError(f"This investment is locked until {until:%d %b %Y}.")
     nav = update_nav(fund)
     gross = (inv.units * Decimal(str(nav))).quantize(Decimal("0.01"))
     profit = gross - inv.amount
     fee = (profit * fund.performance_fee_pct / Decimal("100")).quantize(Decimal("0.01")) if profit > 0 else Decimal("0")
+    if fund.management_fee_pct > 0:
+        days = max((now - inv.created_at).days, 0)
+        fee += (gross * fund.management_fee_pct / Decimal("100") * Decimal(days) / Decimal(365)).quantize(Decimal("0.01"))
+    fee = min(fee, gross)
     payout = gross - fee
     try:
         staff_post_transaction(fund.master_account, Transaction.Type.WITHDRAWAL, gross, method="internal",

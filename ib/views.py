@@ -7,10 +7,14 @@ from clients.models import TradingAccount
 from clients.services import AccountRuleError
 from core.decorators import money_role_required, role_required
 
-from .models import IBCommission, IBPlan, IBProfile
-from .services import apply_for_ib, approve_ib, pay_out, run_commissions
+from .models import IBCommission, IBPlan, IBPlanRate, IBProfile
+from .services import apply_for_ib, approve_ib, pay_out, request_payout, run_commissions
 
-PlanFormSet = forms.modelformset_factory(IBPlan, fields=["name", "per_lot", "deposit_percent", "auto_payout", "active"], extra=1, can_delete=True)
+PlanFormSet = forms.modelformset_factory(IBPlan, fields=["name", "description", "per_lot", "deposit_percent", "cpa_amount", "cpa_min_deposit",
+                                                          "level2_percent", "level3_percent", "min_payout", "auto_payout", "active"], extra=1, can_delete=True,
+                                         widgets={"description": forms.TextInput(attrs={"size": 26})})
+RateFormSet = forms.modelformset_factory(IBPlanRate, fields=["plan", "symbol_mask", "per_lot"], extra=2, can_delete=True,
+                                         widgets={"symbol_mask": forms.TextInput(attrs={"size": 10})})
 
 
 @client_required
@@ -20,6 +24,13 @@ def partner(request):
     if request.method == "POST" and ib is None:
         ib = apply_for_ib(client, website=request.POST.get("website", ""), notes=request.POST.get("notes", ""), request=request)
         messages.success(request, "Application received. We will activate your partner link shortly.")
+        return redirect("client_partner")
+    if request.method == "POST" and ib is not None and request.POST.get("action") == "request_payout":
+        if ib.status != "active" or ib.pending_total() <= 0:
+            messages.error(request, "Nothing to pay out yet.")
+        else:
+            request_payout(ib, request=request)
+            messages.success(request, "Payout requested. Our team will pay your pending commission into your payout account.")
         return redirect("client_partner")
     if request.method == "POST" and ib is not None and request.POST.get("action") == "payout_account":
         acc = get_object_or_404(TradingAccount, pk=request.POST.get("account_id"), client=client, kind="live")
@@ -36,8 +47,27 @@ def partner(request):
             "payouts": ib.payouts.all()[:50],
             "pending": ib.pending_total(), "paid": ib.paid_total(),
             "live_accounts": client.accounts.filter(kind="live", status="active"),
+            "rates": ib.plan.rates.all() if ib.plan else [],
+            "network": _network(ib),
         })
     return render(request, "ib/partner.html", ctx)
+
+
+def _network(ib):
+    """Referred clients by level with their lots and the commission they earned this IB."""
+    from django.db.models import Sum
+    from clients.models import Client
+    rows = []
+    level1 = list(ib.referrals.select_related("user").order_by("-created_at"))
+    sub_ibs = IBProfile.objects.filter(client__in=level1, status="active")
+    level2 = list(Client.objects.filter(referred_by__in=sub_ibs).select_related("user", "referred_by"))
+    earned = {r["source_client"]: r for r in ib.commissions.values("source_client").annotate(amount=Sum("amount"), lots=Sum("lots"))}
+    for lvl, clients in ((1, level1), (2, level2)):
+        for c in clients:
+            e = earned.get(c.pk, {})
+            rows.append({"level": lvl, "client": c, "via": c.referred_by.code if lvl == 2 and c.referred_by else "", "lots": e.get("lots") or 0,
+                         "amount": e.get("amount") or 0, "accounts": c.accounts.filter(kind="live").count()})
+    return rows
 
 
 @money_role_required
@@ -89,13 +119,16 @@ def ib_detail(request, pk):
 
 @role_required("Owner")
 def plans_settings(request):
+    rates_fs = RateFormSet(request.POST or None, queryset=IBPlanRate.objects.select_related("plan"), prefix="rates")
     if request.method == "POST":
-        fs = PlanFormSet(request.POST, queryset=IBPlan.objects.all())
-        if fs.is_valid():
+        fs = PlanFormSet(request.POST, queryset=IBPlan.objects.all(), prefix="plans")
+        if fs.is_valid() and rates_fs.is_valid():
             fs.save()
+            rates_fs.save()
             messages.success(request, "IB plans saved.")
             return redirect("ib_plans")
+        messages.error(request, "Some rows could not be saved. Check the highlighted fields.")
     else:
-        fs = PlanFormSet(queryset=IBPlan.objects.all())
-    return render(request, "sales/formset.html", {"formset": fs, "title": "IB commission plans",
+        fs = PlanFormSet(queryset=IBPlan.objects.all(), prefix="plans")
+    return render(request, "ib/plans.html", {"formset": fs, "rates": rates_fs, "title": "IB commission plans",
                   "help_text": "Per lot: USD per closed standard lot traded by referred clients (from MT5 deal history). Deposit share: % of each approved deposit. Auto payout pays into the IB's MT5 account when the commission job runs (python manage.py run_ib_commissions, or the Run button on the IB page)."})

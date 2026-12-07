@@ -16,6 +16,9 @@ class Command(BaseCommand):
         self.stdout.write(f"strategies refreshed: {refresh_strategy_stats()}")
         for f in PammFund.objects.filter(status="open"):
             self.stdout.write(f"PAMM {f.name}: NAV {update_nav(f):.4f}")
+        from promotions.services import check_bonus_conditions
+        b = check_bonus_conditions()
+        self.stdout.write(f"bonuses: checked {b['checked']}, released {b['released']}, removed {b['removed']}")
         if opts["settle_fees"]:
             for s in settle_fees():
                 self.stdout.write(f"fee {s.subscription}: net {s.net_profit} fee {s.fee} {'ok' if s.ok else s.error}")

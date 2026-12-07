@@ -30,10 +30,11 @@ def register(request):
     if request.user.is_authenticated:
         return redirect("post_login")
     ref = (request.GET.get("ref") or request.POST.get("ref") or "").strip().upper()
-    form = RegisterForm(request.POST or None)
+    form = RegisterForm(request.POST or None, initial={"referral_code": ref})
     if request.method == "POST" and form.is_valid():
         user = form.save()
-        log("client_registered", actor=user, client=user.client, request=request)
+        log("client_registered", actor=user, client=user.client, request=request, detail="terms accepted at signup")
+        ref = (form.cleaned_data.get("referral_code") or ref or "").strip().upper()
         if ref:
             try:
                 from ib.services import attribute_referral
@@ -62,9 +63,19 @@ def register(request):
 def home(request):
     client = request.client
     accounts = client.accounts.select_related("group", "product")
+    from promotions.models import BonusAward, BonusRule, PromoCard
+    from trading.models import Contest, PammFund, Strategy
+    cards = [c for c in PromoCard.objects.select_related("rule") if c.is_live]
+    rules = [r for r in BonusRule.objects.filter(active=True) if r.is_live] if not cards else []
     return render(request, "clients/home.html", {
         "client": client,
         "accounts": accounts,
+        "cards": cards,
+        "rules": rules,
+        "claimable": client.bonus_awards.filter(status=BonusAward.Status.CLAIMABLE).count(),
+        "strategies": Strategy.objects.filter(status="active", public=True)[:3],
+        "funds": PammFund.objects.filter(status="open").select_related("master_account")[:3],
+        "contests": Contest.objects.exclude(status__in=["draft", "finished"])[:3],
         "live_accounts": [a for a in accounts if a.kind == TradingAccount.Kind.LIVE],
         "demo_accounts": [a for a in accounts if a.kind == TradingAccount.Kind.DEMO],
         "documents": client.documents.all(),

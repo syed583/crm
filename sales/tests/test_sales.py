@@ -99,9 +99,9 @@ class LeadTests(TestCase):
 
     def test_registration_creates_pipeline_card(self):
         self.client.logout()
-        self.client.post(reverse("register"), {"username": "newbie", "first_name": "New", "last_name": "Bie", "email": "n@x.io",
-                                               "password1": "Very-strong-pass-123", "password2": "Very-strong-pass-123", "country": "UAE",
-                                               "national_currency": "AED"})
-        c = Client.objects.get(user__username="newbie")
+        self.client.post(reverse("register"), {"first_name": "New", "last_name": "Bie", "email": "n@x.io", "dial_code": "+91", "phone": "9800000000",
+                                               "country": "India", "date_of_birth": "1988-01-01", "accept_terms": "on",
+                                               "password1": "Very-strong-pass-123", "password2": "Very-strong-pass-123"})
+        c = Client.objects.get(user__email="n@x.io")
         self.assertEqual(c.lead.source, "self registration")
         self.assertEqual(c.lead.stage.name, "New")

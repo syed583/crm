@@ -100,6 +100,7 @@ class BooksTests(TestCase):
         from mt5.manager_service import _FAKE_ACCOUNTS, DealInfo
         now = int(_t.time())
         deals = _FAKE_ACCOUNTS[self.acc.login]["deals"]
+        deals.clear()  # other test modules may have left fake trades on this login
         for i in range(9):
             deals.append(DealInfo(ticket=100 + i, time=now, action=0, entry=1, symbol="EURUSD", volume_lots=1, price=1, profit=1, swap=0, commission=0, comment="", gateway="PrimeXM GW"))
         deals.append(DealInfo(ticket=200, time=now, action=1, entry=1, symbol="EURUSD", volume_lots=1, price=1, profit=1, swap=0, commission=0, comment="", gateway=""))

@@ -1,38 +1,30 @@
 {% extends "base.html" %}
-{% block title %}Create an account - Forex CRM{% endblock %}
+{% block title %}Open an account - {{ brand.company_name }}{% endblock %}
 {% block content %}
-<div class="card narrow wide">
-  <h1>Create your account</h1>
-  <p class="muted">No deposit is needed. After registering you can verify your identity (KYC) for a live account, or open a demo account right away.</p>
-  <form method="post" class="stack">{% csrf_token %}{% if ref %}<input type="hidden" name="ref" value="{{ ref }}"><div class="msg">Referred by partner code <strong>{{ ref }}</strong>.</div>{% endif %}
-    {% if form.non_field_errors %}<div class="msg error">{{ form.non_field_errors }}</div>{% endif %}
-    <div class="two">
-      <label>First name {{ form.first_name }}{{ form.first_name.errors }}</label>
-      <label>Last name {{ form.last_name }}{{ form.last_name.errors }}</label>
-    </div>
-    <label>Email {{ form.email }}{{ form.email.errors }}</label>
-    <label>Username {{ form.username }}{{ form.username.errors }}</label>
-    <div class="two">
-      <label>Password {{ form.password1 }}{{ form.password1.errors }}</label>
-      <label>Repeat password {{ form.password2 }}{{ form.password2.errors }}</label>
-    </div>
-    <div class="two">
-      <label>Country {{ form.country }}{{ form.country.errors }}</label>
-      <label>Phone {{ form.phone }}{{ form.phone.errors }}</label>
-    </div>
-    <div class="two">
-      <label>Your currency <span class="muted small">(shown next to USD)</span> {{ form.national_currency }}{{ form.national_currency.errors }}</label>
-      <label>Date of birth {{ form.date_of_birth }}{{ form.date_of_birth.errors }}</label>
-    </div>
-    <div class="two">
-      <label>Language {{ form.language }}</label>
-      <label>Preferred contact {{ form.preferred_channel }}</label>
-    </div>
-    <label class="check">{{ form.consent_email }} {{ form.consent_email.label }}</label>
-    <label class="check">{{ form.consent_whatsapp }} {{ form.consent_whatsapp.label }}</label>
-    <label class="check">{{ form.consent_call }} {{ form.consent_call.label }}</label>
-    <button class="primary">Register</button>
-  </form>
-  <p class="muted" style="margin-top:14px">Already registered? <a href="{% url 'login' %}">Log in</a>.</p>
+<div class="auth">
+  <div class="auth-brand">
+    <h1>Open your account</h1>
+    <p>Takes two minutes. No deposit needed to start. Verify your identity when you are ready for a live account; a demo account is available right away.</p>
+    <ol class="auth-points"><li>Fill in your details</li><li>Verify your identity (KYC)</li><li>Open a live account and fund it</li></ol>
+    {% if ref %}<div class="msg">Partner code <strong>{{ ref }}</strong> will be linked to your account.</div>{% endif %}
+  </div>
+  <div class="card auth-card">
+    <h2>Your details</h2>
+    <form method="post" class="stack">{% csrf_token %}{% if ref %}<input type="hidden" name="ref" value="{{ ref }}">{% endif %}
+      {% if form.non_field_errors %}<div class="msg error">{{ form.non_field_errors }}</div>{% endif %}
+      <div class="two"><label>First name {{ form.first_name }}{{ form.first_name.errors }}</label><label>Last name {{ form.last_name }}{{ form.last_name.errors }}</label></div>
+      <label>Email (this will be your login) {{ form.email }}{{ form.email.errors }}</label>
+      <div class="two phone"><label>Country code {{ form.dial_code }}</label><label>Mobile number {{ form.phone }}{{ form.phone.errors }}</label></div>
+      <div class="two"><label>Country of residence {{ form.country }}{{ form.country.errors }}</label><label>Date of birth {{ form.date_of_birth }}{{ form.date_of_birth.errors }}</label></div>
+      <div class="two"><label>Password {{ form.password1 }}{{ form.password1.errors }}</label><label>Confirm password {{ form.password2 }}{{ form.password2.errors }}</label></div>
+      <div class="two"><label>Partner / referral code (optional) {{ form.referral_code }}</label><label>Preferred contact {{ form.preferred_channel }}</label></div>
+      <label class="check">{{ form.accept_terms }} {{ form.accept_terms.label }}</label>{{ form.accept_terms.errors }}
+      <label class="check">{{ form.consent_email }} {{ form.consent_email.label }}</label>
+      <label class="check">{{ form.consent_whatsapp }} {{ form.consent_whatsapp.label }}</label>
+      <label class="check">{{ form.consent_call }} {{ form.consent_call.label }}</label>
+      <button class="primary wide">Create my account</button>
+    </form>
+    <p class="muted" style="margin-top:14px">Already registered? <a href="{% url 'login' %}">Log in</a>.</p>
+  </div>
 </div>
 {% endblock %}

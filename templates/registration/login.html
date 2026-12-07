@@ -1,15 +1,22 @@
 {% extends "base.html" %}
-{% block title %}Log in - Forex CRM{% endblock %}
+{% block title %}Log in - {{ brand.company_name }}{% endblock %}
 {% block content %}
-<div class="card narrow">
-  <h1>Log in</h1>
-  {% if form.errors %}<div class="msg error">Wrong username or password.</div>{% endif %}
-  <form method="post">{% csrf_token %}
-    <label>Username {{ form.username }}</label>
-    <label>Password {{ form.password }}</label>
-    <input type="hidden" name="next" value="{{ next }}">
-    <button class="primary">Log in</button>
-  </form>
-  <p class="muted" style="margin-top:14px">New client? <a href="{% url 'register' %}">Create an account</a>.</p>
+<div class="auth">
+  <div class="auth-brand">
+    <h1>{{ brand.company_name }}</h1>
+    <p>Trade on MetaTrader 5 with live and demo accounts, instant deposits, bonuses, copy trading, PAMM funds and competitions, all from one client area.</p>
+    <ul class="auth-points"><li>Open a live or demo MT5 account in minutes</li><li>Deposit, withdraw and claim offers</li><li>Follow top traders or run your own strategy</li><li>Support chat inside your account</li></ul>
+  </div>
+  <div class="card auth-card">
+    <h2>Log in to your account</h2>
+    {% if form.errors %}<div class="msg error">Wrong email or password.</div>{% endif %}
+    <form method="post" class="stack">{% csrf_token %}
+      <label>Email or username <input type="text" name="username" autocomplete="username" required autofocus></label>
+      <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+      <input type="hidden" name="next" value="{{ next }}">
+      <button class="primary wide">Log in</button>
+    </form>
+    <p class="muted" style="margin-top:14px">New here? <a href="{% url 'register' %}">Open an account</a>.</p>
+  </div>
 </div>
 {% endblock %}

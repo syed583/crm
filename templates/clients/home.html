@@ -1,70 +1,106 @@
 {% extends "base.html" %}
-{% block title %}My accounts - Forex CRM
-{% endblock %}
+{% block title %}My account - {{ brand.company_name }}{% endblock %}
 {% block content %}
-<h1>Welcome, {{ client.user.first_name|default:client.user.username }}</h1>
 {% if fake_backend %}<div class="msg">Test mode: accounts are created on a local test backend, not on the real MT5 server.</div>{% endif %}
 
-<div class="tiles">
-  <div class="tile {% if client.kyc_status != 'approved' %}warn{% endif %}">
-    <div class="num small-num">{{ client.get_kyc_status_display }}</div><div class="lbl">Identity verification (KYC)</div>
-    {% if client.kyc_status == 'rejected' and client.kyc_reject_reason %}<div class="small bad">{{ client.kyc_reject_reason }}</div>{% endif %}
-    {% if client.kyc_status != 'approved' %}<a class="small" href="{% url 'client_kyc' %}">{% if client.kyc_status == 'pending' %}View documents{% else %}Upload documents{% endif %}</a>{% endif %}
+<div class="client-head">
+  <div>
+    <h1>Welcome, {{ client.user.first_name|default:client.user.username }}</h1>
+    <p class="muted">{{ client.email }}{% if client.phone %} &middot; {{ client.phone }}{% endif %} &middot; {{ client.country }} &middot; client since {{ client.created_at|date:"j M Y" }}
+      &middot; <a href="{% url 'client_profile' %}">edit profile</a></p>
   </div>
-  <div class="tile"><div class="num">{{ live_accounts|length }}</div><div class="lbl">Live accounts</div></div>
-  <div class="tile"><div class="num">{{ demo_accounts|length }}</div><div class="lbl">Demo accounts</div></div>
+  <div class="client-status">
+    <span class="tag big {% if client.kyc_approved %}ok-tag{% elif client.kyc_status == 'pending' %}warn{% else %}bad{% endif %}">KYC: {{ client.get_kyc_status_display }}</span>
+    {% if not client.kyc_approved and client.kyc_status != 'pending' %}<a class="btn small-btn" href="{% url 'client_kyc' %}">Verify now</a>{% endif %}
+  </div>
 </div>
 
-<div class="actions">
-  {% if client.can_open_live %}
-    <a class="btn primary" href="{% url 'client_open_account' 'live' %}">Open a live account</a>
-  {% else %}
-    <span class="btn disabled" title="Complete KYC first">Open a live account (after KYC)</span>
-  {% endif %}
-  <a class="btn" href="{% url 'client_open_account' 'demo' %}">Open a demo account</a>
-</div>
+<div class="client-layout">
+  <aside class="action-col">
+    <a class="action" href="{% url 'client_money' %}"><span class="ico">&#43;</span><span>Deposit</span></a>
+    <a class="action" href="{% url 'client_money' %}#withdraw"><span class="ico">&#8722;</span><span>Withdraw</span></a>
+    <a class="action" href="{% url 'client_tickets' %}"><span class="ico">&#9993;</span><span>Support</span></a>
+    <a class="action {% if claimable %}pulse{% endif %}" href="{% url 'client_offers' %}"><span class="ico">&#9733;</span><span>Claim{% if claimable %} ({{ claimable }}){% endif %}</span></a>
+    <a class="action secondary" href="{% url 'client_summary' %}"><span class="ico">&#8721;</span><span>Summary</span></a>
+    <a class="action secondary" href="{% url 'client_partner' %}"><span class="ico">&#9776;</span><span>Partner</span></a>
+  </aside>
 
-<div class="card">
-  <h2>Your MT5 accounts</h2>
-  {% if accounts %}
-  <table class="grid">
-    <thead><tr><th>Login</th><th>Type</th><th>Product</th><th>Leverage</th><th>Ccy</th><th class="r">Balance</th><th class="r">Credit</th><th class="r">Equity</th><th class="r">Floating P/L</th><th class="r">Open pos.</th><th>Server</th><th></th></tr></thead>
-    {% for a in accounts %}
-    <tr data-account="{{ a.pk }}">
-      <td><a href="{% url 'client_account_detail' a.pk %}"><strong>{{ a.login }}</strong></a></td>
-      <td>{{ a.get_kind_display }}</td>
-      <td>{{ a.product|default:a.group.short_name }}</td>
-      <td>1:{{ a.leverage }}</td>
-      <td>{{ a.currency }}</td>
-      <td class="r lv-balance">{% if a.last_balance is not None %}{{ a.last_balance|floatformat:2 }}{% else %}<span class="muted">-</span>{% endif %}</td>
-      <td class="r lv-credit">{% if a.last_credit is not None %}{{ a.last_credit|floatformat:2 }}{% else %}<span class="muted">-</span>{% endif %}</td>
-      <td class="r lv-equity">{% if a.last_equity is not None %}{{ a.last_equity|floatformat:2 }}{% else %}<span class="muted">-</span>{% endif %}</td>
-      <td class="r lv-floating"><span class="muted">...</span></td>
-      <td class="r lv-pos"><span class="muted">...</span></td>
-      <td><code>{{ server_name }}</code>{% if server_address %}<br><span class="muted small">{{ server_address }}</span>{% endif %}</td>
-      <td class="nowrap">
-        <form method="post" action="{% url 'client_account_refresh' a.pk %}" class="inline-form">{% csrf_token %}<button class="small-btn">Refresh</button></form>
-        <form method="post" action="{% url 'client_account_reset_password' a.pk %}" class="inline-form" onsubmit="return confirm('Reset the trading password for {{ a.login }}? The old password stops working.');">{% csrf_token %}<button class="small-btn" name="which" value="main">Reset password</button></form>
-        <form method="post" action="{% url 'client_account_reset_password' a.pk %}" class="inline-form" onsubmit="return confirm('Reset the investor (read-only) password for {{ a.login }}?');">{% csrf_token %}<button class="small-btn" name="which" value="investor">Reset investor pw</button></form>
-      </td>
-    </tr>
-    {% endfor %}
-  </table>
-  <p class="muted small"><span id="lv-home-stamp">Figures update live from MT5 every 10 seconds.</span> Click a login for balance, open positions and recent deals. Passwords are shown once when an account is opened or reset and are not stored by the CRM. Every reveal is logged.</p>
-  {% else %}
-  <p class="muted">No accounts yet.</p>
-  {% endif %}
+  <section class="main-col">
+    <div class="card">
+      <div class="page-head" style="margin-bottom:8px"><h2>My MT5 accounts</h2>
+        <div>{% if client.can_open_live %}<a class="btn primary" href="{% url 'client_open_account' 'live' %}">Open real account</a>{% else %}<span class="btn disabled" title="Complete KYC first">Open real account (after KYC)</span>{% endif %}
+        <a class="btn" href="{% url 'client_open_account' 'demo' %}">Open demo account</a></div></div>
+      {% if accounts %}
+      <div class="acct-grid">
+        {% for a in accounts %}
+        <div class="acct {% if a.kind == 'demo' %}demo{% endif %}" data-account="{{ a.pk }}">
+          <div class="acct-top"><a href="{% url 'client_account_detail' a.pk %}"><strong>{{ a.login }}</strong></a> <span class="tag {% if a.kind == 'live' %}ok-tag{% endif %}">{{ a.get_kind_display }}</span></div>
+          <div class="muted small">{{ a.product|default:a.group.short_name }} &middot; 1:{{ a.leverage }} &middot; {{ a.currency }} &middot; server <code>{{ server_name }}</code></div>
+          <div class="acct-nums">
+            <div><span class="lbl">Balance</span><span class="lv-balance">{{ a.last_balance|floatformat:2|default:"-" }}</span></div>
+            <div><span class="lbl">Credit</span><span class="lv-credit">{{ a.last_credit|floatformat:2|default:"-" }}</span></div>
+            <div><span class="lbl">Equity</span><span class="lv-equity">{{ a.last_equity|floatformat:2|default:"-" }}</span></div>
+            <div><span class="lbl">Floating P/L</span><span class="lv-floating muted">...</span></div>
+            <div><span class="lbl">Open pos.</span><span class="lv-pos muted">...</span></div>
+          </div>
+          <div class="acct-actions">
+            <a class="small-btn btn" href="{% url 'client_account_detail' a.pk %}">Details</a>
+            <form method="post" action="{% url 'client_account_reset_password' a.pk %}" class="inline-form" onsubmit="return confirm('Reset the trading password for {{ a.login }}?');">{% csrf_token %}<button class="small-btn" name="which" value="main">Reset password</button></form>
+            <form method="post" action="{% url 'client_account_reset_password' a.pk %}" class="inline-form" onsubmit="return confirm('Reset the investor password for {{ a.login }}?');">{% csrf_token %}<button class="small-btn" name="which" value="investor">Investor pw</button></form>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      <p class="muted small"><span id="lv-home-stamp">Figures update live from MT5 every 10 seconds.</span> Passwords are shown once when an account is opened or reset; every reveal is logged.</p>
+      {% else %}
+      <p class="muted">You have no MT5 account yet. Open a demo account to try the platform, or verify your identity to open a real account.</p>
+      {% endif %}
+    </div>
+
+    <h2 class="section-title">Offers for you</h2>
+    <div class="boxes">
+      {% for c in cards %}
+      <div class="box {{ c.kind }}">{% if c.image_url %}<img src="{{ c.image_url }}" alt="">{% endif %}
+        {% if c.badge %}<span class="badge">{{ c.badge }}</span>{% endif %}
+        <h3>{{ c.title }}</h3><p>{{ c.text }}</p>
+        {% if c.rule %}<p class="muted small">{{ c.rule.percent }}% {% if c.rule.form == 'credit' %}credit{% else %}bonus{% endif %} on deposits{% if c.rule.min_deposit %} from {{ c.rule.min_deposit }} USD{% endif %}{% if c.rule.max_bonus %}, up to {{ c.rule.max_bonus }} USD{% endif %}. {% if c.rule.mode == 'auto' %}Added automatically when your deposit is approved.{% else %}Claim it after your deposit.{% endif %}</p>{% endif %}
+        {% if c.button_link %}<a class="btn primary small-btn" href="{{ c.button_link }}">{{ c.button_text|default:"Learn more" }}</a>{% endif %}
+      </div>
+      {% empty %}
+      {% for r in rules %}<div class="box offer"><span class="badge">{{ r.percent }}% {% if r.form == 'credit' %}CREDIT{% else %}BONUS{% endif %}</span><h3>{{ r.name }}</h3><p>{{ r.description|default:"On your next deposit." }}</p><a class="btn primary small-btn" href="{% url 'client_money' %}">Deposit now</a></div>
+      {% empty %}<div class="box"><h3>No offers right now</h3><p class="muted">Check back soon.</p></div>{% endfor %}
+      {% endfor %}
+    </div>
+
+    <h2 class="section-title">Social trading</h2>
+    <div class="boxes">
+      {% for s in strategies %}<div class="box product"><span class="badge">{{ s.stat_return_30d|floatformat:1 }}% 30d</span><h3>{{ s.name }}</h3><p>{{ s.description|truncatechars:90 }}</p><p class="muted small">{{ s.stat_trades_30d }} trades &middot; win rate {{ s.stat_win_rate }}% &middot; {{ s.stat_followers }} followers &middot; fee {{ s.performance_fee_pct }}%</p><a class="btn primary small-btn" href="{% url 'client_strategies' %}">Follow</a></div>
+      {% empty %}<div class="box"><h3>Copy top traders</h3><p class="muted">No public strategies yet. You can offer your own account as a strategy.</p><a class="btn small-btn" href="{% url 'client_strategies' %}">Open copy trading</a></div>{% endfor %}
+    </div>
+
+    <h2 class="section-title">PAMM funds</h2>
+    <div class="boxes">
+      {% for f in funds %}<div class="box product"><span class="badge">NAV {{ f.last_nav|floatformat:4 }}</span><h3>{{ f.name }}</h3><p>{{ f.description|truncatechars:90 }}</p><p class="muted small">fund equity {{ f.last_equity|floatformat:2 }} &middot; fee {{ f.performance_fee_pct }}% &middot; min {{ f.min_investment }}</p><a class="btn primary small-btn" href="{% url 'client_pamm' %}">Invest</a></div>
+      {% empty %}<div class="box"><h3>Invest with a manager</h3><p class="muted">No open funds yet. You can apply to run a fund.</p><a class="btn small-btn" href="{% url 'client_pamm' %}">Open PAMM</a></div>{% endfor %}
+    </div>
+
+    <h2 class="section-title">Competitions</h2>
+    <div class="boxes">
+      {% for c in contests %}<div class="box product"><span class="badge">{{ c.get_status_display }}</span><h3>{{ c.name }}</h3><p>{{ c.description|truncatechars:90 }}</p><p class="muted small">{{ c.starts_at|date:"j M" }} to {{ c.ends_at|date:"j M Y" }}{% if c.prize_text %} &middot; {{ c.prize_text }}{% endif %}</p><a class="btn primary small-btn" href="{% url 'client_contests' %}">Join</a></div>
+      {% empty %}<div class="box"><h3>Trading competitions</h3><p class="muted">No competition is running right now.</p><a class="btn small-btn" href="{% url 'client_contests' %}">See competitions</a></div>{% endfor %}
+    </div>
+  </section>
 </div>
 <script>
 (function(){
-  var rows = document.querySelectorAll('tr[data-account]'); if (!rows.length) return;
+  var cards = document.querySelectorAll('[data-account]'); if (!cards.length) return;
   function f(n){ return (n === null || n === undefined) ? '-' : Number(n).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
   function tick(){
     fetch('/client/accounts/live.json', {credentials: 'same-origin'}).then(function(r){ return r.json(); }).then(function(d){
-      d.accounts.forEach(function(a){ var tr = document.querySelector('tr[data-account="' + a.id + '"]'); if (!tr || a.error) return;
-        tr.querySelector('.lv-balance').textContent = f(a.balance); tr.querySelector('.lv-credit').textContent = f(a.credit); tr.querySelector('.lv-equity').textContent = f(a.equity);
-        var fl = tr.querySelector('.lv-floating'); fl.innerHTML = '<strong>' + f(a.floating) + '</strong>'; fl.className = 'r lv-floating ' + (a.floating < 0 ? 'bad' : (a.floating > 0 ? 'ok' : ''));
-        tr.querySelector('.lv-pos').textContent = a.positions.length; });
+      d.accounts.forEach(function(a){ var c = document.querySelector('[data-account="' + a.id + '"]'); if (!c || a.error) return;
+        c.querySelector('.lv-balance').textContent = f(a.balance); c.querySelector('.lv-credit').textContent = f(a.credit); c.querySelector('.lv-equity').textContent = f(a.equity);
+        var fl = c.querySelector('.lv-floating'); fl.textContent = f(a.floating); fl.className = 'lv-floating ' + (a.floating < 0 ? 'bad' : (a.floating > 0 ? 'ok' : ''));
+        c.querySelector('.lv-pos').textContent = a.positions.length; c.querySelector('.lv-pos').className = 'lv-pos'; });
       var s = document.getElementById('lv-home-stamp'); if (s) s.textContent = 'Live from MT5, updated ' + d.at + ' (every 10 seconds).';
     }).catch(function(){}).then(function(){ setTimeout(tick, 10000); });
   }

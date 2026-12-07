@@ -39,9 +39,10 @@ class IBTests(TestCase):
         # a new client registers with the code
         r = self.client.get(reverse("register") + f"?ref={ib.code}")
         self.client.logout()
-        self.client.post(reverse("register"), {"username": "ref1", "first_name": "Ref", "last_name": "One", "email": "ref1@x.io", "ref": ib.code,
-                                               "password1": "Very-strong-pass-123", "password2": "Very-strong-pass-123", "country": "IN", "national_currency": "INR"})
-        referred = Client.objects.get(user__username="ref1")
+        self.client.post(reverse("register"), {"first_name": "Ref", "last_name": "One", "email": "ref1@x.io", "referral_code": ib.code,
+                                               "dial_code": "+91", "phone": "9811111111", "country": "India", "date_of_birth": "1992-02-02", "accept_terms": "on",
+                                               "password1": "Very-strong-pass-123", "password2": "Very-strong-pass-123"})
+        referred = Client.objects.get(user__email="ref1@x.io")
         self.assertEqual(referred.referred_by, ib)
         referred.kyc_status = "approved"
         referred.save()

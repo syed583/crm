@@ -13,51 +13,82 @@ MAX_UPLOAD_MB = 10
 ALLOWED_UPLOAD_TYPES = {"image/jpeg", "image/png", "application/pdf"}
 
 
-class RegisterForm(UserCreationForm):
+class RegisterForm(forms.Form):
+    """Signup like a standard forex CRM: email is the login, phone with country code, country, date of birth, terms."""
+
     first_name = forms.CharField(max_length=60)
     last_name = forms.CharField(max_length=60)
     email = forms.EmailField()
-    phone = forms.CharField(max_length=40, required=False)
-    country = forms.CharField(max_length=80)
-    national_currency = forms.CharField(max_length=3, initial="USD", help_text="3-letter code, e.g. AED, INR, EUR")
-    date_of_birth = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    dial_code = forms.ChoiceField(choices=[], initial="+971")
+    phone = forms.CharField(max_length=20, help_text="Mobile number without the country code")
+    country = forms.ChoiceField(choices=[])
+    date_of_birth = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}))
+    password1 = forms.CharField(label="Password", widget=forms.PasswordInput, strip=False)
+    password2 = forms.CharField(label="Confirm password", widget=forms.PasswordInput, strip=False)
+    referral_code = forms.CharField(max_length=16, required=False, label="Partner / referral code (optional)")
     language = forms.CharField(max_length=40, required=False)
     preferred_channel = forms.ChoiceField(required=False, choices=[("", "No preference"), ("call", "Call"), ("email", "Email"), ("whatsapp", "WhatsApp")])
-    consent_email = forms.BooleanField(required=False, label="You may email me about offers")
-    consent_whatsapp = forms.BooleanField(required=False, label="You may message me on WhatsApp")
+    accept_terms = forms.BooleanField(label="I have read and accept the client agreement, risk disclosure and privacy policy")
+    consent_email = forms.BooleanField(required=False, label="Send me offers and news by email")
+    consent_whatsapp = forms.BooleanField(required=False, label="Contact me on WhatsApp")
     consent_call = forms.BooleanField(required=False, label="You may call me")
 
-    class Meta(UserCreationForm.Meta):
-        model = User
-        fields = ("username", "first_name", "last_name", "email")
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from core.countries import COUNTRY_CHOICES, DIAL_CODES
+        self.fields["country"].choices = [("", "Select your country")] + COUNTRY_CHOICES
+        self.fields["dial_code"].choices = DIAL_CODES
 
     def clean_email(self):
-        email = self.cleaned_data["email"].lower()
-        if User.objects.filter(email__iexact=email).exists():
-            raise forms.ValidationError("An account with this email already exists.")
+        email = self.cleaned_data["email"].lower().strip()
+        if User.objects.filter(email__iexact=email).exists() or User.objects.filter(username__iexact=email).exists():
+            raise forms.ValidationError("An account with this email already exists. Log in instead.")
         return email
 
-    def clean_national_currency(self):
-        return self.cleaned_data["national_currency"].upper()
+    def clean_phone(self):
+        digits = "".join(ch for ch in self.cleaned_data["phone"] if ch.isdigit())
+        if len(digits) < 6:
+            raise forms.ValidationError("Enter a valid mobile number.")
+        return digits
 
-    def save(self, commit=True):
-        user = super().save(commit=False)
-        user.email = self.cleaned_data["email"]
-        user.is_staff = False
-        if commit:
-            user.save()
-            Client.objects.create(
-                user=user,
-                phone=self.cleaned_data.get("phone", ""),
-                country=self.cleaned_data["country"],
-                national_currency=self.cleaned_data["national_currency"],
-                date_of_birth=self.cleaned_data.get("date_of_birth"),
-                language=self.cleaned_data.get("language", ""),
-                preferred_channel=self.cleaned_data.get("preferred_channel", ""),
-                consent_email=self.cleaned_data.get("consent_email", False),
-                consent_whatsapp=self.cleaned_data.get("consent_whatsapp", False),
-                consent_call=self.cleaned_data.get("consent_call", False),
-            )
+    def clean_date_of_birth(self):
+        from datetime import date
+        dob = self.cleaned_data["date_of_birth"]
+        years = (date.today() - dob).days / 365.25
+        if years < 18:
+            raise forms.ValidationError("You must be at least 18 years old to open an account.")
+        if years > 120:
+            raise forms.ValidationError("Check the date of birth.")
+        return dob
+
+    def clean(self):
+        data = super().clean()
+        p1, p2 = data.get("password1"), data.get("password2")
+        if p1 and p2 and p1 != p2:
+            self.add_error("password2", "The two passwords do not match.")
+        if p1:
+            from django.contrib.auth.password_validation import validate_password
+            try:
+                validate_password(p1)
+            except forms.ValidationError as exc:
+                self.add_error("password1", exc)
+        return data
+
+    @property
+    def full_phone(self) -> str:
+        return f"{self.cleaned_data['dial_code']}{self.cleaned_data['phone']}"
+
+    def save(self):
+        email = self.cleaned_data["email"]
+        user = User.objects.create_user(username=email, email=email, password=self.cleaned_data["password1"],
+                                        first_name=self.cleaned_data["first_name"].strip(), last_name=self.cleaned_data["last_name"].strip())
+        Client.objects.create(
+            user=user, phone=self.full_phone, country=self.cleaned_data["country"], national_currency="USD",
+            date_of_birth=self.cleaned_data["date_of_birth"], language=self.cleaned_data.get("language", ""),
+            preferred_channel=self.cleaned_data.get("preferred_channel", ""),
+            consent_email=self.cleaned_data.get("consent_email", False), consent_whatsapp=self.cleaned_data.get("consent_whatsapp", False),
+            consent_call=self.cleaned_data.get("consent_call", False),
+        )
         return user
 
 

@@ -94,3 +94,36 @@ class BonusAward(models.Model):
 
     def __str__(self) -> str:
         return f"{self.rule.name}: {self.amount} to {self.account.login} ({self.status})"
+
+
+class PromoCard(models.Model):
+    """A box shown on the client home page: an offer, a bonus, an announcement. Managed by the Owner in Settings."""
+
+    class Kind(models.TextChoices):
+        OFFER = "offer", "Offer / bonus"
+        NEWS = "news", "Announcement"
+        PRODUCT = "product", "Product highlight"
+
+    title = models.CharField(max_length=80)
+    text = models.CharField(max_length=300, blank=True)
+    kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.OFFER)
+    badge = models.CharField(max_length=24, blank=True, help_text="Short label on the box, e.g. 30% BONUS, NEW, LIMITED")
+    image_url = models.URLField(blank=True, help_text="Optional picture (https://...)")
+    button_text = models.CharField(max_length=30, blank=True, default="Learn more")
+    button_link = models.CharField(max_length=200, blank=True, help_text="Where the button goes: /client/money/, /client/offers/, or a full URL")
+    rule = models.ForeignKey(BonusRule, null=True, blank=True, on_delete=models.SET_NULL, help_text="Link to a bonus rule so the box shows its terms")
+    sort_order = models.PositiveIntegerField(default=0)
+    active = models.BooleanField(default=True)
+    starts_at = models.DateTimeField(null=True, blank=True)
+    ends_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["sort_order", "-id"]
+
+    def __str__(self) -> str:
+        return self.title
+
+    @property
+    def is_live(self) -> bool:
+        now = timezone.now()
+        return self.active and (self.starts_at is None or self.starts_at <= now) and (self.ends_at is None or now <= self.ends_at)

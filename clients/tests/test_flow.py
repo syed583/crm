@@ -34,21 +34,22 @@ class ClientFlowTests(TestCase):
 
     def register(self, username="alice"):
         r = self.client.post(reverse("register"), {
-            "username": username, "first_name": "Alice", "last_name": "Trader", "email": f"{username}@example.com",
-            "password1": "Very-strong-pass-123", "password2": "Very-strong-pass-123",
-            "country": "United Arab Emirates", "national_currency": "aed", "phone": "+971500000000",
+            "first_name": "Alice", "last_name": "Trader", "email": f"{username}@example.com",
+            "dial_code": "+971", "phone": "500000000", "country": "United Arab Emirates", "date_of_birth": "1990-05-05",
+            "password1": "Very-strong-pass-123", "password2": "Very-strong-pass-123", "accept_terms": "on",
         }, follow=True)
         self.assertEqual(r.status_code, 200)
-        return Client.objects.get(user__username=username)
+        return Client.objects.get(user__email=f"{username}@example.com")
 
     def test_register_creates_client_and_logs_in(self):
         client = self.register()
-        self.assertEqual(client.national_currency, "AED")
+        self.assertEqual(client.phone, "+971500000000")
+        self.assertEqual(client.user.username, "alice@example.com")
         self.assertFalse(client.user.is_staff)
         self.assertEqual(client.kyc_status, Client.KYC.NOT_STARTED)
         r = self.client.get(reverse("client_home"))
         self.assertContains(r, "Welcome, Alice")
-        self.assertContains(r, "Open a live account (after KYC)")
+        self.assertContains(r, "Open real account (after KYC)")
         # clients cannot reach staff pages
         self.assertEqual(self.client.get(reverse("group_mapping")).status_code, 302)
         self.assertEqual(self.client.get(reverse("staff_clients")).status_code, 302)
@@ -117,7 +118,7 @@ class ClientFlowTests(TestCase):
 
         # client logs in, opens a second live account at another leverage, resets password
         self.client.logout()
-        self.client.login(username="alice", password="Very-strong-pass-123")
+        self.client.login(username="alice@example.com", password="Very-strong-pass-123")
         r = self.client.post(reverse("client_open_account", args=["live"]),
                              {"mapping": self.live.pk, "leverage": self.lev500.pk}, follow=True)
         self.assertContains(r, "Copy these details now")
@@ -148,7 +149,7 @@ class ClientFlowTests(TestCase):
                              {"mapping": self.demo.pk, "leverage": self.lev500.pk}, follow=True)
         acc = TradingAccount.objects.get(client=bob)
         self.client.logout()
-        self.client.login(username="alice", password="Very-strong-pass-123")
+        self.client.login(username="alice@example.com", password="Very-strong-pass-123")
         self.assertEqual(self.client.post(reverse("client_account_reset_password", args=[acc.pk]), {"which": "main"}).status_code, 404)
 
 

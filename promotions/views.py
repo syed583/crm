@@ -57,3 +57,27 @@ def rules_settings(request):
 def awards_list(request):
     awards = BonusAward.objects.select_related("rule", "client__user", "account", "deposit")[:300]
     return render(request, "promotions/awards.html", {"awards": awards})
+
+
+CardFormSet = forms.modelformset_factory(
+    __import__("promotions.models", fromlist=["PromoCard"]).PromoCard,
+    fields=["title", "text", "kind", "badge", "image_url", "button_text", "button_link", "rule", "sort_order", "active", "starts_at", "ends_at"],
+    extra=1, can_delete=True,
+    widgets={"text": forms.Textarea(attrs={"rows": 2, "cols": 28}), "title": forms.TextInput(attrs={"size": 18}), "badge": forms.TextInput(attrs={"size": 10}),
+             "image_url": forms.TextInput(attrs={"size": 18}), "button_text": forms.TextInput(attrs={"size": 10}), "button_link": forms.TextInput(attrs={"size": 16}),
+             "starts_at": forms.DateTimeInput(attrs={"type": "datetime-local"}), "ends_at": forms.DateTimeInput(attrs={"type": "datetime-local"})})
+
+
+@role_required("Owner")
+def cards_settings(request):
+    from .models import PromoCard
+    if request.method == "POST":
+        fs = CardFormSet(request.POST, queryset=PromoCard.objects.all())
+        if fs.is_valid():
+            fs.save()
+            messages.success(request, "Home page boxes saved.")
+            return redirect("promo_cards")
+    else:
+        fs = CardFormSet(queryset=PromoCard.objects.all())
+    return render(request, "sales/formset.html", {"formset": fs, "title": "Client home page boxes (offers and announcements)",
+                  "help_text": "These boxes appear under the buttons on every client's home page, in sort order. Link a box to a bonus rule to show its terms automatically. Button link examples: /client/money/ (deposit), /client/offers/ (claim), /client/copy-trading/, /client/pamm/, /client/competitions/."})

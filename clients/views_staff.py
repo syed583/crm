@@ -355,7 +355,8 @@ def mt5_users(request):
     usd = [r for r in rows if r["currency"] == "USD"]
     totals = {"accounts": len(rows), "linked": sum(1 for r in rows if r["client"]), "balance": sum(r["balance"] or 0 for r in usd),
               "equity": sum(r["equity"] or 0 for r in usd), "credit": sum(r["credit"] or 0 for r in usd), "non_usd": len(rows) - len(usd)}
-    page = max(int(request.GET.get("page", 1) or 1), 1)
+    from core.parsing import safe_int
+    page = safe_int(request.GET.get("page"), 1, 1)
     pages = max((len(rows) + MT5_USERS_PAGE - 1) // MT5_USERS_PAGE, 1)
     page = min(page, pages)
     query = request.GET.copy(); query.pop("page", None)

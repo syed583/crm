@@ -95,7 +95,8 @@ def group_mapping(request):
     filter_form = GroupFilterForm(request.GET or None)
     qs = _filtered_mappings(filter_form)
     total = qs.count()
-    page = max(int(request.GET.get("page", 1) or 1), 1)
+    from core.parsing import safe_int
+    page = safe_int(request.GET.get("page"), 1, 1)
     pages = max((total + PAGE_SIZE - 1) // PAGE_SIZE, 1)
     page = min(page, pages)
     # a formset re-orders its queryset, which Django forbids on a sliced one, so page by primary key

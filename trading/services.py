@@ -157,12 +157,14 @@ def follow(strategy: Strategy, client: Client, account: TradingAccount, *, mode:
     with get_manager_service() as svc:
         state = svc.account_state(account.login)
         last = max([d.ticket for d in svc.deals(strategy.account.login, int(time.time()) - 86400, int(time.time()) + 86400)] or [0])
+        # the follower's own deals closed before following are not part of any fee period
+        settled = max([d.ticket for d in svc.deals(account.login, int(time.time()) - 86400, int(time.time()) + 86400)] or [0])
     if Decimal(str(state.equity)) < strategy.min_follow_equity:
         raise AccountRuleError(f"Equity must be at least {strategy.min_follow_equity} to follow.")
     sub, _ = Subscription.objects.update_or_create(strategy=strategy, account=account, defaults={
         "client": client, "mode": mode, "ratio": ratio, "max_lot": max_lot, "status": Subscription.Status.ACTIVE,
         "stopped_at": None, "last_master_deal": last, "max_drawdown_pct": max_drawdown_pct, "start_equity": state.equity, "peak_equity": state.equity,
-        "stop_reason": "", "carried_loss": Decimal("0")})
+        "stop_reason": "", "carried_loss": Decimal("0"), "settled_deal": settled})
     strategy.stat_followers = strategy.subscriptions.filter(status="active").count()
     strategy.save(update_fields=["stat_followers"])
     log("strategy_followed", actor=client.user, client=client, account=account, request=request, detail=f"{strategy.name} {mode} x{ratio}")

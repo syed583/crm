@@ -52,7 +52,8 @@ def mt5_reconcile(request):
 @staff_required
 @require_POST
 def mt5_attach(request):
-    login = int(request.POST.get("login") or 0)
+    from core.parsing import safe_int
+    login = safe_int(request.POST.get("login"), 0, 0)
     client = get_object_or_404(Client, pk=request.POST.get("client_id"))
     try:
         from mt5.manager_service import get_manager_service

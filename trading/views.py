@@ -9,6 +9,7 @@ from clients.decorators import client_required, staff_required
 from clients.models import TradingAccount
 from clients.services import AccountRuleError
 from core.decorators import money_role_required, role_required
+from core.parsing import safe_int
 from mt5.manager_service import ManagerServiceError
 
 from .copier import run_once
@@ -135,7 +136,7 @@ def strategies(request):
                 create_strategy(client, acc, name=request.POST.get("name", ""), description=request.POST.get("description", ""),
                                 fee_pct=_dec(request.POST.get("fee"), "20"), request=request,
                                 subscription_fee=_dec(request.POST.get("subscription_fee"), "0"), fee_per_lot=_dec(request.POST.get("fee_per_lot"), "0"),
-                                min_follow_equity=_dec(request.POST.get("min_follow_equity"), "100"), max_followers=int(request.POST.get("max_followers") or 0),
+                                min_follow_equity=_dec(request.POST.get("min_follow_equity"), "100"), max_followers=safe_int(request.POST.get("max_followers"), 0, 0),
                                 risk_level=request.POST.get("risk_level") if request.POST.get("risk_level") in ("low", "medium", "high") else "medium",
                                 terms=request.POST.get("terms", "")[:500])
                 messages.success(request, "Strategy submitted. It appears to others once approved.")
@@ -163,7 +164,7 @@ def staff_strategies(request):
             s = get_object_or_404(Strategy, pk=request.POST.get("strategy_id"))
             s.performance_fee_pct = _dec(request.POST.get("fee"), str(s.performance_fee_pct)); s.subscription_fee = _dec(request.POST.get("subscription_fee"), str(s.subscription_fee))
             s.fee_per_lot = _dec(request.POST.get("fee_per_lot"), str(s.fee_per_lot)); s.min_follow_equity = _dec(request.POST.get("min_follow_equity"), str(s.min_follow_equity))
-            s.broker_share_pct = _dec(request.POST.get("broker_share_pct"), str(s.broker_share_pct)); s.max_followers = int(request.POST.get("max_followers") or 0)
+            s.broker_share_pct = _dec(request.POST.get("broker_share_pct"), str(s.broker_share_pct)); s.max_followers = safe_int(request.POST.get("max_followers"), s.max_followers, 0)
             s.risk_level = request.POST.get("risk_level") if request.POST.get("risk_level") in ("low", "medium", "high") else s.risk_level
             s.high_water_mark = request.POST.get("high_water_mark") == "on"; s.public = request.POST.get("public") == "on"; s.terms = request.POST.get("terms", "")[:500]
             s.save()
@@ -210,7 +211,7 @@ def pamm(request):
                 PammFund.objects.create(manager=client, master_account=acc, name=request.POST.get("name", "")[:60],
                                         description=request.POST.get("description", "")[:2000], performance_fee_pct=_dec(request.POST.get("fee"), "20"),
                                         min_investment=_dec(request.POST.get("min_investment"), "100"), management_fee_pct=_dec(request.POST.get("mgmt_fee"), "0"),
-                                        lockin_days=int(request.POST.get("lockin_days") or 0), terms=request.POST.get("terms", "")[:500])
+                                        lockin_days=safe_int(request.POST.get("lockin_days"), 0, 0), terms=request.POST.get("terms", "")[:500])
                 messages.success(request, "Fund submitted for approval.")
         except (AccountRuleError, ManagerServiceError) as exc:
             messages.error(request, str(exc))
@@ -240,7 +241,7 @@ def staff_pamm(request):
         elif action == "terms":
             f.performance_fee_pct = _dec(request.POST.get("fee"), str(f.performance_fee_pct)); f.management_fee_pct = _dec(request.POST.get("mgmt_fee"), str(f.management_fee_pct))
             f.min_investment = _dec(request.POST.get("min_investment"), str(f.min_investment)); f.max_fund_equity = _dec(request.POST.get("max_fund_equity"), str(f.max_fund_equity))
-            f.lockin_days = int(request.POST.get("lockin_days") or 0); f.terms = request.POST.get("terms", "")[:500]
+            f.lockin_days = safe_int(request.POST.get("lockin_days"), f.lockin_days, 0); f.terms = request.POST.get("terms", "")[:500]
             f.save(update_fields=["performance_fee_pct", "management_fee_pct", "min_investment", "max_fund_equity", "lockin_days", "terms"])
             messages.success(request, f"{f.name}: terms saved.")
         elif action == "nav":

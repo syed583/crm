@@ -75,7 +75,8 @@ def ib_list(request):
     if request.method == "POST":
         action = request.POST.get("action")
         if action == "run":
-            r = run_commissions(days=int(request.POST.get("days") or 2), payout=request.POST.get("payout") == "on", actor=request.user)
+            from core.parsing import safe_int
+            r = run_commissions(days=safe_int(request.POST.get("days"), 2, 1), payout=request.POST.get("payout") == "on", actor=request.user)
             messages.success(request, f"Scanned {r['accounts']} account(s), {r['deals']} closed deal(s), {r['commissions']} new commission(s). "
                              + (" Payouts: " + "; ".join(f"{c}: {m}" for c, m in r["payouts"]) if r["payouts"] else "") + (f" Error: {r['error']}" if r["error"] else ""))
         return redirect("staff_ibs")

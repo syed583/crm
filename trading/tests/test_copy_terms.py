@@ -53,7 +53,10 @@ class CopyTermsTests(TestCase):
         sub.refresh_from_db()
         self.assertEqual((sub.peak_equity, sub.status), (600.0, "active"))
         _FAKE_ACCOUNTS[self.f1.acc.login]["balance"] = 530.0
-        r = run_once(execute=False)
+        r = run_once(execute=False)                      # dry run: reported, not applied
+        sub.refresh_from_db()
+        self.assertEqual((r.get("would_stop"), sub.status), (1, "active"))
+        r = run_once(execute=True)
         sub.refresh_from_db()
         self.assertEqual((r["stopped"], sub.status), (1, "stopped"))
         self.assertIn("drawdown", sub.stop_reason)

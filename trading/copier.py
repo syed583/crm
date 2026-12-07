@@ -18,8 +18,10 @@ from mt5.manager_service import ManagerServiceError, get_manager_service
 from .models import CopyEvent, Strategy, Subscription
 
 
-def _drawdown_check(sub: Subscription, equity: float) -> bool:
-    """Track the follower's peak equity; stop copying when it falls max_drawdown_pct below the peak. Returns True when stopped."""
+def _drawdown_check(sub: Subscription, equity: float, execute: bool = True) -> bool:
+    """Track the follower's peak equity; stop copying when it falls max_drawdown_pct below the peak. Returns True when the limit is hit.
+
+    In a dry run the breach is only reported (the subscription is left active), so a preview pass changes nothing."""
     changed = []
     if sub.start_equity is None:
         sub.start_equity = equity
@@ -30,8 +32,9 @@ def _drawdown_check(sub: Subscription, equity: float) -> bool:
     if changed:
         sub.save(update_fields=changed)
     if sub.max_drawdown_pct > 0 and sub.peak_equity and equity <= sub.peak_equity * (1 - float(sub.max_drawdown_pct) / 100):
-        from .services import unfollow
-        unfollow(sub, actor=None, reason=f"drawdown {sub.max_drawdown_pct}% reached")
+        if execute:
+            from .services import unfollow
+            unfollow(sub, actor=None, reason=f"drawdown {sub.max_drawdown_pct}% reached")
         return True
     return False
 
@@ -64,8 +67,8 @@ def run_once(execute: bool | None = None) -> dict:
                 for sub in subs:
                     out["subscriptions"] += 1
                     f_state = svc.account_state(sub.account.login)
-                    if _drawdown_check(sub, f_state.equity):
-                        out["stopped"] = out.get("stopped", 0) + 1
+                    if _drawdown_check(sub, f_state.equity, execute):
+                        out["stopped" if execute else "would_stop"] = out.get("stopped" if execute else "would_stop", 0) + 1
                         continue
                     new = [d for d in deals if d.ticket > sub.last_master_deal and d.action in (0, 1)]
                     for d in new:

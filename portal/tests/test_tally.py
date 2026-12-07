@@ -2,15 +2,18 @@
 
 import time
 from datetime import datetime, timezone
+from types import SimpleNamespace as NS
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from clients.tests import make_owner
+from mt5.instruments import instrument, standard_sizes
 from mt5.manager_service import DealInfo, PositionInfo, _FAKE_ACCOUNTS, _FAKE_CONTRACTS, _FAKE_POSITIONS
 from mt5.models import GroupMapping, MT5Group
-from portal.models import LPStatement
+from portal.lp import LPError, read_account, read_all
+from portal.models import LPSnapshot, LPStatement
 from portal.tally import compute
 
 
@@ -72,3 +75,71 @@ class TallyTests(TestCase):
         self.client.post(reverse("lp_tally"), {"lp_name": "Prime", "day": "2026-01-05", "lots": "4", "result": "-25"})
         self.assertEqual(list(LPStatement.objects.values_list("lots", "result")), [(4, -25)])
         self.assertEqual(self.client.get(reverse("lp_tally") + "?csv=1")["Content-Type"], "text/csv")
+
+
+class Terminal:
+    """Stands in for the MetaTrader5 library attached to an open LP terminal."""
+
+    def __init__(self, login=1097):
+        self.login, self.calls = login, []
+        now = int(time.time())
+        row = lambda type_, symbol, volume, profit, commission=0.0: NS(type=type_, symbol=symbol, volume=volume, profit=profit, swap=0.0, commission=commission, fee=0.0, time=now)
+        self.deals = [row(0, "XAUUSD.1kg.b", 10.0, 100.0, -2.0), row(1, "EURUSD.b", 1.0, 50.0), row(2, "", 0.0, -1000.0), row(4, "", 0.0, -3.0)]
+
+    def initialize(self, path, timeout=0):
+        self.calls.append(path)
+        return True
+
+    def account_info(self):
+        return NS(login=self.login, server="LP-Server", balance=500.0, equity=520.0, profit=20.0)
+
+    def terminal_info(self):
+        return NS(connected=True)
+
+    def positions_get(self):
+        return [NS(symbol="XAUUSD.1kg.b", type=1, volume=10.0, profit=20.0)]
+
+    def history_deals_get(self, start, end):
+        return self.deals
+
+    def symbol_info(self, name):
+        return NS(trade_contract_size={"XAUUSD.1kg.b": 32.15075, "EURUSD.b": 100000.0}[name])
+
+    def last_error(self):
+        return (1, "")
+
+    def shutdown(self):
+        self.calls.append("shutdown")
+
+
+class InstrumentTests(SimpleTestCase):
+    def test_names_on_both_servers(self):
+        for name, key in (("EURUSD.cnt", "EURUSD"), ("XAUUSD.1kg.b", "XAUUSD"), ("XAUUSD_10oz.m", "XAUUSD"), ("GC.1kg.G27", "GCG27"),
+                          ("GC1ozG27.m", "GCG27"), ("GCG27.a", "GCG27"), ("NQ.Z26", "NQZ26"), ("100GBP.c", "100GBP"), ("JPN225.c", "JPN225")):
+            self.assertEqual(instrument(name), key, name)
+        self.assertEqual(standard_sizes({"XAUUSD.b": 100.0, "XAUUSD_1kg.m": 32.15075, "XAUUSD_1oz.m": 1.0})["XAUUSD"], 100.0)
+
+
+@override_settings(CRM_MT5_FAKE="1")
+class LPTerminalTests(TestCase):
+    cfg = {"name": "Moneyplant", "login": "1097", "server": "lp-server", "terminal": r"C:\P4\terminal64.exe"}
+    standard = {"XAUUSD": 100.0, "EURUSD": 100000.0}
+
+    def test_reads_figures_without_starting_or_logging_in(self):
+        library = Terminal()
+        self.assertEqual(read_account(self.cfg, self.standard, library=library, is_open=lambda p: True), 1)
+        row = LPStatement.objects.get()
+        self.assertEqual((float(row.lots), float(row.result), float(row.money), row.source), (4.22, 145.0, -1000.0, "terminal"))
+        held = LPSnapshot.objects.get().positions[0]
+        self.assertEqual((held["instrument"], held["side"], held["standard_lots"]), ("XAUUSD", "sell", 3.2151))
+        self.assertEqual(library.calls, [self.cfg["terminal"], "shutdown"])
+
+    def test_closed_terminal_or_other_account_is_left_alone(self):
+        library = Terminal()
+        with self.assertRaisesMessage(LPError, "not open"):
+            read_account(self.cfg, self.standard, library=library, is_open=lambda p: False)
+        self.assertEqual(library.calls, [])                       # never asked, so never started
+        with self.assertRaisesMessage(LPError, "different account"):
+            read_account(self.cfg, self.standard, library=Terminal(login=5), is_open=lambda p: True)
+        self.assertFalse(LPStatement.objects.exists())
+        self.assertEqual(read_all(), [])                          # the simulated server never touches real terminals

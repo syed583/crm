@@ -17,13 +17,16 @@ from django import forms
 from django.contrib import messages
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
+from django.utils import timezone
 
 from clients.models import log
 from core.decorators import money_role_required
-from mt5.manager_service import ManagerServiceError, get_manager_service, symbol_stem
+from mt5.instruments import instrument, standard_lots, standard_sizes
+from mt5.manager_service import ManagerServiceError, get_manager_service
 from mt5.models import GroupMapping, MT5Group
 
-from .models import LPStatement
+from .lp import read_all
+from .models import LPSnapshot, LPStatement
 
 BS = chr(92)
 MAX_DAYS = 93
@@ -45,7 +48,7 @@ def _row():
 
 def compute(start: date | None, end: date | None) -> dict:
     out = {"error": "", "start": start, "end": end, "totals": _row(), "symbols": [], "groups": [], "coverage": [], "open": [],
-           "checks": [], "gateways": [], "other_ccy": [], "statements": [], "lp": {}}
+           "checks": [], "gateways": [], "other_ccy": [], "statements": [], "lp": {}, "lp_accounts": []}
     mappings = {m.group.name: m for m in GroupMapping.objects.select_related("group")}
     currency = {g.name: (g.currency or "USD").upper() for g in MT5Group.objects.all()}
     try:
@@ -86,14 +89,10 @@ def compute(start: date | None, end: date | None) -> dict:
         out["error"] = str(exc)
         return out
 
-    sizes = defaultdict(Counter)
-    for name, size in contracts.items():
-        sizes[symbol_stem(name)][size] += 1
-    standard = {stem: max(c.items(), key=lambda kv: (kv[1], kv[0]))[0] for stem, c in sizes.items()}
+    standard = standard_sizes(contracts)
 
     def lots_of(symbol, lots):
-        stem = symbol_stem(symbol)
-        return lots * contracts[symbol] / standard[stem] if symbol in contracts and standard.get(stem) else lots
+        return standard_lots(symbol, lots, contracts.get(symbol), standard)
 
     symbols, groups = defaultdict(_row), defaultdict(_row)
     cov = {l: {"login": l, "name": users[l].name, "group": users[l].group, "lots": 0.0, "result": 0.0, "money_in_out": 0.0, "trades": 0} for l in cov_logins}
@@ -108,7 +107,7 @@ def compute(start: date | None, end: date | None) -> dict:
         result = d.profit + d.swap + d.commission + d.fee
         if d.login in cov:
             if d.action in (0, 1):
-                c, s = cov[d.login], symbols[symbol_stem(d.symbol)]
+                c, s = cov[d.login], symbols[instrument(d.symbol)]
                 lots = lots_of(d.symbol, d.volume_lots)
                 c["lots"] += lots; c["result"] += result; c["trades"] += 1
                 s["lp_lots"] += lots; s["lp_result"] += result
@@ -122,7 +121,7 @@ def compute(start: date | None, end: date | None) -> dict:
         usd = currency.get(group, "USD") == "USD"
         if not usd:
             other_ccy[currency[group]] += 1
-        for row in (total, symbols[symbol_stem(d.symbol)], groups[group]):
+        for row in (total, symbols[instrument(d.symbol)], groups[group]):
             row[side + "_lots"] += lots
             row["trades"] += 1
             if usd:
@@ -147,6 +146,13 @@ def compute(start: date | None, end: date | None) -> dict:
 
     statements = list(LPStatement.objects.filter(day__gte=out["start"], day__lte=out["end"]))
     out["statements"] = statements
+    if statements:   # the providers' own figures replace the MT5 coverage columns
+        for row in symbols.values():
+            row["lp_lots"] = row["lp_result"] = 0.0
+        for st in statements:
+            for name, (lots, result) in st.by_symbol.items():
+                symbols[name]["lp_lots"] += lots
+                symbols[name]["lp_result"] += result
     cov_lots = sum(c["lots"] for c in cov.values())
     cov_result = sum(c["result"] for c in cov.values())
     if statements:
@@ -172,7 +178,17 @@ def compute(start: date | None, end: date | None) -> dict:
             continue
         signed = lots_of(p.symbol, p.volume_lots) * (1 if p.side == "buy" else -1)
         key = "coverage" if p.login in cov else ("passed" if routed.get(p.ticket) else "kept")
-        now_rows[symbol_stem(p.symbol)][key] += signed
+        now_rows[instrument(p.symbol)][key] += signed
+    snapshots = list(LPSnapshot.objects.all())
+    stale = []
+    for snap in snapshots:
+        mine = [x for x in statements if x.lp_name == snap.lp_name]
+        out["lp_accounts"].append({"snap": snap, "lots": sum(x.lots for x in mine), "result": sum(x.result for x in mine), "money": sum(x.money for x in mine)})
+        if snap.error or not snap.read_at or timezone.now() - snap.read_at > timedelta(minutes=30):
+            stale.append(f"{snap.lp_name}: {snap.error or 'not read in the last 30 minutes'}")
+            continue
+        for p in snap.positions:
+            now_rows[p["instrument"]]["coverage"] += p["standard_lots"] * (1 if p["side"] == "buy" else -1)
     out["open"] = sorted(({"symbol": k, **v, "difference": v["passed"] - v["coverage"]} for k, v in now_rows.items()),
                          key=lambda r: -abs(r["difference"]))
 
@@ -194,7 +210,9 @@ def compute(start: date | None, end: date | None) -> dict:
     check("LP figures match the volume passed", [] if complete else [f"passed {passed:.2f} lots, {source} show {lp_lots:.2f} lots"],
           "No LP figures for these days yet" if not known else f"{gap:.2f} lots are not covered by {source}")
     open_gaps = [f"{r['symbol']}: clients passed {r['passed']:.2f}, coverage holds {r['coverage']:.2f}" for r in out["open"] if abs(r["difference"]) >= 0.005]
-    check("Open positions are covered on MT5", open_gaps[:12], f"{len(open_gaps)} instrument(s) differ")
+    check("Open positions are covered", open_gaps[:12], f"{len(open_gaps)} instrument(s) differ")
+    if snapshots:
+        check("LP terminals are being read", stale, "Open their terminal, or the figures below are old")
     return out
 
 
@@ -224,7 +242,10 @@ def _csv(data) -> HttpResponse:
 @money_role_required
 def tally(request):
     if request.method == "POST":
-        if request.POST.get("action") == "delete":
+        if request.POST.get("action") == "read":
+            lines = read_all()
+            messages.info(request, "; ".join(lines) if lines else "No LP terminal is set up in .env.")
+        elif request.POST.get("action") == "delete":
             gone = LPStatement.objects.filter(pk=request.POST.get("id") or 0).first()
             if gone:
                 log("lp_statement_removed", actor=request.user, request=request, detail=str(gone))
@@ -234,7 +255,7 @@ def tally(request):
             if form.is_valid():
                 d = form.cleaned_data
                 LPStatement.objects.update_or_create(lp_name=d["lp_name"].strip(), day=d["day"], defaults={
-                    "lots": d["lots"], "result": d["result"], "equity": d["equity"], "entered_by": request.user})
+                    "lots": d["lots"], "result": d["result"], "equity": d["equity"], "money": 0, "by_symbol": {}, "source": "typed", "entered_by": request.user})
                 log("lp_statement_entered", actor=request.user, request=request, detail=f"{d['lp_name']} {d['day']} lots {d['lots']} result {d['result']}")
                 messages.success(request, "LP figures saved.")
             else:

@@ -117,15 +117,14 @@ class PammTests(TradingBase):
         self.a.acc.refresh_from_db(); self.b.acc.refresh_from_db()
         self.assertEqual((self.a.acc.last_balance, self.b.acc.last_balance), (1200.0, 300.0))
         fund.refresh_from_db()
-        self.assertEqual(fund.total_units, Decimal("200.000000"))
-        # fund equity grows 10%: 1200 -> 1320, NAV per unit = 1320/200 = 6.6 ... total_units only counts investor units,
-        # so the manager's own capital is part of NAV; what matters is the proportional change.
+        # the manager's own 1000 became 1000 units at NAV 1.0 when the first investor came in, so the investor holds 200 of 1200 units
+        self.assertEqual(fund.total_units, Decimal("1200.000000"))
+        # fund equity grows 10%: 1200 -> 1320, NAV 1.1; the investor's 200 units are worth 220, profit 20, fee 20% = 4
         _FAKE_ACCOUNTS[self.a.acc.login]["balance"] = 1320.0
         inv = redeem(inv, actor=self.staff)
         inv.refresh_from_db()
         self.assertEqual(inv.status, "redeemed")
-        self.assertGreater(inv.redeemed_amount, Decimal("200"))
-        self.assertGreater(inv.redeemed_fee, 0)
+        self.assertEqual((inv.redeemed_amount, inv.redeemed_fee), (Decimal("216.00"), Decimal("4.00")))
         self.b.acc.refresh_from_db()
         self.assertAlmostEqual(self.b.acc.last_balance, 300.0 + float(inv.redeemed_amount), places=2)
         self.client.login(username="bob", password="p" * 12)

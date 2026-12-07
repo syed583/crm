@@ -33,7 +33,8 @@ LeverageFormSet = modelformset_factory(LeverageOption, form=LeverageOptionForm, 
 class ProductTierForm(forms.ModelForm):
     class Meta:
         model = ProductTier
-        fields = ["name", "description", "active", "sort_order"]
+        fields = ["name", "spread_label", "min_deposit", "max_leverage", "features", "description", "active", "sort_order"]
+        widgets = {"features": forms.Textarea(attrs={"rows": 5})}
 
 
 ProductFormSet = modelformset_factory(ProductTier, form=ProductTierForm, extra=1, can_delete=True)

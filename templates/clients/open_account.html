@@ -1,16 +1,51 @@
 {% extends "base.html" %}
 {% block title %}Open a {{ kind_label|lower }} account - Forex CRM{% endblock %}
 {% block content %}
-<div class="card narrow wide">
+<div class="type-page">
   <h1>Open a {{ kind_label|lower }} account</h1>
   {% if form.has_choices %}
-  <p class="muted">Accounts are in USD. Choose the account type and the leverage.</p>
-  <form method="post" class="stack">{% csrf_token %}
-    <label>Account type {{ form.mapping }}{{ form.mapping.errors }}</label>
-    {% include "clients/_symbol_sets.html" with sets=symbol_sets select_id=form.mapping.id_for_label %}
-    <label>Leverage {{ form.leverage }}{{ form.leverage.errors }}</label>
-    <button class="primary">Create {{ kind_label|lower }} account</button>
+  <p class="muted">Pick the account type that suits how you trade. Accounts are in USD.</p>
+  <form method="post">{% csrf_token %}
+    {{ form.non_field_errors }}{{ form.mapping.errors }}
+    {% for t in types %}
+    <div class="card type-card">
+      <label class="type-pick">
+        <span class="type-body">
+          <strong class="type-name">{% if t.p %}{{ t.p.name }}{% else %}{{ kind_label }} account{% endif %}</strong>
+          {% if t.p %}<span class="type-facts">
+            {% if t.p.spread_label %}<span><small>Spread</small><b>{{ t.p.spread_label }}</b></span>{% endif %}
+            <span><small>Min. deposit</small><b>{{ t.p.min_deposit }}</b></span>
+            {% if t.p.max_leverage %}<span><small>Leverage</small><b>{{ t.p.max_leverage }}</b></span>{% endif %}
+          </span>
+          <span class="type-features">{% for f in t.p.feature_list %}<span>{{ f }}</span>{% endfor %}</span>{% endif %}
+        </span>
+        <input type="radio" name="mapping" value="{{ t.m.pk }}" data-max="{{ t.p.max_leverage|default:'' }}" required{% if chosen == t.m.pk|stringformat:"s" or not chosen and forloop.first %} checked{% endif %}>
+      </label>
+      <details><summary class="small">{{ t.symbols|length }} symbol{{ t.symbols|length|pluralize }} on this type</summary>{% include "clients/_symbols.html" with symbols=t.symbols %}</details>
+    </div>
+    {% endfor %}
+    <div class="card type-go">
+      <label>Leverage {{ form.leverage }}{{ form.leverage.errors }}</label>
+      <button class="primary">Create {{ kind_label|lower }} account</button>
+    </div>
   </form>
+  <script>
+  /* only offer the leverage the chosen account type allows */
+  (function () {
+    var select = document.getElementById('{{ form.leverage.id_for_label }}'), radios = document.querySelectorAll('input[name=mapping]');
+    function limit() {
+      var chosen = document.querySelector('input[name=mapping]:checked'), top = Number(chosen && chosen.dataset.max) || Infinity;
+      Array.prototype.forEach.call(select.options, function (o) {
+        var value = Number((o.textContent.split(':')[1] || '').trim()); o.disabled = value > top;
+      });
+      if (select.selectedOptions[0] && select.selectedOptions[0].disabled) {
+        select.value = Array.prototype.filter.call(select.options, function (o) { return !o.disabled; }).map(function (o) { return o.value; })[0] || '';
+      }
+    }
+    radios.forEach(function (r) { r.addEventListener('change', limit); });
+    limit();
+  })();
+  </script>
   {% else %}
   <div class="msg error">No {{ kind_label|lower }} account type is available right now. Please contact support.</div>
   <p class="muted small">(For staff: mark at least one group with kind "{{ kind_label }}" as open for new accounts on the Group mapping page, and keep at least one leverage option active.)</p>

@@ -614,3 +614,20 @@ fieldset.payout { border:1px solid var(--line); border-radius:12px; padding:10px
 .symbol-list { display: flex; flex-wrap: wrap; gap: 4px; max-height: 168px; overflow: auto; }
 .symbol-list code { padding: 2px 7px; border: 1px solid rgba(15, 35, 70, .14); border-radius: 6px; font-size: 12px; }
 .symbol-list code[hidden] { display: none; }
+
+/* account type cards */
+.type-page { max-width: 640px; margin: 0 auto; }
+.type-card { margin-bottom: 12px; }
+.type-card:has(input:checked) { border-color: #1257d6; box-shadow: 0 0 0 2px rgba(18, 87, 214, .18); }
+.type-pick { display: flex; gap: 14px; align-items: flex-start; justify-content: space-between; cursor: pointer; margin: 0; }
+.type-pick input[type=radio] { width: 20px; height: 20px; flex: none; margin: 0; }
+.type-body { display: block; flex: 1; }
+.type-name { display: block; font-size: 17px; margin-bottom: 8px; }
+.type-facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+.type-facts small { display: block; color: #64748b; font-size: 12px; }
+.type-facts b { font-size: 14px; }
+.type-features { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 14px; font-weight: 400; font-size: 13.5px; color: #475569; }
+.type-features span::before { content: "\2713"; color: #1257d6; margin-right: 7px; }
+.type-card details { margin-top: 10px; }
+.type-card summary { cursor: pointer; color: #1257d6; }
+.type-go button { margin-top: 10px; }

@@ -31,11 +31,19 @@ class ProductTier(models.Model):
 
     name = models.CharField(max_length=60, unique=True)
     description = models.CharField(max_length=200, blank=True)
+    spread_label = models.CharField("Spread", max_length=40, blank=True, help_text="Shown on the card, e.g. 1.5 PIPS. What is really charged is set on the MT5 group.")
+    min_deposit = models.DecimalField("Minimum first deposit", max_digits=12, decimal_places=0, default=0)
+    max_leverage = models.PositiveIntegerField("Highest leverage", null=True, blank=True, help_text="e.g. 500. Empty = no limit.")
+    features = models.TextField(blank=True, help_text="One line per tick on the card.")
     active = models.BooleanField(default=True)
     sort_order = models.PositiveIntegerField(default=0)
 
     class Meta:
         ordering = ["sort_order", "name"]
+
+    @property
+    def feature_list(self) -> list[str]:
+        return [line.strip() for line in self.features.splitlines() if line.strip()]
 
     def __str__(self) -> str:
         return self.name

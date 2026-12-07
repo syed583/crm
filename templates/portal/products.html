@@ -1,14 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Products - Forex CRM{% endblock %}
+{% block title %}Account types - Forex CRM{% endblock %}
 {% block content %}
-<h1>Products</h1>
-<p class="muted">The products (account tiers) you sell. Groups are mapped to these on the Group mapping page. Tick Delete to remove a row.</p>
-<form method="post" class="card">{% csrf_token %}
-  {{ formset.management_form }}
-  <table class="grid small-grid">
-    <thead><tr><th>Name</th><th>Description</th><th>Active</th><th>Order</th><th>Delete</th></tr></thead>
-    {% for f in formset %}<tr>{{ f.id }}<td>{{ f.name }}{{ f.name.errors }}</td><td>{{ f.description }}</td><td class="c">{{ f.active }}</td><td>{{ f.sort_order }}</td><td class="c">{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td></tr>{% endfor %}
-  </table>
-  <button class="primary">Save</button>
+<div class="page-head"><div><h1>Account types</h1><p class="muted">Each box is a card clients see when they open an account. Choose which MT5 group it opens in on <a href="{% url 'group_mapping' %}?kind=live">Group mapping</a>. Spread and commission are really charged by that MT5 group, so keep the words here the same as the group.</p></div></div>
+<form method="post">{% csrf_token %}{{ formset.management_form }}{{ formset.non_form_errors }}
+  {% for f in formset %}{% include "sales/_form_card.html" with f=f number=forloop.counter %}{% endfor %}
+  <div class="save-bar"><button class="primary">Save changes</button><span class="muted small">Fill in the empty box at the bottom to add a new one.</span></div>
 </form>
 {% endblock %}

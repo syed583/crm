@@ -10,7 +10,7 @@ from django.views.decorators.http import require_POST
 
 from mt5.manager_service import ManagerServiceError, using_fake_backend
 
-from .symbols import symbols_of, symbol_sets
+from .symbols import symbols_of
 from .decorators import client_required
 from .forms import KYCUploadForm, OpenAccountForm, RegisterForm
 from .models import Client, TradingAccount, log
@@ -160,7 +160,8 @@ def open_account_view(request, kind):
             return redirect("client_account_created", pk=account.pk)
     return render(request, "clients/open_account.html", {
         "client": client, "form": form, "kind": kind, "kind_label": dict(TradingAccount.Kind.choices)[kind],
-        "symbol_sets": symbol_sets(kind),
+        "types": [{"m": m, "p": m.product, "symbols": symbols_of(m.group)} for m in form.fields["mapping"].queryset],
+        "chosen": str(form["mapping"].value() or ""),
     })
 
 

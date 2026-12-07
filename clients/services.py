@@ -41,6 +41,9 @@ def check_can_open(client: Client, mapping: GroupMapping, leverage: LeverageOpti
             "'Enable connection' is off), so accounts in it could not log in. Enable it in MT5 Administrator or pick another group.")
     if not leverage.active:
         raise AccountRuleError(f"Leverage 1:{leverage.value} is not offered any more.")
+    top = mapping.product.max_leverage if mapping.product else None
+    if top and leverage.value > top:
+        raise AccountRuleError(f"{mapping.product.name} accounts offer leverage up to 1:{top}.")
 
 
 def open_account(client: Client, mapping: GroupMapping, leverage: LeverageOption, kind: str,
@@ -166,6 +169,10 @@ def request_transaction(client: Client, account: TradingAccount, type_: str, amo
         raise AccountRuleError("Clients can request deposits and withdrawals only.")
     if amount <= 0:
         raise AccountRuleError("Amount must be greater than zero.")
+    least = account.product.min_deposit if account.product else 0
+    if (type_ == Transaction.Type.DEPOSIT and least and amount < least
+            and not account.transactions.filter(type=Transaction.Type.DEPOSIT, status=Transaction.Status.COMPLETED).exists()):
+        raise AccountRuleError(f"The first deposit on a {account.product.name} account is at least {least} {account.currency}.")
     if type_ == Transaction.Type.WITHDRAWAL:
         if not client.kyc_approved:
             raise AccountRuleError("Withdrawals need approved KYC.")

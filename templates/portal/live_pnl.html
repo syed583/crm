@@ -95,7 +95,11 @@
     document.getElementById('B_balance').textContent = f(sum(B, 'balance')); document.getElementById('B_credit').textContent = f(sum(B, 'credit')); document.getElementById('B_equity').textContent = f(sum(B, 'equity'));
     var ot = document.getElementById('O_tile'); if (O.length) { ot.style.display = ''; document.getElementById('O_balance').textContent = f(sum(O, 'balance')); document.getElementById('O_accounts').textContent = O.length; } else { ot.style.display = 'none'; }
   }
-  function applyFilters(){ if (lastData) render(lastData, true); }
+  var FKEY = 'livepnl.filters';
+  try { var saved = JSON.parse(localStorage.getItem(FKEY) || '{}'); ['kind', 'book'].forEach(function(n){ if (saved[n]) { var r = document.querySelector('#filters input[name=' + n + '][value="' + saved[n] + '"]'); if (r) r.checked = true; } }); } catch (e) {}
+  function saveFilters(){ try { localStorage.setItem(FKEY, JSON.stringify({kind: kindSel(), book: bookSel()})); } catch (e) {} }
+  function resetFilters(){ document.querySelector('#filters input[name=kind][value=all]').checked = true; document.querySelector('#filters input[name=book][value=all]').checked = true; var q = document.getElementById('search'); if (q) q.value = ''; saveFilters(); applyFilters(); }
+  function applyFilters(){ saveFilters(); if (lastData) render(lastData, true); }
   ['change', 'keyup'].forEach(function(ev){ document.getElementById('filters').addEventListener(ev, applyFilters); });
   function render(d, fromFilter){
     lastData = d;
@@ -106,7 +110,9 @@
     d.other_currencies = Object.keys(others).map(function(k){ return others[k]; });
     d.totals = {balance: sum(usdRows, 'balance'), credit: sum(usdRows, 'credit'), equity: sum(usdRows, 'equity'), floating: sum(usdRows, 'floating'), swap: sum(usdRows, 'swap'), lots: sum(usdRows, 'lots'),
                 accounts: d.rows.length, usd_accounts: usdRows.length, in_market: okRows.filter(function(r){ return r.positions; }).length, positions: sum(okRows, 'positions')};
-    document.getElementById('shown').textContent = 'showing ' + d.rows.length + ' of ' + all.length + ' accounts';
+    var shownEl = document.getElementById('shown');
+    if (all.length && !d.rows.length) { shownEl.innerHTML = '<span class="bad">Your filter hides all ' + all.length + ' accounts.</span> <a href="#" id="resetf">Reset filters</a>'; document.getElementById('resetf').onclick = function(e){ e.preventDefault(); resetFilters(); }; }
+    else { shownEl.textContent = 'showing ' + d.rows.length + ' of ' + all.length + ' accounts' + ((kindSel() !== 'all' || bookSel() !== 'all') ? ' (filtered)' : ''); }
     var allPositions = d.positions; d.positions = allPositions.filter(function(p){ return shownLogins[p.login]; });
     var allGroups = d.groups || []; var k = kindSel(), bsel = bookSel(); d.groups = allGroups.filter(function(g){ return (k === 'all' || g.kind === k) && (bsel === 'all' || ((g.book === 'A' || g.book === 'B') ? g.book : 'other') === bsel); });
     renderTables(d);

@@ -32,6 +32,9 @@ def _short(name: str) -> str:
     return name.split(BS)[-1]
 
 
+DEFAULT_SCOPE = "everyone"  # every MT5 account, the view that matches the broker's risk system totals
+
+
 def compute(scope: str, group: str = "") -> dict:
     t0 = time.time()
     out = {"scope": scope, "group": group, "at": timezone.now().strftime("%H:%M:%S"), "rows": [], "positions": [], "groups": [],
@@ -171,7 +174,7 @@ def _folders(groups):
 
 @money_role_required
 def live_pnl(request):
-    scope = request.GET.get("scope") if request.GET.get("scope") in SCOPES else "crm"
+    scope = request.GET.get("scope") if request.GET.get("scope") in SCOPES else DEFAULT_SCOPE
     group = request.GET.get("group", "")
     groups = list(MT5Group.objects.filter(present_in_last_import=True, account_count__gt=0).order_by("name"))
     folders = _folders(groups)
@@ -193,5 +196,5 @@ def live_pnl(request):
 
 @money_role_required
 def live_pnl_json(request):
-    scope = request.GET.get("scope") if request.GET.get("scope") in SCOPES else "crm"
+    scope = request.GET.get("scope") if request.GET.get("scope") in SCOPES else DEFAULT_SCOPE
     return JsonResponse(compute(scope, request.GET.get("group", "")))

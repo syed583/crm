@@ -210,10 +210,8 @@ def client_detail(request, pk):
 def document_download(request, pk):
     doc = get_object_or_404(KYCDocument, pk=pk)
     log("kyc_document_viewed", actor=request.user, client=doc.client, request=request, detail=doc.get_doc_type_display())
-    try:
-        return FileResponse(doc.file.open("rb"), as_attachment=False, filename=doc.original_name or doc.file.name)
-    except FileNotFoundError:
-        raise Http404("File missing on disk")
+    from core.uploads import serve_upload
+    return serve_upload(doc.file, doc.original_name or doc.file.name)
 
 
 # ---------------------------------------------------------------- transactions

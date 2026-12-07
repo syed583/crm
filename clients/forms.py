@@ -104,12 +104,8 @@ class KYCUploadForm(forms.ModelForm):
         widgets = {"expires_on": forms.DateInput(attrs={"type": "date"})}
 
     def clean_file(self):
-        f = self.cleaned_data["file"]
-        if f.size > MAX_UPLOAD_MB * 1024 * 1024:
-            raise forms.ValidationError(f"File is larger than {MAX_UPLOAD_MB} MB.")
-        if getattr(f, "content_type", "") not in ALLOWED_UPLOAD_TYPES:
-            raise forms.ValidationError("Upload a JPEG, PNG or PDF.")
-        return f
+        from core.uploads import check_upload
+        return check_upload(self.cleaned_data["file"])
 
 
 class OpenAccountForm(forms.Form):

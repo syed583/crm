@@ -6,11 +6,23 @@
 {% if not ib %}
 <div class="cols">
   <div class="card"><h2>Apply to become a partner</h2>
-    <form method="post" class="stack">{% csrf_token %}<label>Website or channel (optional) <input type="text" name="website"></label><label>Tell us about your audience (optional) <input type="text" name="notes"></label><button class="primary">Apply to become a partner</button></form></div>
+    <p class="muted small">Anyone can apply. Show us your work as an IB: screenshots of your clients list or of your IB account at the broker you worked with.</p>
+    <form method="post" enctype="multipart/form-data" class="stack">{% csrf_token %}
+      <label>Broker you worked with as an IB <input type="text" name="previous_broker" maxlength="120" required></label>
+      <label>How many clients do you have? <input type="number" name="previous_clients" min="0" value="0"></label>
+      <label>Proof screenshots (JPEG, PNG or PDF, up to 8 files) <input type="file" name="proof" accept="image/jpeg,image/png,application/pdf" multiple required></label>
+      <p class="muted small">Hide your clients' names, phone numbers and emails in the screenshots before you upload them. Only our team can see these files.</p>
+      <label>Website or channel (optional) <input type="text" name="website"></label>
+      <label>Tell us about your audience (optional) <input type="text" name="notes"></label>
+      <button class="primary">Send application</button></form></div>
   <div class="card"><h2>How it works</h2>
-    <ol class="steps"><li><b>Apply</b> and we review your application.</li><li><b>Share</b> your personal link. Everyone who registers through it is yours.</li><li><b>Earn</b> per lot they trade, a share of their deposits and, on some plans, a fixed amount per funded client.</li><li><b>Get paid</b> into your MT5 account automatically or on request.</li></ol></div>
+    <ol class="steps"><li><b>Apply</b> with screenshots as proof, and we review them.</li><li><b>Share</b> your personal link. Everyone who registers through it is yours.</li><li><b>Earn</b> per lot they trade, a share of their deposits and, on some plans, a fixed amount per funded client.</li><li><b>Get paid</b> into your MT5 account automatically or on request.</li></ol></div>
 </div>
 {% else %}
+{% if ib.status == 'rejected' %}<div class="msg error">Your application was not accepted{% if ib.reject_reason %}: {{ ib.reject_reason }}{% endif %}. You can add better proof below and it will be checked again.</div>{% endif %}
+{% if ib.status == 'pending' or ib.status == 'rejected' %}<div class="card" style="margin-bottom:12px"><h2>Your proof</h2>
+  {% if ib.proofs.all %}<ul class="tips">{% for pr in ib.proofs.all %}<li>{{ pr.original_name }} <span class="muted small">added {{ pr.uploaded_at|date:"j M Y H:i" }}</span></li>{% endfor %}</ul>{% else %}<p class="muted">No screenshots yet. Add them so we can check your application.</p>{% endif %}
+  <form method="post" enctype="multipart/form-data" class="filters" style="margin-bottom:0">{% csrf_token %}<input type="hidden" name="action" value="proof"><input type="file" name="proof" accept="image/jpeg,image/png,application/pdf" multiple required><button class="small-btn">Add files</button></form></div>{% endif %}
 <div class="kpi-row">
   <div class="kpi {% if ib.status == 'active' %}ok{% else %}warn{% endif %}"><div class="kico"><i class="ic ic-check"></i></div><div><div class="num">{{ ib.get_status_display }}</div><div class="lbl">Status</div></div></div>
   <div class="kpi"><div class="kico"><i class="ic ic-users"></i></div><div><div class="num">{{ referrals|length }}</div><div class="lbl">Referred clients</div></div></div>

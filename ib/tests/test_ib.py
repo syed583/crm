@@ -1,3 +1,4 @@
+import tempfile
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -15,7 +16,7 @@ from mt5.models import GroupMapping, LeverageOption
 from mt5.tests.test_importer import SAMPLE
 
 
-@override_settings(CRM_MT5_FAKE="1")
+@override_settings(CRM_MT5_FAKE="1", MEDIA_ROOT=tempfile.mkdtemp())
 class IBTests(TestCase):
     def setUp(self):
         import_groups(SAMPLE, "json")
@@ -31,7 +32,9 @@ class IBTests(TestCase):
 
     def test_apply_approve_refer_commission_payout(self):
         self.client.login(username="ibuser", password="p" * 12)
-        r = self.client.post(reverse("client_partner"), {"website": "t.me/ivan"}, follow=True)
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        r = self.client.post(reverse("client_partner"), {"website": "t.me/ivan", "previous_broker": "Old Broker",
+                             "proof": SimpleUploadedFile("clients.png", b"\x89PNG\r\n\x1a\nproof", content_type="image/png")}, follow=True)
         self.assertContains(r, "Application received")
         ib = IBProfile.objects.get(client=self.ib_client)
         self.assertEqual(ib.status, "pending")

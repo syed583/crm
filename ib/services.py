@@ -12,7 +12,9 @@ from clients.models import Client, TradingAccount, Transaction, log
 from clients.services import AccountRuleError, staff_post_transaction
 from mt5.manager_service import ManagerServiceError, get_manager_service
 
-from .models import IBCommission, IBPayout, IBPlan, IBProfile, IBSpreadOption
+from .models import IBCommission, IBPayout, IBPlan, IBProfile, IBProof, IBSpreadOption
+
+MAX_PROOFS = 8
 
 
 def _overrides(commission: IBCommission) -> list[IBCommission]:
@@ -60,8 +62,40 @@ def request_payout(ib: IBProfile, *, request=None) -> IBProfile:
     return ib
 
 
-def apply_for_ib(client: Client, *, website: str = "", notes: str = "", request=None) -> IBProfile:
-    ib, created = IBProfile.objects.get_or_create(client=client, defaults={"code": IBProfile.new_code(), "website": website, "notes": notes})
+def add_proofs(ib: IBProfile, files, *, request=None) -> int:
+    """Store checked proof files. Re-opens an application that was not accepted."""
+    from django.core.exceptions import ValidationError
+    from core.uploads import check_upload
+    files = list(files)
+    if ib.proofs.count() + len(files) > MAX_PROOFS:
+        raise AccountRuleError(f"At most {MAX_PROOFS} files can be added.")
+    try:
+        for f in files:
+            check_upload(f)
+    except ValidationError as exc:
+        raise AccountRuleError(f"{f.name}: {exc.messages[0]}") from exc
+    for f in files:
+        IBProof.objects.create(ib=ib, file=f, original_name=f.name[:255])
+    if files:
+        if ib.status == IBProfile.Status.REJECTED:
+            ib.status, ib.reject_reason = IBProfile.Status.PENDING, ""
+            ib.save(update_fields=["status", "reject_reason"])
+        log("ib_proof_added", actor=ib.client.user, client=ib.client, request=request, detail=f"{ib.code}: {len(files)} file(s)")
+    return len(files)
+
+
+def reject_ib(ib: IBProfile, *, reason: str, actor, request=None) -> IBProfile:
+    if ib.status != IBProfile.Status.PENDING:
+        raise AccountRuleError("Only a waiting application can be turned down.")
+    ib.status, ib.reject_reason = IBProfile.Status.REJECTED, (reason or "").strip()[:255]
+    ib.save(update_fields=["status", "reject_reason"])
+    log("ib_rejected", actor=actor, client=ib.client, request=request, detail=f"{ib.code}: {ib.reject_reason}")
+    return ib
+
+
+def apply_for_ib(client: Client, *, website: str = "", notes: str = "", previous_broker: str = "", previous_clients: int = 0, request=None) -> IBProfile:
+    ib, created = IBProfile.objects.get_or_create(client=client, defaults={"code": IBProfile.new_code(), "website": website[:200], "notes": notes[:255],
+                                                                          "previous_broker": previous_broker[:120], "previous_clients": previous_clients})
     if created:
         log("ib_applied", actor=client.user, client=client, request=request, detail=ib.code)
     return ib
@@ -71,7 +105,7 @@ def approve_ib(ib: IBProfile, *, plan: IBPlan | None, payout_account: TradingAcc
     if payout_account is not None and payout_account.client_id != ib.client_id:
         raise AccountRuleError("The payout account must belong to the IB.")
     ib.status, ib.plan, ib.payout_account = IBProfile.Status.ACTIVE, plan or ib.plan, payout_account or ib.payout_account
-    ib.approved_at, ib.approved_by = timezone.now(), actor
+    ib.approved_at, ib.approved_by, ib.reject_reason = timezone.now(), actor, ""
     ib.save()
     log("ib_approved", actor=actor, client=ib.client, request=request, detail=f"{ib.code} plan={ib.plan} payout={ib.payout_account}")
     return ib

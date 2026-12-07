@@ -5,6 +5,12 @@
 <p class="muted"><a href="{% url 'staff_client_detail' ib.client.pk %}">{{ ib.client }}</a> &middot; {{ ib.client.email }} &middot; applied {{ ib.created_at|date:"j M Y" }}{% if ib.website %} &middot; {{ ib.website }}{% endif %}{% if ib.notes %} &middot; {{ ib.notes }}{% endif %}</p></div>
 <div><a class="btn" href="{% url 'staff_ibs' %}">All partners</a></div></div>
 <div class="tiles"><div class="tile"><div class="num">{{ referrals|length }}</div><div class="lbl">Referred clients</div></div><div class="tile"><div class="num">{{ pending|floatformat:2 }}</div><div class="lbl">Pending</div></div><div class="tile"><div class="num">{{ paid|floatformat:2 }}</div><div class="lbl">Paid</div></div></div>
+<div class="card" style="margin-bottom:12px"><h2>Proof from the applicant</h2>
+  <p class="muted small">Worked with: <strong>{{ ib.previous_broker|default:"not given" }}</strong> &middot; says they have <strong>{{ ib.previous_clients }}</strong> client{{ ib.previous_clients|pluralize }}.{% if ib.reject_reason %} Turned down: {{ ib.reject_reason }}{% endif %}</p>
+  {% if ib.proofs.all %}<div class="proof-grid">{% for pr in ib.proofs.all %}<a href="{% url 'staff_ib_proof' pr.pk %}" target="_blank" rel="noopener" class="proof">{% if pr.is_pdf %}<span class="proof-pdf">PDF</span>{% else %}<img src="{% url 'staff_ib_proof' pr.pk %}" alt="{{ pr.original_name }}">{% endif %}<span class="small">{{ pr.original_name }}</span></a>{% endfor %}</div>
+  {% else %}<p class="empty">No screenshots were uploaded.</p>{% endif %}
+  {% if ib.status == 'pending' %}<form method="post" class="filters" style="margin-bottom:0" data-confirm="Turn down this application?">{% csrf_token %}<input type="hidden" name="action" value="reject"><input type="text" name="reason" maxlength="255" placeholder="reason shown to the applicant" required><button>Turn down</button></form>{% endif %}
+</div>
 <div class="cols">
   <form method="post" class="card stack">{% csrf_token %}<input type="hidden" name="action" value="approve"><h2>{% if ib.status == 'active' %}Plan and payout{% else %}Activate{% endif %}</h2>
     <label>Plan <select name="plan">{% for p in plans %}<option value="{{ p.pk }}" {% if ib.plan_id == p.pk %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>

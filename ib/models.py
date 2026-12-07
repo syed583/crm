@@ -75,6 +75,7 @@ class IBProfile(models.Model):
         PENDING = "pending", "Waiting for approval"
         ACTIVE = "active", "Active"
         SUSPENDED = "suspended", "Suspended"
+        REJECTED = "rejected", "Not accepted"
 
     client = models.OneToOneField(Client, on_delete=models.CASCADE, related_name="ib")
     code = models.CharField(max_length=16, unique=True)
@@ -84,6 +85,9 @@ class IBProfile(models.Model):
                                        help_text="MT5 account that receives commissions")
     website = models.CharField(max_length=200, blank=True)
     notes = models.CharField(max_length=255, blank=True)
+    previous_broker = models.CharField(max_length=120, blank=True, help_text="Broker the applicant worked with as an IB")
+    previous_clients = models.PositiveIntegerField(default=0, help_text="Clients the applicant says they have")
+    reject_reason = models.CharField(max_length=255, blank=True)
     payout_requested_at = models.DateTimeField(null=True, blank=True, help_text="Set when the partner asks for a payout")
     spread_option = models.ForeignKey(IBSpreadOption, null=True, blank=True, on_delete=models.SET_NULL, related_name="partners",
                                       help_text="Spread the IB chose for new clients")
@@ -179,3 +183,21 @@ class IBPayout(models.Model):
 
     def __str__(self) -> str:
         return f"Payout {self.amount} to {self.ib.code} ({'ok' if self.ok else 'failed'})"
+
+
+class IBProof(models.Model):
+    """A screenshot or PDF an applicant gave to show their work as an IB. Seen by staff only."""
+    ib = models.ForeignKey(IBProfile, on_delete=models.CASCADE, related_name="proofs")
+    file = models.FileField(upload_to="ib_proof/%Y/%m/")
+    original_name = models.CharField(max_length=255, blank=True)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["uploaded_at"]
+
+    def __str__(self) -> str:
+        return f"Proof for {self.ib.code}: {self.original_name}"
+
+    @property
+    def is_pdf(self) -> bool:
+        return self.file.name.lower().endswith(".pdf")

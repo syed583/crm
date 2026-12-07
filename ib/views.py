@@ -8,7 +8,7 @@ from clients.services import AccountRuleError
 from core.decorators import money_role_required, role_required
 
 from .models import IBCommission, IBPlan, IBPlanRate, IBProfile, IBSpreadOption
-from .services import apply_for_ib, approve_ib, pay_out, request_payout, run_commissions, set_spread
+from .services import add_proofs, apply_for_ib, approve_ib, pay_out, reject_ib, request_payout, run_commissions, set_spread
 
 PlanFormSet = forms.modelformset_factory(IBPlan, fields=["name", "description", "per_lot", "deposit_percent", "cpa_amount", "cpa_min_deposit",
                                                           "level2_percent", "level3_percent", "min_payout", "auto_payout", "active"], extra=1, can_delete=True,
@@ -25,8 +25,36 @@ def partner(request):
     client = request.client
     ib = getattr(client, "ib", None)
     if request.method == "POST" and ib is None:
-        ib = apply_for_ib(client, website=request.POST.get("website", ""), notes=request.POST.get("notes", ""), request=request)
-        messages.success(request, "Application received. We will activate your partner link shortly.")
+        from django.db import transaction
+        from core.parsing import safe_int
+        files = request.FILES.getlist("proof")
+        broker = request.POST.get("previous_broker", "").strip()
+        if not broker:
+            messages.error(request, "Tell us which broker you worked with as an IB.")
+        elif not files:
+            messages.error(request, "Add at least one screenshot as proof of your clients or your IB account.")
+        else:
+            try:
+                with transaction.atomic():
+                    ib = apply_for_ib(client, website=request.POST.get("website", ""), notes=request.POST.get("notes", ""), previous_broker=broker,
+                                      previous_clients=safe_int(request.POST.get("previous_clients"), 0, 0), request=request)
+                    add_proofs(ib, files, request=request)
+            except AccountRuleError as exc:
+                messages.error(request, str(exc))
+                ib = None
+            else:
+                messages.success(request, "Application received. Our team will check your proof and reply here.")
+        return redirect("client_partner")
+    if request.method == "POST" and ib is not None and request.POST.get("action") == "proof":
+        if ib.status not in ("pending", "rejected"):
+            messages.error(request, "Your application is already decided.")
+        else:
+            try:
+                added = add_proofs(ib, request.FILES.getlist("proof"), request=request)
+            except AccountRuleError as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(request, f"{added} file(s) added.") if added else messages.error(request, "Choose a file to add.")
         return redirect("client_partner")
     if request.method == "POST" and ib is not None and request.POST.get("action") == "spread":
         if ib.status != "active":
@@ -109,6 +137,9 @@ def ib_detail(request, pk):
                 acc = TradingAccount.objects.filter(pk=request.POST.get("payout_account"), client=ib.client).first()
                 approve_ib(ib, plan=plan, payout_account=acc, actor=request.user, request=request)
                 messages.success(request, "IB activated.")
+            elif action == "reject":
+                reject_ib(ib, reason=request.POST.get("reason", ""), actor=request.user, request=request)
+                messages.success(request, "Application turned down. The applicant sees your reason.")
             elif action == "suspend":
                 ib.status = IBProfile.Status.SUSPENDED
                 ib.save(update_fields=["status"])
@@ -129,6 +160,16 @@ def ib_detail(request, pk):
         "referrals": ib.referrals.select_related("user"), "commissions": ib.commissions.select_related("source_client__user")[:200],
         "payouts": ib.payouts.all()[:50], "pending": ib.pending_total(), "paid": ib.paid_total(),
     })
+
+
+@money_role_required
+def proof_file(request, pk):
+    from clients.models import log
+    from core.uploads import serve_upload
+    from .models import IBProof
+    proof = get_object_or_404(IBProof.objects.select_related("ib__client"), pk=pk)
+    log("ib_proof_viewed", actor=request.user, client=proof.ib.client, request=request, detail=proof.ib.code)
+    return serve_upload(proof.file, proof.original_name)
 
 
 @role_required("Owner")

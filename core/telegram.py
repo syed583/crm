@@ -189,12 +189,17 @@ def _followers() -> dict[int, TelegramLink]:
     return {l.user.client.pk: l for l in links.select_related("user__client")}
 
 
+def _price(value: float) -> str:
+    """Every digit a quote has (1.08543, 98765.43), without float noise or trailing zeros."""
+    return f"{value:.5f}".rstrip("0").rstrip(".")
+
+
 def _position_text(d, account) -> str:
     lots = f"{d.volume_lots:g}"
     if d.entry == 0:
-        return f"Position opened\n{'BUY' if d.action == 0 else 'SELL'} {lots} {d.symbol} at {d.price:g}\nAccount {account.login}"
+        return f"Position opened\n{'BUY' if d.action == 0 else 'SELL'} {lots} {d.symbol} at {_price(d.price)}\nAccount {account.login}"
     result = d.profit + d.swap + d.commission + d.fee
-    return f"Position closed\n{d.symbol} {lots} lot(s) at {d.price:g}\nResult: {result:+,.2f} {account.currency}\nAccount {account.login}"
+    return f"Position closed\n{d.symbol} {lots} lot(s) at {_price(d.price)}\nResult: {result:+,.2f} {account.currency}\nAccount {account.login}"
 
 
 def _figures(state) -> str:

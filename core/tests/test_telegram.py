@@ -169,3 +169,6 @@ class TelegramTests(TestCase):
         self.bots.start("client", 11, f"/start {code}")                             # the same press read twice
         telegram.read_replies("client")
         self.assertEqual(len(self.bots.to("client", 11)), 1)
+
+    def test_prices_keep_their_digits(self):
+        self.assertEqual([telegram._price(v) for v in (1.0854300000000001, 98765.43, 149.1, 3758.0)], ["1.08543", "98765.43", "149.1", "3758"])

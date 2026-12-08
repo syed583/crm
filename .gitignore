@@ -25,3 +25,6 @@ media/
 
 # PrimeXM files downloaded for the LP connection (their material, not ours)
 vendor/
+
+# the shareable test copy: its database, uploads, keys and test login
+testsite/data/

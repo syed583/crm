@@ -1,7 +1,7 @@
 """A copy of the CRM that is safe to let other people try.
 
-Pretend MT5, its own database holding only the account types and branding, nothing read from .env, no Telegram,
-no email and no automatic work. It listens on this machine only; a tunnel is what makes it reachable from outside.
+Pretend MT5, its own database holding only the account types and branding, no email, and nothing read from .env
+except one thing: TELEGRAM_TEST_BOT_TOKEN, a bot kept only for testers (never one of the real bots). It listens on this machine only; a tunnel is what makes it reachable from outside.
 
     .venv\\Scripts\\python testsite\\serve.py
 """
@@ -13,6 +13,7 @@ import re
 import secrets
 import sys
 import threading
+import time
 from pathlib import Path
 from socketserver import ThreadingMixIn
 from wsgiref.simple_server import WSGIServer, make_server
@@ -25,12 +26,37 @@ PORT = 8767
 
 def keep_real_secrets_out() -> None:
     """Every place that reads .env gets nothing, and no inherited setting leaks in."""
+    global read_env_file
     import dotenv
+    read_env_file = dotenv.dotenv_values
     dotenv.load_dotenv = lambda *a, **k: False
     dotenv.dotenv_values = lambda *a, **k: {}
     for name in list(os.environ):
         if re.match(r"(CRM_|MT5_|TP_|TELEGRAM_|PXM_|PRIMEXM_|PAYMENT_|LP\d)", name):
             del os.environ[name]
+
+
+def test_bot_token() -> str:
+    """The testers' bot, read each time so adding it needs no restart. A real bot's token is refused:
+    reading its messages from here would take them away from the real CRM."""
+    values = {k: (v or "").strip() for k, v in read_env_file(PROJECT / ".env").items()}
+    token = values.get("TELEGRAM_TEST_BOT_TOKEN", "")
+    real = {values.get("TELEGRAM_BOT_TOKEN"), values.get("TELEGRAM_CLIENT_BOT_TOKEN")}
+    return "" if token in real else token
+
+
+def send_telegram_alerts() -> None:
+    from django.db import close_old_connections
+
+    from core import telegram
+    while True:
+        try:
+            telegram.tick()
+        except Exception as exc:
+            print("telegram alerts failed:", type(exc).__name__)
+        finally:
+            close_old_connections()
+        time.sleep(10)
 
 
 def configure() -> None:
@@ -54,6 +80,8 @@ def configure() -> None:
     conf.SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     import django
     django.setup()
+    from core import telegram
+    telegram.token = lambda bot="admin": test_bot_token() if bot == "client" else ""      # testers only, no staff bot
 
 
 def first_run() -> None:
@@ -116,6 +144,7 @@ def main() -> None:
     keep_real_secrets_out()
     configure()
     first_run()
+    threading.Thread(target=send_telegram_alerts, daemon=True).start()
     from django.contrib.staticfiles.handlers import StaticFilesHandler
     from django.core.wsgi import get_wsgi_application
     print(f"Test site on http://localhost:{PORT} (pretend MT5). Admin login is in testsite/data/LOGIN.txt")

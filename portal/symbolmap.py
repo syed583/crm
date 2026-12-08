@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from core.parsing import safe_int
 from collections import defaultdict
 
 from django.contrib import messages
@@ -59,7 +60,7 @@ def totals(rows: list[dict]) -> list[tuple[str, int]]:
 def symbol_mapping(request):
     if request.method == "POST":
         if request.POST.get("action") == "remove":
-            SymbolAlias.objects.filter(pk=request.POST.get("id") or 0).delete()
+            SymbolAlias.objects.filter(pk=safe_int(request.POST.get("id"), 0)).delete()
         else:
             symbol, target = request.POST.get("symbol", "").strip()[:40], request.POST.get("instrument", "").strip().upper()[:40]
             if symbol and target:

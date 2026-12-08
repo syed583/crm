@@ -1,5 +1,6 @@
 """Two-factor setup and verification, tenant settings, staff users and roles."""
 
+from core.parsing import safe_int
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
@@ -110,7 +111,7 @@ def staff_users(request):
                 request.session["new_staff_password"] = {"username": username, "password": temp}
                 messages.success(request, f"Staff user {username} created. The temporary password is shown once below.")
         elif action == "roles":
-            u = get_object_or_404(User, pk=request.POST.get("user_id"), is_staff=True)
+            u = get_object_or_404(User, pk=safe_int(request.POST.get("user_id"), 0), is_staff=True)
             wanted = set(request.POST.getlist("roles")) & set(ROLES)
             u.groups.set(Group.objects.filter(name__in=wanted))
             u.is_active = request.POST.get("active") == "on"
@@ -118,7 +119,7 @@ def staff_users(request):
             log("staff_roles_changed", actor=request.user, request=request, detail=f"{u.username}: {', '.join(sorted(wanted))}, active={u.is_active}")
             messages.success(request, f"Roles for {u.username} saved.")
         elif action == "limits":
-            u = get_object_or_404(User, pk=request.POST.get("user_id"), is_staff=True)
+            u = get_object_or_404(User, pk=safe_int(request.POST.get("user_id"), 0), is_staff=True)
             chosen = {key: request.POST.get(f"area_{key}") for key, *_ in AREAS}
             limits = {key: v for key, v in chosen.items() if v in ("view", "none")}
             StaffAccess.objects.update_or_create(user=u, defaults={"limits": limits})
@@ -126,7 +127,7 @@ def staff_users(request):
                 detail=f"{u.username}: " + (", ".join(f"{k}={v}" for k, v in limits.items()) or "no limits")[:200])
             messages.success(request, f"Access for {u.username} saved.")
         elif action == "reset_2fa":
-            u = get_object_or_404(User, pk=request.POST.get("user_id"))
+            u = get_object_or_404(User, pk=safe_int(request.POST.get("user_id"), 0))
             TwoFactor.objects.filter(user=u).delete()
             log("twofactor_reset_by_owner", actor=request.user, request=request, detail=u.username)
             messages.success(request, f"2FA reset for {u.username}; they will set it up again at next login.")

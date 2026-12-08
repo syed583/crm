@@ -1,5 +1,6 @@
 """Leads list and kanban, lead detail, conversion, CSV import, web-form API, tasks, activities, pipeline settings."""
 
+from core.parsing import safe_int
 import json
 
 from django.contrib import messages
@@ -106,7 +107,7 @@ def lead_detail(request, pk):
                 messages.success(request, "Task added.")
                 return redirect("lead_detail", pk=pk)
         elif action == "move":
-            stage = get_object_or_404(Stage, pk=request.POST.get("stage"))
+            stage = get_object_or_404(Stage, pk=safe_int(request.POST.get("stage"), 0))
             try:
                 move_stage(lead, stage, actor=request.user, request=request)
                 messages.success(request, f"Moved to {stage}.")
@@ -137,7 +138,7 @@ def lead_detail(request, pk):
 @require_POST
 def lead_move(request, pk):
     lead = get_object_or_404(Lead, pk=pk)
-    stage = get_object_or_404(Stage, pk=request.POST.get("stage"))
+    stage = get_object_or_404(Stage, pk=safe_int(request.POST.get("stage"), 0))
     try:
         move_stage(lead, stage, actor=request.user, request=request)
     except LeadRuleError as exc:

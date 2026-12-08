@@ -1,3 +1,4 @@
+from core.parsing import safe_int
 from functools import wraps
 
 from django import forms
@@ -127,7 +128,7 @@ def partner(request):
             messages.success(request, "Payout requested. Our team will pay your pending commission into your payout account.")
         return redirect("partner_home")
     if request.method == "POST" and ib is not None and request.POST.get("action") == "payout_account":
-        acc = get_object_or_404(TradingAccount, pk=request.POST.get("account_id"), client=client, kind="live")
+        acc = get_object_or_404(TradingAccount, pk=safe_int(request.POST.get("account_id"), 0), client=client, kind="live")
         ib.payout_account = acc
         ib.save(update_fields=["payout_account"])
         messages.success(request, f"Commissions will be paid into {acc.login}.")
@@ -188,8 +189,8 @@ def ib_detail(request, pk):
         action = request.POST.get("action")
         try:
             if action == "approve":
-                plan = IBPlan.objects.filter(pk=request.POST.get("plan")).first()
-                acc = TradingAccount.objects.filter(pk=request.POST.get("payout_account"), client=ib.client).first()
+                plan = IBPlan.objects.filter(pk=safe_int(request.POST.get("plan"), 0)).first()
+                acc = TradingAccount.objects.filter(pk=safe_int(request.POST.get("payout_account"), 0), client=ib.client).first()
                 approve_ib(ib, plan=plan, payout_account=acc, actor=request.user, request=request)
                 messages.success(request, "IB activated.")
             elif action == "reject":

@@ -7,6 +7,7 @@ Days are the MT5 server's days. Money totals are USD groups only; demo groups ar
 
 from __future__ import annotations
 
+from core.parsing import safe_int
 import calendar
 import csv
 from collections import Counter, defaultdict
@@ -344,7 +345,7 @@ def tally(request):
             lines = read_all()
             messages.info(request, "; ".join(lines) if lines else "No LP terminal is set up in .env.")
         elif request.POST.get("action") == "delete":
-            gone = LPStatement.objects.filter(pk=request.POST.get("id") or 0).first()
+            gone = LPStatement.objects.filter(pk=safe_int(request.POST.get("id"), 0)).first()
             if gone:
                 log("lp_statement_removed", actor=request.user, request=request, detail=str(gone))
                 gone.delete()

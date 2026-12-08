@@ -54,8 +54,8 @@ def contests(request):
     client = request.client
     active = Contest.objects.exclude(status="draft")
     if request.method == "POST":
-        contest = get_object_or_404(Contest, pk=request.POST.get("contest_id"))
-        account = get_object_or_404(TradingAccount, pk=request.POST.get("account_id"), client=client)
+        contest = get_object_or_404(Contest, pk=safe_int(request.POST.get("contest_id"), 0))
+        account = get_object_or_404(TradingAccount, pk=safe_int(request.POST.get("account_id"), 0), client=client)
         try:
             join_contest(contest, client, account, nickname=request.POST.get("nickname", ""), request=request)
             messages.success(request, f"You joined {contest.name} with account {account.login}.")
@@ -88,7 +88,7 @@ def staff_contests(request):
         messages.success(request, "Leaderboards refreshed.")
         return redirect("staff_contests")
     if request.method == "POST" and request.POST.get("action") == "pay":
-        c = get_object_or_404(Contest, pk=request.POST.get("contest_id"))
+        c = get_object_or_404(Contest, pk=safe_int(request.POST.get("contest_id"), 0))
         refresh_contest(c)
         paid = pay_prizes(c, actor=request.user, request=request)
         messages.success(request, f"{c.name}: {len(paid)} prize(s) paid." if paid else f"{c.name}: nothing paid (already paid, no prize amounts or no qualified winner).")
@@ -131,17 +131,17 @@ def strategies(request):
         action = request.POST.get("action")
         try:
             if action == "follow":
-                s = get_object_or_404(Strategy, pk=request.POST.get("strategy_id"), status="active", public=True)
-                acc = get_object_or_404(TradingAccount, pk=request.POST.get("account_id"), client=client)
+                s = get_object_or_404(Strategy, pk=safe_int(request.POST.get("strategy_id"), 0), status="active", public=True)
+                acc = get_object_or_404(TradingAccount, pk=safe_int(request.POST.get("account_id"), 0), client=client)
                 follow(s, client, acc, mode=request.POST.get("mode", "equity"), ratio=_dec(request.POST.get("ratio"), "1"),
                        max_lot=_dec(request.POST.get("max_lot"), "5"), max_drawdown_pct=_dec(request.POST.get("max_drawdown"), "0"), request=request)
                 messages.success(request, f"Account {acc.login} now copies {s.name}.")
             elif action == "unfollow":
-                sub = get_object_or_404(Subscription, pk=request.POST.get("subscription_id"), client=client)
+                sub = get_object_or_404(Subscription, pk=safe_int(request.POST.get("subscription_id"), 0), client=client)
                 unfollow(sub, actor=request.user, request=request)
                 messages.success(request, "Copying stopped. Open positions stay open; close them yourself if you wish.")
             elif action == "create":
-                acc = get_object_or_404(TradingAccount, pk=request.POST.get("account_id"), client=client)
+                acc = get_object_or_404(TradingAccount, pk=safe_int(request.POST.get("account_id"), 0), client=client)
                 create_strategy(client, acc, name=request.POST.get("name", ""), description=request.POST.get("description", ""),
                                 fee_pct=_commission(request.POST.get("fee"), "20"), request=request,
                                 min_follow_equity=_dec(request.POST.get("min_follow_equity"), "100"), max_followers=safe_int(request.POST.get("max_followers"), 0, 0),
@@ -164,12 +164,12 @@ def staff_strategies(request):
     if request.method == "POST":
         action = request.POST.get("action")
         if action in ("approve", "pause"):
-            s = get_object_or_404(Strategy, pk=request.POST.get("strategy_id"))
+            s = get_object_or_404(Strategy, pk=safe_int(request.POST.get("strategy_id"), 0))
             s.status = Strategy.Status.ACTIVE if action == "approve" else Strategy.Status.PAUSED
             s.save(update_fields=["status"])
             messages.success(request, f"{s.name}: {s.get_status_display()}.")
         elif action == "terms":
-            s = get_object_or_404(Strategy, pk=request.POST.get("strategy_id"))
+            s = get_object_or_404(Strategy, pk=safe_int(request.POST.get("strategy_id"), 0))
             try:
                 s.performance_fee_pct = _commission(request.POST.get("fee"), str(s.performance_fee_pct))
             except AccountRuleError as exc:
@@ -210,16 +210,16 @@ def pamm(request):
         action = request.POST.get("action")
         try:
             if action == "invest":
-                fund = get_object_or_404(PammFund, pk=request.POST.get("fund_id"), status="open")
-                acc = get_object_or_404(TradingAccount, pk=request.POST.get("account_id"), client=client)
+                fund = get_object_or_404(PammFund, pk=safe_int(request.POST.get("fund_id"), 0), status="open")
+                acc = get_object_or_404(TradingAccount, pk=safe_int(request.POST.get("account_id"), 0), client=client)
                 inv = invest(fund, client, acc, _dec(request.POST.get("amount")), request=request)
                 messages.success(request, f"Invested {inv.amount} in {fund.name} ({inv.units} units at NAV {inv.nav_in:.4f}).")
             elif action == "redeem":
-                inv = get_object_or_404(PammInvestment, pk=request.POST.get("investment_id"), client=client, status="active")
+                inv = get_object_or_404(PammInvestment, pk=safe_int(request.POST.get("investment_id"), 0), client=client, status="active")
                 inv = redeem(inv, actor=request.user, request=request)
                 messages.success(request, f"Redeemed {inv.redeemed_amount} to account {inv.source_account.login} (fee {inv.redeemed_fee}).")
             elif action == "create":
-                acc = get_object_or_404(TradingAccount, pk=request.POST.get("account_id"), client=client, kind="live")
+                acc = get_object_or_404(TradingAccount, pk=safe_int(request.POST.get("account_id"), 0), client=client, kind="live")
                 if hasattr(acc, "pamm_fund"):
                     raise AccountRuleError("This account already runs a fund.")
                 fund = PammFund.objects.create(manager=client, master_account=acc, name=request.POST.get("name", "")[:60],

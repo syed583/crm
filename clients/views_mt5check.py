@@ -1,5 +1,6 @@
 """Staff tools to match the CRM against the MT5 server: look up a login, list a group, reconcile everything."""
 
+from core.parsing import safe_int
 from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
@@ -54,7 +55,7 @@ def mt5_reconcile(request):
 def mt5_attach(request):
     from core.parsing import safe_int
     login = safe_int(request.POST.get("login"), 0, 0)
-    client = get_object_or_404(Client, pk=request.POST.get("client_id"))
+    client = get_object_or_404(Client, pk=safe_int(request.POST.get("client_id"), 0))
     try:
         from mt5.manager_service import get_manager_service
         with get_manager_service() as svc:

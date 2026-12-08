@@ -1,5 +1,6 @@
 """Staff pages: client list, client detail with KYC review and account opening, KYC queue, document download."""
 
+from core.parsing import safe_int
 from datetime import datetime, timezone as dt_timezone
 
 from django.utils import timezone
@@ -106,7 +107,7 @@ def client_detail(request, pk):
                         messages.success(request, f"Live account {opened.login} was opened automatically. The client sets its password with Reset password.")
                 return redirect("staff_client_detail", pk=pk)
         elif action == "review_document":
-            doc = get_object_or_404(KYCDocument, pk=request.POST.get("doc_id"), client=client)
+            doc = get_object_or_404(KYCDocument, pk=safe_int(request.POST.get("doc_id"), 0), client=client)
             f = DocumentReviewForm(request.POST)
             if f.is_valid():
                 doc.status = f.cleaned_data["status"]
@@ -118,7 +119,7 @@ def client_detail(request, pk):
                 return redirect("staff_client_detail", pk=pk)
         elif action == "scan_document":
             from .ocr import scan_document
-            doc = get_object_or_404(KYCDocument, pk=request.POST.get("doc_id"), client=client)
+            doc = get_object_or_404(KYCDocument, pk=safe_int(request.POST.get("doc_id"), 0), client=client)
             found = scan_document(doc)
             log("kyc_document_scanned", actor=request.user, client=client, request=request, detail=doc.get_doc_type_display())
             if not found:
@@ -148,7 +149,7 @@ def client_detail(request, pk):
             else:
                 demo_form = form
         elif action == "reset_password":
-            account = get_object_or_404(TradingAccount, pk=request.POST.get("account_id"), client=client)
+            account = get_object_or_404(TradingAccount, pk=safe_int(request.POST.get("account_id"), 0), client=client)
             try:
                 new = reset_password(account, actor=request.user, request=request,
                                      investor=request.POST.get("which") == "investor")
@@ -181,7 +182,7 @@ def client_detail(request, pk):
                 messages.error(request, f"Could not reach MT5: {exc}")
             return redirect("staff_client_detail", pk=pk)
         elif action == "refresh":
-            account = get_object_or_404(TradingAccount, pk=request.POST.get("account_id"), client=client)
+            account = get_object_or_404(TradingAccount, pk=safe_int(request.POST.get("account_id"), 0), client=client)
             try:
                 refresh_account(account)
                 messages.success(request, f"Balance for {account.login} refreshed.")

@@ -16,6 +16,9 @@
   <h2>Automatic work</h2>
   <label>Run partner commission, offers, copy fees and competitions every (minutes, 0 = off) <input type="text" name="auto_jobs_minutes" value="{{ vals.auto_jobs_minutes }}"></label>
   {% if vals.jobs_report %}<p class="muted small">Last run:<br>{{ vals.jobs_report|linebreaksbr }}</p>{% else %}<p class="muted small">Has not run yet.</p>{% endif %}
+  <h2>Automatic account</h2>
+  <label>When identity is approved, open a live account of this type <select name="auto_account_mapping"><option value="">No, the client opens it themselves</option>{% for m in auto_types %}<option value="{{ m.pk }}" {% if vals.auto_account_mapping == m.pk|stringformat:"s" %}selected{% endif %}>{{ m.product.name|default:m.group.short_name }}</option>{% endfor %}</select></label>
+  <label>with leverage <select name="auto_account_leverage">{% for l in auto_leverages %}<option value="{{ l.pk }}" {% if vals.auto_account_leverage == l.pk|stringformat:"s" %}selected{% endif %}>1:{{ l.value }}</option>{% endfor %}</select></label>
   <h2>Copy trading</h2>
   <label>Collect copy fees every (days) <input type="text" name="copy_settle_days" value="{{ vals.copy_settle_days }}"></label>
   <h2>Leads</h2>

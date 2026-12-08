@@ -10,7 +10,7 @@ from mt5.importer import import_groups
 from mt5.models import GroupMapping, LeverageOption, MT5Group, ProductTier
 from mt5.tests.test_importer import SAMPLE
 
-from clients.models import AuditLog, Client, TradingAccount
+from clients.models import AuditLog, Client, TradingAccount, Declaration
 from clients.services import AccountRuleError, open_account
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 64
@@ -88,6 +88,8 @@ class ClientFlowTests(TestCase):
         client.refresh_from_db()
         self.assertEqual(client.kyc_status, Client.KYC.PENDING)
         self.assertIsNotNone(client.biometric_consent_at)
+
+        Declaration.objects.create(client=client, occupation="x", source_of_funds="salary", annual_income="under_25k", experience="none", tax_country="India")
 
         # staff reviews
         self.client.logout()

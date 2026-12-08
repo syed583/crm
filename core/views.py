@@ -72,7 +72,7 @@ def twofactor_verify(request):
 
 @role_required(ROLE_OWNER)
 def settings_general(request):
-    keys = ["company_name", "brand_colour", "logo_url", "support_email", "lead_api_key", "kyc_retention_years", "kyc_expiry_alert_days", "webterminal_url", "copy_settle_days", "auto_jobs_minutes"]
+    keys = ["company_name", "brand_colour", "logo_url", "support_email", "lead_api_key", "kyc_retention_years", "kyc_expiry_alert_days", "webterminal_url", "copy_settle_days", "auto_jobs_minutes", "auto_account_mapping", "auto_account_leverage"]
     if request.method == "POST":
         url = request.POST.get("webterminal_url", "").strip()
         if url and not url.lower().startswith("https://"):
@@ -84,7 +84,9 @@ def settings_general(request):
         messages.success(request, "Settings saved.")
         return redirect("settings_general")
     vals = Setting.all_values()
-    return render(request, "core/settings.html", {"vals": vals, "keys": keys})
+    from clients.models import openable_mappings
+    from mt5.models import LeverageOption
+    return render(request, "core/settings.html", {"vals": vals, "keys": keys, "auto_types": openable_mappings("live"), "auto_leverages": LeverageOption.objects.filter(active=True)})
 
 
 @role_required(ROLE_OWNER)

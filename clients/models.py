@@ -16,6 +16,10 @@ from mt5.models import GroupMapping, LeverageOption, MT5Group, ProductTier
 
 
 class Client(models.Model):
+    class Entity(models.TextChoices):
+        INDIVIDUAL = "individual", "Individual"
+        COMPANY = "company", "Company"
+
     class KYC(models.TextChoices):
         NOT_STARTED = "not_started", "Not started"
         PENDING = "pending", "Pending review"
@@ -44,6 +48,9 @@ class Client(models.Model):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     kyc_reject_reason = models.CharField(max_length=255, blank=True)
     biometric_consent_at = models.DateTimeField(null=True, blank=True)
+    entity_type = models.CharField(max_length=10, choices=Entity.choices, default=Entity.INDIVIDUAL)
+    onboarded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                                     help_text="Staff member who made this application for the client")
     terms_accepted_at = models.DateTimeField(null=True, blank=True)
     class RewardTo(models.TextChoices):
         WALLET = "wallet", "My CRM wallet"
@@ -89,6 +96,11 @@ class KYCDocument(models.Model):
         DRIVING_LICENCE = "driving_licence", "Driving licence"
         PROOF_OF_ADDRESS = "proof_of_address", "Proof of address"
         SELFIE = "selfie", "Selfie"
+        CERTIFICATE = "certificate_of_incorporation", "Certificate of incorporation"
+        MEMORANDUM = "memorandum", "Memorandum and articles"
+        SHAREHOLDERS = "shareholder_register", "Register of shareholders"
+        RESOLUTION = "board_resolution", "Board resolution"
+        COMPANY_ADDRESS = "company_address", "Company proof of address"
 
     class Status(models.TextChoices):
         PENDING = "pending", "Pending"
@@ -96,7 +108,7 @@ class KYCDocument(models.Model):
         REJECTED = "rejected", "Rejected"
 
     client = models.ForeignKey(Client, on_delete=models.CASCADE, related_name="documents")
-    doc_type = models.CharField(max_length=20, choices=Type.choices)
+    doc_type = models.CharField(max_length=32, choices=Type.choices)
     # stored under MEDIA_ROOT/kyc/<client id>/ and served only through a staff/owner-checked view
     file = models.FileField(upload_to="kyc/%Y/%m/")
     original_name = models.CharField(max_length=255, blank=True)
@@ -382,3 +394,76 @@ class GatewayPayment(models.Model):
 
     def __str__(self) -> str:
         return self.payment_id
+
+
+class Declaration(models.Model):
+    """What a client declares about themselves (or the company), required before approval."""
+
+    class Funds(models.TextChoices):
+        SALARY = "salary", "Salary"
+        BUSINESS = "business", "Business income"
+        SAVINGS = "savings", "Savings"
+        INVESTMENTS = "investments", "Investments"
+        INHERITANCE = "inheritance", "Inheritance or gift"
+        OTHER = "other", "Other"
+
+    class Income(models.TextChoices):
+        UNDER_25 = "under_25k", "Under USD 25,000"
+        UP_TO_100 = "25k_100k", "USD 25,000 to 100,000"
+        UP_TO_500 = "100k_500k", "USD 100,000 to 500,000"
+        OVER_500 = "over_500k", "Over USD 500,000"
+
+    class Experience(models.TextChoices):
+        NONE = "none", "No experience"
+        LOW = "under_1", "Under 1 year"
+        MID = "1_3", "1 to 3 years"
+        HIGH = "over_3", "Over 3 years"
+
+    client = models.OneToOneField(Client, on_delete=models.CASCADE, related_name="declaration")
+    occupation = models.CharField("Occupation (or the company's business)", max_length=100)
+    source_of_funds = models.CharField("Where the money you trade with comes from", max_length=12, choices=Funds.choices)
+    annual_income = models.CharField("Yearly income", max_length=12, choices=Income.choices)
+    experience = models.CharField("Trading experience", max_length=8, choices=Experience.choices)
+    tax_country = models.CharField("Country where you pay tax", max_length=80)
+    tax_number = models.CharField("Tax number (if you have one)", max_length=40, blank=True)
+    pep = models.BooleanField("I am, or am closely linked to, a person holding public office", default=False)
+    us_person = models.BooleanField("I am a US citizen or US tax resident", default=False)
+    declared_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"Declarations of {self.client}"
+
+
+class CompanyProfile(models.Model):
+    client = models.OneToOneField(Client, on_delete=models.CASCADE, related_name="company")
+    company_name = models.CharField(max_length=160)
+    registration_number = models.CharField(max_length=60)
+    country_of_incorporation = models.CharField(max_length=80)
+    address = models.CharField("Registered address", max_length=255)
+    business = models.CharField("What the company does", max_length=200)
+    website = models.CharField(max_length=120, blank=True)
+
+    def __str__(self) -> str:
+        return self.company_name
+
+
+class CompanyPerson(models.Model):
+    class Role(models.TextChoices):
+        OWNER = "ubo", "Beneficial owner (UBO)"
+        DIRECTOR = "director", "Director"
+        SIGNATORY = "signatory", "Authorised signatory"
+
+    client = models.ForeignKey(Client, on_delete=models.CASCADE, related_name="company_people")
+    role = models.CharField(max_length=10, choices=Role.choices)
+    full_name = models.CharField(max_length=120)
+    date_of_birth = models.DateField(null=True, blank=True)
+    nationality = models.CharField(max_length=80, blank=True)
+    ownership_pct = models.DecimalField("Ownership %", max_digits=5, decimal_places=2, null=True, blank=True)
+    id_document = models.FileField("Identity document", upload_to="kyc/company/%Y/%m/", blank=True)
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["role", "full_name"]
+
+    def __str__(self) -> str:
+        return f"{self.full_name} ({self.get_role_display()})"

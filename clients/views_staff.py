@@ -21,6 +21,7 @@ from .services import AccountRuleError, open_account, refresh_account, reset_pas
 from django.core.exceptions import PermissionDenied
 
 from core.access import allowed, is_blocked, permissions_of, refusal
+from . import onboarding
 from .symbols import symbols_of, symbol_sets
 
 STAFF_ONE_TIME_KEY = "staff_one_time_credentials"
@@ -88,9 +89,21 @@ def client_detail(request, pk):
             review_form = KYCReviewForm(request.POST, prefix="kyc")
             if review_form.is_valid():
                 approve = review_form.cleaned_data["decision"] == "approve"
+                if approve:
+                    lacking = onboarding.missing(client)
+                    if lacking:
+                        messages.error(request, "Not approved yet. Still needed: " + ", ".join(lacking) + ".")
+                        return redirect("staff_client_detail", pk=pk)
+                    if client.onboarded_by_id == request.user.pk and not request.user.is_superuser:
+                        messages.error(request, "You made this application, so a colleague must approve it.")
+                        return redirect("staff_client_detail", pk=pk)
                 review_kyc(client, approve=approve, reviewer=request.user,
                            reason=review_form.cleaned_data.get("reason", ""), request=request)
                 messages.success(request, "KYC approved." if approve else "KYC rejected.")
+                if approve:
+                    opened = onboarding.auto_open_account(client, actor=request.user, request=request)
+                    if opened:
+                        messages.success(request, f"Live account {opened.login} was opened automatically. The client sets its password with Reset password.")
                 return redirect("staff_client_detail", pk=pk)
         elif action == "review_document":
             doc = get_object_or_404(KYCDocument, pk=request.POST.get("doc_id"), client=client)

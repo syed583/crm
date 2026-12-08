@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}New client application{% endblock %}
+{% block content %}
+<div class="card narrow wide"><h1>New client application</h1>
+  <p class="muted">For someone who applies through your team. After this, add their documents and details, then send it for review. A colleague approves it.</p>
+  <form method="post" class="stack">{% csrf_token %}{{ form.non_field_errors }}
+    {% for field in form %}<label>{{ field.label }} {{ field }}{{ field.errors }}</label>{% endfor %}
+    <button class="primary">Create application</button></form></div>
+{% endblock %}

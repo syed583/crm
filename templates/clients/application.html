@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Application{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{% if staff_view %}Application of {{ client }}{% else %}Your application details{% endif %}</h1>
+  <p class="muted">{% if missing %}Still needed: {{ missing|join:", " }}.{% else %}All required details are given.{% endif %} Identity documents are checked on the Verification step.</p></div>
+  <div>{% if staff_view %}<a class="btn" href="{% url 'staff_client_detail' client.pk %}">Client page</a> {% if client.kyc_status != "approved" and client.kyc_status != "pending" %}<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="section" value="submit"><button class="btn primary">Send for review</button></form>{% endif %}{% else %}<a class="btn primary" href="{% url 'client_kyc' %}">Verification</a>{% endif %}</div></div>
+
+{% if client.kyc_status != "approved" %}<form method="post" class="card filters">{% csrf_token %}<input type="hidden" name="section" value="type"><label>This application is for <select name="entity_type"><option value="individual" {% if client.entity_type == "individual" %}selected{% endif %}>a person</option><option value="company" {% if client.entity_type == "company" %}selected{% endif %}>a company</option></select></label><button class="small-btn">Change</button></form>{% endif %}
+
+<form method="post" class="card stack" style="margin-top:12px">{% csrf_token %}<input type="hidden" name="section" value="declaration">
+  <h2>Declarations</h2>{% if declaration %}<p class="muted small">Last confirmed {{ declaration.declared_at|date:"j M Y H:i" }}.</p>{% endif %}
+  <div class="form-grid">{% for field in declaration_form %}<div class="fg {% if field.widget_type == 'checkbox' %}fg-check fg-wide{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>{% endfor %}</div>
+  <button class="primary">Save declarations</button></form>
+
+{% if client.entity_type == "company" %}
+<form method="post" class="card stack" style="margin-top:12px">{% csrf_token %}<input type="hidden" name="section" value="company"><h2>Company</h2>
+  <div class="form-grid">{% for field in company_form %}<div class="fg"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>{% endfor %}</div><button>Save company</button></form>
+<div class="card" style="margin-top:12px"><h2>Owners, directors and signatories</h2>
+  {% if people %}<table class="plain small">{% for p in people %}<tr><td>{{ p.get_role_display }}</td><td>{{ p.full_name }}</td><td>{{ p.nationality }}</td><td>{% if p.ownership_pct is not None %}{{ p.ownership_pct }}%{% endif %}</td><td>{% if p.id_document %}ID attached{% else %}<span class="muted">no ID</span>{% endif %}</td><td>{% if client.kyc_status != "approved" %}<form method="post" class="inline-form" data-confirm="Remove {{ p.full_name }}?">{% csrf_token %}<input type="hidden" name="section" value="remove_person"><input type="hidden" name="person" value="{{ p.pk }}"><button class="small-btn">Remove</button></form>{% endif %}</td></tr>{% endfor %}</table>{% endif %}
+  <form method="post" enctype="multipart/form-data" class="stack">{% csrf_token %}<input type="hidden" name="section" value="person"><h3>Add a person</h3>
+    <div class="form-grid">{% for field in person_form %}<div class="fg"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}</div>{% endfor %}</div><button>Add person</button></form></div>
+{% endif %}
+
+<div class="card" style="margin-top:12px"><h2>Documents</h2>
+  {% if documents %}<table class="plain small">{% for d in documents %}<tr><td>{{ d.get_doc_type_display }}</td><td class="muted">{{ d.uploaded_at|date:"j M Y" }}</td><td>{{ d.get_status_display }}</td><td>{% if staff_view and may_view_documents %}<a href="{% url 'staff_document' d.pk %}" target="_blank" rel="noopener">open</a>{% endif %}</td></tr>{% endfor %}</table>{% else %}<p class="empty">None yet.</p>{% endif %}
+  {% if staff_view or client.entity_type == "company" %}<form method="post" enctype="multipart/form-data" class="filters">{% csrf_token %}<input type="hidden" name="section" value="document"><select name="doc_type">{% for v, label in document_types %}<option value="{{ v }}">{{ label }}</option>{% endfor %}</select><input type="file" name="file" accept="image/jpeg,image/png,application/pdf" required><button class="small-btn">Upload</button></form>{% endif %}</div>
+{% endblock %}

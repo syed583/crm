@@ -7,7 +7,7 @@ from django.contrib.auth.models import Group
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from clients.models import AuditLog, Client
+from clients.models import AuditLog, Client, Declaration
 from clients.services import AccountRuleError, open_account
 from clients.tests import make_owner
 from core.access import allowed, set_blocked_countries
@@ -46,6 +46,7 @@ class AccessTests(TestCase):
         self.assertContains(r, "Your role cannot do this")
         self.amy.refresh_from_db()
         self.assertEqual(self.amy.kyc_status, "pending")
+        Declaration.objects.create(client=self.amy, occupation="x", source_of_funds="salary", annual_income="under_25k", experience="none", tax_country="India")
         self.client.force_login(compliance)
         self.client.post(url, {"action": "review_kyc", "kyc-decision": "approve"})
         self.amy.refresh_from_db()

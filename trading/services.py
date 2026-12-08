@@ -307,7 +307,8 @@ def update_nav(fund: PammFund) -> float:
     return fund.last_nav
 
 
-def invest(fund: PammFund, client: Client, source: TradingAccount, amount: Decimal, *, request=None) -> PammInvestment:
+def invest(fund: PammFund, client: Client, source: TradingAccount, amount: Decimal, *, actor=None, request=None) -> PammInvestment:
+    actor = actor or client.user
     if fund.status != PammFund.Status.OPEN:
         raise AccountRuleError("This fund is not open to investors.")
     if source.client_id != client.pk or source.kind != TradingAccount.Kind.LIVE:
@@ -320,19 +321,28 @@ def invest(fund: PammFund, client: Client, source: TradingAccount, amount: Decim
     inv = PammInvestment(fund=fund, client=client, source_account=source, amount=amount, nav_in=nav)
     try:
         inv.invest_out_tx = staff_post_transaction(source, Transaction.Type.WITHDRAWAL, amount, method="internal",
-                                                   reference=f"PAMM {fund.pk} in", note=f"Investment into {fund.name}", actor=client.user, request=request)
+                                                   reference=f"PAMM {fund.pk} in", note=f"Investment into {fund.name}", actor=actor, request=request)
         inv.invest_in_tx = staff_post_transaction(fund.master_account, Transaction.Type.DEPOSIT, amount, method="internal",
-                                                  reference=f"PAMM {fund.pk} from {source.login}", note=f"Investor {client.pk}", actor=client.user, request=request)
+                                                  reference=f"PAMM {fund.pk} from {source.login}", note=f"Investor {client.pk}", actor=actor, request=request)
     except (ManagerServiceError, AccountRuleError) as exc:
-        inv.status, inv.error = PammInvestment.Status.FAILED, str(exc)[:255]
+        problem = str(exc)
+        if inv.invest_out_tx is not None:      # it left the investor but never reached the fund: give it back
+            try:
+                staff_post_transaction(source, Transaction.Type.DEPOSIT, amount, method="internal", reference=f"PAMM {fund.pk} refund",
+                                       note=f"Investment into {fund.name} failed", actor=actor, request=request)
+                problem += " (your money was returned)"
+            except (ManagerServiceError, AccountRuleError) as again:
+                problem += f" (NOT returned to {source.login}, post it by hand: {again})"
+                log("pamm_refund_failed", actor=actor, client=client, account=source, detail=f"{amount} {again}"[:250])
+        inv.status, inv.error = PammInvestment.Status.FAILED, problem[:255]
         inv.save()
-        raise AccountRuleError(f"Investment failed: {exc}")
+        raise AccountRuleError(f"Investment failed: {problem}")
     inv.units = (amount / Decimal(str(nav))).quantize(Decimal("0.000001"))
     inv.save()
     fund.refresh_from_db(fields=["total_units"])
     fund.total_units = (fund.total_units or Decimal("0")) + inv.units
     fund.save(update_fields=["total_units"])
-    log("pamm_invested", actor=client.user, client=client, account=source, request=request, detail=f"{amount} into {fund.name} at NAV {nav:.4f}")
+    log("pamm_invested", actor=actor, client=client, account=source, request=request, detail=f"{amount} into {fund.name} at NAV {nav:.4f}")
     return inv
 
 

@@ -12,4 +12,5 @@ urlpatterns = [
     path("settings/competitions/", views.contest_settings, name="contest_settings"),
     path("copy-trading/", views.staff_strategies, name="staff_strategies"),
     path("pamm/", views.staff_pamm, name="staff_pamm"),
+    path("pamm/<int:pk>/", views.staff_pamm_fund, name="staff_pamm_fund"),
 ]

@@ -21,6 +21,7 @@ from mt5.instruments import instrument, lot_value, standard_lots, standard_sizes
 from mt5.manager_service import ManagerServiceError, get_manager_service, using_fake_backend
 
 from .models import LPSnapshot, LPStatement
+from .symbolmap import load_overrides
 
 _lock = threading.Lock()      # the MetaTrader5 library holds one connection per process
 NOT_COSTS = {2, 3, 6}         # deal types that move money but are not a trading result: balance, credit, bonus
@@ -116,7 +117,7 @@ def read_account(cfg: dict, standard: dict, *, library=None, is_open=terminal_is
                 for p in positions]
         LPSnapshot.objects.update_or_create(lp_name=cfg["name"], defaults={
             "login": cfg["login"], "balance": money(info.balance), "equity": money(info.equity), "floating": money(info.profit),
-            "positions": held, "read_at": timezone.now(), "error": ""})
+            "positions": held, "symbols": contracts, "read_at": timezone.now(), "error": ""})
     return len(per_day)
 
 
@@ -144,6 +145,7 @@ def read_all(*, library=None, is_open=terminal_is_open) -> list[str]:
             standard = standard_sizes(svc.contract_sizes())
     except ManagerServiceError as exc:
         return [f"not read, MT5 server unavailable: {exc}"]
+    load_overrides()
     out = []
     for cfg in todo:
         follow_rename(cfg)

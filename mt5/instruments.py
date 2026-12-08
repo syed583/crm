@@ -23,8 +23,13 @@ _ALIASES = {"DOGUSD": "DOGEUSD", "DASHUSD": "DSHUSD"}     # the same coin spelt 
 _CRYPTO_I = re.compile(r"USDT?i$")                        # BTCUSDi, DOGEUSDTi
 
 
+OVERRIDES: dict[str, str] = {}      # symbol name -> instrument, as the owner corrected it on Symbol mapping
+
+
 def instrument(symbol: str, today: date | None = None) -> str:
     """EURUSD.b, EURUSD.cnt -> EURUSD; XAUUSD.1kg.b, XAUUSD_10oz.m -> XAUUSD; GC.1kg.G27, GC1ozG27.m, GC_02 -> GCG27."""
+    if symbol in OVERRIDES:
+        return OVERRIDES[symbol]
     name = (symbol[:-1] if _CRYPTO_I.search(symbol) else symbol).upper()
     numbered = _NUMBERED.match(name)
     if numbered:      # month written as a number: the contract expiring in that month, this year or next
@@ -62,3 +67,39 @@ def standard_sizes(contracts: dict[str, float]) -> dict[str, float]:
 def standard_lots(symbol: str, lots: float, contract: float | None, standard: dict[str, float]) -> float:
     usual = standard.get(instrument(symbol))
     return lots * contract / usual if contract and usual else lots
+
+
+CATEGORIES = [("forex", "Forex"), ("gold", "Gold"), ("silver", "Silver"), ("indices", "Indices"), ("energy", "Oil & gas"), ("crypto", "Crypto"), ("other", "Other")]
+_CURRENCIES = set("USD EUR GBP JPY CHF AUD NZD CAD SGD HKD SEK NOK DKK ZAR MXN TRY CNH PLN HUF CZK INR AED SAR THB".split())
+_COINS = set("BTC ETH XRP SOL ADA DOGE DOT LTC BCH XLM UNI AXS DSH BNB AVAX LINK MATIC TRX SHIB".split())
+_MONTH = r"(?:[FGHJKMNQUVXZ]\d{2})?"
+_GOLD = re.compile(r"^(XAU[A-Z]{3}\d*|GC" + _MONTH + r")$")
+_SILVER = re.compile(r"^(XAG[A-Z]{3}|SI" + _MONTH + r")$")
+_ENERGY = re.compile(r"^(XTIUSD|XBRUSD|XNGUSD|WTI|BRENT|USOIL|UKOIL|CL" + _MONTH + r"|NG" + _MONTH + r")$")
+_INDEX = re.compile(r"^(US30|US500|US100|NAS100|NASUSD|SPX500|S&P500|DAX40|GER40|UK100|100GBP|JPN225|225JPN|HK50|AUS200|FRA40|EU50|AEX25|NQ" + _MONTH
+                    + r"|ES" + _MONTH + r"|YM" + _MONTH + r"|G?NIFTY\w*)$")
+
+
+def category(symbol: str) -> str:
+    """The family a symbol belongs to, for rebate rates."""
+    key = instrument(symbol)
+    if _GOLD.match(key):
+        return "gold"
+    if _SILVER.match(key):
+        return "silver"
+    if _ENERGY.match(key):
+        return "energy"
+    if _INDEX.match(key):
+        return "indices"
+    if len(key) == 6 and key[:3] in _CURRENCIES and key[3:] in _CURRENCIES:
+        return "forex"
+    if key.endswith("USD") and key[:-3] in _COINS:
+        return "crypto"
+    return "other"
+
+
+def rebate_lots(symbol: str, lots: float, contract: float | None, standard: dict[str, float]) -> float:
+    """Lots a rebate is paid on: forex and metals are counted in standard lots, so cent and mini contracts earn less."""
+    if category(symbol) in ("forex", "gold", "silver"):
+        return standard_lots(symbol, lots, contract, standard)
+    return lots / 100 if symbol.lower().endswith(".cnt") else lots

@@ -2,7 +2,7 @@
 {% block title %}IB partners{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>IB partners</h1><p class="muted">Commissions come from MT5 closed trades (per lot) and approved deposits (share). Run the job here or schedule <code>python manage.py run_ib_commissions</code> daily.</p></div>
-<div>{% if is_owner %}<a class="btn" href="{% url 'ib_plans' %}">Plans</a><a class="btn" href="{% url 'ib_spreads' %}">Spread options</a>{% endif %}
+<div>{% if is_owner %}<a class="btn primary" href="{% url 'ib_rebates' %}">Rebate rates</a><a class="btn" href="{% url 'ib_plans' %}">Plans</a><a class="btn" href="{% url 'ib_spreads' %}">Spread options</a>{% endif %}
 <form method="post" class="inline-form" data-confirm="Scan MT5 deal history and record commissions now?">{% csrf_token %}<input type="hidden" name="action" value="run"><input type="text" name="days" value="2" size="2" title="days of history"> <label class="small"><input type="checkbox" name="payout" checked> pay out</label> <button class="primary">Run commissions</button></form></div></div>
 <div class="card" style="margin-bottom:12px"><h2>Partner links to give out</h2><p class="small">Become a partner: <code>{{ request.scheme }}://{{ request.get_host }}{% url 'partner_join' %}</code><br>Partner log in: <code>{{ request.scheme }}://{{ request.get_host }}{% url 'partner_login' %}</code></p></div>
 <div class="table-wrap"><table class="grid"><thead><tr><th>Code</th><th>Client</th><th>Status</th><th>Plan</th><th>Payout account</th><th class="r">Referrals</th><th class="r">Pending</th><th class="r">Paid</th><th>Requested</th></tr></thead>

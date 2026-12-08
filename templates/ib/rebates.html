@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}IB rebate{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>IB rebate</h1><p class="muted">USD your partner earns for each lot their clients close. An empty box means "Everything else" is used. Paid automatically into the partner's wallet or MT5 account.</p></div>
+<div><a class="btn" href="{% url 'staff_ibs' %}">IB partners</a> <a class="btn" href="{% url 'ib_plans' %}">More options (levels, CPA, single symbols)</a></div></div>
+<form method="post" class="card">{% csrf_token %}
+  <div class="table-wrap"><table class="grid"><thead><tr><th>Plan</th>{% for key, label in families %}<th>{{ label }}</th>{% endfor %}<th>Everything else</th><th class="r">Partners</th></tr></thead>
+  {% for r in rows %}<tr><td><strong>{{ r.plan.name }}</strong>{% for s in r.symbols %}<div class="muted small">{{ s.symbol_mask }}: {{ s.per_lot }}</div>{% endfor %}</td>
+    {% for key, value in r.cells %}<td><input type="text" inputmode="decimal" name="{{ key }}_{{ r.plan.pk }}" value="{{ value|default_if_none:'' }}" size="5" aria-label="{{ key }} rate"></td>{% endfor %}
+    <td><input type="text" inputmode="decimal" name="other_{{ r.plan.pk }}" value="{{ r.plan.per_lot }}" size="5" aria-label="Everything else rate"></td><td class="r">{{ r.partners }}</td></tr>
+  {% empty %}<tr><td colspan="9" class="empty-row">No plan yet. Add one below.</td></tr>{% endfor %}</table></div>
+  <h3>Add a plan</h3>
+  <div class="two"><label>Name <input type="text" name="new_name" maxlength="60" placeholder="e.g. Gold partner"></label><label>USD per lot <input type="text" inputmode="decimal" name="new_rate" placeholder="e.g. 5"></label></div>
+  <button class="primary">Save</button>
+</form>
+<div class="card" style="margin-top:12px"><h2>How it works</h2><ol class="steps"><li>Make a plan and its rates here.</li><li>Approve a partner on <b>IB partners</b> and give them the plan.</li><li>Their clients join through the partner's link and trade.</li><li>The CRM counts each closed trade once and pays the rebate by itself.</li></ol><p class="muted small">Forex and metals are counted in standard lots, so a cent or mini contract earns its small share.</p></div>
+{% endblock %}

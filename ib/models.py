@@ -40,7 +40,15 @@ class IBPlanRate(models.Model):
     def __str__(self) -> str:
         return f"{self.plan.name}: {self.symbol_mask} = {self.per_lot}/lot"
 
+    @property
+    def label(self) -> str:
+        from mt5.instruments import CATEGORIES
+        return dict(CATEGORIES).get(self.symbol_mask[1:], self.symbol_mask) if self.symbol_mask.startswith("@") else self.symbol_mask
+
     def matches(self, symbol: str) -> bool:
+        if self.symbol_mask.startswith("@"):                      # a whole family: @gold, @forex ...
+            from mt5.instruments import category
+            return category(symbol or "") == self.symbol_mask[1:]
         m, s = self.symbol_mask.upper(), (symbol or "").upper()
         if m.startswith("*") and m.endswith("*"):
             return m.strip("*") in s
@@ -117,7 +125,8 @@ class IBProfile(models.Model):
     def rate_for(self, symbol: str) -> Decimal:
         if self.plan is None:
             return Decimal("0")
-        for r in self.plan.rates.all():
+        # an exact symbol beats a mask, which beats a family
+        for r in sorted(self.plan.rates.all(), key=lambda r: (r.symbol_mask.startswith("@"), "*" in r.symbol_mask)):
             if r.matches(symbol):
                 return r.per_lot
         return self.plan.per_lot

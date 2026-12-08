@@ -1,23 +1,27 @@
 {% extends "base.html" %}
+{% load humanize %}
 {% block title %}PAMM{% endblock %}
 {% block content %}
 <h1>PAMM funds</h1>
-<p class="muted">Invest money with a fund manager. Your money moves into the fund's account and you receive units at the current value per unit. Redeem any time: you get your units' current value, minus the manager's fee on profit.</p>
-<div class="card"><h2>Open funds</h2>
-  {% if funds %}<table class="grid"><thead><tr><th>Fund</th><th>Manager</th><th class="r">Fund equity</th><th class="r">Value per unit</th><th class="r">Fee</th><th class="r">Minimum</th><th>Invest</th></tr></thead>
-  {% for f in funds %}<tr><td><strong>{{ f.name }}</strong><br><span class="muted small">{{ f.description|truncatechars:120 }}</span>{% if f.lockin_days or f.terms %}<br><span class="muted small">{% if f.lockin_days %}Locked for {{ f.lockin_days }} days. {% endif %}{{ f.terms }}</span>{% endif %}</td><td>{{ f.manager.user.first_name }}</td><td class="r">{{ f.last_equity|floatformat:2 }}</td><td class="r">{{ f.last_nav|floatformat:4 }}</td><td class="r">{{ f.performance_fee_pct }}%{% if f.management_fee_pct > 0 %}<br><span class="muted small">+ {{ f.management_fee_pct }}%/yr</span>{% endif %}</td><td class="r">{{ f.min_investment }}</td>
-    <td><form method="post" class="filters">{% csrf_token %}<input type="hidden" name="action" value="invest"><input type="hidden" name="fund_id" value="{{ f.pk }}"><select name="account_id">{% for a in accounts %}<option value="{{ a.pk }}">{{ a.login }}</option>{% endfor %}</select><input type="text" name="amount" placeholder="USD" size="7"><button class="primary small-btn">Invest</button></form></td></tr>{% endfor %}</table>
-  {% else %}<div class="empty-state"><div class="e-ico">&#128188;</div><h3>No open funds</h3><p>Funds that are open to investors will be listed here with their value per unit and fee. You can apply to run a fund below.</p></div>{% endif %}</div>
-<div class="cols" style="margin-top:12px">
-  <div class="card"><h2>Your investments</h2>{% if my_investments %}<table class="plain small">{% for i in my_investments %}<tr><td>{{ i.fund.name }}</td><td class="r">{{ i.amount }}</td><td>{{ i.units }} units @ {{ i.nav_in|floatformat:4 }}</td><td>{{ i.get_status_display }}{% if i.redeemed_amount %} ({{ i.redeemed_amount }}){% endif %}</td><td>{% if i.status == 'active' %}<form method="post" class="inline-form" data-confirm="Redeem this investment now?">{% csrf_token %}<input type="hidden" name="action" value="redeem"><input type="hidden" name="investment_id" value="{{ i.pk }}"><button class="small-btn">Redeem</button></form>{% endif %}</td></tr>{% endfor %}</table>{% else %}<p class="empty">No investments yet.</p>{% endif %}</div>
-  <div class="card"><h2>Run a fund</h2>
-    {% if my_funds %}<table class="plain small">{% for f in my_funds %}<tr><td>{{ f.name }} ({{ f.master_account.login }})</td><td>{{ f.get_status_display }}</td><td>{{ f.total_units }} units</td></tr>{% endfor %}</table>{% endif %}
-    <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="create">
-      <label>Master account <select name="account_id">{% for a in accounts %}<option value="{{ a.pk }}">{{ a.login }}</option>{% endfor %}</select></label>
-      <label>Name <input type="text" name="name" required maxlength="60"></label><label>Description <textarea name="description" rows="2"></textarea></label>
-      <div class="two"><label>Performance fee % <input type="text" name="fee" value="20"></label><label>Minimum investment <input type="text" name="min_investment" value="100"></label></div>
-      <div class="two"><label>Management fee % per year <input type="text" name="mgmt_fee" value="0"></label><label>Lock-in days <input type="text" name="lockin_days" value="0"></label></div>
-      <label>Terms for investors (optional) <input type="text" name="terms" maxlength="500"></label>
-      <button>Submit for approval</button></form></div>
-</div>
+<p class="muted">Put money with a fund manager who trades for everyone in the fund. You share the profit and the loss by how much you put in. Trading can lose money.</p>
+{% if mine %}<div class="card"><h2>My investments</h2><div class="table-wrap"><table class="grid"><thead><tr><th>Fund</th><th class="r">I put in</th><th class="r">Worth now</th><th class="r">Profit / loss</th><th></th></tr></thead>
+{% for x in mine %}<tr><td>{{ x.i.fund.name }}<div class="muted small">from {{ x.i.source_account.login }}</div></td><td class="r">{{ x.i.amount }}</td><td class="r">{{ x.value|default_if_none:"-" }}</td><td class="r {% if x.profit < 0 %}bad{% else %}ok{% endif %}">{{ x.profit|default_if_none:"-" }}</td>
+<td>{% if x.i.status == 'active' %}{% if x.locked_until %}<span class="muted small">locked until {{ x.locked_until|date:"j M Y" }}</span>{% else %}<form method="post" class="inline-form" data-confirm="Take your money out of {{ x.i.fund.name }} now? You get today's value, less the manager's fee on any profit.">{% csrf_token %}<input type="hidden" name="action" value="redeem"><input type="hidden" name="investment_id" value="{{ x.i.pk }}"><button class="small-btn">Take money out</button></form>{% endif %}{% else %}<span class="tag">{{ x.i.get_status_display }}</span>{% endif %}</td></tr>{% endfor %}</table></div></div>{% endif %}
+<h2 style="margin-top:16px">Funds you can join</h2>
+{% for x in funds %}<div class="card" style="margin-bottom:12px"><h2>{{ x.fund.name }}</h2>
+  {% if x.fund.description %}<p class="muted">{{ x.fund.description }}</p>{% endif %}
+  <div class="kpi-row"><div class="kpi"><div><div class="num {% if x.change < 0 %}bad{% else %}ok{% endif %}">{{ x.change|floatformat:2 }}%</div><div class="lbl">Result since start</div></div></div>
+    <div class="kpi"><div><div class="num">{{ x.fund.performance_fee_pct|floatformat }}%</div><div class="lbl">Manager's share of profit</div></div></div>
+    <div class="kpi"><div><div class="num">{{ x.fund.min_investment|floatformat|intcomma }}</div><div class="lbl">Smallest investment</div></div></div></div>
+  <p class="muted small">{% if x.fund.management_fee_pct > 0 %}Yearly management fee {{ x.fund.management_fee_pct }}%. {% endif %}{% if x.fund.lockin_days %}Money stays at least {{ x.fund.lockin_days }} days. {% endif %}{{ x.fund.terms }}</p>
+  {% if accounts %}<form method="post" class="filters" data-confirm="Invest in {{ x.fund.name }}? The money moves out of your account into the fund.">{% csrf_token %}<input type="hidden" name="action" value="invest"><input type="hidden" name="fund_id" value="{{ x.fund.pk }}"><label class="small">From account <select name="account_id">{% for a in accounts %}<option value="{{ a.pk }}">{{ a.login }}</option>{% endfor %}</select></label><label class="small">Amount <input type="text" inputmode="decimal" name="amount" required size="9"></label><button class="primary">Invest</button></form>
+  {% else %}<p class="muted">Open a live account and add money to invest.</p>{% endif %}</div>
+{% empty %}<div class="card"><p class="empty">No fund is open right now.</p></div>{% endfor %}
+<details class="card" style="margin-top:12px"><summary>Want to manage a fund yourself?</summary>
+  {% if my_funds %}<table class="plain small">{% for f in my_funds %}<tr><td>{{ f.name }} ({{ f.master_account.login }})</td><td>{{ f.get_status_display }}</td></tr>{% endfor %}</table>{% endif %}
+  <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="create">
+    <label>The account you will trade <select name="account_id">{% for a in accounts %}<option value="{{ a.pk }}">{{ a.login }}</option>{% endfor %}</select></label>
+    <label>Fund name <input type="text" name="name" required maxlength="60"></label><label>Description <textarea name="description" rows="2"></textarea></label>
+    <div class="two"><label>Your share of profit % <input type="text" name="fee" value="20"></label><label>Smallest investment <input type="text" name="min_investment" value="100"></label></div>
+    <button>Send for approval</button></form></details>
 {% endblock %}

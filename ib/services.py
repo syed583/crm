@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from clients.models import Client, TradingAccount, Transaction, log
 from clients.services import AccountRuleError, staff_post_transaction
+from mt5.instruments import rebate_lots, standard_sizes
 from mt5.manager_service import ManagerServiceError, get_manager_service
 
 from .models import IBCommission, IBPayout, IBPlan, IBProfile, IBProof, IBSpreadOption
@@ -179,6 +180,8 @@ def scan_lot_commissions(days: int = 2) -> dict:
     spreads = {o.group_id: o for o in IBSpreadOption.objects.filter(usd_per_lot__gt=0)}
     try:
         with get_manager_service() as svc:
+            contracts = svc.contract_sizes() if ibs else {}
+            standard = standard_sizes(contracts)
             for ib in ibs:
                 out["ibs"] += 1
                 accounts = TradingAccount.objects.filter(client__referred_by=ib, kind=TradingAccount.Kind.LIVE, backend=svc.backend)
@@ -192,7 +195,7 @@ def scan_lot_commissions(days: int = 2) -> dict:
                         ref = f"deal:{d.ticket}"
                         if IBCommission.objects.filter(reference=ref).exists():
                             continue
-                        lots = Decimal(str(round(d.volume_lots, 4)))
+                        lots = Decimal(str(round(rebate_lots(d.symbol, d.volume_lots, contracts.get(d.symbol), standard), 4)))
                         amount = (lots * ib.rate_for(d.symbol)).quantize(Decimal("0.01"))
                         if amount <= 0:
                             continue

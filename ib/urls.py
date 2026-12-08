@@ -12,5 +12,6 @@ urlpatterns = [
     path("ib/<int:pk>/", views.ib_detail, name="staff_ib_detail"),
     path("ib/proof/<int:pk>/", views.proof_file, name="staff_ib_proof"),
     path("settings/ib-plans/", views.plans_settings, name="ib_plans"),
+    path("settings/ib-rebates/", views.rebates, name="ib_rebates"),
     path("settings/ib-spreads/", views.spreads_settings, name="ib_spreads"),
 ]

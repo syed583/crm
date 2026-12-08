@@ -33,6 +33,7 @@ class LPSnapshot(models.Model):
     equity = models.DecimalField(max_digits=16, decimal_places=2, default=0)
     floating = models.DecimalField(max_digits=16, decimal_places=2, default=0)
     positions = models.JSONField(default=list, blank=True)
+    symbols = models.JSONField(default=dict, blank=True)      # {name at this LP: lot size}, as traded or held
     read_at = models.DateTimeField(null=True, blank=True)
     error = models.CharField(max_length=200, blank=True)
 
@@ -41,3 +42,16 @@ class LPSnapshot(models.Model):
 
     def __str__(self) -> str:
         return self.lp_name
+
+
+class SymbolAlias(models.Model):
+    """The owner's correction: this symbol name is that instrument."""
+
+    symbol = models.CharField(max_length=40, unique=True)
+    instrument = models.CharField(max_length=40)
+
+    class Meta:
+        ordering = ["symbol"]
+
+    def __str__(self) -> str:
+        return f"{self.symbol} = {self.instrument}"

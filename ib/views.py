@@ -13,6 +13,7 @@ from clients.forms import RegisterForm
 from clients.models import TradingAccount, log
 from clients.services import AccountRuleError
 from core.auth_forms import LoginForm
+from mt5.instruments import CATEGORIES
 from core.decorators import money_role_required, role_required
 
 from .models import IBCommission, IBPlan, IBPlanRate, IBProfile, IBSpreadOption
@@ -287,3 +288,53 @@ def plans_settings(request):
         fs = PlanFormSet(queryset=IBPlan.objects.all(), prefix="plans")
     return render(request, "ib/plans.html", {"formset": fs, "rates": rates_fs, "title": "IB commission plans",
                   "help_text": "Per lot: USD per closed standard lot traded by referred clients (from MT5 deal history). Deposit share: % of each approved deposit. Auto payout pays into the IB's MT5 account when the commission job runs (python manage.py run_ib_commissions, or the Run button on the IB page)."})
+
+
+@role_required("Owner")
+def rebates(request):
+    """One grid: what each plan pays per lot for each family of symbols."""
+    from decimal import Decimal, InvalidOperation
+
+    def money(value):
+        try:
+            number = Decimal(str(value).strip()).quantize(Decimal("0.01"))
+        except (InvalidOperation, ValueError):
+            return None
+        return number if number.is_finite() and 0 <= number <= 10000 else None
+
+    families = [c for c in CATEGORIES if c[0] != "other"]
+    if request.method == "POST":
+        name = request.POST.get("new_name", "").strip()[:60]
+        if name and not IBPlan.objects.filter(name__iexact=name).exists():
+            IBPlan.objects.create(name=name, per_lot=money(request.POST.get("new_rate")) or Decimal("0"))
+        bad = 0
+        for plan in IBPlan.objects.all():
+            if f"other_{plan.pk}" not in request.POST:
+                continue
+            other = money(request.POST.get(f"other_{plan.pk}") or "0")
+            if other is None:
+                bad += 1
+            else:
+                plan.per_lot = other
+                plan.save(update_fields=["per_lot"])
+            for key, _ in families:
+                text = request.POST.get(f"{key}_{plan.pk}", "").strip()
+                mine = IBPlanRate.objects.filter(plan=plan, symbol_mask="@" + key)
+                if not text:
+                    mine.delete()                       # empty = use "Everything else"
+                elif money(text) is None:
+                    bad += 1
+                elif mine.exists():
+                    mine.update(per_lot=money(text))
+                else:
+                    IBPlanRate.objects.create(plan=plan, symbol_mask="@" + key, per_lot=money(text))
+        log("settings_changed", actor=request.user, request=request, detail="IB rebate rates")
+        messages.error(request, f"{bad} value(s) were not numbers and were left as they were.") if bad else messages.success(request, "Rebate rates saved.")
+        return redirect("ib_rebates")
+    rows = []
+    for plan in IBPlan.objects.filter(active=True).prefetch_related("rates"):
+        by = {r.symbol_mask: r.per_lot for r in plan.rates.all()}
+        rows.append({"plan": plan, "cells": [(key, by.get("@" + key)) for key, _ in families],
+                     "symbols": [r for r in plan.rates.all() if not r.symbol_mask.startswith("@")],
+                     "partners": IBProfile.objects.filter(plan=plan, status="active").count()})
+    return render(request, "ib/rebates.html", {"rows": rows, "families": families})

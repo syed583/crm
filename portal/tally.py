@@ -28,6 +28,7 @@ from mt5.models import GroupMapping, MT5Group
 from . import bridge, per_lp
 from .lp import read_all
 from .models import LPSnapshot, LPStatement
+from .symbolmap import load_overrides
 
 BS = chr(92)
 MAX_DAYS = 93
@@ -50,6 +51,7 @@ def _row():
 def compute(start: date | None, end: date | None) -> dict:
     out = {"error": "", "start": start, "end": end, "totals": _row(), "symbols": [], "groups": [], "coverage": [], "open": [],
            "checks": [], "gateways": [], "other_ccy": [], "statements": [], "lp": {}, "lp_accounts": [], "providers": [], "bridge_error": "", "per_lp": []}
+    load_overrides()
     mappings = {m.group.name: m for m in GroupMapping.objects.select_related("group")}
     currency = {g.name: (g.currency or "USD").upper() for g in MT5Group.objects.all()}
     try:

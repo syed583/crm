@@ -54,11 +54,11 @@ class PammTermsTests(TestCase):
 
     def test_staff_can_edit_terms(self):
         self.client.force_login(self.staff)
-        r = self.client.post(reverse("staff_pamm"), {"fund_id": self.fund.pk, "action": "terms", "fee": "25", "mgmt_fee": "2", "min_investment": "250",
+        r = self.client.post(reverse("staff_pamm_fund", args=[self.fund.pk]), {"action": "terms", "fee": "25", "mgmt_fee": "2", "min_investment": "250",
                                                      "max_fund_equity": "0", "lockin_days": "7", "terms": "Monthly statements"}, follow=True)
-        self.assertContains(r, "terms saved")
+        self.assertContains(r, "Terms saved")
         self.fund.refresh_from_db()
         self.assertEqual((self.fund.performance_fee_pct, self.fund.management_fee_pct, self.fund.min_investment, self.fund.lockin_days, self.fund.terms),
                          (Decimal("25"), Decimal("2"), Decimal("250"), 7, "Monthly statements"))
         self.client.force_login(self.inv.user)
-        self.assertContains(self.client.get(reverse("client_pamm")), "Locked for 7 days")
+        self.assertContains(self.client.get(reverse("client_pamm")), "Money stays at least 7 days")

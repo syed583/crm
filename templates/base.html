@@ -21,7 +21,8 @@
     <a href="{% url 'reports' %}" class="{% if n == 'reports' or n == 'volume_by_book' or n == 'client_accounts' %}active{% endif %}"><i class="ic ic-chart"></i>Reports</a>
     {% if can_money %}<a href="{% url 'live_pnl' %}" class="{% if n == 'live_pnl' %}active{% endif %}"><i class="ic ic-pulse"></i>Live P/L</a>
     <a href="{% url 'books_live' %}" class="{% if n == 'books_live' or n == 'summary' or n == 'book_check' %}active{% endif %}"><i class="ic ic-book"></i>Books &amp; LP</a>
-    <a href="{% url 'lp_tally' %}" class="{% if n == 'lp_tally' %}active{% endif %}"><i class="ic ic-chart"></i>LP tally</a>{% endif %}
+    <a href="{% url 'lp_tally' %}" class="{% if n == 'lp_tally' %}active{% endif %}"><i class="ic ic-chart"></i>LP tally</a>
+    <a href="{% url 'symbol_mapping' %}" class="{% if n == 'symbol_mapping' %}active{% endif %}"><i class="ic ic-layers"></i>Symbol mapping</a>{% endif %}
     <div class="nav-group">Sales</div>
     <a href="{% url 'leads' %}" class="{% if n == 'leads' or n == 'kanban' or n == 'lead_detail' or n == 'lead_new' or n == 'lead_import' %}active{% endif %}"><i class="ic ic-funnel"></i>Leads &amp; pipeline</a>
     <a href="{% url 'tasks' %}" class="{% if n == 'tasks' %}active{% endif %}"><i class="ic ic-check"></i>Tasks</a>
@@ -35,7 +36,7 @@
     <div class="nav-group">Products</div>
     {% if can_money %}<a href="{% url 'staff_ibs' %}" class="{% if n == 'staff_ibs' or n == 'staff_ib_detail' %}active{% endif %}"><i class="ic ic-share"></i>IB partners</a>
     <a href="{% url 'staff_strategies' %}" class="{% if n == 'staff_strategies' %}active{% endif %}"><i class="ic ic-copy"></i>Copy trading</a>
-    <a href="{% url 'staff_pamm' %}" class="{% if n == 'staff_pamm' %}active{% endif %}"><i class="ic ic-pie"></i>PAMM</a>
+    <a href="{% url 'staff_pamm' %}" class="{% if n == 'staff_pamm' or n == 'staff_pamm_fund' %}active{% endif %}"><i class="ic ic-pie"></i>PAMM</a>
     <a href="{% url 'offer_awards' %}" class="{% if n == 'offer_awards' %}active{% endif %}"><i class="ic ic-gift"></i>Bonuses</a>{% endif %}
     <a href="{% url 'staff_contests' %}" class="{% if n == 'staff_contests' or n == 'staff_leaderboard' %}active{% endif %}"><i class="ic ic-trophy"></i>Competitions</a>
     <div class="nav-group">MT5</div>

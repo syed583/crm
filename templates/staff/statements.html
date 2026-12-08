@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Email statements{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Email statements</h1><p class="muted">Each client gets their own real accounts only: balances, closed trades, money in and out, credit and bonus, and open positions. Days are MT5 server days. Clients can switch them off in their profile.</p></div></div>
+{% if not email_ready %}<div class="msg">Email is not set up yet, so nothing is sent. Add the <code>CRM_SMTP_</code> lines in <code>.env</code> and restart the CRM.</div>{% endif %}
+<div class="cols">
+  <form method="post" class="card stack">{% csrf_token %}<input type="hidden" name="action" value="save">
+    <h2>What to send</h2>
+    {% for kind, on in kinds %}<label class="check"><input type="checkbox" name="{{ kind }}" {% if on %}checked{% endif %}> {{ kind|title }} statement{% if kind == "daily" %} <span class="muted small">(skipped on a day with no trades or open positions)</span>{% elif kind == "weekly" %} <span class="muted small">(Monday, for the week before)</span>{% else %} <span class="muted small">(1st of the month, for the month before)</span>{% endif %}</label>{% endfor %}
+    <label>Send after this hour, MT5 server time (0 to 23) <input type="number" name="hour" min="0" max="23" value="{{ hour }}"></label>
+    <button class="primary">Save</button></form>
+  <form method="post" class="card stack">{% csrf_token %}
+    <h2>See one before sending</h2>
+    <label>Client <select name="client">{% for c in clients %}<option value="{{ c.pk }}">{{ c }}</option>{% endfor %}</select></label>
+    <label>Report <select name="kind"><option value="daily">Daily</option><option value="weekly" selected>Weekly</option><option value="monthly">Monthly</option></select></label>
+    <button name="action" value="preview" formtarget="_blank">Preview</button>
+    <button name="action" value="test">Email a sample to me</button></form>
+</div>
+<div class="card" style="margin-top:12px"><h2>Recently sent</h2>{% if recent %}<table class="plain small">{% for r in recent %}<tr><td class="muted">{{ r.at|date:"j M H:i" }}</td><td>{{ r.client }}</td><td>{{ r.kind|title }}</td><td>from {{ r.start|date:"j M Y" }}</td></tr>{% endfor %}</table>{% else %}<p class="empty">None yet.</p>{% endif %}</div>
+{% endblock %}

@@ -293,7 +293,7 @@ def profile(request):
         client.national_currency = (request.POST.get("national_currency") or client.national_currency)[:3].upper()
         pc = request.POST.get("preferred_channel", "")
         client.preferred_channel = pc if pc in ("", "call", "email", "whatsapp") else client.preferred_channel
-        for flag in ("consent_email", "consent_whatsapp", "consent_call"):
+        for flag in ("consent_email", "consent_whatsapp", "consent_call", "statement_daily", "statement_weekly", "statement_monthly"):
             setattr(client, flag, request.POST.get(flag) == "on")
         client.save()
         log("profile_updated", actor=request.user, client=client, request=request)

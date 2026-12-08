@@ -49,6 +49,9 @@ class Client(models.Model):
         WALLET = "wallet", "My CRM wallet"
         MT5 = "mt5", "Straight to my MT5 account"
 
+    statement_daily = models.BooleanField(default=True)     # emailed account statements the client wants
+    statement_weekly = models.BooleanField(default=True)
+    statement_monthly = models.BooleanField(default=True)
     reward_to = models.CharField(max_length=6, choices=RewardTo.choices, default=RewardTo.WALLET, help_text="Where bonuses, prizes and partner earnings are paid")
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -311,3 +314,20 @@ class WalletEntry(models.Model):
 
     def __str__(self) -> str:
         return f"{self.client}: {self.amount} {self.kind}"
+
+
+class StatementLog(models.Model):
+    """One statement per client and period, so it is never emailed twice."""
+
+    client = models.ForeignKey(Client, on_delete=models.CASCADE, related_name="statements")
+    kind = models.CharField(max_length=8)          # daily / weekly / monthly
+    start = models.DateField()
+    sent = models.BooleanField(default=True)       # False = nothing happened that day, so none was needed
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-at"]
+        unique_together = [("client", "kind", "start")]
+
+    def __str__(self) -> str:
+        return f"{self.kind} {self.start} {self.client}"

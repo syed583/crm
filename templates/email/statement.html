@@ -1,0 +1,28 @@
+<!doctype html>
+<html><body style="margin:0;background:#f4f6fb;font-family:Arial,Helvetica,sans-serif;color:#17233c">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:20px 10px">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:10px">
+<tr><td style="background:#0f1b33;color:#ffffff;padding:18px 22px;border-radius:10px 10px 0 0"><b style="font-size:18px">{{ company }}</b><br><span style="font-size:13px">{{ kind|title }} statement &middot; {{ period }}</span></td></tr>
+<tr><td style="padding:18px 22px">
+<p style="margin:0 0 14px">Hello {{ client.user.first_name|default:"there" }},</p>
+{% for a in accounts %}
+<h3 style="margin:18px 0 8px;font-size:15px">Account {{ a.login }}</h3>
+<table width="100%" cellpadding="6" cellspacing="0" style="font-size:13px;border-collapse:collapse">
+<tr><td style="border-bottom:1px solid #e6eaf2">Balance at the start</td><td align="right" style="border-bottom:1px solid #e6eaf2">{{ a.opening|floatformat:"2g" }} {{ a.currency }}</td></tr>
+<tr><td style="border-bottom:1px solid #e6eaf2">Trading result</td><td align="right" style="border-bottom:1px solid #e6eaf2;color:{% if a.result < 0 %}#c0392b{% else %}#1d7a46{% endif %}">{{ a.result|floatformat:"2g" }}</td></tr>
+{% if a.money_in %}<tr><td style="border-bottom:1px solid #e6eaf2">Money added</td><td align="right" style="border-bottom:1px solid #e6eaf2">{{ a.money_in|floatformat:"2g" }}</td></tr>{% endif %}
+{% if a.money_out %}<tr><td style="border-bottom:1px solid #e6eaf2">Money taken out</td><td align="right" style="border-bottom:1px solid #e6eaf2">{{ a.money_out|floatformat:"2g" }}</td></tr>{% endif %}
+{% if a.bonus %}<tr><td style="border-bottom:1px solid #e6eaf2">Bonus</td><td align="right" style="border-bottom:1px solid #e6eaf2">{{ a.bonus|floatformat:"2g" }}</td></tr>{% endif %}
+{% if a.credit %}<tr><td style="border-bottom:1px solid #e6eaf2">Credit change</td><td align="right" style="border-bottom:1px solid #e6eaf2">{{ a.credit|floatformat:"2g" }}</td></tr>{% endif %}
+<tr><td style="border-bottom:1px solid #e6eaf2"><b>Balance at the end</b></td><td align="right" style="border-bottom:1px solid #e6eaf2"><b>{{ a.closing|floatformat:"2g" }} {{ a.currency }}</b></td></tr>
+</table>
+<p style="font-size:13px;margin:10px 0 6px">{{ a.trade_count }} closed trade{{ a.trade_count|pluralize }}</p>
+{% if a.trades %}<table width="100%" cellpadding="4" cellspacing="0" style="font-size:12px;border-collapse:collapse">
+<tr style="background:#f4f6fb"><th align="left">Time (server)</th><th align="left">Symbol</th><th align="left">Side</th><th align="right">Lots</th><th align="right">Close price</th><th align="right">Result</th></tr>
+{% for t in a.trades %}<tr><td>{{ t.time|date:"d M H:i" }}</td><td>{{ t.symbol }}</td><td>{{ t.side }}</td><td align="right">{{ t.lots|floatformat:2 }}</td><td align="right">{{ t.price|floatformat:"-5" }}</td><td align="right" style="color:{% if t.result < 0 %}#c0392b{% else %}#1d7a46{% endif %}">{{ t.result|floatformat:"2g" }}</td></tr>{% endfor %}
+</table>{% if a.more %}<p style="font-size:12px;color:#64748b">and {{ a.more }} more. See them all in your account.</p>{% endif %}{% endif %}
+{% if a.open %}<p style="font-size:13px;margin:10px 0 4px">Open now: {% for p in a.open %}{{ p.side|title }} {{ p.volume_lots|floatformat:2 }} {{ p.symbol }} ({{ p.profit|floatformat:"2g" }}){% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+<p style="font-size:12px;color:#64748b;margin:6px 0 0">Now: balance {{ a.balance|floatformat:"2g" }} &middot; equity {{ a.equity|floatformat:"2g" }}{% if a.credit_now %} &middot; credit {{ a.credit_now|floatformat:"2g" }}{% endif %}</p>
+{% endfor %}
+<p style="font-size:12px;color:#64748b;margin-top:20px;border-top:1px solid #e6eaf2;padding-top:12px">You can switch these statements off under Profile in your account.{% if support_email %} Questions: {{ support_email }}{% endif %}</p>
+</td></tr></table></td></tr></table></body></html>

@@ -1,0 +1,18 @@
+{{ company }} - {{ kind }} statement, {{ period }}
+
+Hello {{ client.user.first_name|default:"there" }},
+{% for a in accounts %}
+Account {{ a.login }}
+  Balance at the start: {{ a.opening|floatformat:"2g" }} {{ a.currency }}
+  Trading result: {{ a.result|floatformat:"2g" }}{% if a.money_in %}
+  Money added: {{ a.money_in|floatformat:"2g" }}{% endif %}{% if a.money_out %}
+  Money taken out: {{ a.money_out|floatformat:"2g" }}{% endif %}{% if a.bonus %}
+  Bonus: {{ a.bonus|floatformat:"2g" }}{% endif %}{% if a.credit %}
+  Credit change: {{ a.credit|floatformat:"2g" }}{% endif %}
+  Balance at the end: {{ a.closing|floatformat:"2g" }} {{ a.currency }}
+  Closed trades: {{ a.trade_count }}{% for t in a.trades %}
+    {{ t.time|date:"d M H:i" }}  {{ t.side }} {{ t.lots|floatformat:2 }} {{ t.symbol }}  result {{ t.result|floatformat:"2g" }}{% endfor %}{% if a.more %}
+    and {{ a.more }} more{% endif %}
+  Now: balance {{ a.balance|floatformat:"2g" }}, equity {{ a.equity|floatformat:"2g" }}
+{% endfor %}
+You can switch these statements off under Profile in your account.{% if support_email %} Questions: {{ support_email }}{% endif %}

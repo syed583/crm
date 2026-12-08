@@ -11,6 +11,10 @@
     <div class="two"><label>Language <input type="text" name="language" value="{{ client.language }}"></label><label>Time zone <input type="text" name="timezone" value="{{ client.timezone }}" placeholder="e.g. Asia/Dubai"></label></div>
     <div class="two"><label>Your currency (shown next to USD) <input type="text" name="national_currency" value="{{ client.national_currency }}" maxlength="3"></label>
       <label>Preferred contact <select name="preferred_channel"><option value="">No preference</option><option value="call" {% if client.preferred_channel == 'call' %}selected{% endif %}>Call</option><option value="email" {% if client.preferred_channel == 'email' %}selected{% endif %}>Email</option><option value="whatsapp" {% if client.preferred_channel == 'whatsapp' %}selected{% endif %}>WhatsApp</option></select></label></div>
+    <h3>Account statements by email</h3>
+    <label class="check"><input type="checkbox" name="statement_daily" {% if client.statement_daily %}checked{% endif %}> Daily</label>
+    <label class="check"><input type="checkbox" name="statement_weekly" {% if client.statement_weekly %}checked{% endif %}> Weekly</label>
+    <label class="check"><input type="checkbox" name="statement_monthly" {% if client.statement_monthly %}checked{% endif %}> Monthly</label>
     <h3>Marketing consent</h3>
     <label class="check"><input type="checkbox" name="consent_email" {% if client.consent_email %}checked{% endif %}> You may email me about offers</label>
     <label class="check"><input type="checkbox" name="consent_whatsapp" {% if client.consent_whatsapp %}checked{% endif %}> You may message me on WhatsApp</label>

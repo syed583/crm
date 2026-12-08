@@ -52,6 +52,7 @@
 </div>
 
 <section class="tab-panel" data-panel="overview">
+  {% if blocked_country %}<div class="msg error">{{ client.country }} is on your blocked list: no new accounts or deposits.</div>{% endif %}
   <div class="card">
     <div class="page-head" style="margin-bottom:6px"><h2>MT5 accounts</h2>
     <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="reconcile"><button class="small-btn">Match all with MT5 now</button></form></div>
@@ -77,7 +78,7 @@
   <div class="card" style="margin-top:12px">
     <h2>Logins and IP addresses</h2>
     {% if visits %}<table class="plain small"><thead><tr><th>When</th><th>What</th><th>IP address</th><th>Device / by</th></tr></thead>
-    {% for v in visits %}<tr><td class="muted nowrap">{{ v.at|date:"j M Y H:i" }}</td><td>{% if v.action == "client_login" %}Logged in{% elif v.action == "client_registered" %}Signed up{% else %}Opened {{ v.account.kind }} account {{ v.account.login }}{% endif %}</td><td><code>{{ v.ip|default:"-" }}</code></td><td class="muted">{% if v.action == "client_login" %}{{ v.detail }}{% elif v.actor and v.actor != client.user %}by staff {{ v.actor }}{% else %}by client{% endif %}</td></tr>{% endfor %}</table>
+    {% for v in visits %}<tr><td class="muted nowrap">{{ v.at|date:"j M Y H:i" }}</td><td>{% if v.action == "client_login" %}Logged in{% elif v.action == "login_failed" %}<span class="bad">Wrong password</span>{% elif v.action == "client_registered" %}Signed up{% else %}Opened {{ v.account.kind }} account {{ v.account.login }}{% endif %}</td><td><code>{{ v.ip|default:"-" }}</code></td><td class="muted">{% if v.action == "client_login" or v.action == "login_failed" %}{{ v.detail }}{% elif v.actor and v.actor != client.user %}by staff {{ v.actor }}{% else %}by client{% endif %}</td></tr>{% endfor %}</table>
     {% else %}<p class="empty">Nothing recorded yet.</p>{% endif %}
   </div>
 
@@ -111,6 +112,7 @@
     {% else %}<div class="empty-state"><div class="e-ico">&#129706;</div><h3>No documents uploaded</h3><p>The client uploads ID and proof of address from the Verification page in their account.</p></div>{% endif %}
     {% if client.kyc_status == 'pending' or client.kyc_status == 'rejected' or client.kyc_status == 'approved' %}
     <h3>Decision</h3>
+    {% if not may.kyc %}<p class="muted small">Only Owner or Compliance can decide.</p>{% endif %}
     <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="review_kyc">
       <label>{{ review_form.decision }}</label>
       <label>Reason (for rejection) {{ review_form.reason }}{{ review_form.reason.errors }}</label>
@@ -125,6 +127,7 @@
   <div class="cols">
     <div class="card">
       <h2>Open an account for this client</h2>
+      {% if not may.open_account %}<p class="muted small">Your role cannot open accounts.</p>{% endif %}
       <h3>Live</h3>
       {% if not client.can_open_live %}<p class="muted small">Needs approved KYC.</p>
       {% elif live_form.has_choices %}

@@ -7,7 +7,7 @@ A client who has not passed KYC may open a demo account.
 from __future__ import annotations
 
 from django.conf import settings
-from django.contrib.auth.signals import user_logged_in
+from django.contrib.auth.signals import user_logged_in, user_login_failed
 from django.db import models
 from django.dispatch import receiver
 from django.utils import timezone
@@ -185,8 +185,20 @@ def device_of(request) -> str:
 @receiver(user_logged_in)
 def _record_client_login(sender, request, user, **kwargs):
     client = getattr(user, "client", None)
-    if client is not None:
+    if client is not None and not user.is_staff:
         log("client_login", actor=user, client=client, request=request, detail=device_of(request))
+    elif user.is_staff:
+        log("staff_login", actor=user, request=request, detail=device_of(request))
+
+
+@receiver(user_login_failed)
+def _record_failed_login(sender, credentials, request=None, **kwargs):
+    from django.contrib.auth import get_user_model
+    name = (credentials.get("username") or "").strip()
+    user = get_user_model().objects.filter(models.Q(username__iexact=name) | models.Q(email__iexact=name)).first() if name else None
+    # what was typed is only kept when it names a real account: it may be a password typed in the wrong box
+    who = user.username if user else "no such account"
+    log("login_failed", client=getattr(user, "client", None) if user else None, request=request, detail=f"{who} | {device_of(request)}"[:250])
 
 
 # every permission-flag value (bits 0..9) that lacks bit 2 (Enable connection)

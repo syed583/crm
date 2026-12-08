@@ -11,7 +11,8 @@ ROLE_OWNER = "Owner"
 ROLE_FINANCE = "Finance"
 ROLE_SALES = "Sales"
 ROLE_SUPPORT = "Support"
-ROLES = (ROLE_OWNER, ROLE_FINANCE, ROLE_SALES, ROLE_SUPPORT)
+ROLE_COMPLIANCE = "Compliance"
+ROLES = (ROLE_OWNER, ROLE_COMPLIANCE, ROLE_FINANCE, ROLE_SALES, ROLE_SUPPORT)
 # roles that may see coverage / LP / A-book-B-book views and approve money
 MONEY_ROLES = (ROLE_OWNER, ROLE_FINANCE)
 

@@ -45,6 +45,13 @@ class RegisterForm(forms.Form):
             raise forms.ValidationError("An account with this email already exists. Log in instead.")
         return email
 
+    def clean_country(self):
+        from core.access import is_blocked
+        country = self.cleaned_data["country"]
+        if is_blocked(country):
+            raise forms.ValidationError(f"We cannot open accounts for residents of {country}.")
+        return country
+
     def clean_phone(self):
         digits = "".join(ch for ch in self.cleaned_data["phone"] if ch.isdigit())
         if len(digits) < 6:

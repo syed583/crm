@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Country access{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Country access</h1><p class="muted">Tick the countries you do not serve. People who live there cannot register, open accounts or deposit; they can still log in and withdraw. This uses the country they declare, not their IP address. Decide the list with your compliance adviser. {{ count }} blocked.</p></div></div>
+<form method="post" class="card">{% csrf_token %}
+  <input type="search" id="find" placeholder="search a country" aria-label="Search a country">
+  <div class="country-list">{% for name, on in countries %}<label class="check"><input type="checkbox" name="country" value="{{ name }}" {% if on %}checked{% endif %}> {{ name }}</label>{% endfor %}</div>
+  <button class="primary">Save</button></form>
+<script>
+document.getElementById('find').addEventListener('input', function () {
+  var q = this.value.trim().toLowerCase();
+  document.querySelectorAll('.country-list label').forEach(function (l) { l.style.display = l.textContent.toLowerCase().indexOf(q) < 0 ? 'none' : ''; });
+});
+</script>
+{% endblock %}

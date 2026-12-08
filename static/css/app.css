@@ -636,3 +636,5 @@ fieldset.payout { border:1px solid var(--line); border-radius:12px; padding:10px
 .lp-symbols { border-top: 1px solid rgba(15, 35, 70, .1); padding: 8px 0; }
 .lp-symbols summary { cursor: pointer; }
 .lp-symbols .table-wrap { margin-top: 8px; }
+
+.country-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 2px 14px; max-height: 420px; overflow: auto; margin: 10px 0; }

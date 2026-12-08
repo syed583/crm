@@ -29,6 +29,9 @@ def check_can_open(client: Client, mapping: GroupMapping, leverage: LeverageOpti
         raise AccountRuleError("Unknown account kind.")
     if kind == TradingAccount.Kind.LIVE and not client.can_open_live:
         raise AccountRuleError("A live account needs approved KYC first.")
+    from core.access import is_blocked
+    if is_blocked(client.country):
+        raise AccountRuleError(f"We cannot open accounts for residents of {client.country}.")
     if not mapping.open_for_new_accounts:
         raise AccountRuleError(f"Group {mapping.group.name} is not open for new accounts.")
     if mapping.kind != kind:
@@ -169,6 +172,9 @@ def request_transaction(client: Client, account: TradingAccount, type_: str, amo
         raise AccountRuleError("Clients can request deposits and withdrawals only.")
     if amount <= 0:
         raise AccountRuleError("Amount must be greater than zero.")
+    from core.access import is_blocked
+    if type_ == Transaction.Type.DEPOSIT and is_blocked(client.country):
+        raise AccountRuleError(f"We cannot accept deposits from residents of {client.country}.")
     least = account.product.min_deposit if account.product else 0
     if (type_ == Transaction.Type.DEPOSIT and least and amount < least
             and not account.transactions.filter(type=Transaction.Type.DEPOSIT, status=Transaction.Status.COMPLETED).exists()):

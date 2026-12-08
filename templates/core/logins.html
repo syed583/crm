@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Login history{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Login history</h1><p class="muted">Every login and wrong password, with the IP address and device.</p></div></div>
+<form method="get" class="filters"><select name="show"><option value="all" {% if show == "all" %}selected{% endif %}>Everything</option><option value="failed" {% if show == "failed" %}selected{% endif %}>Failed only</option><option value="clients" {% if show == "clients" %}selected{% endif %}>Client logins</option><option value="staff" {% if show == "staff" %}selected{% endif %}>Staff logins</option></select>
+  <input type="text" name="q" value="{{ q }}" placeholder="name, email or IP address"><button>Filter</button><span class="count">{{ total }}</span></form>
+<div class="table-wrap"><table class="grid"><thead><tr><th>When</th><th>What</th><th>Who</th><th>IP address</th><th>Device</th></tr></thead>
+{% for a in rows %}<tr><td class="muted nowrap">{{ a.at|date:"j M Y H:i:s" }}</td>
+  <td>{% if a.action == "login_failed" %}<span class="tag bad">wrong password</span>{% elif a.action == "twofactor_failed" %}<span class="tag bad">wrong 2FA code</span>{% elif a.action == "staff_login" %}<span class="tag">staff login</span>{% else %}<span class="tag ok-tag">client login</span>{% endif %}</td>
+  <td>{% if a.client %}<a href="{% url 'staff_client_detail' a.client.pk %}">{{ a.client }}</a>{% elif a.actor %}{{ a.actor }}{% else %}-{% endif %}</td>
+  <td><code>{{ a.ip|default:"-" }}</code></td><td class="small muted">{{ a.detail }}</td></tr>
+{% empty %}<tr><td colspan="5" class="empty-row">Nothing recorded.</td></tr>{% endfor %}</table></div>
+{% endblock %}

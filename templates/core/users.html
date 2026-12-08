@@ -2,7 +2,7 @@
 {% block title %}Staff users{% endblock %}
 {% block content %}
 <h1>Staff users and roles</h1>
-<p class="muted">Owner and Finance see coverage, LP and A-book/B-book views and approve money. Sales and Support see client data only.</p>
+<p class="muted"><b>Owner</b>: everything. <b>Compliance</b>: approves identity and company checks, opens accounts. <b>Finance</b>: money, LP and books, opens accounts. <b>Sales</b>: leads and client details. <b>Support</b>: tickets and MT5 password resets. Only Owner and Compliance can approve identity.</p>
 {% if new_pw %}<div class="card creds-box"><h2>Temporary password for {{ new_pw.username }}</h2><p>Shown once: <code>{{ new_pw.password }}</code>. They must change it in Django admin (or you reset it there) and set up 2FA at first login.</p></div>{% endif %}
 <div class="cols">
   <div class="card">

@@ -12,7 +12,7 @@ from clients.models import log
 
 from . import totp
 from .decorators import role_required
-from .models import ROLE_OWNER, ROLES, Setting, TwoFactor, ensure_roles, user_roles
+from .models import ROLE_COMPLIANCE, ROLE_OWNER, ROLES, Setting, TwoFactor, ensure_roles, user_roles
 
 User = get_user_model()
 
@@ -123,3 +123,34 @@ def staff_users(request):
     users = User.objects.filter(is_staff=True).prefetch_related("groups").order_by("username")
     rows = [{"user": u, "roles": user_roles(u), "tf": getattr(u, "twofactor", None)} for u in users]
     return render(request, "core/users.html", {"rows": rows, "all_roles": ROLES, "new_pw": request.session.pop("new_staff_password", None)})
+
+
+@role_required(ROLE_OWNER, ROLE_COMPLIANCE)
+def login_history(request):
+    """Every login and failed login: when, who, from which address and device."""
+    from django.db.models import Q
+    from clients.models import AuditLog
+    kinds = {"all": ("client_login", "staff_login", "login_failed", "twofactor_failed"), "failed": ("login_failed", "twofactor_failed"),
+             "staff": ("staff_login",), "clients": ("client_login",)}
+    show = request.GET.get("show") if request.GET.get("show") in kinds else "all"
+    q = request.GET.get("q", "").strip()
+    rows = AuditLog.objects.filter(action__in=kinds[show]).select_related("actor", "client__user")
+    if q:
+        rows = rows.filter(Q(ip__icontains=q) | Q(detail__icontains=q) | Q(actor__username__icontains=q) | Q(client__user__email__icontains=q))
+    return render(request, "core/logins.html", {"rows": rows[:500], "show": show, "q": q, "total": rows.count()})
+
+
+@role_required(ROLE_OWNER, ROLE_COMPLIANCE)
+def country_access(request):
+    """Countries whose residents may not register, open accounts or deposit."""
+    from .access import blocked_countries, set_blocked_countries
+    from .countries import COUNTRY_CHOICES
+    names = [name for name, _ in COUNTRY_CHOICES]
+    if request.method == "POST":
+        chosen = [c for c in request.POST.getlist("country") if c in names]
+        set_blocked_countries(chosen)
+        log("country_access_changed", actor=request.user, request=request, detail=f"{len(chosen)} blocked: {', '.join(chosen)}"[:250])
+        messages.success(request, f"Saved: {len(chosen)} countries blocked.")
+        return redirect("country_access")
+    blocked = blocked_countries()
+    return render(request, "core/countries.html", {"countries": [(n, n in blocked) for n in names], "count": len(blocked)})

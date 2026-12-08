@@ -18,6 +18,9 @@ from .forms import ClientFilterForm, DocumentReviewForm, KYCReviewForm, OpenAcco
 from .models import AuditLog, Client, KYCDocument, TradingAccount, log
 from .services import AccountRuleError, open_account, refresh_account, reset_password, review_kyc
 
+from django.core.exceptions import PermissionDenied
+
+from core.access import allowed, is_blocked, permissions_of, refusal
 from .symbols import symbols_of, symbol_sets
 
 STAFF_ONE_TIME_KEY = "staff_one_time_credentials"
@@ -76,6 +79,11 @@ def client_detail(request, pk):
 
     if request.method == "POST":
         action = request.POST.get("action")
+        needs = {"review_kyc": "kyc", "review_document": "kyc", "scan_document": "kyc", "open_live": "open_account",
+                 "open_demo": "open_account", "reset_password": "password"}.get(action)
+        if needs and not allowed(request.user, needs):
+            messages.error(request, refusal(needs))
+            return redirect("staff_client_detail", pk=pk)
         if action == "review_kyc":
             review_form = KYCReviewForm(request.POST, prefix="kyc")
             if review_form.is_valid():
@@ -187,6 +195,8 @@ def client_detail(request, pk):
     soon = _tz.now().date() + _tz.timedelta(days=alert_days)
     return render(request, "staff/client_detail.html", {
         "client": client,
+        "may": permissions_of(request.user),
+        "blocked_country": is_blocked(client.country),
         "timeline": timeline(client=client),
         "activity_form": ActivityForm(initial={"type": "call", "direction": "out"}),
         "task_form": TaskForm(initial={"assigned_to": request.user, "due_at": _tz.now() + _tz.timedelta(days=1)}),
@@ -200,7 +210,7 @@ def client_detail(request, pk):
         "documents": client.documents.all(),
         "accounts": client.accounts.select_related("group", "product"),
         "audit": AuditLog.objects.filter(client=client).select_related("actor")[:30],
-        "visits": AuditLog.objects.filter(client=client, action__in=("client_login", "client_registered", "account_created")).select_related("actor", "account")[:20],
+        "visits": AuditLog.objects.filter(client=client, action__in=("client_login", "login_failed", "client_registered", "account_created")).select_related("actor", "account")[:20],
         "live_symbols": symbol_sets("live"), "demo_symbols": symbol_sets("demo"),
         "review_form": review_form, "live_form": live_form, "demo_form": demo_form,
         "doc_statuses": KYCDocument.Status.choices,
@@ -214,6 +224,8 @@ def client_detail(request, pk):
 
 @staff_required
 def document_download(request, pk):
+    if not allowed(request.user, "documents"):
+        raise PermissionDenied(refusal("documents"))
     doc = get_object_or_404(KYCDocument, pk=pk)
     log("kyc_document_viewed", actor=request.user, client=doc.client, request=request, detail=doc.get_doc_type_display())
     from core.uploads import serve_upload

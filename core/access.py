@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from .models import ROLE_COMPLIANCE, ROLE_FINANCE, ROLE_OWNER, ROLE_SUPPORT, Setting, has_role
+from .models import MONEY_ROLES, ROLE_COMPLIANCE, ROLE_FINANCE, ROLE_OWNER, ROLE_SUPPORT, ROLES, Setting, StaffAccess, has_role
 
 # action -> the roles allowed. The Owner is always allowed.
 PERMISSIONS = {
@@ -15,8 +15,49 @@ PERMISSIONS = {
 }
 
 
+# parts of the admin the Owner can limit per person: key, name, roles that use it at all, page names in it
+AREAS = (
+    ("clients", "Clients", ROLES, ("staff_clients", "staff_client_detail", "staff_new_client", "staff_client_application", "staff_client_files",
+                                   "staff_account_detail", "staff_mt5_users", "client_activity")),
+    ("kyc", "KYC and identity documents", ROLES, ("staff_kyc_queue", "staff_document")),
+    ("money", "Deposits, withdrawals and wallets", ROLES, ("staff_transactions", "staff_transaction_review", "staff_post_transaction",
+                                                           "staff_wallets", "account_desk", "money_csv")),
+    ("support", "Support", ROLES, ("staff_tickets", "staff_ticket", "staff_ticket_messages", "complaint_register")),
+    ("sales", "Leads and tasks", ROLES, ("leads", "kanban", "lead_new", "lead_import", "lead_detail", "lead_move", "tasks", "task_done")),
+    ("reports", "Reports", ROLES, ("reports", "client_accounts", "team_report")),
+    ("books", "Live P/L, books, LP and symbols", MONEY_ROLES, ("live_pnl", "live_pnl_json", "books_live", "lp_tally", "symbol_mapping",
+                                                               "book_check", "book_apply", "summary", "volume_by_book")),
+    ("ib", "IB partners", MONEY_ROLES, ("staff_ibs", "staff_ib_detail", "staff_ib_proof")),
+    ("trading", "Copy trading and PAMM", MONEY_ROLES, ("staff_strategies", "staff_pamm", "staff_pamm_fund")),
+    ("offers", "Bonuses and competitions", ROLES, ("offer_awards", "staff_contests", "staff_leaderboard")),
+    ("mt5", "MT5 check and group mapping", ROLES, ("staff_mt5_check", "staff_mt5_reconcile", "staff_mt5_attach", "group_mapping", "run_import")),
+    ("security", "Login history and countries", (ROLE_OWNER, ROLE_COMPLIANCE), ("login_history", "country_access")),
+)
+AREA_OF_PAGE = {page: key for key, _, _, pages in AREAS for page in pages}
+LEVELS = (("full", "Full"), ("view", "Look only"), ("none", "Hidden"))
+# what each special permission needs from the person's limits: the area, and whether looking is enough
+NEEDS = {"kyc": ("kyc", False), "documents": ("kyc", True), "open_account": ("clients", False), "password": ("clients", False)}
+
+
+def level(user, area: str) -> str:
+    """full, view or none. The Owner is never limited."""
+    if has_role(user, ROLE_OWNER):
+        return "full"
+    row = StaffAccess.objects.filter(user=user).first()
+    return (row.limits.get(area, "full") if row else "full")
+
+
+def levels(user) -> dict[str, str]:
+    row = None if has_role(user, ROLE_OWNER) else StaffAccess.objects.filter(user=user).first()
+    return {key: (row.limits.get(key, "full") if row else "full") for key, *_ in AREAS}
+
+
 def allowed(user, what: str) -> bool:
-    return bool(user.is_authenticated and user.is_staff and has_role(user, *PERMISSIONS[what]))
+    if not (user.is_authenticated and user.is_staff and has_role(user, *PERMISSIONS[what])):
+        return False
+    area, looking_is_enough = NEEDS[what]
+    have = level(user, area)
+    return have == "full" or (looking_is_enough and have == "view")
 
 
 def permissions_of(user) -> dict[str, bool]:
@@ -24,7 +65,7 @@ def permissions_of(user) -> dict[str, bool]:
 
 
 def refusal(what: str) -> str:
-    return f"Your role cannot do this. It needs: {', '.join(PERMISSIONS[what])}."
+    return f"Your role cannot do this. It needs: {', '.join(PERMISSIONS[what])}, without an access limit."
 
 
 def blocked_countries() -> set[str]:

@@ -5,9 +5,11 @@ from __future__ import annotations
 import os
 
 from django.conf import settings
+from django.contrib import messages
 from django.http import HttpResponseForbidden
 from django.shortcuts import redirect
 from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 
 EXEMPT_NAMES = {"login", "partner_login", "partner_join", "logout", "register", "twofactor_verify", "lead_capture_api", "gateway_notify", "healthz", "legal_page", "password_reset",
                 "password_reset_done", "password_reset_confirm", "password_reset_complete"}
@@ -70,3 +72,33 @@ class StaffIPAllowlistMiddleware:
             if not any(ip in n for n in self.networks):
                 return HttpResponseForbidden("Staff access is restricted by IP.")
         return self.get_response(request)
+
+
+class AccessLimitMiddleware:
+    """The Owner's per-person limits: a hidden area cannot be opened, a look-only area accepts no changes."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        return self.get_response(request)
+
+    def process_view(self, request, view_func, view_args, view_kwargs):
+        user = request.user
+        if not (user.is_authenticated and user.is_staff):
+            return None
+        from .access import AREA_OF_PAGE, level
+        match = getattr(request, "resolver_match", None)
+        area = AREA_OF_PAGE.get(match.url_name if match else "")
+        if area is None:
+            return None
+        have = level(user, area)
+        if have == "full" or (have == "view" and request.method in ("GET", "HEAD", "OPTIONS")):
+            return None
+        if request.path.endswith(".json"):
+            return HttpResponseForbidden("Not allowed")
+        messages.error(request, "You can only look at this part, not change it." if have == "view" else "You do not have access to that part.")
+        back = request.META.get("HTTP_REFERER", "")
+        if have == "view" and url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+            return redirect(back)
+        return redirect("dashboard")

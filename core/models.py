@@ -126,3 +126,13 @@ class TelegramMessage(models.Model):
 
     def __str__(self) -> str:
         return self.key
+
+
+class StaffAccess(models.Model):
+    """Limits the Owner puts on one team member, on top of their role. Only ever takes access away."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="access_limits")
+    limits = models.JSONField(default=dict, help_text='{area: "view" or "none"}; an area not listed is full')
+
+    def __str__(self) -> str:
+        return f"Limits for {self.user}"

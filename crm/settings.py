@@ -63,6 +63,7 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'core.middleware.StaffIPAllowlistMiddleware',
     'core.middleware.TwoFactorMiddleware',
+    'core.middleware.AccessLimitMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 

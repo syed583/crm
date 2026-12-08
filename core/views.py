@@ -11,8 +11,9 @@ from django.views.decorators.http import require_POST
 from clients.models import log
 
 from . import totp
+from .access import AREAS, LEVELS, levels
 from .decorators import role_required
-from .models import ROLE_COMPLIANCE, ROLE_OWNER, ROLES, Setting, TwoFactor, ensure_roles, user_roles
+from .models import ROLE_COMPLIANCE, ROLE_OWNER, ROLES, Setting, StaffAccess, TwoFactor, ensure_roles, user_roles
 
 User = get_user_model()
 
@@ -116,6 +117,14 @@ def staff_users(request):
             u.save(update_fields=["is_active"])
             log("staff_roles_changed", actor=request.user, request=request, detail=f"{u.username}: {', '.join(sorted(wanted))}, active={u.is_active}")
             messages.success(request, f"Roles for {u.username} saved.")
+        elif action == "limits":
+            u = get_object_or_404(User, pk=request.POST.get("user_id"), is_staff=True)
+            chosen = {key: request.POST.get(f"area_{key}") for key, *_ in AREAS}
+            limits = {key: v for key, v in chosen.items() if v in ("view", "none")}
+            StaffAccess.objects.update_or_create(user=u, defaults={"limits": limits})
+            log("staff_limits_changed", actor=request.user, request=request,
+                detail=f"{u.username}: " + (", ".join(f"{k}={v}" for k, v in limits.items()) or "no limits")[:200])
+            messages.success(request, f"Access for {u.username} saved.")
         elif action == "reset_2fa":
             u = get_object_or_404(User, pk=request.POST.get("user_id"))
             TwoFactor.objects.filter(user=u).delete()
@@ -123,8 +132,14 @@ def staff_users(request):
             messages.success(request, f"2FA reset for {u.username}; they will set it up again at next login.")
         return redirect("staff_users")
     users = User.objects.filter(is_staff=True).prefetch_related("groups").order_by("username")
-    rows = [{"user": u, "roles": user_roles(u), "tf": getattr(u, "twofactor", None)} for u in users]
-    return render(request, "core/users.html", {"rows": rows, "all_roles": ROLES, "new_pw": request.session.pop("new_staff_password", None)})
+    rows = []
+    for u in users:
+        roles, have = user_roles(u), levels(u)
+        owner = ROLE_OWNER in roles
+        areas = [] if owner else [{"key": key, "name": name, "level": have[key]} for key, name, may, _ in AREAS if roles & set(may)]
+        rows.append({"user": u, "roles": roles, "tf": getattr(u, "twofactor", None), "owner": owner, "areas": areas,
+                     "limited": sum(1 for a in areas if a["level"] != "full")})
+    return render(request, "core/users.html", {"rows": rows, "all_roles": ROLES, "levels": LEVELS, "new_pw": request.session.pop("new_staff_password", None)})
 
 
 @role_required(ROLE_OWNER, ROLE_COMPLIANCE)

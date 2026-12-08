@@ -27,6 +27,7 @@ from dotenv import dotenv_values
 
 from mt5.manager_service import ManagerServiceError, get_manager_service
 
+from .access import level
 from .models import MONEY_ROLES, ROLES, Setting, TelegramLink, TelegramMessage, has_role
 
 logger = logging.getLogger(__name__)
@@ -65,6 +66,11 @@ STAFF_EVENTS = {
     "pamm_refund_failed": ("A PAMM refund failed", ("Owner", "Finance")),
     "pamm_payout_failed": ("A PAMM payout failed", ("Owner", "Finance")),
 }
+# which part of the admin each event belongs to; anything not listed is about money
+EVENT_AREAS = {"client_registered": "clients", "auto_account_failed": "clients", "kyc_submitted": "kyc", "ticket_opened": "support",
+               "complaint_opened": "support", "ticket_escalated": "support", "ib_applied": "ib", "ib_payout_requested": "ib",
+               "ib_payout_failed": "ib", "strategy_created": "trading", "pamm_applied": "trading", "copy_fee_owner_unpaid": "trading",
+               "pamm_refund_failed": "trading", "pamm_payout_failed": "trading", "login_locked": "security"}
 CLIENT_EVENTS = ("account_created", "kyc_approved", "kyc_rejected", "password_reset", "deposit_requested",
                  "withdrawal_requested", "transaction_rejected", "wallet_credit")
 
@@ -207,7 +213,7 @@ def read_replies(bot: str = ADMIN) -> int:
 
 def _admins() -> list[TelegramLink]:
     return [l for l in TelegramLink.objects.exclude(chat_id="").filter(user__is_staff=True).select_related("user")
-            if l.user.is_active and has_role(l.user, *MONEY_ROLES)]
+            if l.user.is_active and has_role(l.user, *MONEY_ROLES) and level(l.user, "money") != "none"]
 
 
 def _staff() -> list[TelegramLink]:
@@ -259,7 +265,9 @@ def _staff_alerts(staff: list[TelegramLink]) -> tuple[list, int]:
     outbox = []
     for e in AuditLog.objects.filter(id__gt=int(mark), id__lte=newest, action__in=list(STAFF_EVENTS)).select_related("client__user", "account").order_by("id"):
         roles = STAFF_EVENTS[e.action][1]
-        outbox += [(f"staff:{e.id}:{l.chat_id}", ADMIN, l, _staff_event_text(e)) for l in staff if has_role(l.user, *roles)]
+        area = EVENT_AREAS.get(e.action, "money")
+        outbox += [(f"staff:{e.id}:{l.chat_id}", ADMIN, l, _staff_event_text(e)) for l in staff
+                   if has_role(l.user, *roles) and level(l.user, area) != "none"]
     return outbox, newest
 
 

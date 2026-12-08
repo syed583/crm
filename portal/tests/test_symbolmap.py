@@ -47,6 +47,17 @@ class PageTests(TestCase):
         self.client.post(reverse("symbol_mapping"), {"action": "remove", "id": SymbolAlias.objects.get().pk})
         self.assertContains(self.client.get(reverse("symbol_mapping")), "not on your server")
 
+    def test_every_offered_symbol_is_matched(self):
+        _FAKE_CONTRACTS.update({"AAP": 100.0, "NIY225Z26.sf": 1.0, "SIZ26.m": 5000.0, "FTSE100Z26": 1.0})
+        LPSnapshot.objects.create(lp_name="Prime", offered={"AAPUS.b": 1.0, "NIY225.Z26": 1.0, "SI26Z.gy": 5000.0, "FTSE100.Z26": 1.0, "ZZZZ.b": 1.0})
+        page = self.client.get(reverse("symbol_mapping"))
+        for text in ("AAPUS.b", "NIY225.Z26", "SI26Z.gy", "FTSE100.Z26"):
+            self.assertContains(page, text)
+        self.assertContains(page, "<b>Prime</b> 4")
+        self.assertNotContains(page, "ZZZZ")             # offered but not ours and never traded: not worth a line
+        self.assertNotContains(page, "not on your server")
+        self.assertNotContains(self.client.get(reverse("symbol_mapping") + "?type=silver"), "AAPUS.b")
+
     def test_rebate_grid(self):
         self.client.post(reverse("ib_rebates"), {"new_name": "Gold partner", "new_rate": "5"})
         plan = IBPlan.objects.get()

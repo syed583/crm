@@ -105,6 +105,9 @@ class Terminal:
     def history_deals_get(self, start, end):
         return self.deals
 
+    def symbols_get(self):
+        return [NS(name="XAUUSD.1kg.b", trade_contract_size=32.15075, trade_calc_mode=0, trade_tick_size=0.01, trade_tick_value=1.0)]
+
     def symbol_info(self, name):
         return NS(trade_contract_size={"XAUUSD.1kg.b": 32.15075, "EURUSD.b": 100000.0}[name], trade_calc_mode=0, trade_tick_size=0.01, trade_tick_value=1.0)
 

@@ -17,7 +17,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 
-from mt5.instruments import instrument, lot_value, standard_lots, standard_sizes
+from mt5.instruments import lot_value, match_to, standard_lots, standard_sizes
 from mt5.manager_service import ManagerServiceError, get_manager_service, using_fake_backend
 
 from .models import LPSnapshot, LPStatement
@@ -77,6 +77,8 @@ def read_account(cfg: dict, standard: dict, *, library=None, is_open=terminal_is
             deals = library.history_deals_get(datetime.combine(first, time.min, dt_tz.utc) - timedelta(days=1), now + timedelta(days=2))
             if deals is None:
                 raise LPError(f"the history could not be read {library.last_error()}")
+            offered = {s.name: lot_value(s.trade_contract_size, s.trade_calc_mode, s.trade_tick_size, s.trade_tick_value)
+                       for s in (library.symbols_get() or [])}
             contracts = {}
             for name in {d.symbol for d in deals if d.type in (0, 1)} | {p.symbol for p in positions}:
                 symbol = library.symbol_info(name)
@@ -95,7 +97,7 @@ def read_account(cfg: dict, standard: dict, *, library=None, is_open=terminal_is
             lots = standard_lots(d.symbol, d.volume, contracts.get(d.symbol), standard)
             row["lots"] += lots
             row["result"] += amount
-            by = row["by"][instrument(d.symbol)]
+            by = row["by"][match_to(d.symbol, standard)]
             by[0] += lots
             by[1] += amount
         elif d.type == 2:
@@ -112,12 +114,12 @@ def read_account(cfg: dict, standard: dict, *, library=None, is_open=terminal_is
             if day == latest:
                 values["equity"] = money(info.equity)
             LPStatement.objects.update_or_create(lp_name=cfg["name"], day=day, defaults=values)
-        held = [{"symbol": p.symbol, "instrument": instrument(p.symbol), "side": "buy" if p.type == 0 else "sell", "lots": p.volume,
+        held = [{"symbol": p.symbol, "instrument": match_to(p.symbol, standard), "side": "buy" if p.type == 0 else "sell", "lots": p.volume,
                  "standard_lots": round(standard_lots(p.symbol, p.volume, contracts.get(p.symbol), standard), 4), "profit": round(p.profit, 2)}
                 for p in positions]
         LPSnapshot.objects.update_or_create(lp_name=cfg["name"], defaults={
             "login": cfg["login"], "balance": money(info.balance), "equity": money(info.equity), "floating": money(info.profit),
-            "positions": held, "symbols": contracts, "read_at": timezone.now(), "error": ""})
+            "positions": held, "symbols": contracts, "offered": offered, "read_at": timezone.now(), "error": ""})
     return len(per_day)
 
 

@@ -23,6 +23,9 @@ _ALIASES = {"DOGUSD": "DOGEUSD", "DASHUSD": "DSHUSD"}     # the same coin spelt 
 _CRYPTO_I = re.compile(r"USDT?i$")                        # BTCUSDi, DOGEUSDTi
 
 
+_FUTURE_DIGIT_ROOT = re.compile(r"^([A-Z]+\d+)[._]([FGHJKMNQUVXZ]\d{2})(?!\d)")      # NIY225.Z26, FTSE100.Z26
+_YEAR_FIRST = re.compile(r"^([A-Z]{2,})(\d{2})([FGHJKMNQUVXZ])(?![A-Z0-9])")
+_EXCHANGE_CODES = ("US", "AMS", "DE", "FR", "UK", "NL", "HK", "JP", "CH", "IT", "ES")
 OVERRIDES: dict[str, str] = {}      # symbol name -> instrument, as the owner corrected it on Symbol mapping
 
 
@@ -38,9 +41,12 @@ def instrument(symbol: str, today: date | None = None) -> str:
         return f"{numbered.group(1)}{'FGHJKMNQUVXZ'[month - 1]}{year % 100:02d}"
     if name.startswith(_METALS):
         name = _SIZE_TAG.sub("", name)
-    future = _FUTURE.match(name)
+    future = _FUTURE.match(name) or _FUTURE_DIGIT_ROOT.match(name)
     if future:
         return future.group(1) + future.group(2)
+    year_first = _YEAR_FIRST.match(name)       # SI26Z is the same contract as SIZ26
+    if year_first:
+        return year_first.group(1) + year_first.group(3) + year_first.group(2)
     key = re.split(r"[._]", name)[0]
     if key.endswith("USDT"):
         key = key[:-1]
@@ -62,6 +68,17 @@ def standard_sizes(contracts: dict[str, float]) -> dict[str, float]:
     for key, size in small.items():
         plain.setdefault(key, size)
     return plain
+
+
+def match_to(symbol: str, ours) -> str:
+    """The instrument of an LP's symbol, using our name for it. Some LPs add the exchange to a share: AAPUS.b is AAP."""
+    key = instrument(symbol)
+    if key in ours:
+        return key
+    for code in _EXCHANGE_CODES:
+        if key.endswith(code) and len(key) > len(code) and key[:-len(code)] in ours:
+            return key[:-len(code)]
+    return key
 
 
 def standard_lots(symbol: str, lots: float, contract: float | None, standard: dict[str, float]) -> float:

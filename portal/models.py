@@ -34,6 +34,7 @@ class LPSnapshot(models.Model):
     floating = models.DecimalField(max_digits=16, decimal_places=2, default=0)
     positions = models.JSONField(default=list, blank=True)
     symbols = models.JSONField(default=dict, blank=True)      # {name at this LP: lot size}, as traded or held
+    offered = models.JSONField(default=dict, blank=True)      # {name: lot size} of every symbol the LP offers
     read_at = models.DateTimeField(null=True, blank=True)
     error = models.CharField(max_length=200, blank=True)
 

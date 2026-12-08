@@ -25,6 +25,7 @@ from mt5.instruments import instrument, standard_lots, standard_sizes
 from mt5.manager_service import ManagerServiceError, get_manager_service
 from mt5.models import GroupMapping, MT5Group
 
+from . import bridge
 from .lp import read_all
 from .models import LPSnapshot, LPStatement
 
@@ -48,7 +49,7 @@ def _row():
 
 def compute(start: date | None, end: date | None) -> dict:
     out = {"error": "", "start": start, "end": end, "totals": _row(), "symbols": [], "groups": [], "coverage": [], "open": [],
-           "checks": [], "gateways": [], "other_ccy": [], "statements": [], "lp": {}, "lp_accounts": []}
+           "checks": [], "gateways": [], "other_ccy": [], "statements": [], "lp": {}, "lp_accounts": [], "providers": [], "bridge_error": ""}
     mappings = {m.group.name: m for m in GroupMapping.objects.select_related("group")}
     currency = {g.name: (g.currency or "USD").upper() for g in MT5Group.objects.all()}
     try:
@@ -74,17 +75,24 @@ def compute(start: date | None, end: date | None) -> dict:
 
             cov_logins = [l for l, u in users.items() if is_coverage(u.group)]
             states = svc.account_states(cov_logins) if cov_logins else {}
-            # which open positions went to the LP: look at each opening deal
-            routed = {d.position_id: d.hedged for d in deals if d.action in (0, 1) and d.entry == 0}
+            oldest = max(min([p.opened_at for p in positions if p.opened_at] + [frm]), now - MAX_DAYS * 86400)
+            found, out["bridge_error"] = bridge.load(now, min(oldest, frm))
+            if found is not None:
+                bridge.apply(deals, found)
+            # how much of each open position went to the LP: look at its opening deal
+            routed = {d.position_id: bridge.share_passed(d, found) for d in deals if d.action in (0, 1) and d.entry == 0}
             missing = defaultdict(list)
             for p in positions:
                 if p.ticket not in routed and p.login in users:
                     missing[p.login].append(p)
             for login, plist in missing.items():
                 oldest = min((p.opened_at for p in plist if p.opened_at), default=frm)
-                for d in svc.deals(login, oldest - 86400, now + 86400):
+                mine = svc.deals(login, oldest - 86400, now + 86400)
+                if found is not None:
+                    bridge.apply(mine, found)
+                for d in mine:
                     if d.action in (0, 1) and d.entry == 0:
-                        routed[d.position_id] = d.hedged
+                        routed[d.position_id] = bridge.share_passed(d, found)
     except ManagerServiceError as exc:
         out["error"] = str(exc)
         return out
@@ -99,6 +107,7 @@ def compute(start: date | None, end: date | None) -> dict:
     gateways, other_ccy = Counter(), Counter()
     unrouted_a, routed_b, unset = Counter(), Counter(), Counter()
     total = out["totals"]
+    sent, bridge_profit = Counter(), 0.0
     for d in deals:
         user = users.get(d.login)
         if user is None:
@@ -116,24 +125,33 @@ def compute(start: date | None, end: date | None) -> dict:
             continue
         if d.action not in (0, 1) or is_demo(group):
             continue
-        side = "passed" if d.hedged else "kept"
+        share = bridge.share_passed(d, found)
         lots = lots_of(d.symbol, d.volume_lots)
         usd = currency.get(group, "USD") == "USD"
         if not usd:
             other_ccy[currency[group]] += 1
         for row in (total, symbols[instrument(d.symbol)], groups[group]):
-            row[side + "_lots"] += lots
             row["trades"] += 1
+            for side, part in (("passed", share), ("kept", 1 - share)):
+                row[side + "_lots"] += lots * part
+                if usd:
+                    row[side + "_result"] += result * part
+        route = found.get(d.ticket) if found else None
+        if route:                     # the bridge's own figure for what the broker made, and where the lots went
             if usd:
-                row[side + "_result"] += result
-        if d.hedged:
+                bridge_profit += route["a_profit"] + route["b_profit"]
+            for name, raw in route["lps"].items():
+                sent[name] += lots_of(d.symbol, raw)
+        elif share:
+                sent[d.gateway or "ticket only, no gateway name"] += lots
+        if share:
             gateways[d.gateway or "ticket only, no gateway name"] += 1
         m = mappings.get(group)
         book = m.book if m else ""
-        if book == "A" and not d.hedged:
-            unrouted_a[group] += lots
-        elif book == "B" and d.hedged:
-            routed_b[group] += lots
+        if book == "A" and share < 0.999:
+            unrouted_a[group] += lots * (1 - share)
+        elif book == "B" and share > 0.001:
+            routed_b[group] += lots * share
         elif not book:
             unset[group] += lots
 
@@ -168,7 +186,31 @@ def compute(start: date | None, end: date | None) -> dict:
     a_gain = lp_result - total["passed_result"] if complete else None
     out["lp"] = {"source": source, "known": known, "complete": complete, "lots": lp_lots, "result": lp_result, "gap": gap,
                  "b_gain": b_gain, "a_gain": a_gain, "total": b_gain + a_gain if a_gain is not None else None,
-                 "passed_share": 100.0 * passed / (passed + total["kept_lots"]) if passed + total["kept_lots"] else 0.0}
+                 "passed_share": 100.0 * passed / (passed + total["kept_lots"]) if passed + total["kept_lots"] else 0.0,
+                 "bridge": found is not None}
+    unmatched = []
+    if found is not None:
+        # B-book profit is the other side of the clients' result on kept lots. The bridge's own profit figure is shown as
+        # one number: on split groups it spreads the broker's share over both rows, so it cannot be divided by book.
+        out["lp"].update(a_gain=None, b_gain=-total["kept_result"], total=None, bridge_profit=bridge_profit)
+        known_as = bridge.aliases()
+        accounts = defaultdict(lambda: {"lots": 0.0, "result": 0.0})
+        for st in statements:
+            accounts[st.lp_name]["lots"] += float(st.lots)
+            accounts[st.lp_name]["result"] += float(st.result)
+        for c in cov.values():
+            accounts[f"MT5 coverage {c['login']}"] = {"lots": c["lots"], "result": c["result"]}
+        left = dict(accounts)
+        for name, lots in sent.most_common():
+            hit = next((a for a in left if bridge.lp_name_matches(name, a, known_as.get(a, ""))), None)
+            mine = left.pop(hit) if hit else None
+            row = {"name": name, "sent": lots, "account": hit or "", "lots": mine["lots"] if mine else None, "result": mine["result"] if mine else None,
+                   "difference": lots - mine["lots"] if mine else None}
+            out["providers"].append(row)
+            if mine is None or abs(row["difference"]) > max(0.02 * lots, 0.05):
+                unmatched.append(f"{name}: bridge sent {lots:.2f} lots, " + (f"{hit} shows {mine['lots']:.2f}" if mine else "no account of theirs is connected"))
+        out["providers"] += [{"name": "-", "sent": 0.0, "account": a, "lots": v["lots"], "result": v["result"], "difference": -v["lots"]}
+                             for a, v in left.items() if v["lots"]]
 
     # open positions right now: what clients hold that went to the LP, against what the coverage accounts hold
     now_rows = defaultdict(lambda: {"passed": 0.0, "kept": 0.0, "coverage": 0.0})
@@ -177,8 +219,12 @@ def compute(start: date | None, end: date | None) -> dict:
         if user is None or (p.login not in cov and is_demo(user.group)):
             continue
         signed = lots_of(p.symbol, p.volume_lots) * (1 if p.side == "buy" else -1)
-        key = "coverage" if p.login in cov else ("passed" if routed.get(p.ticket) else "kept")
-        now_rows[instrument(p.symbol)][key] += signed
+        if p.login in cov:
+            now_rows[instrument(p.symbol)]["coverage"] += signed
+        else:
+            part = routed.get(p.ticket, 0.0)
+            now_rows[instrument(p.symbol)]["passed"] += signed * part
+            now_rows[instrument(p.symbol)]["kept"] += signed * (1 - part)
     snapshots = list(LPSnapshot.objects.all())
     stale = []
     for snap in snapshots:
@@ -204,11 +250,14 @@ def compute(start: date | None, end: date | None) -> dict:
     def top(counter):
         return [f"{g}: {v:.2f} lots" for g, v in counter.most_common(8)]
 
-    check("A-book groups: every trade reached the LP", top(unrouted_a), f"{sum(unrouted_a.values()):.2f} lots on A-book groups have no LP ticket")
-    check("B-book groups: nothing sent to the LP", top(routed_b), f"{sum(routed_b.values()):.2f} lots on B-book groups carry an LP ticket")
+    check("A-book groups: every trade reached the LP", top(unrouted_a), f"{sum(unrouted_a.values()):.2f} lots on A-book groups were not passed on")
+    check("B-book groups: nothing sent to the LP", top(routed_b), f"{sum(routed_b.values()):.2f} lots on B-book groups were passed to an LP")
     check("Every trading group has a book set", top(unset), f"{len(unset)} group(s) traded with no book set")
-    check("LP figures match the volume passed", [] if complete else [f"passed {passed:.2f} lots, {source} show {lp_lots:.2f} lots"],
-          "No LP figures for these days yet" if not known else f"{gap:.2f} lots are not covered by {source}")
+    if found is not None:
+        check("Each LP's account shows what the bridge sent", unmatched, f"{len(unmatched)} provider(s) do not match or have no account connected")
+    else:
+        check("LP figures match the volume passed", [] if complete else [f"passed {passed:.2f} lots, {source} show {lp_lots:.2f} lots"],
+              "No LP figures for these days yet" if not known else f"{gap:.2f} lots are not covered by {source}")
     open_gaps = [f"{r['symbol']}: clients passed {r['passed']:.2f}, coverage holds {r['coverage']:.2f}" for r in out["open"] if abs(r["difference"]) >= 0.005]
     check("Open positions are covered", open_gaps[:12], f"{len(open_gaps)} instrument(s) differ")
     if snapshots:

@@ -3,6 +3,7 @@
 import time
 from datetime import date, datetime, timezone
 from types import SimpleNamespace as NS
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -12,6 +13,7 @@ from clients.tests import make_owner
 from mt5.instruments import instrument, lot_value, standard_sizes
 from mt5.manager_service import DealInfo, PositionInfo, _FAKE_ACCOUNTS, _FAKE_CONTRACTS, _FAKE_POSITIONS
 from mt5.models import GroupMapping, MT5Group
+from portal.bridge import lp_name_matches
 from portal.lp import LPError, follow_rename, read_account, read_all
 from portal.models import LPSnapshot, LPStatement
 from portal.tally import compute
@@ -158,3 +160,50 @@ class LPTerminalTests(TestCase):
         read_account(renamed, self.standard, library=Terminal(), is_open=lambda p: True)
         self.assertEqual(list(LPStatement.objects.values_list("lp_name", flat=True)), ["Moneyplant FX"])
         self.assertEqual(list(LPSnapshot.objects.values_list("lp_name", flat=True)), ["Moneyplant FX"])
+
+
+@override_settings(CRM_MT5_FAKE="1")
+class BridgeTests(TallyTests):
+    """With the bridge: a B-book trade that carries an LP ticket is not counted as passed."""
+
+    def bridge_rows(self):
+        row = lambda i, ticket, units, book, lp, profit: {"ID": str(i), "PlatformEntityID": str(ticket), "Volume": units, "ContractSize": 100000.0,
+                                                          "BookType": book, "LPName": lp, "BrokerProfit": profit}
+        # deal 1: 2 lots, A-book to "Prime". deal 3: 3 lots, kept (though it will carry an LP ticket). deal 5 etc. not in the bridge.
+        return [row(1, 1, 200000.0, 2, "Prime", 12.0), row(2, 3, 150000.0, 2, "Prime", 1.0), row(3, 3, 150000.0, 1, "Bbook", 90.0)]
+
+    def run_with_bridge(self):
+        _FAKE_ACCOUNTS[2]["deals"][0].external_id = "T-1"
+        with mock.patch("portal.bridge.configured", return_value=True), mock.patch("portal.bridge.deals", return_value=self.bridge_rows()):
+            return compute(None, None)
+
+    def test_books_lp_and_result(self):
+        d = self.run_with_bridge()
+        t, lp = d["totals"], d["lp"]
+        self.assertEqual((round(t["passed_lots"], 2), round(t["kept_lots"], 2)), (3.5, 3.5))   # 2 + half of the split 3 lots
+        self.assertTrue(lp["bridge"])
+        self.assertEqual(round(lp["bridge_profit"], 2), 103.0)                                  # the bridge's own figure, undivided
+        self.assertEqual((lp["a_gain"], lp["total"], round(lp["b_gain"], 2)), (None, None, round(-t["kept_result"], 2)))
+        prime = d["providers"][0]
+        self.assertEqual((prime["name"], round(prime["sent"], 2), prime["lots"]), ("Prime", 3.5, None))
+
+    def test_statements_replace_coverage_and_a_gap_is_flagged(self):
+        today = datetime.now(timezone.utc).date()
+        LPStatement.objects.create(lp_name="Prime Markets", day=today, lots=3.5, result=7)
+        d = self.run_with_bridge()
+        prime = d["providers"][0]
+        self.assertEqual((prime["account"], round(prime["difference"], 2), prime["result"]), ("Prime Markets", 0.0, 7.0))
+
+    def test_open_positions_tally_and_page(self):
+        with mock.patch("portal.bridge.configured", return_value=True), mock.patch("portal.bridge.deals", side_effect=__import__("portal.bridge").bridge.BridgeError("down")):
+            d = compute(None, None)
+        self.assertFalse(d["lp"]["bridge"])
+        self.assertEqual(d["bridge_error"], "down")
+
+
+class LPNameTests(SimpleTestCase):
+    def test_bridge_names_find_their_accounts(self):
+        self.assertTrue(lp_name_matches("Money Plant", "MoneyplantFx-Server"))
+        self.assertTrue(lp_name_matches("Internal Coverage 1003", "MT5 coverage 1003"))
+        self.assertTrue(lp_name_matches("SGFX", "Spectra Global", alias="SGFX"))
+        self.assertFalse(lp_name_matches("Scope", "Spectra Global"))

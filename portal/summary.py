@@ -13,6 +13,8 @@ from django.shortcuts import render
 from core.decorators import money_role_required
 from mt5.manager_service import ManagerServiceError, get_manager_service
 
+from . import bridge
+
 BS = chr(92)
 
 
@@ -30,9 +32,15 @@ def summary(request):
             by_login = defaultdict(list)
             for p in positions:
                 by_login[p.login].append(p)
+            server_now = svc.server_time()
+            oldest = max(min([p.opened_at for p in positions if p.opened_at] + [server_now]), server_now - 93 * 86400)
+            found, ctx["bridge_error"] = bridge.load(server_now, oldest)
             for login, plist in by_login.items():
                 frm = min((p.opened_at for p in plist if p.opened_at), default=now - 30 * 86400) - 86400
-                for d in svc.deals(login, frm, now + 86400):
+                mine = svc.deals(login, frm, now + 86400)
+                if found is not None:
+                    bridge.apply(mine, found)
+                for d in mine:
                     if d.entry == 0 and d.position_id:
                         hedged_by_ticket[d.position_id] = d.gateway or d.external_id
     except ManagerServiceError as exc:

@@ -7,6 +7,18 @@
   <input type="date" name="from" value="{{ start|date:'Y-m-d' }}" aria-label="From"> <input type="date" name="to" value="{{ end|date:'Y-m-d' }}" aria-label="To"> <button class="small-btn">Show</button></form>
 {% if error %}<div class="msg error">{{ error }}</div>{% else %}
 
+{% if lp.bridge %}<div class="tiles">
+  <div class="tile"><div class="num">{{ totals.passed_lots|floatformat:2 }}</div><div class="lbl"><strong>Lots passed to LPs</strong> (A-book), {{ lp.passed_share|floatformat:1 }}% of all</div></div>
+  <div class="tile"><div class="num">{{ totals.kept_lots|floatformat:2 }}</div><div class="lbl"><strong>Lots kept</strong> (B-book)</div></div>
+  <div class="tile"><div class="num {% if lp.b_gain < 0 %}bad{% else %}ok{% endif %}">{{ lp.b_gain|floatformat:2 }}</div><div class="lbl"><strong>Your B-book profit</strong>: the other side of clients' {{ totals.kept_result|floatformat:2 }} on kept lots</div></div>
+  <div class="tile"><div class="num">{{ totals.passed_result|floatformat:2 }}</div><div class="lbl"><strong>Clients' result on passed lots</strong> (their LPs carry this)</div></div>
+  <div class="tile"><div class="num {% if lp.bridge_profit < 0 %}bad{% else %}ok{% endif %}">{{ lp.bridge_profit|floatformat:2 }}</div><div class="lbl"><strong>Broker profit as the bridge reports it</strong>, all books together</div></div>
+  <div class="tile"><div class="num">{{ lp.result|floatformat:2 }}</div><div class="lbl"><strong>P/L in the LP accounts you connected</strong></div></div>
+</div>
+<div class="card"><h2>By liquidity provider</h2><p class="muted small">What the bridge sent each provider, against what that provider's own account shows. Lots in standard lots.</p>
+  <div class="table-wrap"><table class="grid"><thead><tr><th>Provider (bridge)</th><th class="r">Lots sent</th><th>Its account in the CRM</th><th class="r">Lots there</th><th class="r">Difference</th><th class="r">P/L there</th></tr></thead>
+  {% for p in providers %}<tr><td>{{ p.name }}</td><td class="r">{{ p.sent|floatformat:2 }}</td><td>{% if p.account %}{{ p.account }}{% else %}<span class="muted small">not connected</span>{% endif %}</td><td class="r">{% if p.lots is not None %}{{ p.lots|floatformat:2 }}{% else %}-{% endif %}</td><td class="r">{% if p.difference is not None %}{{ p.difference|floatformat:2 }}{% else %}-{% endif %}</td><td class="r">{% if p.result is not None %}{{ p.result|floatformat:2 }}{% else %}-{% endif %}</td></tr>{% empty %}<tr><td colspan="6" class="empty-row">Nothing was passed on in these days.</td></tr>{% endfor %}</table></div></div>
+{% else %}<div class="msg error">The bridge is not answering ({{ bridge_error }}). Without it a trade is judged by its LP ticket, which B-book trades carry too, so the A-book figures below are too high.</div>
 <div class="tiles">
   <div class="tile"><div class="num">{{ totals.passed_lots|floatformat:2 }}</div><div class="lbl"><strong>Lots passed to LP</strong> (A-book), {{ lp.passed_share|floatformat:1 }}% of all</div></div>
   <div class="tile"><div class="num">{{ totals.kept_lots|floatformat:2 }}</div><div class="lbl"><strong>Lots kept</strong> (B-book)</div></div>
@@ -15,6 +27,7 @@
   <div class="tile {% if not lp.complete %}warn{% endif %}"><div class="num">{% if lp.complete %}{{ lp.a_gain|floatformat:2 }}{% else %}-{% endif %}</div><div class="lbl"><strong>A-book result for you</strong> = LP P/L minus clients' {{ totals.passed_result|floatformat:2 }}{% if not lp.complete %}. Shown when the LP lots match{% endif %}</div></div>
   <div class="tile {% if not lp.complete %}warn{% endif %}"><div class="num">{% if lp.complete %}{{ lp.total|floatformat:2 }}{% else %}-{% endif %}</div><div class="lbl"><strong>Total result</strong>, A-book and B-book{% if not lp.complete %}. Shown when the LP lots match{% endif %}</div></div>
 </div>
+{% endif %}
 {% if other_ccy %}<p class="muted small">Money totals are USD only. Not in them: {% for c, n in other_ccy %}{{ n }} deal(s) in {{ c }}{% if not forloop.last %}, {% endif %}{% endfor %}. Their lots are counted.</p>{% endif %}
 
 <div class="card"><h2>Checks</h2><table class="plain">

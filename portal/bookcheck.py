@@ -17,6 +17,8 @@ from core.decorators import money_role_required
 from mt5.manager_service import ManagerServiceError, get_manager_service
 from mt5.models import GroupMapping, MT5Group
 
+from . import bridge
+
 
 def suggest(pct: float | None) -> str:
     if pct is None:
@@ -38,9 +40,12 @@ def check_groups(days: int = 90, only_with_accounts: bool = True) -> dict:
         groups = groups.filter(account_count__gt=0)
     try:
         with get_manager_service() as svc:
+            found, out["bridge_error"] = bridge.load(svc.server_time(), max(frm, now - 93 * 86400))
             for g in groups.order_by("name"):
                 m = mappings.get(g.pk)
                 deals = [d for d in svc.deals_in_group(g.name, frm, now + 86400) if d.action in (0, 1)]
+                if found is not None:
+                    bridge.apply(deals, found)
                 hedged = [d for d in deals if d.hedged]
                 for d in hedged:
                     name = d.gateway or "(external ticket only)"

@@ -118,6 +118,7 @@ class DealInfo:
     external_id: str = ""  # LP ticket, also only present on hedged deals
     login: int = 0
     fee: float = 0.0
+    dealer: int = 0        # manager login that made a balance or credit entry
 
     @property
     def hedged(self) -> bool:
@@ -742,7 +743,8 @@ class LiveManagerService(ManagerService):
                 commission=float(getattr(d, "Commission", 0) or 0), comment=str(getattr(d, "Comment", "")),
                 position_id=int(getattr(d, "PositionID", 0) or 0),
                 gateway=str(getattr(d, "Gateway", "") or "").strip(), external_id=str(getattr(d, "ExternalID", "") or "").strip(),
-                login=int(getattr(d, "Login", 0) or 0), fee=float(getattr(d, "Fee", 0) or 0)))
+                login=int(getattr(d, "Login", 0) or 0), fee=float(getattr(d, "Fee", 0) or 0),
+                dealer=int(getattr(d, "Dealer", 0) or 0)))
         return out
 
 

@@ -1,6 +1,7 @@
 """Two bots: staff get credit alerts on one, each client gets their own trades and account updates on the other."""
 
 import time
+from decimal import Decimal
 from unittest import mock
 
 from django.contrib.auth import get_user_model
@@ -111,12 +112,12 @@ class TelegramTests(TestCase):
         telegram.send_alerts()
         mine, staff = "\n".join(self.bots.to("client", 11)), self.bots.to("admin", 22)
         for text in ("identity verification is approved", "withdrawal request: 50 USD", "BUY 0.5 XAUUSD at 1.2", "Result: +42.50 USD",
-                     "Credit added: 200.00 USD", "Money taken out: 50.00 USD", "Balance 1,000.00 | Credit 200.00"):
+                     "Money taken out: 50.00 USD", "Balance 1,000.00 | Credit 200.00"):
             self.assertIn(text, mine)
-        for secret in ("GBPUSD", "666", "secret-ref"):         # nothing of anyone else, and no bank details
+        for secret in ("GBPUSD", "666", "secret-ref", "Credit added"):     # nothing of anyone else, no bank details, no credit alert
             self.assertNotIn(secret, mine)
         self.assertEqual(len(staff), 1)
-        for text in ("Credit given: 200.00", "Account 777 (Amy A)", "MT5 deal #4"):
+        for text in ("Credit given: 200.00", "Account 777 (Amy A)", "By: MT5 Manager", "Reference: none given", "MT5 deal #4"):
             self.assertIn(text, staff[0])
         self.assertEqual({(b, c) for b, c, _ in self.bots.sent}, {("client", "11"), ("admin", "22")})
         self.assertEqual(telegram.send_alerts(), 0)            # never twice
@@ -172,3 +173,18 @@ class TelegramTests(TestCase):
 
     def test_prices_keep_their_digits(self):
         self.assertEqual([telegram._price(v) for v in (1.0854300000000001, 98765.43, 149.1, 3758.0)], ["1.08543", "98765.43", "149.1", "3758"])
+
+    def test_admin_alert_names_who_did_it_and_the_reference(self):
+        from clients.desk import move_money
+        self.connect(self.amy, 11)
+        self.connect(self.owner, 22)
+        self.begin()
+        move_money(777, "add_credit", Decimal("5"), reference="CR-9 approved", note="", method="internal", actor=self.owner)
+        move_money(777, "remove_credit", Decimal("5"), reference="CR-9 undo", note="", method="internal", actor=self.owner)
+        telegram.send_alerts()
+        added, removed = self.bots.to("admin", 22)
+        for text in ("Credit given: 5.00", "By: o (CRM)", "Reference: CR-9 approved"):
+            self.assertIn(text, added)
+        self.assertIn("Credit removed: 5.00", removed)
+        self.assertIn("Reference: CR-9 undo", removed)
+        self.assertEqual(self.bots.to("client", 11), [])           # the client hears nothing about credit

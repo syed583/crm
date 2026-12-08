@@ -1,9 +1,9 @@
 """Telegram alerts, through two separate bots.
 
 * The admin bot (TELEGRAM_BOT_TOKEN) is for staff only: Owner and Finance are told about every credit or bonus given or
-  removed on a real account, wherever it was done (the CRM or MT5 Manager), because MT5 deals are read.
-* The client bot (TELEGRAM_CLIENT_BOT_TOKEN) is for clients: each one is told about their own trades, money movements
-  and account updates, and nobody else's. Passwords are never sent.
+  removed on a real account, with who did it and the reference, wherever it was done (the CRM or MT5 Manager).
+* The client bot (TELEGRAM_CLIENT_BOT_TOKEN) is for clients: each one is told about their own trades, money movements,
+  bonus and account updates, and nobody else's. Credit is never sent to clients, and neither are passwords.
 
 A Telegram bot cannot write to a phone number: each person presses Start once, from a Connect link in the CRM.
 """
@@ -207,16 +207,28 @@ def _figures(state) -> str:
 
 
 def _money_text(d, account, state) -> str:
-    kind = {2: "Money", 3: "Credit", 6: "Bonus"}[d.action]
+    kind = {2: "Money", 6: "Bonus"}[d.action]
     way = ("added" if d.profit >= 0 else "taken out" if d.action == 2 else "removed")
     return f"{kind} {way}: {abs(d.profit):,.2f} {account.currency}\nAccount {account.login}" + _figures(state)
 
 
-def _credit_text(d, user, state) -> str:
+def _records(tickets: list[int]) -> dict[int, tuple[str, str]]:
+    """{MT5 deal: (who did it, reference)} for the movements made through the CRM."""
+    from clients.models import ServerOperation, Transaction
+    name = lambda user: (user.get_full_name() or user.username) + " (CRM)" if user else "the CRM, automatically"
+    out = {t.mt5_deal: (name(t.reviewed_by or t.requested_by), t.reference)
+           for t in Transaction.objects.filter(mt5_deal__in=tickets).select_related("reviewed_by", "requested_by")}
+    out.update({o.ticket: (name(o.actor), o.reference) for o in ServerOperation.objects.filter(ticket__in=tickets).select_related("actor")})
+    return out
+
+
+def _credit_text(d, user, state, record) -> str:
     what = "Bonus" if d.action == 6 else "Credit"
+    by, reference = record or (f"MT5 Manager login {d.dealer}" if d.dealer else "MT5 Manager", d.comment)
     text = (f"{what} {'given' if d.profit >= 0 else 'removed'}: {abs(d.profit):,.2f}\n"
-            f"Account {d.login}" + (f" ({user.name})" if user and user.name else "") + f"\nMT5 deal #{d.ticket}")
-    return text + _figures(state) + (f"\nComment: {d.comment}" if d.comment else "")
+            f"Account {d.login}" + (f" ({user.name})" if user and user.name else "") +
+            f"\nBy: {by}\nReference: {reference or 'none given'}\nMT5 deal #{d.ticket}")
+    return text + _figures(state).replace("\nBalance", "\nNow: balance")
 
 
 def _event_text(e) -> str:
@@ -248,6 +260,7 @@ def _mt5_alerts(admins, followers) -> tuple[list, int]:
         Setting.set("tg_since", "")
         return [], 0
     outbox = []   # (key, bot, link, text)
+    waiting_for_record = False
     with get_manager_service() as svc:
         now = svc.server_time()
         since = int(Setting.get("tg_since") or 0)
@@ -256,24 +269,28 @@ def _mt5_alerts(admins, followers) -> tuple[list, int]:
             return [], 0
         deals = [d for d in svc.deals_in_group("*", since - 120, now + 60) if d.time >= since and d.action in (0, 1, 2, 3, 6)]
         credits = [d for d in deals if d.action in (3, 6)] if admins else []
-        money = [d for d in deals if d.action in (2, 3, 6) and d.login in mine]
+        money = [d for d in deals if d.action in (2, 6) and d.login in mine]      # never credit
         states = svc.account_states(sorted({d.login for d in credits + money})) if credits or money else {}
         if credits:
             users = {u.login: u for u in svc.users_in_group("*")}
+            records = _records([d.ticket for d in credits])
             for d in credits:
                 user = users.get(d.login)
                 if user is None or user.group.lower().startswith("demo"):
                     continue
-                text = _credit_text(d, user, states.get(d.login))
+                if d.ticket not in records and d.comment.startswith("CRM") and now - d.time < 90:
+                    waiting_for_record = True       # the CRM is still saving who did it: next pass
+                    continue
+                text = _credit_text(d, user, states.get(d.login), records.get(d.ticket))
                 outbox += [(f"credit:{d.ticket}:{link.chat_id}", ADMIN, link, text) for link in admins]
         for d in deals:
             account = mine.get(d.login)
-            if account is None:
+            if account is None or d.action == 3:
                 continue
             link = followers[account.client_id]
             text = _position_text(d, account) if d.action in (0, 1) else _money_text(d, account, states.get(d.login))
             outbox.append((f"deal:{d.ticket}:{link.chat_id}", CLIENT, link, text))
-    return outbox, now
+    return outbox, 0 if waiting_for_record else now
 
 
 def _crm_alerts(followers) -> tuple[list, int]:

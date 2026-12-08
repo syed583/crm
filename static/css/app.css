@@ -631,3 +631,8 @@ fieldset.payout { border:1px solid var(--line); border-radius:12px; padding:10px
 .type-card details { margin-top: 10px; }
 .type-card summary { cursor: pointer; color: #1257d6; }
 .type-go button { margin-top: 10px; }
+
+/* tally: one openable table per liquidity provider */
+.lp-symbols { border-top: 1px solid rgba(15, 35, 70, .1); padding: 8px 0; }
+.lp-symbols summary { cursor: pointer; }
+.lp-symbols .table-wrap { margin-top: 8px; }

@@ -8,6 +8,7 @@ from unittest import mock
 from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone as dj_timezone
 
 from clients.tests import make_owner
 from mt5.instruments import instrument, lot_value, standard_sizes
@@ -220,6 +221,38 @@ class GatewayLotsTests(BridgeTests):
 
     def test_open_positions_tally_and_page(self):
         pass
+
+
+@override_settings(CRM_MT5_FAKE="1")
+class PerLPSymbolTests(BridgeTests):
+    def test_books_lp_and_result(self):
+        today = datetime.now(timezone.utc).date()
+        LPStatement.objects.create(lp_name="Prime Markets", day=today, lots=3, result=7, by_symbol={"EURUSD": [3, 7]})
+        LPSnapshot.objects.create(lp_name="Prime Markets", read_at=dj_timezone.now(),
+                                  positions=[{"instrument": "EURUSD", "side": "buy", "standard_lots": 1.5}])
+        _FAKE_ACCOUNTS[1]["deals"][0].entry, _FAKE_ACCOUNTS[1]["deals"][0].position_id = 0, 70      # deal 1 opened a position, A-book to Prime
+        _FAKE_POSITIONS[1] = [PositionInfo(ticket=70, symbol="EURUSD.a", side="buy", volume_lots=2.0, price_open=1, price_current=1,
+                                           profit=0, swap=0, opened_at=int(time.time()), login=1)]
+        d = self.run_with_bridge()
+        prime = next(g for g in d["per_lp"] if g["name"] == "Prime Markets")
+        row = prime["rows"][0]
+        self.assertEqual((prime["bridge_name"], row["symbol"], round(row["sent"], 2), row["there"], round(row["difference"], 2), row["result"]),
+                         ("Prime", "EURUSD", 3.5, 3.0, 0.5, 7.0))
+        self.assertEqual((row["clients"], row["holds"], row["uncovered"], prime["gaps"]), (2.0, 1.5, 0.5, 1))
+        coverage = next(g for g in d["per_lp"] if g["name"] == "MT5 coverage 3")      # the coverage account counts too
+        self.assertEqual((coverage["connected"], coverage["there"], coverage["result"]), (True, 2.0, 100.0))
+
+    def test_statements_replace_coverage_and_a_gap_is_flagged(self):
+        d = self.run_with_bridge()
+        prime = next(g for g in d["per_lp"] if g["name"] == "Prime")
+        self.assertEqual((prime["connected"], prime["there"], prime["rows"][0]["there"]), (False, None, None))
+
+    def test_open_positions_tally_and_page(self):
+        owner = make_owner(get_user_model().objects.create_user("o2", password="p" * 12, is_staff=True))
+        self.client.force_login(owner)
+        with mock.patch("portal.bridge.configured", return_value=True), mock.patch("portal.bridge.deals", return_value=self.bridge_rows()):
+            self.assertContains(self.client.get(reverse("lp_tally")), "Symbols, for each LP")
+            self.assertContains(self.client.get(reverse("lp_tally") + "?csv=1"), "liquidity provider,symbol")
 
 
 class LPNameTests(SimpleTestCase):

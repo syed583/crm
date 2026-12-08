@@ -25,7 +25,7 @@ from mt5.instruments import instrument, standard_lots, standard_sizes
 from mt5.manager_service import ManagerServiceError, get_manager_service
 from mt5.models import GroupMapping, MT5Group
 
-from . import bridge
+from . import bridge, per_lp
 from .lp import read_all
 from .models import LPSnapshot, LPStatement
 
@@ -49,7 +49,7 @@ def _row():
 
 def compute(start: date | None, end: date | None) -> dict:
     out = {"error": "", "start": start, "end": end, "totals": _row(), "symbols": [], "groups": [], "coverage": [], "open": [],
-           "checks": [], "gateways": [], "other_ccy": [], "statements": [], "lp": {}, "lp_accounts": [], "providers": [], "bridge_error": ""}
+           "checks": [], "gateways": [], "other_ccy": [], "statements": [], "lp": {}, "lp_accounts": [], "providers": [], "bridge_error": "", "per_lp": []}
     mappings = {m.group.name: m for m in GroupMapping.objects.select_related("group")}
     currency = {g.name: (g.currency or "USD").upper() for g in MT5Group.objects.all()}
     try:
@@ -81,6 +81,7 @@ def compute(start: date | None, end: date | None) -> dict:
                 bridge.apply(deals, found)
             # how much of each open position went to the LP: look at its opening deal
             routed = {d.position_id: bridge.share_passed(d, found) for d in deals if d.action in (0, 1) and d.entry == 0}
+            went = {d.position_id: per_lp.where_to(d, found) for d in deals if d.action in (0, 1) and d.entry == 0}
             missing = defaultdict(list)
             for p in positions:
                 if p.ticket not in routed and p.login in users:
@@ -93,6 +94,7 @@ def compute(start: date | None, end: date | None) -> dict:
                 for d in mine:
                     if d.action in (0, 1) and d.entry == 0:
                         routed[d.position_id] = bridge.share_passed(d, found)
+                        went[d.position_id] = per_lp.where_to(d, found)
     except ManagerServiceError as exc:
         out["error"] = str(exc)
         return out
@@ -109,6 +111,8 @@ def compute(start: date | None, end: date | None) -> dict:
     total = out["totals"]
     sent, bridge_profit = Counter(), 0.0
     by_gateway = Counter()      # (gateway, instrument) -> lots sent outside the bridge
+    sent_by_symbol, client_open, lp_open, gateway_account, bridge_account = Counter(), Counter(), Counter(), {}, {}
+    coverage_traded = defaultdict(lambda: [0.0, 0.0])      # (MT5 coverage account, symbol) -> [lots, result]
     for d in deals:
         user = users.get(d.login)
         if user is None:
@@ -120,6 +124,8 @@ def compute(start: date | None, end: date | None) -> dict:
                 c, s = cov[d.login], symbols[instrument(d.symbol)]
                 lots = lots_of(d.symbol, d.volume_lots)
                 c["lots"] += lots; c["result"] += result; c["trades"] += 1
+                cell = coverage_traded[(f"MT5 coverage {d.login}", instrument(d.symbol))]
+                cell[0] += lots; cell[1] += result
                 s["lp_lots"] += lots; s["lp_result"] += result
             elif d.action == 2:
                 cov[d.login]["money_in_out"] += d.profit
@@ -143,6 +149,7 @@ def compute(start: date | None, end: date | None) -> dict:
                 bridge_profit += route["a_profit"] + route["b_profit"]
             for name, raw in route["lps"].items():
                 sent[name] += lots_of(d.symbol, raw)
+                sent_by_symbol[(name, instrument(d.symbol))] += lots_of(d.symbol, raw)
         elif share:
             if found is not None:
                 by_gateway[(d.gateway or "ticket only", instrument(d.symbol))] += lots
@@ -211,6 +218,7 @@ def compute(start: date | None, end: date | None) -> dict:
             holders = [a for a, v in accounts.items() if name in v["traded"]]
             if len(holders) == 1:
                 via[holders[0]] += lots
+                gateway_account[(gateway, name)] = holders[0]
             else:
                 loose[(gateway, name)] += lots
         left = dict(accounts)
@@ -218,6 +226,8 @@ def compute(start: date | None, end: date | None) -> dict:
         def row(name, lots, hit, extra):
             mine = left.pop(hit) if hit else None
             total_sent = lots + extra
+            if hit and name != "MT5 gateway":
+                bridge_account[name] = hit
             out["providers"].append({"name": name, "sent": total_sent, "gateway": extra, "account": hit or "", "lots": mine["lots"] if mine else None,
                                      "result": mine["result"] if mine else None, "difference": total_sent - mine["lots"] if mine else None})
             if mine is None or abs(total_sent - mine["lots"]) > max(0.02 * total_sent, 0.05):
@@ -243,10 +253,13 @@ def compute(start: date | None, end: date | None) -> dict:
         signed = lots_of(p.symbol, p.volume_lots) * (1 if p.side == "buy" else -1)
         if p.login in cov:
             now_rows[instrument(p.symbol)]["coverage"] += signed
+            lp_open[(f"MT5 coverage {p.login}", instrument(p.symbol))] += signed
         else:
             part = routed.get(p.ticket, 0.0)
             now_rows[instrument(p.symbol)]["passed"] += signed * part
             now_rows[instrument(p.symbol)]["kept"] += signed * (1 - part)
+            for where, fraction in went.get(p.ticket, {}).items():
+                client_open[(where, instrument(p.symbol))] += signed * fraction
     snapshots = list(LPSnapshot.objects.all())
     stale = []
     for snap in snapshots:
@@ -256,7 +269,13 @@ def compute(start: date | None, end: date | None) -> dict:
             stale.append(f"{snap.lp_name}: {snap.error or 'not read in the last 30 minutes'}")
             continue
         for p in snap.positions:
-            now_rows[p["instrument"]]["coverage"] += p["standard_lots"] * (1 if p["side"] == "buy" else -1)
+            signed = p["standard_lots"] * (1 if p["side"] == "buy" else -1)
+            now_rows[p["instrument"]]["coverage"] += signed
+            lp_open[(snap.lp_name, p["instrument"])] += signed
+    if found is not None:
+        out["per_lp"] = per_lp.build(sent=sent_by_symbol, by_gateway=by_gateway, gateway_account=gateway_account, bridge_account=bridge_account,
+                                     statements=statements, lp_open=lp_open, client_open=client_open,
+                                     coverage=coverage_traded, accounts=[f"MT5 coverage {login}" for login in cov])
     out["open"] = sorted(({"symbol": k, **v, "difference": v["passed"] - v["coverage"]} for k, v in now_rows.items()),
                          key=lambda r: -abs(r["difference"]))
 
@@ -303,6 +322,12 @@ def _csv(data) -> HttpResponse:
     w.writerow(["instrument"] + heads)
     for r in data["symbols"]:
         w.writerow([r["symbol"]] + [round(r[k], 2) for k in keys])
+    w.writerow([])
+    w.writerow(["liquidity provider", "symbol", "lots sent", "lots in LP account", "difference", "LP profit", "clients open there", "LP holds", "not covered"])
+    num = lambda v: "" if v is None else round(v, 2)
+    for g in data["per_lp"]:
+        for r in g["rows"]:
+            w.writerow([g["name"], r["symbol"]] + [num(r[k]) for k in ("sent", "there", "difference", "result", "clients", "holds", "uncovered")])
     w.writerow([])
     w.writerow(["group", "book", "passed lots", "kept lots", "clients' result passed", "clients' result kept"])
     for r in data["groups"]:

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Documents{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{% if client %}Documents of {{ client }}{% else %}Documents for every client{% endif %}</h1><p class="muted">{% if client %}Agreements and other files kept for this client. Tick "client can see" to share one.{% else %}Everything here is visible to all clients, for example forms and policies.{% endif %}</p></div>{% if client %}<div><a class="btn" href="{% url 'staff_client_detail' client.pk %}">Client page</a></div>{% endif %}</div>
+<form method="post" enctype="multipart/form-data" class="card stack">{% csrf_token %}<h2>Add a document</h2>
+  <div class="two"><label>Title <input type="text" name="title" required maxlength="160"></label><label>Kind <select name="kind">{% for v, label in kinds %}<option value="{{ v }}">{{ label }}</option>{% endfor %}</select></label></div>
+  <label>File (JPEG, PNG or PDF) <input type="file" name="file" accept="image/jpeg,image/png,application/pdf" required></label>
+  {% if client %}<label class="check"><input type="checkbox" name="visible"> The client can see it</label>{% endif %}
+  <button class="primary">Save document</button></form>
+<div class="card" style="margin-top:12px"><table class="grid"><thead><tr><th>Title</th><th>Kind</th><th>Added</th><th>By</th><th>Who sees it</th><th></th></tr></thead>
+{% for f in files %}<tr><td><a href="{% url 'file_download' f.pk %}" target="_blank" rel="noopener">{{ f.title }}</a></td><td>{{ f.get_kind_display }}</td><td class="muted">{{ f.uploaded_at|date:"j M Y" }}</td><td class="muted">{{ f.uploaded_by }}</td><td>{% if f.visible_to_client %}<span class="tag ok-tag">client</span>{% else %}<span class="tag">team only</span>{% endif %}</td>
+<td class="nowrap">{% if client %}<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="share"><input type="hidden" name="file_id" value="{{ f.pk }}"><button class="small-btn">{% if f.visible_to_client %}Hide from client{% else %}Share{% endif %}</button></form>{% endif %} <form method="post" class="inline-form" data-confirm="Delete {{ f.title }}?">{% csrf_token %}<input type="hidden" name="action" value="remove"><input type="hidden" name="file_id" value="{{ f.pk }}"><button class="small-btn">Delete</button></form></td></tr>
+{% empty %}<tr><td colspan="6" class="empty-row">No documents.</td></tr>{% endfor %}</table></div>
+{% endblock %}

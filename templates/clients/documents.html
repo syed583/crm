@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}My documents{% endblock %}
+{% block content %}
+<h1>My documents</h1>
+<div class="card"><h2>Shared with you</h2>{% if files %}<table class="plain">{% for f in files %}<tr><td><a href="{% url 'file_download' f.pk %}" target="_blank" rel="noopener">{{ f.title }}</a></td><td class="muted">{{ f.get_kind_display }}</td><td class="muted">{{ f.uploaded_at|date:"j M Y" }}</td></tr>{% endfor %}</table>{% else %}<p class="empty">Nothing yet.</p>{% endif %}</div>
+<div class="card" style="margin-top:12px"><h2>What you uploaded for verification</h2>{% if identity %}<table class="plain">{% for d in identity %}<tr><td>{{ d.get_doc_type_display }}</td><td class="muted">{{ d.uploaded_at|date:"j M Y" }}</td><td>{{ d.get_status_display }}</td></tr>{% endfor %}</table>{% else %}<p class="empty">Nothing yet.</p>{% endif %}<p><a href="{% url 'client_kyc' %}">Upload on Verification</a></p></div>
+{% endblock %}

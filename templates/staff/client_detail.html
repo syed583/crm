@@ -111,7 +111,7 @@
     </table>
     {% else %}<div class="empty-state"><div class="e-ico">&#129706;</div><h3>No documents uploaded</h3><p>The client uploads ID and proof of address from the Verification page in their account.</p></div>{% endif %}
     {% if client.kyc_status == 'pending' or client.kyc_status == 'rejected' or client.kyc_status == 'approved' %}
-    <p><a class="btn small-btn" href="{% url 'staff_client_application' client.pk %}">Application: declarations{% if client.entity_type == "company" %}, company, owners{% endif %}</a> <span class="muted small">{{ client.get_entity_type_display }}{% if client.onboarded_by %}, made by {{ client.onboarded_by }}{% endif %}</span></p>
+    <p><a class="btn small-btn" href="{% url 'staff_client_files' client.pk %}">Documents</a> <a class="btn small-btn" href="{% url 'staff_client_application' client.pk %}">Application: declarations{% if client.entity_type == "company" %}, company, owners{% endif %}</a> <span class="muted small">{{ client.get_entity_type_display }}{% if client.onboarded_by %}, made by {{ client.onboarded_by }}{% endif %}</span></p>
     <h3>Decision</h3>
     {% if not may.kyc %}<p class="muted small">Only Owner or Compliance can decide.</p>{% endif %}
     <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="review_kyc">

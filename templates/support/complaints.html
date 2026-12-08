@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Complaint register{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Complaint register</h1><p class="muted">Every complaint and how it was settled.</p></div><div><a class="btn" href="{% url 'staff_tickets' %}">Support</a> <a class="btn" href="?csv=1">Download CSV</a></div></div>
+<div class="table-wrap"><table class="grid"><thead><tr><th>#</th><th>Opened</th><th>Client</th><th>Subject</th><th>Status</th><th>Escalated</th><th>Closed</th><th>How it was settled</th></tr></thead>
+{% for t in tickets %}<tr><td><a href="{% url 'staff_ticket' t.pk %}">{{ t.pk }}</a></td><td class="muted nowrap">{{ t.created_at|date:"j M Y" }}</td><td>{{ t.client }}</td><td>{{ t.subject }}</td><td>{{ t.get_status_display }}</td><td>{{ t.escalated_at|date:"j M"|default:"-" }}</td><td>{{ t.closed_at|date:"j M Y"|default:"-" }}</td><td class="small">{{ t.resolution }}</td></tr>
+{% empty %}<tr><td colspan="8" class="empty-row">No complaints.</td></tr>{% endfor %}</table></div>
+{% endblock %}

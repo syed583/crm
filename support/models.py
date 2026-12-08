@@ -19,6 +19,14 @@ class Ticket(models.Model):
         LOW = "low", "Low"
         NORMAL = "normal", "Normal"
         HIGH = "high", "High"
+        URGENT = "urgent", "Urgent"
+
+    class Category(models.TextChoices):
+        QUESTION = "question", "Question"
+        COMPLAINT = "complaint", "Complaint"
+        PAYMENT = "payment", "Deposit or withdrawal"
+        ACCOUNT = "account", "My account"
+        TECHNICAL = "technical", "Technical problem"
 
     class Channel(models.TextChoices):
         CHAT = "chat", "Live chat"
@@ -27,6 +35,11 @@ class Ticket(models.Model):
 
     client = models.ForeignKey(Client, on_delete=models.CASCADE, related_name="tickets")
     subject = models.CharField(max_length=160)
+    category = models.CharField(max_length=10, choices=Category.choices, default=Category.QUESTION)
+    escalated_at = models.DateTimeField(null=True, blank=True)
+    escalated_to = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    escalation_reason = models.CharField(max_length=255, blank=True)
+    resolution = models.TextField(blank=True, help_text="How a complaint was settled")
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.OPEN)
     priority = models.CharField(max_length=10, choices=Priority.choices, default=Priority.NORMAL)
     channel = models.CharField(max_length=10, choices=Channel.choices, default=Channel.TICKET)
@@ -42,6 +55,21 @@ class Ticket(models.Model):
 
     def __str__(self) -> str:
         return f"#{self.pk} {self.subject}"
+
+    REPLY_HOURS = {"urgent": 2, "high": 8, "normal": 24, "low": 72}
+
+    @property
+    def reply_due(self):
+        """When a waiting client should have had an answer."""
+        if not self.needs_reply:
+            return None
+        since = self.last_client_message_at or self.created_at
+        return since + timezone.timedelta(hours=self.REPLY_HOURS.get(self.priority, 24))
+
+    @property
+    def overdue(self) -> bool:
+        due = self.reply_due
+        return bool(due and due < timezone.now())
 
     @property
     def needs_reply(self) -> bool:

@@ -1,7 +1,7 @@
 from django.urls import path
 
 from . import views_client as c
-from . import desk, onboarding, payments, statement_views
+from . import desk, documents, onboarding, payments, statement_views
 from . import views_mt5check as m
 from . import views_staff as s
 
@@ -22,6 +22,10 @@ urlpatterns = [
     path("client/terminal/", c.web_terminal, name="client_terminal"),
     path("client/wallet/", c.wallet_page, name="client_wallet"),
     path("wallets/", s.wallets, name="staff_wallets"),
+    path("client/documents/", documents.my_documents, name="client_documents"),
+    path("documents/<int:pk>/", documents.download, name="file_download"),
+    path("clients/<int:pk>/files/", documents.client_files, name="staff_client_files"),
+    path("settings/documents/", documents.company_files, name="company_files"),
     path("client/application/", onboarding.my_application, name="client_application"),
     path("clients/new/", onboarding.new_client, name="staff_new_client"),
     path("clients/<int:pk>/application/", onboarding.client_application_staff, name="staff_client_application"),

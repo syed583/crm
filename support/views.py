@@ -51,12 +51,15 @@ def client_tickets(request):
         if not subject or not body:
             messages.error(request, "Give the ticket a subject and a message.")
         else:
-            t = Ticket.objects.create(client=request.client, subject=subject[:160],
+            category = request.POST.get("category") if request.POST.get("category") in Ticket.Category.values else Ticket.Category.QUESTION
+            t = Ticket.objects.create(client=request.client, subject=subject[:160], category=category,
+                                      priority=Ticket.Priority.HIGH if category == Ticket.Category.COMPLAINT else Ticket.Priority.NORMAL,
                                       channel=channel if channel in Ticket.Channel.values else Ticket.Channel.TICKET)
             _post_message(t, request.user, body, request=request)
-            log("ticket_opened", actor=request.user, client=request.client, request=request, detail=f"#{t.pk} {t.subject}")
+            log("complaint_opened" if category == Ticket.Category.COMPLAINT else "ticket_opened", actor=request.user, client=request.client,
+                request=request, detail=f"#{t.pk} {t.subject}")
             return redirect("client_ticket", pk=t.pk)
-    return render(request, "support/client_tickets.html", {"tickets": tickets, "support_email": Setting.get("support_email")})
+    return render(request, "support/client_tickets.html", {"tickets": tickets, "support_email": Setting.get("support_email"), "categories": Ticket.Category.choices})
 
 
 @client_required
@@ -88,12 +91,43 @@ def client_messages_json(request, pk):
 
 # ---------------------------------------------------------------- staff
 
+def _seniors():
+    """Who a ticket can be escalated to."""
+    from django.contrib.auth import get_user_model
+    from django.db.models import Q
+    return list(get_user_model().objects.filter(Q(is_superuser=True) | Q(groups__name__in=("Owner", "Compliance", "Finance")), is_staff=True, is_active=True).distinct().order_by("username"))
+
+
+@staff_required
+def complaint_register(request):
+    """Every complaint with how it was settled, as regulators ask to see it."""
+    rows = Ticket.objects.filter(category=Ticket.Category.COMPLAINT).select_related("client__user", "assigned_to").order_by("-created_at")
+    if request.GET.get("csv") == "1":
+        import csv
+        from django.http import HttpResponse
+        out = HttpResponse(content_type="text/csv")
+        out["Content-Disposition"] = 'attachment; filename="complaints.csv"'
+        w = csv.writer(out)
+        w.writerow(["number", "opened", "client", "subject", "status", "escalated", "closed", "how it was settled"])
+        safe = lambda v: "'" + v if str(v).startswith(("=", "+", "-", "@")) else v      # never a spreadsheet formula
+        for t in rows:
+            w.writerow([t.pk, f"{t.created_at:%Y-%m-%d %H:%M}", safe(str(t.client)), safe(t.subject), t.get_status_display(),
+                        f"{t.escalated_at:%Y-%m-%d}" if t.escalated_at else "", f"{t.closed_at:%Y-%m-%d}" if t.closed_at else "", safe(t.resolution)])
+        return out
+    return render(request, "support/complaints.html", {"tickets": rows})
+
 @staff_required
 def staff_tickets(request):
     status = request.GET.get("status", "")
     qs = Ticket.objects.select_related("client__user", "assigned_to")
     if status == "needs_reply":
         qs = [t for t in qs.exclude(status=Ticket.Status.CLOSED) if t.needs_reply]
+    elif status == "overdue":
+        qs = [t for t in qs.exclude(status=Ticket.Status.CLOSED) if t.overdue]
+    elif status == "complaints":
+        qs = qs.filter(category=Ticket.Category.COMPLAINT)
+    elif status == "escalated":
+        qs = qs.filter(escalated_at__isnull=False).exclude(status=Ticket.Status.CLOSED)
     elif status:
         qs = qs.filter(status=status)
     else:
@@ -110,7 +144,27 @@ def staff_ticket(request, pk):
             body = request.POST.get("body", "").strip()
             if body:
                 _post_message(ticket, request.user, body, internal=request.POST.get("internal") == "on", request=request)
+        elif action == "escalate":
+            to = next((u for u in _seniors() if str(u.pk) == request.POST.get("to")), None)
+            reason = request.POST.get("reason", "").strip()[:255]
+            if to is None or not reason:
+                messages.error(request, "Choose who to escalate to and say why.")
+            else:
+                ticket.escalated_at, ticket.escalated_to, ticket.escalation_reason = timezone.now(), to, reason
+                ticket.assigned_to, ticket.priority = to, Ticket.Priority.URGENT
+                ticket.save()
+                log("ticket_escalated", actor=request.user, client=ticket.client, request=request, detail=f"#{ticket.pk} to {to.username}: {reason}"[:250])
+                messages.success(request, f"Escalated to {to.get_full_name() or to.username}.")
+        elif action == "category":
+            if request.POST.get("category") in Ticket.Category.values:
+                ticket.category = request.POST["category"]
+                ticket.save(update_fields=["category"])
         elif action == "close":
+            resolution = request.POST.get("resolution", "").strip()
+            if ticket.category == Ticket.Category.COMPLAINT and not (resolution or ticket.resolution):
+                messages.error(request, "Write how the complaint was settled before closing it.")
+                return redirect("staff_ticket", pk=pk)
+            ticket.resolution = resolution[:2000] or ticket.resolution
             ticket.status, ticket.closed_at = Ticket.Status.CLOSED, timezone.now()
             ticket.save()
             log("ticket_closed", actor=request.user, client=ticket.client, request=request, detail=f"#{ticket.pk}")
@@ -126,7 +180,8 @@ def staff_ticket(request, pk):
                 ticket.save(update_fields=["priority"])
         return redirect("staff_ticket", pk=pk)
     return render(request, "support/thread.html", {"ticket": ticket, "msgs": ticket.messages.all(), "staff_view": True,
-                                                   "poll_url": f"/support/staff/tickets/{pk}/messages.json", "priorities": Ticket.Priority.choices})
+                                                   "poll_url": f"/support/staff/tickets/{pk}/messages.json", "priorities": Ticket.Priority.choices,
+                                                   "categories": Ticket.Category.choices, "seniors": _seniors()})
 
 
 @staff_required

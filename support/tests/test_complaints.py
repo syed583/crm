@@ -1,5 +1,7 @@
 """Complaints, escalation, overdue answers, and who can see which document."""
 
+import tempfile
+
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
@@ -12,13 +14,13 @@ from core.tests.test_access import PASSWORD, staff
 from support.models import Ticket
 
 
-@override_settings(MEDIA_ROOT="test-media-docs")
 class ComplaintAndDocumentTests(TestCase):
-    def tearDown(self):
-        import shutil
-        shutil.rmtree("test-media-docs", ignore_errors=True)
-
     def setUp(self):
+        media = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)     # outside the project, removed afterwards
+        self.addCleanup(media.cleanup)
+        swap = override_settings(MEDIA_ROOT=media.name)
+        swap.enable()
+        self.addCleanup(swap.disable)
         self.owner = make_owner(get_user_model().objects.create_user("boss", password=PASSWORD, is_staff=True))
         self.amy = self.person("amy@x.io")
         self.bob = self.person("bob@x.io")

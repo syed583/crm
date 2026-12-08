@@ -116,9 +116,11 @@ class TelegramTests(TestCase):
             self.assertIn(text, mine)
         for secret in ("GBPUSD", "666", "secret-ref", "Credit added"):     # nothing of anyone else, no bank details, no credit alert
             self.assertNotIn(secret, mine)
-        self.assertEqual(len(staff), 1)
+        self.assertEqual(len(staff), 2)                        # the withdrawal request, and the credit
+        self.assertIn("Withdrawal request", staff[0])
+        self.assertNotIn("secret-ref", staff[0])
         for text in ("Credit given: 200.00", "Account 777 (Amy A)", "By: MT5 Manager", "Reference: none given", "MT5 deal #4"):
-            self.assertIn(text, staff[0])
+            self.assertIn(text, staff[1])
         self.assertEqual({(b, c) for b, c, _ in self.bots.sent}, {("client", "11"), ("admin", "22")})
         self.assertEqual(telegram.send_alerts(), 0)            # never twice
 

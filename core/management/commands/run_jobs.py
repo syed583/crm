@@ -15,6 +15,7 @@ from clients import statements
 from core import telegram
 from core.models import Setting
 from ib.services import run_commissions
+from portal import team_report
 from portal.lp import read_all
 from promotions.services import check_bonus_conditions
 from trading.models import Contest
@@ -29,7 +30,7 @@ class Command(BaseCommand):
         stamp = timezone.localtime().strftime("%d %b %H:%M:%S")
         Setting.set("jobs_started_at", str(int(time.time())))
         report = []
-        for name, job in (("partners", self.partners), ("bonuses", self.bonuses), ("copy fees", self.copy_fees), ("competitions", self.competitions), ("LP accounts", self.lp_accounts), ("email statements", self.email_statements), ("Telegram", self.telegram_alerts)):
+        for name, job in (("partners", self.partners), ("bonuses", self.bonuses), ("copy fees", self.copy_fees), ("competitions", self.competitions), ("LP accounts", self.lp_accounts), ("email statements", self.email_statements), ("team report", self.team_report), ("Telegram", self.telegram_alerts)):
             try:
                 report.append(f"{stamp} {name}: {job()}")
                 self.stdout.write(report[-1])
@@ -59,6 +60,9 @@ class Command(BaseCommand):
 
     def email_statements(self):
         return statements.send_due()
+
+    def team_report(self):
+        return team_report.send_due()
 
     def competitions(self):
         todo = [c for c in Contest.objects.exclude(status="draft") if c.status != "finished" or (c.auto_pay_prizes and c.prize_list and not c.prizes_paid_at)]

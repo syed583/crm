@@ -79,6 +79,11 @@ def _failed(sender, credentials, request=None, **kwargs):
     address = address_of(request)
     if name and not login_locked(name, address):   # tries made while locked do not extend the wait
         record("login", identity(name), address)
+        if count("login", who=identity(name), address=address) == PER_ACCOUNT_AND_ADDRESS:
+            from clients.models import log
+            who = identity(name)
+            user = get_user_model().objects.filter(pk=who[2:]).first() if who.startswith("u:") else None
+            log("login_locked", request=request, detail=user.username if user else "an unknown name")
 
 
 @receiver(user_logged_in)

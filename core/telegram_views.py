@@ -6,7 +6,7 @@ from django.shortcuts import redirect, render
 from clients.models import log
 
 from . import telegram
-from .models import MONEY_ROLES, TelegramLink, has_role
+from .models import MONEY_ROLES, ROLES, TelegramLink, has_role
 
 
 @login_required
@@ -43,9 +43,11 @@ def telegram_page(request):
         except telegram.TelegramError as exc:
             messages.error(request, str(exc))
     link = TelegramLink.objects.filter(user=user).exclude(chat_id="").first()
-    gets_admin = user.is_staff and has_role(user, *MONEY_ROLES)
+    gets_admin = user.is_staff and has_role(user, *ROLES)
+    gets_credit = user.is_staff and has_role(user, *MONEY_ROLES)
     return render(request, "core/telegram.html", {
-        "ready": ready, "link": link, "url": url, "app_url": telegram.app_link(url) if url else "", "code": url.rpartition("start=")[2], "gets_admin": gets_admin,
+        "ready": ready, "link": link, "url": url, "app_url": telegram.app_link(url) if url else "", "code": url.rpartition("start=")[2], "gets_admin": gets_admin, "gets_credit": gets_credit,
+        "events": [title for title, roles in telegram.STAFF_EVENTS.values() if user.is_staff and has_role(user, *roles)],
         "waiting": telegram.waiting() if gets_admin and not link else [],
         "client_bot_ready": telegram.ready(telegram.CLIENT) if user.is_staff else False,
         "client_bot_connected": TelegramLink.objects.filter(user__is_staff=False).exclude(chat_id="").count() if user.is_staff else 0,

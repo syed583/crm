@@ -27,7 +27,7 @@ from dotenv import dotenv_values
 
 from mt5.manager_service import ManagerServiceError, get_manager_service
 
-from .models import MONEY_ROLES, Setting, TelegramLink, TelegramMessage, has_role
+from .models import MONEY_ROLES, ROLES, Setting, TelegramLink, TelegramMessage, has_role
 
 logger = logging.getLogger(__name__)
 _lock = threading.Lock()
@@ -38,6 +38,31 @@ ADMIN, CLIENT = "admin", "client"
 TOKEN_NAME = {ADMIN: "TELEGRAM_BOT_TOKEN", CLIENT: "TELEGRAM_CLIENT_BOT_TOKEN"}
 OFFSET_KEY = {ADMIN: "tg_offset", CLIENT: "tg_client_offset"}
 NAME_KEY = {ADMIN: "tg_bot_name", CLIENT: "tg_client_bot_name"}
+# what staff are told, and which roles hear it
+STAFF_EVENTS = {
+    "client_registered": ("New registration", ("Owner", "Sales")),
+    "kyc_submitted": ("Identity documents waiting for review", ("Owner", "Compliance")),
+    "deposit_requested": ("Deposit request", ("Owner", "Finance")),
+    "withdrawal_requested": ("Withdrawal request", ("Owner", "Finance")),
+    "transaction_failed": ("A money movement failed on MT5", ("Owner", "Finance")),
+    "gateway_payment_held": ("A gateway payment needs a person", ("Owner", "Finance")),
+    "ticket_opened": ("New support ticket", ("Owner", "Support")),
+    "complaint_opened": ("New complaint", ("Owner", "Support", "Compliance")),
+    "ticket_escalated": ("A ticket was escalated", ("Owner", "Compliance", "Finance")),
+    "ib_applied": ("New partner application", ("Owner", "Sales")),
+    "ib_payout_requested": ("A partner asks for a payout", ("Owner", "Finance")),
+    "auto_account_failed": ("An automatic account could not be opened", ("Owner", "Compliance")),
+    "login_locked": ("Many wrong passwords: login blocked for a while", ("Owner", "Compliance")),
+    "wallet_transfer_failed": ("A wallet transfer failed", ("Owner", "Finance")),
+    "ib_payout_failed": ("A partner payout failed", ("Owner", "Finance")),
+    "bonus_failed": ("A bonus could not be given", ("Owner", "Finance")),
+    "bonus_remove_failed": ("A bonus could not be removed", ("Owner", "Finance")),
+    "bonus_release_failed": ("A bonus could not be released", ("Owner", "Finance")),
+    "contest_prize_failed": ("A competition prize was not paid", ("Owner", "Finance")),
+    "copy_fee_owner_unpaid": ("A trader's copy fee was not paid", ("Owner", "Finance")),
+    "pamm_refund_failed": ("A PAMM refund failed", ("Owner", "Finance")),
+    "pamm_payout_failed": ("A PAMM payout failed", ("Owner", "Finance")),
+}
 CLIENT_EVENTS = ("account_created", "kyc_approved", "kyc_rejected", "password_reset", "deposit_requested",
                  "withdrawal_requested", "transaction_rejected", "wallet_credit")
 
@@ -132,7 +157,7 @@ def _remember(chat_id: str, sender: dict) -> None:
 
 def claim(user, chat_id: str) -> bool:
     """An admin says a waiting chat is theirs."""
-    if not (user.is_staff and has_role(user, *MONEY_ROLES)) or chat_id not in [r["chat"] for r in waiting()]:
+    if not (user.is_staff and has_role(user, *ROLES)) or chat_id not in [r["chat"] for r in waiting()]:
         return False
     links_of(chat_id, ADMIN).exclude(user=user).delete()
     TelegramLink.objects.update_or_create(user=user, defaults={"chat_id": chat_id, "code": "", "linked_at": timezone.now()})
@@ -181,6 +206,59 @@ def read_replies(bot: str = ADMIN) -> int:
 def _admins() -> list[TelegramLink]:
     return [l for l in TelegramLink.objects.exclude(chat_id="").filter(user__is_staff=True).select_related("user")
             if l.user.is_active and has_role(l.user, *MONEY_ROLES)]
+
+
+def _staff() -> list[TelegramLink]:
+    return [l for l in TelegramLink.objects.exclude(chat_id="").filter(user__is_staff=True, user__is_active=True).select_related("user")
+            if has_role(l.user, *ROLES)]
+
+
+def tell_staff(text: str, *, roles=("Owner",)) -> int:
+    """Send one message now to connected staff with any of these roles."""
+    if not ready(ADMIN):
+        return 0
+    sent = 0
+    for link in _staff():
+        if has_role(link.user, *roles):
+            try:
+                send(link.chat_id, text)
+                sent += 1
+            except TelegramError as exc:
+                logger.warning("telegram not sent: %s", exc)
+    return sent
+
+
+def _staff_event_text(e) -> str:
+    title, _ = STAFF_EVENTS[e.action]
+    parts = [title]
+    if e.client:
+        parts.append(f"{e.client} ({e.client.country})")
+    if e.account:
+        parts.append(f"Account {e.account.login}")
+    if e.action in ("deposit_requested", "withdrawal_requested"):
+        words = e.detail.split()
+        parts.append(" ".join(words[:2]) + (f" by {words[3]}" if len(words) > 3 else ""))     # never bank details or references
+    elif e.action not in ("client_registered", "kyc_submitted", "ib_applied"):
+        parts.append(e.detail)
+    return "\n".join(parts)
+
+
+def _staff_alerts(staff: list[TelegramLink]) -> tuple[list, int]:
+    """Operational events recorded since the last pass, each to the roles that deal with it."""
+    from clients.models import AuditLog
+    if not staff:
+        Setting.set("tg_staff_event", "")
+        return [], 0
+    newest = AuditLog.objects.aggregate(m=Max("id"))["m"] or 0
+    mark = Setting.get("tg_staff_event")
+    if not mark:
+        Setting.set("tg_staff_event", str(newest or -1))
+        return [], 0
+    outbox = []
+    for e in AuditLog.objects.filter(id__gt=int(mark), id__lte=newest, action__in=list(STAFF_EVENTS)).select_related("client__user", "account").order_by("id"):
+        roles = STAFF_EVENTS[e.action][1]
+        outbox += [(f"staff:{e.id}:{l.chat_id}", ADMIN, l, _staff_event_text(e)) for l in staff if has_role(l.user, *roles)]
+    return outbox, newest
 
 
 def _followers() -> dict[int, TelegramLink]:
@@ -318,8 +396,9 @@ def send_alerts() -> int:
     admins = _admins() if ready(ADMIN) else []
     followers = _followers() if ready(CLIENT) else {}
     crm, newest = _crm_alerts(followers)
+    team, team_newest = _staff_alerts(_staff() if ready(ADMIN) else [])
     mt5, now = _mt5_alerts(admins, followers)
-    outbox = crm + mt5
+    outbox = team + crm + mt5
     sent, all_done = 0, True
     done = set(TelegramMessage.objects.filter(key__in=[o[0] for o in outbox]).values_list("key", flat=True))
     for key, bot, link, text in outbox:
@@ -345,6 +424,8 @@ def send_alerts() -> int:
             Setting.set("tg_since", str(now))
         if newest:
             Setting.set("tg_event", str(newest))
+        if team_newest:
+            Setting.set("tg_staff_event", str(team_newest))
     TelegramMessage.objects.filter(sent_at__lt=timezone.now() - timezone.timedelta(days=7)).delete()
     return sent
 

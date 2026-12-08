@@ -1,0 +1,5 @@
+<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;color:#17233c">
+<h2 style="margin-bottom:4px">{{ company }}</h2><p style="color:#64748b;margin-top:0">Report, {{ period }}</p>
+<table cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-size:14px">{% for name, value in lines %}<tr><td style="border-bottom:1px solid #e6eaf2">{{ name }}</td><td align="right" style="border-bottom:1px solid #e6eaf2"><b>{{ value }}</b></td></tr>{% endfor %}</table>
+{% if r.ibs %}<h3>Partners</h3><table cellpadding="5" cellspacing="0" style="border-collapse:collapse;font-size:13px"><tr style="background:#f4f6fb"><th align="left">Partner</th><th align="right">New clients</th><th align="right">Lots</th><th align="right">Commission</th></tr>{% for i in r.ibs %}<tr><td>{{ i.code }} {{ i.name }}</td><td align="right">{{ i.new_clients }}</td><td align="right">{{ i.lots }}</td><td align="right">{{ i.commission }}</td></tr>{% endfor %}</table>{% endif %}
+</body></html>

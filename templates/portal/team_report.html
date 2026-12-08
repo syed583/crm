@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Team report{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Team report</h1><p class="muted">{{ period }}</p></div><div><a class="btn small-btn{% if key == 'today' %} primary{% endif %}" href="?period=today">Today</a> <a class="btn small-btn{% if key == 'yesterday' %} primary{% endif %}" href="?period=yesterday">Yesterday</a> <a class="btn small-btn{% if key == 'week' %} primary{% endif %}" href="?period=week">7 days</a> <a class="btn small-btn{% if key == 'month' %} primary{% endif %}" href="?period=month">30 days</a> <a class="btn small-btn" href="?period={{ key }}&amp;csv=1">CSV</a></div></div>
+<div class="cols">
+  <div class="card"><table class="plain">{% for name, value in lines %}<tr><th>{{ name }}</th><td class="r">{{ value }}</td></tr>{% endfor %}</table>{% if r.volume_error %}<p class="bad small">{{ r.volume_error }}</p>{% endif %}</div>
+  <form method="post" class="card stack">{% csrf_token %}<h2>Send it by itself</h2>
+    {% if not email_ready %}<p class="muted small">Email is not set up yet. Add the SMTP lines in .env first.</p>{% endif %}
+    <label class="check"><input type="checkbox" name="daily" {% if daily %}checked{% endif %}> Every day, for the day before</label>
+    <label class="check"><input type="checkbox" name="weekly" {% if weekly %}checked{% endif %}> Every Monday, for the week before</label>
+    <label>Email to (separate with commas) <input type="text" name="emails" value="{{ emails }}" placeholder="boss@company.com, ops@company.com"></label>
+    <p class="muted small">The Owner also gets it on the staff Telegram bot.</p>
+    <button class="primary">Save</button></form>
+</div>
+<div class="card" style="margin-top:12px"><h2>Partner performance</h2><table class="grid"><thead><tr><th>Partner</th><th>Name</th><th class="r">New clients</th><th class="r">Lots</th><th class="r">Commission</th></tr></thead>
+{% for i in r.ibs %}<tr><td>{{ i.code }}</td><td>{{ i.name }}</td><td class="r">{{ i.new_clients }}</td><td class="r">{{ i.lots }}</td><td class="r">{{ i.commission }}</td></tr>{% empty %}<tr><td colspan="5" class="empty-row">No partner activity in this period.</td></tr>{% endfor %}</table></div>
+{% endblock %}

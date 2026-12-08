@@ -109,7 +109,7 @@ button.wide { width:100%; padding:11px; font-size:15px; justify-content:center; 
 .stack label { display:block; margin:10px 0; font-weight:500; font-size:13px; color:var(--ink-2); }
 .stack input[type=text], .stack input[type=email], .stack input[type=password], .stack input[type=date], .stack input[type=datetime-local], .stack input[type=number], .stack select, .stack input[type=file], .stack textarea { display:block; width:100%; margin-top:5px; font-weight:400; color:var(--ink); }
 .stack label.check { display:flex; gap:8px; align-items:flex-start; font-weight:400; } .stack label.check input { width:auto; margin:3px 0 0; }
-.two { display:grid; grid-template-columns:1fr 1fr; gap:12px; } .two.phone { grid-template-columns:1fr 2fr; }
+.two { display:grid; grid-template-columns:1fr 1fr; gap:12px; } .two.phone { grid-template-columns:1fr 2fr; } .two[hidden] { display:none; }
 .errorlist { color:var(--bad); font-size:12px; margin:4px 0 0; padding-left:16px; } .helptext { display:block; color:var(--muted); font-size:12px; font-weight:400; } .err { color:var(--bad); font-size:12px; }
 .actions { display:flex; align-items:center; gap:16px; margin:14px 0; flex-wrap:wrap; } .pager a, .pager strong { margin-right:6px; }
 

@@ -34,11 +34,16 @@ def run_if_due(now: float | None = None) -> bool:
 
 def _loop() -> None:
     time.sleep(60)       # let the server finish starting
+    from . import telegram
     while True:
         try:
             run_if_due()
         except Exception:
             logger.exception("automatic work failed")
+        try:
+            telegram.tick()
+        except Exception:
+            logger.exception("telegram alerts failed")
         finally:
             close_old_connections()
         time.sleep(30)

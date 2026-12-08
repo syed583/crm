@@ -102,3 +102,26 @@ class LoginAttempt(models.Model):
 
     def __str__(self) -> str:
         return f"{self.kind} {self.who} {self.at:%Y-%m-%d %H:%M}"
+
+
+class TelegramLink(models.Model):
+    """A person's Telegram chat. Clients get alerts about their own trades; Owner and Finance staff get credit alerts."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="telegram")
+    chat_id = models.CharField(max_length=32, blank=True)
+    code = models.CharField(max_length=40, blank=True)       # one-time code in the Connect link
+    code_at = models.DateTimeField(null=True, blank=True)
+    linked_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self) -> str:
+        return f"Telegram of {self.user}"
+
+
+class TelegramMessage(models.Model):
+    """One alert that was sent, so the same trade is never announced twice."""
+
+    key = models.CharField(max_length=80, unique=True)
+    sent_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return self.key

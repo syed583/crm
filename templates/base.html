@@ -31,6 +31,7 @@
     <a href="{% url 'staff_transactions' %}" class="{% if n == 'staff_transactions' %}active{% endif %}"><i class="ic ic-money"></i>Deposits &amp; withdrawals</a>
     {% if can_money %}<a href="{% url 'staff_wallets' %}" class="{% if n == 'staff_wallets' %}active{% endif %}"><i class="ic ic-money"></i>Wallets</a>{% endif %}
     <a href="{% url 'staff_tickets' %}" class="{% if n == 'staff_tickets' or n == 'staff_ticket' %}active{% endif %}"><i class="ic ic-chat"></i>Support<span class="nav-badge" id="support-badge" {% if not support_waiting %}hidden{% endif %}>{{ support_waiting }}</span></a>
+    {% if can_money %}<a href="{% url 'telegram_page' %}" class="{% if n == 'telegram_page' %}active{% endif %}"><i class="ic ic-chat"></i>Telegram alerts</a>{% endif %}
     <div class="nav-group">Products</div>
     {% if can_money %}<a href="{% url 'staff_ibs' %}" class="{% if n == 'staff_ibs' or n == 'staff_ib_detail' %}active{% endif %}"><i class="ic ic-share"></i>IB partners</a>
     <a href="{% url 'staff_strategies' %}" class="{% if n == 'staff_strategies' %}active{% endif %}"><i class="ic ic-copy"></i>Copy trading</a>
@@ -68,6 +69,7 @@
     <a href="{% url 'client_contests' %}" class="{% if n == 'client_contests' or n == 'client_leaderboard' %}active{% endif %}"><i class="ic ic-trophy"></i>Competitions</a>
     <div class="nav-group">Help</div>
     <a href="{% url 'client_tickets' %}" class="{% if n == 'client_tickets' or n == 'client_ticket' %}active{% endif %}"><i class="ic ic-chat"></i>Support</a>
+    <a href="{% url 'telegram_page' %}" class="{% if n == 'telegram_page' %}active{% endif %}"><i class="ic ic-chat"></i>Telegram alerts</a>
     <a href="{% url 'client_profile' %}" class="{% if n == 'client_profile' or n == 'twofactor_setup' or n == 'password_change' %}active{% endif %}"><i class="ic ic-user"></i>Profile &amp; security</a>
   </nav>
   {% endif %}

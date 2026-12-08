@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Telegram alerts{% endblock %}
+{% block content %}
+<div class="card narrow wide">
+  <h1>Telegram alerts</h1>
+  <p class="muted">{% if gets_admin %}Get a message on your phone whenever credit or a bonus is given or removed on any real account, with the account number, MT5 deal number, balance, credit and equity.{% elif user.is_staff %}Only Owner and Finance staff get the credit alerts.{% else %}Get a message on your phone when a position on your account opens or closes, with the symbol, size, price and result.{% endif %}</p>
+  {% if not ready %}
+    {% if user.is_staff %}<div class="msg">Not set up yet. In Telegram, open <b>@BotFather</b>, send <code>/newbot</code> and follow the questions. Put the token it gives you on the <code>TELEGRAM_BOT_TOKEN=</code> line of <code>.env</code> and save.</div>
+    {% else %}<p class="empty">Telegram alerts are not available yet.</p>{% endif %}
+  {% elif link %}
+    <p><span class="tag ok-tag">Connected</span> since {{ link.linked_at|date:"j M Y H:i" }}</p>
+    <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="test"><button class="primary">Send a test message</button></form>
+    <form method="post" class="inline-form" data-confirm="Switch Telegram alerts off?">{% csrf_token %}<input type="hidden" name="action" value="disconnect"><button>Disconnect</button></form>
+  {% elif url %}
+    <p><b>1.</b> Open this link on your phone, or on a computer with Telegram:</p>
+    <p><a class="btn primary" href="{{ url }}" target="_blank" rel="noopener">Open Telegram</a></p>
+    <p class="copy-row"><input type="text" value="{{ url }}" readonly aria-label="Connect link"></p>
+    <p><b>2.</b> Press <b>Start</b> in Telegram.</p>
+    <p><b>3.</b> Then press this button:</p>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="check"><button>I pressed Start</button></form>
+    <p class="muted small">The link works once, for one hour.</p>
+  {% else %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="connect"><button class="primary">Connect Telegram</button></form>
+  {% endif %}
+</div>
+{% endblock %}

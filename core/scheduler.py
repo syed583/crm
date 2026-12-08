@@ -73,7 +73,26 @@ def _loop() -> None:
         time.sleep(30)
 
 
+def _copy_loop() -> None:
+    """Copy trading has to react within seconds, so it has its own loop. It does nothing while copying is off."""
+    time.sleep(60)
+    from trading import copier
+    while True:
+        wait = 5
+        try:
+            result = copier.tick()
+            if result and result.get("error"):
+                wait = 30
+        except Exception:
+            logger.exception("copy trading failed")
+            wait = 30
+        finally:
+            close_old_connections()
+        time.sleep(wait)
+
+
 def start_with_server() -> None:
     if "runserver" not in sys.argv or (os.environ.get("RUN_MAIN") != "true" and "--noreload" not in sys.argv):
         return
     threading.Thread(target=_loop, name="crm-jobs", daemon=True).start()
+    threading.Thread(target=_copy_loop, name="crm-copier", daemon=True).start()

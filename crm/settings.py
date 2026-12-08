@@ -188,9 +188,13 @@ DEFAULT_FROM_EMAIL = os.environ.get('CRM_FROM_EMAIL', 'crm@localhost')
 
 # Two-factor: set to 0 only in automated tests
 import sys
+import tempfile
 CRM_REQUIRE_2FA = os.environ.get('CRM_REQUIRE_2FA', '1') == '1' and 'test' not in sys.argv
 # text scan of uploaded identity documents (built into Windows, runs on this server); off during tests unless a test turns it on
 CRM_OCR_ENABLED = os.environ.get('CRM_OCR_ENABLED', '1') == '1' and 'test' not in sys.argv
 
 AUTHENTICATION_BACKENDS = ['core.lockout.LockoutBackend', 'core.backends.EmailOrUsernameBackend', 'django.contrib.auth.backends.ModelBackend']
 PASSWORD_RESET_TIMEOUT = 3600  # a reset link works for one hour
+
+# only one copy-trading pass may run at a time on this machine; tests keep their own lock per process
+COPIER_LOCK = Path(tempfile.gettempdir()) / f"crm-copier-test-{os.getpid()}.lock" if sys.argv[1:2] == ["test"] else BASE_DIR / ".copier.lock"

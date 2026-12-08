@@ -1,9 +1,8 @@
 """Copy-trading engine: mirrors a strategy account's new and closed deals onto its followers.
 
-Run with ``python manage.py run_copier`` (loops) or ``--once``. By default it is a DRY RUN: it records what it would
-do as CopyEvents with executed=False. Live execution needs CRM_COPIER_EXECUTE=1 and should first be tested with the
-fake backend and then on test accounts under supervision. Closing follows the master: when the master closes a
-position, the follower position opened for it is closed.
+The CRM server runs it every few seconds once the owner switches copying on (admin, Copy trading page);
+``python manage.py run_copier`` does the same as a separate service. While it is off nothing new is copied, but
+trades already copied are still closed when the master closes them, so nobody is left holding one.
 """
 
 from __future__ import annotations
@@ -11,11 +10,30 @@ from __future__ import annotations
 import os
 import time
 
+from django.conf import settings
+from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
+from core.models import Setting
+from core.scheduler import take_lock
 from mt5.manager_service import ManagerServiceError, get_manager_service
 
 from .models import CopyEvent, Strategy, Subscription
+
+
+def switched_on() -> bool:
+    return os.environ.get("CRM_COPIER_EXECUTE", "0") == "1" or Setting.get("copier_on") == "1"
+
+
+def open_copies() -> bool:
+    """Is any follower still holding a trade this engine opened?"""
+    closed = CopyEvent.objects.filter(action="close", executed=True, subscription=OuterRef("subscription"), master_position=OuterRef("master_position"))
+    return CopyEvent.objects.filter(action="open", executed=True, subscription__status=Subscription.Status.ACTIVE).exclude(Exists(closed)).exists()
+
+
+def tick() -> dict | None:
+    """One automatic pass, only when there is something it may do."""
+    return run_once() if switched_on() or open_copies() else None
 
 
 def _drawdown_check(sub: Subscription, equity: float, execute: bool = True) -> bool:
@@ -68,13 +86,31 @@ def _opener(sub: Subscription, master_position: int) -> CopyEvent | None:
 
 
 def run_once(execute: bool | None = None) -> dict:
-    """Process new master deals for every active subscription. Returns counters."""
-    execute = (os.environ.get("CRM_COPIER_EXECUTE", "0") == "1") if execute is None else execute
-    out = {"strategies": 0, "subscriptions": 0, "opened": 0, "closed": 0, "skipped": 0, "errors": 0, "dry_run": not execute}
+    """Process new master deals for every active subscription. Returns counters.
+
+    execute None follows the owner's switch: off means no new copies, but open copies are still closed."""
+    opens = switched_on() if execute is None else execute
+    closes = opens or (execute is None and open_copies())
+    out = {"strategies": 0, "subscriptions": 0, "opened": 0, "closed": 0, "skipped": 0, "errors": 0, "dry_run": not opens}
+    followed = [Strategy.Status.ACTIVE, Strategy.Status.PAUSED]     # a paused trader's closes are still followed
+    if not Subscription.objects.filter(status=Subscription.Status.ACTIVE, strategy__status__in=followed).exists():
+        return out
+    lock = take_lock(settings.COPIER_LOCK)      # two passes at once could both act on the same trade
+    if lock is None:
+        out["error"] = "another copier pass is running"
+        return out
+    try:
+        _copy(out, opens, closes, followed)
+    finally:
+        lock.close()
+    return out
+
+
+def _copy(out: dict, opens: bool, closes: bool, followed: list) -> None:
     now = int(time.time())
     try:
         with get_manager_service() as svc:
-            for strategy in Strategy.objects.filter(status=Strategy.Status.ACTIVE).select_related("account"):
+            for strategy in Strategy.objects.filter(status__in=followed).select_related("account"):
                 if strategy.account.backend != svc.backend:
                     continue
                 subs = list(strategy.subscriptions.filter(status=Subscription.Status.ACTIVE, account__backend=svc.backend).select_related("account"))
@@ -87,10 +123,12 @@ def run_once(execute: bool | None = None) -> dict:
                 for sub in subs:
                     out["subscriptions"] += 1
                     f_state = svc.account_state(sub.account.login)
-                    if _drawdown_check(sub, f_state.equity, execute):
-                        out["stopped" if execute else "would_stop"] = out.get("stopped" if execute else "would_stop", 0) + 1
-                        continue
-                    if execute:   # closes that failed earlier: the follower must not be left holding the trade
+                    may_open = opens and strategy.status == Strategy.Status.ACTIVE
+                    if _drawdown_check(sub, f_state.equity, opens):
+                        out["stopped" if opens else "would_stop"] = out.get("stopped" if opens else "would_stop", 0) + 1
+                        if opens or not closes:
+                            continue
+                    if closes:   # closes that failed earlier: the follower must not be left holding the trade
                         for ev in sub.events.filter(action="close", executed=False, follower_lots__gt=0).exclude(result="follower position not found"):
                             opener = _opener(sub, ev.master_position)
                             if opener:
@@ -112,12 +150,12 @@ def run_once(execute: bool | None = None) -> dict:
                                 try:
                                     symbol = svc.match_symbol(d.symbol, sub.account.login)   # account types name symbols differently
                                     named = f" as {symbol}" if symbol != d.symbol else ""
-                                    if execute:
+                                    if may_open:
                                         ev.follower_ticket = svc.open_position(sub.account.login, symbol, side, lots, comment=f"copy:{d.position_id or d.ticket}")
                                         ev.executed, ev.result = True, "opened" + named
                                         out["opened"] += 1
                                     else:
-                                        ev.result = "dry run" + named
+                                        ev.result = ("trader paused" if opens else "copying is off") + named
                                 except ManagerServiceError as exc:
                                     ev.result = str(exc)[:255]
                                     out["errors"] += 1
@@ -133,13 +171,12 @@ def run_once(execute: bool | None = None) -> dict:
                                 ev.result = "no follower position to close"
                                 ev.save()
                                 out["skipped"] += 1
-                            elif execute:
+                            elif closes:
                                 _close(svc, sub, ev, opener, out)
                             else:
-                                ev.result = "dry run"
+                                ev.result = "copying is off"
                                 ev.save()
                         sub.last_master_deal = max(sub.last_master_deal, d.ticket)
                     sub.save(update_fields=["last_master_deal"])
     except ManagerServiceError as exc:
         out["error"] = str(exc)
-    return out

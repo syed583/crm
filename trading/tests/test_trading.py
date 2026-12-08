@@ -101,7 +101,9 @@ class CopyTradingTests(TradingBase):
         self.client.login(username="bob", password="p" * 12)
         self.assertContains(self.client.get(reverse("client_strategies")), "Alpha")
         self.client.force_login(self.staff)
-        self.assertContains(self.client.get(reverse("staff_strategies")), "dry run")
+        self.assertContains(self.client.get(reverse("staff_strategies")), "Turn copying on")
+        self.client.post(reverse("staff_strategies"), {"action": "copying_on"})
+        self.assertContains(self.client.get(reverse("staff_strategies")), "Turn copying off")
 
     def test_cannot_follow_self_or_double(self):
         s = Strategy.objects.create(client=self.a, account=self.a.acc, name="Alpha", status="active")

@@ -17,6 +17,7 @@ bases/
 db.sqlite3
 db.sqlite3-*
 .scheduler.lock
+.copier.lock
 .claude/settings.local.json
 
 # Uploaded KYC documents (local development)

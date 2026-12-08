@@ -6,13 +6,15 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from clients.decorators import client_required, staff_required
-from clients.models import TradingAccount
+from clients.models import log, TradingAccount
 from clients.services import AccountRuleError
 from core.decorators import money_role_required, role_required
 from core.parsing import safe_int
 from mt5.manager_service import ManagerServiceError
 
-from .copier import run_once
+from core.models import Setting
+
+from .copier import switched_on
 from .models import Contest, ContestEntry, CopyEvent, PammFund, PammInvestment, Strategy, Subscription, FeeSettlement
 from .services import (create_strategy, follow, invest, join_contest, pay_prizes, redeem, refresh_contest, refresh_strategy_stats, settle_fees,
                        unfollow, update_nav)
@@ -169,22 +171,23 @@ def staff_strategies(request):
             s.high_water_mark = request.POST.get("high_water_mark") == "on"; s.public = request.POST.get("public") == "on"; s.terms = request.POST.get("terms", "")[:500]
             s.save()
             messages.success(request, f"{s.name}: terms saved.")
-        elif action == "copier_once":
-            r = run_once()
-            messages.success(request, f"Copier pass ({'dry run' if r['dry_run'] else 'LIVE'}): opened {r['opened']}, closed {r['closed']}, skipped {r['skipped']}, errors {r['errors']} {r.get('error', '')}")
+        elif action in ("copying_on", "copying_off"):
+            Setting.set("copier_on", "1" if action == "copying_on" else "0")
+            log("settings_changed", actor=request.user, request=request, detail=f"copy trading {action[8:]}")
+            messages.success(request, "Copying is on: trades are copied within a few seconds." if action == "copying_on"
+                             else "Copying is off: no new trades are copied. Trades already copied still close with the trader.")
         elif action == "settle":
             res = settle_fees(actor=request.user)
             messages.success(request, f"Settled {sum(1 for s in res if s.ok)} subscription(s), fees {sum(s.fee for s in res)}.")
         elif action == "stats":
             messages.success(request, f"{refresh_strategy_stats()} strategies refreshed.")
         return redirect("staff_strategies")
-    import os
     return render(request, "trading/staff_strategies.html", {
         "strategies": Strategy.objects.select_related("account", "client__user"),
         "subs": Subscription.objects.select_related("strategy", "account", "client__user")[:200],
         "events": CopyEvent.objects.select_related("subscription__account")[:100],
         "problems": FeeSettlement.objects.exclude(error="").select_related("subscription__account", "subscription__strategy").order_by("-created_at")[:20],
-        "execute": os.environ.get("CRM_COPIER_EXECUTE", "0") == "1",
+        "on": switched_on(), "forced": switched_on() and Setting.get("copier_on") != "1",
     })
 
 

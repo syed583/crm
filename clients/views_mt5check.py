@@ -53,7 +53,6 @@ def mt5_reconcile(request):
 @staff_required
 @require_POST
 def mt5_attach(request):
-    from core.parsing import safe_int
     login = safe_int(request.POST.get("login"), 0, 0)
     client = get_object_or_404(Client, pk=safe_int(request.POST.get("client_id"), 0))
     try:

@@ -7,6 +7,7 @@ from decimal import Decimal
 
 from django.utils import timezone
 
+from core.locks import only_one
 from clients.models import Client, Transaction, log
 from clients.services import AccountRuleError, staff_post_transaction
 from mt5.manager_service import ManagerServiceError, get_manager_service
@@ -60,12 +61,23 @@ def apply_deposit_bonuses(deposit: Transaction, *, actor=None, request=None) -> 
 
 
 def claim(award: BonusAward, *, actor, request=None) -> BonusAward:
+    with only_one(f"bonus-{award.pk}"):
+        award.refresh_from_db()
+        return _claim(award, actor=actor, request=request)
+
+
+def _claim(award, *, actor, request) -> BonusAward:
     if award.status != BonusAward.Status.CLAIMABLE:
         raise AccountRuleError("This offer was already claimed or is no longer available.")
     if not award.rule.is_live:
         award.status = BonusAward.Status.EXPIRED
         award.save(update_fields=["status"])
         raise AccountRuleError("This offer has ended.")
+    if award.deposit_id and Transaction.objects.filter(account=award.account, type=Transaction.Type.WITHDRAWAL, status__in=("pending", "completed"),
+                                                       requested_at__gte=award.deposit.requested_at).exists():
+        award.status = BonusAward.Status.EXPIRED
+        award.save(update_fields=["status"])
+        raise AccountRuleError("This offer is no longer available because money was taken out after the deposit.")
     award.claimed_at = timezone.now()
     award.save(update_fields=["claimed_at"])
     return _execute(award, actor=actor, request=request)

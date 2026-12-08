@@ -100,7 +100,7 @@
       <div>
     <h2 class="section-title">PAMM funds</h2>
     <div class="boxes">
-      {% for f in funds %}<div class="box product"><span class="badge">NAV {{ f.last_nav|floatformat:4 }}</span><h3>{{ f.name }}</h3><p>{{ f.description|truncatechars:90 }}</p><p class="muted small">fund equity {{ f.last_equity|floatformat:2 }} &middot; fee {{ f.performance_fee_pct }}% &middot; min {{ f.min_investment }}</p><a class="btn primary small-btn" href="{% url 'client_pamm' %}">Invest</a></div>
+      {% for f in funds %}<div class="box product"><span class="badge">NAV {{ f.last_nav|floatformat:4 }}</span><h3>{{ f.name }}</h3><p>{{ f.description|truncatechars:90 }}</p><p class="muted small">fee {{ f.performance_fee_pct }}% &middot; min {{ f.min_investment }}</p><a class="btn primary small-btn" href="{% url 'client_pamm' %}">Invest</a></div>
       {% empty %}<div class="box"><h3>Invest with a manager</h3><p class="muted">No open funds yet. You can apply to run a fund.</p><a class="btn small-btn" href="{% url 'client_pamm' %}">Open PAMM</a></div>{% endfor %}
     </div>
       </div>

@@ -31,9 +31,10 @@ ContestFormSet = forms.modelformset_factory(Contest, fields=["name", "descriptio
 
 def _dec(v, default="0"):
     try:
-        return Decimal(str(v or default))
+        d = Decimal(str(v or default))
     except InvalidOperation:
         return Decimal(default)
+    return d if d.is_finite() and abs(d) < 10 ** 10 else Decimal(default)     # not NaN, infinity or a number too big to store
 
 
 def _commission(value, default: str) -> Decimal:
@@ -74,7 +75,7 @@ def _leaderboard_ctx(contest):
 
 @client_required
 def leaderboard(request, pk):
-    contest = get_object_or_404(Contest, pk=pk)
+    contest = get_object_or_404(Contest.objects.exclude(status=Contest.Status.DRAFT), pk=pk)
     ctx = _leaderboard_ctx(contest)
     ctx["my_entry_ids"] = set(request.client.contest_entries.values_list("pk", flat=True))
     return render(request, "trading/leaderboard.html", ctx)

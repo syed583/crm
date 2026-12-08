@@ -5,7 +5,8 @@
 <div class="cols">
   <form method="post" class="card stack">{% csrf_token %}
     <h2>Your details</h2>
-    <div class="two"><label>First name <input type="text" name="first_name" value="{{ client.user.first_name }}"></label><label>Last name <input type="text" name="last_name" value="{{ client.user.last_name }}"></label></div>
+    <div class="two"><label>First name <input type="text" name="first_name" value="{{ client.user.first_name }}" {% if name_locked %}disabled{% endif %}></label><label>Last name <input type="text" name="last_name" value="{{ client.user.last_name }}" {% if name_locked %}disabled{% endif %}></label></div>
+    {% if name_locked %}<p class="muted small">Your name is the one on your documents. Contact support to change it.</p>{% endif %}
     <label>Email <input type="email" value="{{ client.email }}" disabled> <span class="helptext">Contact support to change your email.</span></label>
     <div class="two"><label>Phone <input type="text" name="phone" value="{{ client.phone }}"></label><label>Country <input type="text" value="{{ client.country }}" disabled></label></div>
     <div class="two"><label>Language <input type="text" name="language" value="{{ client.language }}"></label><label>Time zone <input type="text" name="timezone" value="{{ client.timezone }}" placeholder="e.g. Asia/Dubai"></label></div>

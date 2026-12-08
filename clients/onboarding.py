@@ -106,6 +106,8 @@ class PersonForm(forms.ModelForm):
 def _handle(request, client: Client, *, actor) -> bool:
     """One posted section of an application. True when something was saved."""
     action = request.POST.get("section")
+    if action in ("company", "person") and client.kyc_status == Client.KYC.APPROVED and actor.pk == client.user_id:
+        raise AccountRuleError("The application is already approved; ask compliance to change it.")
     if action == "type":
         if client.kyc_status == Client.KYC.APPROVED:
             raise AccountRuleError("The application is already approved.")

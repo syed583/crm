@@ -77,6 +77,7 @@ def configure() -> None:
     conf.DATABASES["default"]["NAME"] = DATA / "db.sqlite3"
     conf.MEDIA_ROOT = DATA / "media"
     conf.COPIER_LOCK = DATA / ".copier.lock"
+    conf.LOCK_DIR = DATA / "locks"
     conf.SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     import django
     django.setup()

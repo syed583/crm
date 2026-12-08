@@ -5,7 +5,7 @@
   <h1>Two-factor authentication</h1>
   {% if already %}
     <div class="msg success">Two-factor authentication is on for your login.</div>
-    <p><a class="btn" href="?reset=1">Set up a new authenticator</a> <a class="btn" href="{% url 'post_login' %}">Continue</a></p>
+    <p><form method="post" class="inline-form" data-confirm="Set up a new authenticator? The old one stops working.">{% csrf_token %}<button class="btn" name="reset" value="1">Set up a new authenticator</button></form> <a class="btn" href="{% url 'post_login' %}">Continue</a></p>
   {% else %}
     {% if required %}<div class="msg">{% if user.is_staff %}Staff logins must use an authenticator app.{% else %}An authenticator app is needed before MT5 passwords can be shown.{% endif %}</div>{% endif %}
     <ol>

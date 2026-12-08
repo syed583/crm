@@ -1,4 +1,3 @@
-from core.parsing import safe_int
 from functools import wraps
 
 from django import forms
@@ -14,8 +13,10 @@ from clients.forms import RegisterForm
 from clients.models import TradingAccount, log
 from clients.services import AccountRuleError
 from core.auth_forms import LoginForm
-from mt5.instruments import CATEGORIES
 from core.decorators import money_role_required, role_required
+from core.lockout import too_many_signups
+from core.parsing import safe_int
+from mt5.instruments import CATEGORIES
 
 from .models import IBCommission, IBPlan, IBPlanRate, IBProfile, IBSpreadOption
 from .services import add_proofs, apply_for_ib, approve_ib, attribute_referral, pay_out, reject_ib, request_payout, run_commissions, set_spread
@@ -62,6 +63,9 @@ def partner_join(request):
         return redirect("partner_home")
     ref = (request.GET.get("ref") or request.POST.get("ref") or "").strip().upper()
     form = RegisterForm(request.POST or None)
+    if request.method == "POST" and too_many_signups(request):
+        messages.error(request, "Too many tries from your connection. Please wait 15 minutes.")
+        return redirect("partner_join")
     if request.method == "POST" and form.is_valid():
         user = form.save()
         user.client.terms_accepted_at = timezone.now()
@@ -81,7 +85,6 @@ def partner(request):
     ib = getattr(client, "ib", None)
     if request.method == "POST" and ib is None:
         from django.db import transaction
-        from core.parsing import safe_int
         files = request.FILES.getlist("proof")
         broker = request.POST.get("previous_broker", "").strip()
         if not broker:
@@ -115,7 +118,6 @@ def partner(request):
         if ib.status != "active":
             messages.error(request, "Your partner account is not active yet.")
         else:
-            from core.parsing import safe_int
             option = IBSpreadOption.objects.filter(pk=safe_int(request.POST.get("spread"), 0), active=True).first()
             set_spread(ib, option, actor=request.user, request=request)
             messages.success(request, "Spread saved. It applies to accounts your clients open from now on.")
@@ -172,7 +174,6 @@ def ib_list(request):
     if request.method == "POST":
         action = request.POST.get("action")
         if action == "run":
-            from core.parsing import safe_int
             r = run_commissions(days=safe_int(request.POST.get("days"), 2, 1), payout=request.POST.get("payout") == "on", actor=request.user)
             messages.success(request, f"Scanned {r['accounts']} account(s), {r['deals']} closed deal(s), {r['commissions']} new commission(s). "
                              + (" Payouts: " + "; ".join(f"{c}: {m}" for c, m in r["payouts"]) if r["payouts"] else "") + (f" Error: {r['error']}" if r["error"] else ""))
@@ -229,7 +230,6 @@ def proof_file(request, pk):
 
 @role_required("Owner")
 def spreads_settings(request):
-    from core.parsing import safe_int
     from decimal import Decimal, InvalidOperation
     from mt5.admin_service import manageable
     from mt5.group_admin import GroupRuleError, create_spread_group

@@ -9,6 +9,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from core.lockout import too_many_signups
 from core.uploads import check_upload
 from mt5.manager_service import ManagerServiceError, using_fake_backend
 
@@ -22,6 +23,8 @@ from .onboarding import missing as application_missing
 from .services import AccountRuleError, open_account, refresh_account, reset_password, submit_kyc
 
 ONE_TIME_KEY = "one_time_credentials"
+MOST_ACCOUNTS = {"live": 10, "demo": 5}     # a client opening by themselves; staff can open more
+UPLOADS_PER_DAY = 40
 
 
 @login_required
@@ -37,6 +40,9 @@ def register(request):
         return redirect("post_login")
     ref = (request.GET.get("ref") or request.POST.get("ref") or "").strip().upper()
     form = RegisterForm(request.POST or None, initial={"referral_code": ref})
+    if request.method == "POST" and too_many_signups(request):
+        messages.error(request, "Too many tries from your connection. Please wait 15 minutes.")
+        return redirect("register")
     if request.method == "POST" and form.is_valid():
         user = form.save()
         user.client.terms_accepted_at = timezone.now()
@@ -108,6 +114,9 @@ def kyc(request):
             else:
                 submit_kyc(client, request=request)
                 messages.success(request, "Sent. We are reviewing your documents and will get back to you soon.")
+            return redirect("client_kyc")
+        if client.documents.filter(uploaded_at__gte=timezone.now() - timezone.timedelta(days=1)).count() >= UPLOADS_PER_DAY:
+            messages.error(request, "That is a lot of uploads for one day. Please try again tomorrow or contact support.")
             return redirect("client_kyc")
         if request.POST.get("section") == "face":
             return _face_check(request, client)
@@ -201,6 +210,9 @@ def open_account_view(request, kind):
         messages.error(request, "A live account needs approved KYC first.")
         return redirect("client_kyc")
     form = OpenAccountForm(request.POST or None, kind=kind)
+    if request.method == "POST" and client.accounts.filter(kind=kind, status="active").count() >= MOST_ACCOUNTS[kind]:
+        messages.error(request, f"You already have {MOST_ACCOUNTS[kind]} accounts of this kind. Contact support if you need another.")
+        return redirect("client_home")
     if request.method == "POST" and form.is_valid():
         try:
             account, created = open_account(
@@ -334,14 +346,20 @@ def account_detail(request, pk):
     })
 
 
+def _name_locked(client) -> bool:
+    """Once the documents are with the team, the name must stay the one on them."""
+    return client.kyc_status in (Client.KYC.PENDING, Client.KYC.APPROVED)
+
+
 @client_required
 def profile(request):
     client = request.client
     if request.method == "POST":
         u = client.user
-        u.first_name = request.POST.get("first_name", u.first_name)[:60]
-        u.last_name = request.POST.get("last_name", u.last_name)[:60]
-        u.save(update_fields=["first_name", "last_name"])
+        if not _name_locked(client):
+            u.first_name = request.POST.get("first_name", u.first_name)[:60]
+            u.last_name = request.POST.get("last_name", u.last_name)[:60]
+            u.save(update_fields=["first_name", "last_name"])
         client.phone = request.POST.get("phone", client.phone)[:40]
         client.language = request.POST.get("language", client.language)[:40]
         client.timezone = request.POST.get("timezone", client.timezone)[:40]
@@ -355,7 +373,7 @@ def profile(request):
         messages.success(request, "Profile saved.")
         return redirect("client_profile")
     return render(request, "clients/profile.html", {
-        "client": client, "tf": getattr(request.user, "twofactor", None),
+        "client": client, "tf": getattr(request.user, "twofactor", None), "name_locked": _name_locked(client),
         "live_count": client.accounts.filter(kind="live").count(), "demo_count": client.accounts.filter(kind="demo").count(),
     })
 

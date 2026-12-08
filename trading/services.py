@@ -9,6 +9,7 @@ from django.db import transaction as db_tx
 from django.db.models import Q
 from django.utils import timezone
 
+from core.locks import only_one
 from clients.models import Client, TradingAccount, Transaction, log
 from clients.services import AccountRuleError, staff_post_transaction
 from mt5.manager_service import ManagerServiceError, get_manager_service
@@ -64,7 +65,7 @@ def refresh_contest(contest: Contest) -> int:
                 if e.account.backend != svc.backend:
                     continue
                 state = svc.account_state(e.account.login)
-                net_dep = sum((float(t.signed_amount) for t in e.account.transactions.filter(status="completed", requested_at__gte=e.joined_at,
+                net_dep = sum((float(t.signed_amount) for t in e.account.transactions.filter(Q(reviewed_at__gte=e.joined_at) | Q(reviewed_at=None, requested_at__gte=e.joined_at), status="completed",
                                                                                           type__in=["deposit", "withdrawal", "wallet_in", "bonus", "ib_commission"]).exclude(pk=e.entry_fee_tx_id or 0)), 0.0)
                 e.last_equity = state.equity
                 e.last_profit = round(state.equity - e.start_equity - net_dep, 2)
@@ -171,10 +172,12 @@ def follow(strategy: Strategy, client: Client, account: TradingAccount, *, mode:
         settled = max([d.ticket for d in svc.deals(account.login, int(time.time()) - 86400, int(time.time()) + 86400)] or [0])
     if Decimal(str(state.equity)) < strategy.min_follow_equity:
         raise AccountRuleError(f"Equity must be at least {strategy.min_follow_equity} to follow.")
-    sub, _ = Subscription.objects.update_or_create(strategy=strategy, account=account, defaults={
-        "client": client, "mode": mode, "ratio": ratio, "max_lot": max_lot, "status": Subscription.Status.ACTIVE,
-        "stopped_at": None, "last_master_deal": last, "max_drawdown_pct": max_drawdown_pct, "start_equity": state.equity, "peak_equity": state.equity,
-        "stop_reason": "", "carried_loss": Decimal("0"), "settled_deal": settled})
+    fresh = {"client": client, "mode": mode, "ratio": ratio, "max_lot": max_lot, "status": Subscription.Status.ACTIVE,
+             "stopped_at": None, "last_master_deal": last, "max_drawdown_pct": max_drawdown_pct, "start_equity": state.equity,
+             "peak_equity": state.equity, "stop_reason": ""}
+    # following again keeps what was not yet charged and the losses still to be made back
+    sub, _ = Subscription.objects.update_or_create(strategy=strategy, account=account, defaults=fresh,
+                                                   create_defaults={**fresh, "settled_deal": settled})
     strategy.stat_followers = strategy.subscriptions.filter(status="active").count()
     strategy.save(update_fields=["stat_followers"])
     log("strategy_followed", actor=client.user, client=client, account=account, request=request, detail=f"{strategy.name} {mode} x{ratio}")
@@ -299,6 +302,12 @@ def update_nav(fund: PammFund) -> float:
 
 
 def invest(fund: PammFund, client: Client, source: TradingAccount, amount: Decimal, *, actor=None, request=None) -> PammInvestment:
+    with only_one(f"pamm-{fund.pk}"):           # the fund's price is only right when nothing else is half done
+        fund.refresh_from_db()
+        return _invest(fund, client, source, amount, actor=actor, request=request)
+
+
+def _invest(fund, client, source, amount, *, actor, request) -> PammInvestment:
     actor = actor or client.user
     if fund.status != PammFund.Status.OPEN:
         raise AccountRuleError("This fund is not open to investors.")
@@ -307,6 +316,8 @@ def invest(fund: PammFund, client: Client, source: TradingAccount, amount: Decim
     if amount < fund.min_investment:
         raise AccountRuleError(f"Minimum investment is {fund.min_investment}.")
     nav = update_nav(fund)
+    if nav <= 0:
+        raise AccountRuleError("This fund has no value left, so it cannot take new money.")
     if fund.max_fund_equity > 0 and Decimal(str(fund.last_equity)) + amount > fund.max_fund_equity:
         raise AccountRuleError(f"The fund accepts at most {fund.max_fund_equity} in total and is nearly full.")
     inv = PammInvestment(fund=fund, client=client, source_account=source, amount=amount, nav_in=nav)
@@ -338,6 +349,13 @@ def invest(fund: PammFund, client: Client, source: TradingAccount, amount: Decim
 
 
 def redeem(inv: PammInvestment, *, actor, request=None) -> PammInvestment:
+    with only_one(f"pamm-{inv.fund_id}"):
+        inv.refresh_from_db()                   # a second press of the same button finds it already paid
+        inv.fund.refresh_from_db()
+        return _redeem(inv, actor=actor, request=request)
+
+
+def _redeem(inv, *, actor, request) -> PammInvestment:
     if inv.status != PammInvestment.Status.ACTIVE:
         raise AccountRuleError("Already redeemed.")
     fund = inv.fund

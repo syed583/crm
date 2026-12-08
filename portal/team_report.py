@@ -13,6 +13,7 @@ from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 
+from core.parsing import spreadsheet_row
 from clients.models import AuditLog, Client, TradingAccount, Transaction, log
 from clients.statements import email_ready
 from core.decorators import role_required
@@ -160,8 +161,7 @@ def team_report(request):
         w.writerow([])
         w.writerow(["partner", "name", "new clients", "lots", "commission"])
         for i in report["ibs"]:
-            name = "'" + i["name"] if i["name"].startswith(("=", "+", "-", "@")) else i["name"]
-            w.writerow([i["code"], name, i["new_clients"], i["lots"], i["commission"]])
+            w.writerow(spreadsheet_row([i["code"], i["name"], i["new_clients"], i["lots"], i["commission"]]))
         return response
     return render(request, "portal/team_report.html", {
         "r": report, "lines": lines(report), "period": label(report), "key": key, "emails": Setting.get("team_report_emails"),

@@ -179,6 +179,8 @@ def lead_capture_api(request):
             return HttpResponseBadRequest("bad json")
     else:
         payload = request.POST.dict()
+    if not isinstance(payload, dict):
+        return HttpResponseBadRequest("send one lead as an object")
     allowed = {"first_name", "last_name", "email", "phone", "country", "language", "source", "utm_source", "utm_medium",
                "utm_campaign", "landing_page", "tags", "notes", "preferred_channel"}
     data = {k: str(v)[:250] for k, v in payload.items() if k in allowed}

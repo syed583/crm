@@ -199,3 +199,10 @@ PASSWORD_RESET_TIMEOUT = 3600  # a reset link works for one hour
 
 # only one copy-trading pass may run at a time on this machine; tests keep their own lock per process
 COPIER_LOCK = Path(tempfile.gettempdir()) / f"crm-copier-test-{os.getpid()}.lock" if sys.argv[1:2] == ["test"] else BASE_DIR / ".copier.lock"
+
+# lock files that stop the same money action running twice at once
+LOCK_DIR = Path(tempfile.gettempdir()) / f"crm-locks-test-{os.getpid()}" if sys.argv[1:2] == ["test"] else BASE_DIR / ".locks"
+
+if not DEBUG and SECRET_KEY == 'dev-only-change-me-in-production':
+    from django.core.exceptions import ImproperlyConfigured
+    raise ImproperlyConfigured("Set CRM_SECRET_KEY before running with debug off.")

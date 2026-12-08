@@ -90,3 +90,13 @@ def _failed(sender, credentials, request=None, **kwargs):
 def _succeeded(sender, request, user, **kwargs):
     from .models import LoginAttempt
     LoginAttempt.objects.filter(kind="login", who=f"u:{user.pk}", address=address_of(request)).delete()
+
+
+SIGNUPS_PER_ADDRESS = 10     # in 15 minutes: also slows anyone testing which emails have an account
+
+
+def too_many_signups(request) -> bool:
+    """Count this sign-up attempt against the caller's address."""
+    address = address_of(request)
+    record("signup", "", address)
+    return count("signup", address=address) > SIGNUPS_PER_ADDRESS

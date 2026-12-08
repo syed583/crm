@@ -43,7 +43,7 @@ def gateway_notify(request):
         raise Http404
     body = request.body
     expected = hmac.new(key.encode(), body, hashlib.sha256).hexdigest()
-    if len(body) > 10_000 or not hmac.compare_digest(expected, request.headers.get("X-Signature", "")):
+    if len(body) > 10_000 or not hmac.compare_digest(expected.encode(), request.headers.get("X-Signature", "").encode()):
         return _answer(403, "bad signature")
     try:
         data = json.loads(body)

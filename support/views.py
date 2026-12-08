@@ -7,6 +7,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from core.parsing import spreadsheet_row, safe_int
 from clients.decorators import client_required, staff_required
 from clients.models import log
 from core.models import Setting
@@ -75,7 +76,7 @@ def client_ticket(request, pk):
 
 
 def _messages_json(request, ticket, staff_view: bool):
-    since = int(request.GET.get("since", 0) or 0)
+    since = safe_int(request.GET.get("since"), 0, 0)
     qs = ticket.messages.all() if staff_view else ticket.messages.filter(internal=False)
     if since:
         qs = qs.filter(pk__gt=since)
@@ -109,10 +110,9 @@ def complaint_register(request):
         out["Content-Disposition"] = 'attachment; filename="complaints.csv"'
         w = csv.writer(out)
         w.writerow(["number", "opened", "client", "subject", "status", "escalated", "closed", "how it was settled"])
-        safe = lambda v: "'" + v if str(v).startswith(("=", "+", "-", "@")) else v      # never a spreadsheet formula
         for t in rows:
-            w.writerow([t.pk, f"{t.created_at:%Y-%m-%d %H:%M}", safe(str(t.client)), safe(t.subject), t.get_status_display(),
-                        f"{t.escalated_at:%Y-%m-%d}" if t.escalated_at else "", f"{t.closed_at:%Y-%m-%d}" if t.closed_at else "", safe(t.resolution)])
+            w.writerow(spreadsheet_row([t.pk, f"{t.created_at:%Y-%m-%d %H:%M}", str(t.client), t.subject, t.get_status_display(),
+                                        f"{t.escalated_at:%Y-%m-%d}" if t.escalated_at else "", f"{t.closed_at:%Y-%m-%d}" if t.closed_at else "", t.resolution]))
         return out
     return render(request, "support/complaints.html", {"tickets": rows})
 

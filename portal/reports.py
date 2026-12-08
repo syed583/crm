@@ -14,6 +14,7 @@ from django.http import HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 
+from core.parsing import spreadsheet_row
 from clients.decorators import staff_required
 from clients.models import Client, TradingAccount, Transaction
 from core.decorators import money_role_required
@@ -82,8 +83,8 @@ def money_csv(request):
     w = csv.writer(resp)
     w.writerow(["requested_at", "client", "email", "login", "type", "amount", "currency", "method", "reference", "status", "mt5_deal", "reviewed_by", "reviewed_at"])
     for t in Transaction.objects.filter(requested_at__gte=since).select_related("client__user", "account", "reviewed_by"):
-        w.writerow([t.requested_at.isoformat(), t.client, t.client.email, t.account.login, t.type, t.amount, t.currency, t.method,
-                    t.reference, t.status, t.mt5_deal or "", t.reviewed_by or "", t.reviewed_at.isoformat() if t.reviewed_at else ""])
+        w.writerow(spreadsheet_row([t.requested_at.isoformat(), str(t.client), t.client.email, t.account.login, t.type, t.amount, t.currency, t.method,
+                                    t.reference, t.status, t.mt5_deal or "", str(t.reviewed_by or ""), t.reviewed_at.isoformat() if t.reviewed_at else ""]))
     return resp
 
 

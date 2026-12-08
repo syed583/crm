@@ -22,13 +22,14 @@ User = get_user_model()
 @login_required
 def twofactor_setup(request):
     tf, _ = TwoFactor.objects.get_or_create(user=request.user, defaults={"secret": totp.new_secret()})
-    if tf.enabled and request.method == "GET" and not request.GET.get("reset"):
-        return render(request, "core/twofactor_setup.html", {"tf": tf, "already": True})
-    if request.GET.get("reset") and tf.enabled:
+    if request.method == "POST" and request.POST.get("reset") and tf.enabled:
         if not request.session.get("otp_verified"):
             return redirect("twofactor_verify")
         tf.secret, tf.confirmed_at, tf.last_used_counter = totp.new_secret(), None, 0
         tf.save()
+        return redirect("twofactor_setup")
+    if tf.enabled and request.method == "GET":
+        return render(request, "core/twofactor_setup.html", {"tf": tf, "already": True})
     if request.method == "POST":
         counter = totp.verify(tf.secret, request.POST.get("code", ""))
         if counter is None:

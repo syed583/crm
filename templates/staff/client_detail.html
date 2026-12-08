@@ -67,7 +67,7 @@
         <td class="muted small">{{ a.last_synced_at|date:"j M H:i"|default:"never" }}</td><td>{{ a.backend }}</td>
         <td class="muted small">{{ a.created_at|date:"j M Y" }} {% if a.created_by %}by {{ a.created_by }}{% else %}by client{% endif %}</td>
         <td class="nowrap">
-          <a class="small-btn btn" href="{% url 'staff_mt5_check' %}?login={{ a.login }}">Check on MT5</a> {% if is_owner %}<a class="small-btn btn" href="{% url 'mt5_account_move' a.login %}">Move group</a>{% endif %} <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="refresh"><input type="hidden" name="account_id" value="{{ a.pk }}"><button class="small-btn">Refresh</button></form>
+          {% if can_money %}<a class="small-btn btn primary" href="{% url 'account_desk' a.login %}">Funds &amp; edit</a> {% endif %}<a class="small-btn btn" href="{% url 'staff_mt5_check' %}?login={{ a.login }}">Check on MT5</a> {% if is_owner %}<a class="small-btn btn" href="{% url 'mt5_account_move' a.login %}">Move group</a>{% endif %} <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="refresh"><input type="hidden" name="account_id" value="{{ a.pk }}"><button class="small-btn">Refresh</button></form>
           <form method="post" class="inline-form" data-confirm="Reset the trading password for {{ a.login }}?">{% csrf_token %}<input type="hidden" name="action" value="reset_password"><input type="hidden" name="account_id" value="{{ a.pk }}"><button class="small-btn" name="which" value="main">Reset password</button></form>
         </td></tr>{% endfor %}
     </table></div>

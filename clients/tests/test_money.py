@@ -79,10 +79,10 @@ class MoneyTests(TestCase):
     def test_staff_post_bonus_and_credit(self):
         self.client.logout(); self.client.force_login(self.staff)
         r = self.client.post(reverse("staff_post_transaction", args=[self.client_obj.pk]),
-                             {"tx-account": self.account.pk, "tx-type": "bonus", "tx-amount": "25", "tx-method": "internal"}, follow=True)
+                             {"tx-account": self.account.pk, "tx-type": "bonus", "tx-amount": "25", "tx-method": "internal", "tx-reference": "welcome-1"}, follow=True)
         self.assertContains(r, "Bonus of 25.00 USD executed")
         r = self.client.post(reverse("staff_post_transaction", args=[self.client_obj.pk]),
-                             {"tx-account": self.account.pk, "tx-type": "credit_in", "tx-amount": "40", "tx-method": "internal"}, follow=True)
+                             {"tx-account": self.account.pk, "tx-type": "credit_in", "tx-amount": "40", "tx-method": "internal", "tx-reference": "CR-1"}, follow=True)
         self.account.refresh_from_db()
         self.assertEqual((self.account.last_balance, self.account.last_credit), (25.0, 40.0))
 

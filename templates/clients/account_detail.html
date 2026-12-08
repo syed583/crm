@@ -12,7 +12,7 @@
 </div>
 <div class="card" style="margin-top:12px">
   <h2>Deposit and withdrawal requests</h2>
-  {% if transactions %}<table class="plain">{% for t in transactions %}<tr><td class="muted small">{{ t.requested_at|date:"j M Y H:i" }}</td><td>{{ t.get_type_display }}</td><td class="r">{{ t.signed_amount|floatformat:2 }}</td><td>{{ t.get_status_display }}</td><td class="muted small">{{ t.staff_note|default:t.client_note }}</td></tr>{% endfor %}</table>
+  {% if transactions %}<table class="plain">{% for t in transactions %}<tr><td class="muted small">{{ t.requested_at|date:"j M Y H:i" }}</td><td>{{ t.get_type_display }}</td><td class="r">{{ t.signed_amount|floatformat:2 }}</td><td>{{ t.get_status_display }}</td><td class="muted small">{% if t.type == "credit_in" or t.type == "credit_out" or t.type == "bonus" %}{% if t.reference %}Ref: {{ t.reference }} {% endif %}{% endif %}{{ t.staff_note|default:t.client_note }}</td></tr>{% endfor %}</table>
   {% else %}<p class="empty">None.</p>{% endif %}
 </div>
 {% endblock %}

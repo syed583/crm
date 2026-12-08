@@ -331,3 +331,42 @@ class StatementLog(models.Model):
 
     def __str__(self) -> str:
         return f"{self.kind} {self.start} {self.client}"
+
+
+class ServerOperation(models.Model):
+    """A balance, credit or bonus movement staff made on an MT5 login that is not a CRM client's account."""
+
+    login = models.BigIntegerField(db_index=True)
+    action = models.CharField(max_length=20)
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    reference = models.CharField(max_length=120)
+    note = models.CharField(max_length=255, blank=True)
+    ticket = models.BigIntegerField(null=True, blank=True)
+    ok = models.BooleanField(default=True)
+    error = models.CharField(max_length=255, blank=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-at"]
+
+    def __str__(self) -> str:
+        return f"{self.login} {self.action} {self.amount}"
+
+
+class GatewayPayment(models.Model):
+    """One payment a gateway told us about; the unique payment id stops it being credited twice."""
+
+    payment_id = models.CharField(max_length=100, unique=True)
+    transaction = models.ForeignKey(Transaction, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    currency = models.CharField(max_length=8)
+    credited = models.BooleanField(default=False)
+    problem = models.CharField(max_length=255, blank=True)
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-at"]
+
+    def __str__(self) -> str:
+        return self.payment_id

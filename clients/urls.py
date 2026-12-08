@@ -1,7 +1,7 @@
 from django.urls import path
 
 from . import views_client as c
-from . import statement_views
+from . import desk, payments, statement_views
 from . import views_mt5check as m
 from . import views_staff as s
 
@@ -22,6 +22,8 @@ urlpatterns = [
     path("client/terminal/", c.web_terminal, name="client_terminal"),
     path("client/wallet/", c.wallet_page, name="client_wallet"),
     path("wallets/", s.wallets, name="staff_wallets"),
+    path("mt5/account/<int:login>/", desk.account_desk, name="account_desk"),
+    path("api/payments/notify/", payments.gateway_notify, name="gateway_notify"),
     path("settings/statements/", statement_views.statement_settings, name="statement_settings"),
     path("account/password/", __import__("django.contrib.auth.views", fromlist=["PasswordChangeView"]).PasswordChangeView.as_view(
         template_name="registration/password_change.html", success_url="/after-login/"), name="password_change"),

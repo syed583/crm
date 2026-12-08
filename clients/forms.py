@@ -217,6 +217,12 @@ class StaffTransactionForm(forms.Form):
         self.fields["account"].queryset = client.accounts.filter(status="active")
         self.fields["account"].label_from_instance = lambda a: f"{a.login} ({a.get_kind_display()}, {a.product or a.group.short_name})"
 
+    def clean(self):
+        data = super().clean()
+        if data.get("type") in ("credit_in", "credit_out", "bonus") and not (data.get("reference") or "").strip():
+            self.add_error("reference", "Credit and bonus need a reference.")
+        return data
+
 
 class ReviewTransactionForm(forms.Form):
     decision = forms.ChoiceField(choices=[("approve", "Approve and execute on MT5"), ("reject", "Reject")])

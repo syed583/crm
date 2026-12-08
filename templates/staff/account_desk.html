@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Account {{ login }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Account {{ login }}{% if info %} <span class="muted">{{ info.name }}</span>{% endif %}</h1>
+  <p class="muted">{% if info %}{{ info.group }} &middot; 1:{{ info.leverage }}{% endif %} &middot; {% if account %}CRM client <a href="{% url 'staff_client_detail' account.client.pk %}">{{ account.client }}</a>{% else %}not linked to a CRM client{% endif %}</p></div>
+  <div><a class="btn" href="{% url 'staff_mt5_users' %}">All accounts</a> {% if is_owner %}<a class="btn" href="{% url 'mt5_account_move' login %}">Move group</a>{% endif %}</div></div>
+{% if error %}<div class="msg error">Could not read the server: {{ error }}</div>{% elif not info %}<div class="msg error">The MT5 server has no account {{ login }}.</div>{% else %}
+<div class="kpi-row">
+  <div class="kpi"><div><div class="num">{{ state.balance|floatformat:2|intcomma }}</div><div class="lbl">Balance</div></div></div>
+  <div class="kpi"><div><div class="num">{{ state.credit|floatformat:2|intcomma }}</div><div class="lbl">Credit</div></div></div>
+  <div class="kpi"><div><div class="num">{{ state.equity|floatformat:2|intcomma }}</div><div class="lbl">Equity</div></div></div>
+  <div class="kpi"><div><div class="num">{{ state.margin_free|floatformat:2|intcomma }}</div><div class="lbl">Free margin</div></div></div>
+</div>
+<div class="cols">
+  <form method="post" class="card stack" data-confirm="Do this on MT5 account {{ login }} now? It cannot be undone, only reversed.">{% csrf_token %}<input type="hidden" name="do" value="money"><input type="hidden" name="nonce" value="{{ nonce }}">
+    <h2>Add or remove funds</h2>
+    <label>What to do <select name="action" required><option value="">Choose</option>{% for k, label in actions %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></label>
+    <label>Amount <input type="text" name="amount" inputmode="decimal" required placeholder="0.00"></label>
+    <label>Reference <input type="text" name="reference" maxlength="120" required placeholder="e.g. bank slip number, approval by"></label>
+    {% if account %}<label>Money came or went by <select name="method">{% for v, label in methods %}<option value="{{ v }}" {% if v == "bank" %}selected{% endif %}>{{ label }}</option>{% endfor %}</select><span class="helptext">Choose Internal / manual for a correction: it starts no offer or partner commission.</span></label>{% endif %}
+    <label>Note (optional) <input type="text" name="note" maxlength="255"></label>
+    <button class="primary">Do it on MT5</button></form>
+  <form method="post" class="card stack" data-confirm="Change these details on MT5 account {{ login }}?">{% csrf_token %}<input type="hidden" name="do" value="edit"><input type="hidden" name="nonce" value="{{ nonce }}">
+    <h2>Edit details on MT5</h2>
+    <label>Name <input type="text" name="name" value="{{ info.name }}" required></label>
+    <label>Email <input type="email" name="email" value="{{ info.email }}"></label>
+    <div class="two"><label>Phone <input type="text" name="phone" value="{{ info.phone }}"></label><label>Country <input type="text" name="country" value="{{ info.country }}"></label></div>
+    <label>Leverage <select name="leverage">{% for v in leverages %}<option value="{{ v }}" {% if v == info.leverage %}selected{% endif %}>1:{{ v }}</option>{% endfor %}</select></label>
+    <button>Save changes</button></form>
+</div>
+<div class="card" style="margin-top:12px"><h2>Open positions</h2>{% if positions %}<table class="grid"><thead><tr><th>Ticket</th><th>Symbol</th><th>Side</th><th class="r">Lots</th><th class="r">Open</th><th class="r">Now</th><th class="r">P/L</th></tr></thead>{% for p in positions %}<tr><td>{{ p.ticket }}</td><td>{{ p.symbol }}</td><td>{{ p.side }}</td><td class="r">{{ p.volume_lots|floatformat:2 }}</td><td class="r">{{ p.price_open }}</td><td class="r">{{ p.price_current }}</td><td class="r {% if p.profit < 0 %}bad{% else %}ok{% endif %}">{{ p.profit|floatformat:2 }}</td></tr>{% endfor %}</table>{% else %}<p class="empty">None.</p>{% endif %}</div>
+<div class="card" style="margin-top:12px"><h2>History, last 30 days</h2>{% if deals %}<div class="table-wrap"><table class="grid"><thead><tr><th>Time (server)</th><th>Deal</th><th>Type</th><th>Symbol</th><th class="r">Lots</th><th class="r">Amount / P&amp;L</th><th>Comment</th></tr></thead>{% for x in deals %}<tr><td class="muted nowrap">{{ x.when|date:"j M H:i" }}</td><td>{{ x.d.ticket }}</td><td>{{ x.kind }}</td><td>{{ x.d.symbol }}</td><td class="r">{% if x.d.volume_lots %}{{ x.d.volume_lots|floatformat:2 }}{% endif %}</td><td class="r {% if x.d.profit < 0 %}bad{% endif %}">{{ x.d.profit|floatformat:2 }}</td><td class="small">{{ x.d.comment }}</td></tr>{% endfor %}</table></div>{% else %}<p class="empty">Nothing in the last 30 days.</p>{% endif %}</div>
+{% if operations %}<div class="card" style="margin-top:12px"><h2>Done from the CRM on this login</h2><table class="plain small">{% for o in operations %}<tr><td class="muted">{{ o.at|date:"j M H:i" }}</td><td>{{ o.action }}</td><td class="r">{{ o.amount }}</td><td>{{ o.reference }}</td><td class="muted">{{ o.actor }}</td><td>{% if o.ok %}deal {{ o.ticket }}{% else %}<span class="bad">{{ o.error }}</span>{% endif %}</td></tr>{% endfor %}</table></div>{% endif %}
+{% endif %}
+{% endblock %}

@@ -208,6 +208,8 @@ def execute_transaction(tx: Transaction, *, actor, note: str = "", request=None)
     account = tx.account
     amount = tx.signed_amount
     comment = f"CRM {tx.get_type_display()} #{tx.pk}"
+    if tx.reference and tx.type in (Transaction.Type.CREDIT_IN, Transaction.Type.CREDIT_OUT, Transaction.Type.BONUS):
+        comment = f"CRM#{tx.pk} {tx.reference}"[:31]      # the reference shows in MT5 too
     from trading import pamm_guard
     try:
         pamm = pamm_guard.before(tx)   # a PAMM manager can never take investors' money

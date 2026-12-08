@@ -30,7 +30,7 @@
   <thead><tr><th>Login</th><th>Name</th><th>Email / phone</th><th>Country</th><th>Group</th><th>Kind</th><th>Lev.</th><th class="r">Balance</th><th class="r">Credit</th><th class="r">Equity</th><th>Last login</th><th>Registered</th><th>CRM client</th><th></th></tr></thead>
   {% for r in rows %}
   <tr class="{% if not r.enabled %}muted{% endif %}">
-    <td><strong>{{ r.login }}</strong>{% if not r.enabled %}<br><span class="tag bad">disabled</span>{% endif %}</td>
+    <td>{% if can_money %}<a href="{% url 'account_desk' r.login %}"><strong>{{ r.login }}</strong></a>{% else %}<strong>{{ r.login }}</strong>{% endif %}{% if not r.enabled %}<br><span class="tag bad">disabled</span>{% endif %}</td>
     <td>{{ r.name|default:"-" }}</td>
     <td class="small">{{ r.email|default:"" }}{% if r.phone %}<br><span class="muted">{{ r.phone }}</span>{% endif %}</td>
     <td>{{ r.country|default:"-" }}</td>
@@ -43,7 +43,7 @@
     <td class="muted small nowrap">{{ r.last_access|date:"j M Y H:i"|default:"never" }}</td>
     <td class="muted small nowrap">{{ r.registration|date:"j M Y"|default:"-" }}</td>
     <td>{% if r.client %}<a href="{% url 'staff_client_detail' r.client.pk %}">{{ r.client.full_name|default:r.client.user.username }}</a>{% else %}<span class="muted small">not in CRM</span>{% endif %}</td>
-    <td class="nowrap"><a class="btn small-btn" href="{% url 'staff_mt5_check' %}?login={{ r.login }}">{% if r.client %}Check{% else %}Check / attach{% endif %}</a>{% if is_owner %} <a class="btn small-btn" href="{% url 'mt5_account_move' r.login %}">Move</a>{% endif %}</td>
+    <td class="nowrap">{% if can_money %}<a class="btn small-btn primary" href="{% url 'account_desk' r.login %}">Open</a> {% endif %}<a class="btn small-btn" href="{% url 'staff_mt5_check' %}?login={{ r.login }}">{% if r.client %}Check{% else %}Check / attach{% endif %}</a>{% if is_owner %} <a class="btn small-btn" href="{% url 'mt5_account_move' r.login %}">Move</a>{% endif %}</td>
   </tr>
   {% empty %}<tr><td colspan="14" class="empty-row">{% if error %}The server could not be read.{% else %}No account matches this filter.{% endif %}</td></tr>{% endfor %}
 </table></div>

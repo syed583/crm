@@ -263,6 +263,10 @@ class ManagerService:
     def move_account(self, login: int, group: str) -> None:
         raise NotImplementedError
 
+    def update_user(self, login: int, *, name: str, email: str, phone: str, country: str, leverage: int) -> None:
+        """Change an account's details on the server."""
+        raise NotImplementedError
+
     def close(self) -> None:
         pass
 
@@ -349,6 +353,9 @@ class FakeManagerService(ManagerService):
 
     def move_account(self, login: int, group: str) -> None:
         _FAKE_ACCOUNTS[login]["group"] = group
+
+    def update_user(self, login: int, *, name, email, phone, country, leverage) -> None:
+        _FAKE_ACCOUNTS[login].update(name=name, email=email, phone=phone, country=country, leverage=leverage)
 
     def server_name(self) -> str:
         return "Fake-Test-Server"
@@ -546,6 +553,14 @@ class LiveManagerService(ManagerService):
         positions = self._strict_rows(self.manager.PositionRequest(int(login)), "open positions")
         orders = self._strict_rows(self.manager.OrderRequestOpen(int(login)), "pending orders") if hasattr(self.manager, "OrderRequestOpen") else []
         return len(positions), len(orders)
+
+    def update_user(self, login: int, *, name, email, phone, country, leverage) -> None:
+        user = self.manager.UserRequest(int(login))
+        if user is False or user is None:
+            raise ManagerServiceError("Could not read the account: " + self._last_error())
+        user.Name, user.EMail, user.Phone, user.Country, user.Leverage = name[:128], email[:64], phone[:32], country[:32], int(leverage)
+        if not self.manager.UserUpdate(user):
+            raise ManagerServiceError("The server refused the change: " + self._last_error())
 
     def move_account(self, login: int, group: str) -> None:
         user = self.manager.UserRequest(int(login))

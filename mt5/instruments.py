@@ -71,12 +71,12 @@ def standard_lots(symbol: str, lots: float, contract: float | None, standard: di
 
 CATEGORIES = [("forex", "Forex"), ("gold", "Gold"), ("silver", "Silver"), ("indices", "Indices"), ("energy", "Oil & gas"), ("crypto", "Crypto"), ("other", "Other")]
 _CURRENCIES = set("USD EUR GBP JPY CHF AUD NZD CAD SGD HKD SEK NOK DKK ZAR MXN TRY CNH PLN HUF CZK INR AED SAR THB".split())
-_COINS = set("BTC ETH XRP SOL ADA DOGE DOT LTC BCH XLM UNI AXS DSH BNB AVAX LINK MATIC TRX SHIB".split())
+_OTHER_METALS = {"XPTUSD", "XPDUSD", "CUCUSD"}
 _MONTH = r"(?:[FGHJKMNQUVXZ]\d{2})?"
 _GOLD = re.compile(r"^(XAU[A-Z]{3}\d*|GC" + _MONTH + r")$")
 _SILVER = re.compile(r"^(XAG[A-Z]{3}|SI" + _MONTH + r")$")
-_ENERGY = re.compile(r"^(XTIUSD|XBRUSD|XNGUSD|WTI|BRENT|USOIL|UKOIL|CL" + _MONTH + r"|NG" + _MONTH + r")$")
-_INDEX = re.compile(r"^(US30|US500|US100|NAS100|NASUSD|SPX500|S&P500|DAX40|GER40|UK100|100GBP|JPN225|225JPN|HK50|AUS200|FRA40|EU50|AEX25|NQ" + _MONTH
+_ENERGY = re.compile(r"^(XTIUSD|XBRUSD|XNGUSD|WTIUSD|BRNUSD|UKOUSD|USOUSD|NGCUSD|WTI|BRENT|USOIL|UKOIL|CL" + _MONTH + r"|NG" + _MONTH + r")$")
+_INDEX = re.compile(r"^(DJIUSD|NDXUSD|RSLUSD|U30USD|XINUSD|US30|US500|US100|NAS100|NASUSD|SPX500|S&P500|DAX40|GER40|UK100|100GBP|JPN225|225JPN|HK50|AUS200|FRA40|EU50|AEX25|NQ" + _MONTH
                     + r"|ES" + _MONTH + r"|YM" + _MONTH + r"|G?NIFTY\w*)$")
 
 
@@ -93,7 +93,7 @@ def category(symbol: str) -> str:
         return "indices"
     if len(key) == 6 and key[:3] in _CURRENCIES and key[3:] in _CURRENCIES:
         return "forex"
-    if key.endswith("USD") and key[:-3] in _COINS:
+    if key.endswith("USD") and len(key) >= 6 and key not in _OTHER_METALS:      # what is left priced in USD is a coin
         return "crypto"
     return "other"
 

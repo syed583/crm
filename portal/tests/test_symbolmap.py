@@ -17,7 +17,8 @@ from portal.models import LPSnapshot, SymbolAlias
 class FamilyTests(SimpleTestCase):
     def test_families_and_rebate_lots(self):
         for symbol, family in (("EURUSD.b", "forex"), ("XAUUSD_1kg.m", "gold"), ("GC_02", "gold"), ("XAGUSD.c", "silver"), ("SIE.de", "other"),
-                               ("NQZ26.sc", "indices"), ("GNIFTY26Z.sn", "indices"), ("BTCUSDi", "crypto"), ("XTIUSD.r", "energy"), ("AAPL", "other")):
+                               ("NQZ26.sc", "indices"), ("GNIFTY26Z.sn", "indices"), ("BTCUSDi", "crypto"), ("XTIUSD.r", "energy"), ("AAPL", "other"),
+                               ("AAVEUSD.b", "crypto"), ("1000PEPEUSD.sc", "crypto"), ("USOUSD.c", "energy"), ("U30USD", "indices"), ("XPTUSD", "other"), ("USDSGD", "forex")):
             self.assertEqual(instruments.category(symbol), family, symbol)
         standard = {"EURUSD": 100000.0, "XAUUSD": 100.0, "XRPUSD": 10000.0}
         self.assertEqual(instruments.rebate_lots("EURUSD.cnt", 100, 1000.0, standard), 1.0)      # cent lots earn 1/100

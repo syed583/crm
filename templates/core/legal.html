@@ -3,7 +3,7 @@
 {% block content %}
 <div class="card legal">
   <h1>{{ title }}</h1>
-  {% if draft %}<div class="msg error">Draft outline only. This is not the final agreement. {{ brand.company_name }} still has to add its own wording.</div>{% endif %}
+  {% if draft %}<div class="msg error">Draft. This is not final until {{ brand.company_name }} has filled in the parts in [brackets] and a lawyer has checked it.</div>{% endif %}
   <div class="legal-text">{{ text|linebreaks }}</div>
 </div>
 {% endblock %}

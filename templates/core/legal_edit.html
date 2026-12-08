@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Agreement and privacy text{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>Agreement and privacy text</h1><p class="muted">Paste the wording from your lawyer. While a box is empty, clients see an outline marked as a draft.</p></div></div>
+<div class="page-head"><div><h1>Agreement and privacy text</h1><p class="muted">A draft is already written for you. Replace every part in [square brackets] with your own facts, have a lawyer check it, then Save. Clients see a draft warning while any bracket is left.</p></div></div>
 <form method="post">{% csrf_token %}
-  {% for slug, title, value, outline in docs %}<div class="card form-card"><div class="form-card-head"><h2>{{ title }}</h2><a class="small" href="{% url 'legal_page' slug %}" target="_blank" rel="noopener">View as client</a></div>
-    <textarea name="{{ slug }}" rows="12" style="width:100%" placeholder="{{ outline }}">{{ value }}</textarea></div>{% endfor %}
+  {% for slug, title, value, gaps in docs %}<div class="card form-card"><div class="form-card-head"><h2>{{ title }} {% if gaps %}<span class="tag warn">{{ gaps }} to fill in</span>{% else %}<span class="tag ok-tag">filled in</span>{% endif %}</h2><a class="small" href="{% url 'legal_page' slug %}" target="_blank" rel="noopener">View as client</a></div>
+    <textarea name="{{ slug }}" rows="18" style="width:100%">{{ value }}</textarea></div>{% endfor %}
   <div class="save-bar"><button class="primary">Save</button></div>
 </form>
 {% endblock %}

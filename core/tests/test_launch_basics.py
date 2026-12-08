@@ -82,14 +82,16 @@ class ResetAndLockTests(TestCase):
 class LegalTests(TestCase):
     def test_outline_is_marked_draft_until_the_owner_writes_the_text(self):
         for slug in ("terms", "risk", "privacy"):
-            self.assertContains(self.client.get(reverse("legal_page", args=[slug])), "Draft outline only")
+            self.assertContains(self.client.get(reverse("legal_page", args=[slug])), "Draft. This is not final")
         self.assertContains(self.client.get(reverse("register")), reverse("legal_page", args=["privacy"]))
+        self.assertContains(self.client.get(reverse("legal_page", args=["terms"])), "Copy trading")
+        self.assertNotContains(self.client.get(reverse("legal_page", args=["privacy"])), "{retention}")
         owner = make_owner(get_user_model().objects.create_user("owner", password=GOOD, is_staff=True))
         self.client.force_login(owner)
         self.client.post(reverse("legal_edit"), {"terms": "Our real agreement <script>x</script>", "risk": "", "privacy": ""})
         r = self.client.get(reverse("legal_page", args=["terms"]))
         self.assertContains(r, "Our real agreement &lt;script&gt;")
-        self.assertNotContains(r, "Draft outline only")
+        self.assertNotContains(r, "Draft. This is not final")
         self.client.force_login(user_client("z@x.io").user)
         self.assertNotEqual(self.client.get(reverse("legal_edit")).status_code, 200)
 

@@ -278,6 +278,10 @@ _FAKE_ACCOUNTS: dict[int, dict] = {}
 _FAKE_SYMBOLS: dict = {}   # group -> {symbol: (contract size, currency)}, used by tests
 _FAKE_CONTRACTS: dict = {}  # symbol -> contract size, used by tests
 _FAKE_NEXT_LOGIN = [900001]
+
+
+def _blank_fake(login: int) -> dict:
+    return {"name": f"Test account {login}", "email": "", "group": "", "leverage": 100, "balance": 0.0, "credit": 0.0, "deals": []}
 _FAKE_NEXT_DEAL = [5000000]
 _FAKE_POSITIONS: dict[int, list] = {}  # tests may seed open positions here
 
@@ -312,13 +316,13 @@ class FakeManagerService(ManagerService):
         return generate_password()
 
     def account_state(self, login: int) -> AccountState:
-        acc = _FAKE_ACCOUNTS.setdefault(login, {"balance": 0.0, "credit": 0.0, "deals": []})
+        acc = _FAKE_ACCOUNTS.setdefault(login, _blank_fake(login))
         floating = sum(p.profit for p in _FAKE_POSITIONS.get(login, []))
         equity = acc["balance"] + acc["credit"] + floating
         return AccountState(balance=acc["balance"], equity=equity, credit=acc["credit"], margin=0.0, margin_free=equity, profit=floating)
 
     def balance_operation(self, login: int, amount: float, action: int, comment: str) -> int:
-        acc = _FAKE_ACCOUNTS.setdefault(login, {"balance": 0.0, "credit": 0.0, "deals": []})
+        acc = _FAKE_ACCOUNTS.setdefault(login, _blank_fake(login))
         if action == DEAL_BALANCE and acc["balance"] + amount < 0:
             raise ManagerServiceError("Not enough money (fake backend)")
         if action in (DEAL_BALANCE, DEAL_BONUS, DEAL_CHARGE, DEAL_CORRECTION):

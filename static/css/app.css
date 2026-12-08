@@ -646,3 +646,5 @@ fieldset.payout { border:1px solid var(--line); border-radius:12px; padding:10px
 
 .country-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 2px 14px; max-height: 420px; overflow: auto; margin: 10px 0; }
 .access-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:10px; margin:10px 0; } .access-grid select { display:block; width:100%; }
+.offer-picture { display:block; width:100%; max-width:520px; max-height:220px; object-fit:cover; border-radius:12px; margin-bottom:10px; }
+.box.offer-admin img, .box.offer img { height:140px; } .box:has(img) .badge { top:24px; right:24px; } .box:has(img) h3 { padding-right:0; }

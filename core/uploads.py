@@ -4,6 +4,7 @@ The file type is decided from the first bytes of the file, never from its name o
 so a web page renamed to look like a photo can never be stored or shown to staff.
 """
 
+import logging
 from pathlib import Path
 
 from django.core.exceptions import ValidationError
@@ -46,3 +47,11 @@ def serve_upload(fieldfile, name: str) -> FileResponse:
     if kind is None:
         return FileResponse(f, as_attachment=True, filename=stem + ".bin", content_type="application/octet-stream")
     return FileResponse(f, as_attachment=False, filename=stem + kind[1], content_type=kind[0])
+
+
+def remove_file(storage, name: str) -> None:
+    """Delete a stored upload. Windows refuses while somebody is still downloading it: leave it, never fail the page."""
+    try:
+        storage.delete(name)
+    except OSError:
+        logging.getLogger(__name__).warning("could not delete an upload still in use")

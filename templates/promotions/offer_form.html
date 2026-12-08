@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{% if offer.pk %}Edit offer{% else %}New offer{% endif %}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{% if offer.pk %}Edit: {{ offer.name }}{% else %}New offer{% endif %}</h1></div><div><a class="btn" href="{% url 'offer_rules' %}">Back to offers</a></div></div>
+<form method="post" enctype="multipart/form-data" class="stack">{% csrf_token %}
+  {% if form.errors %}<div class="msg error">Nothing was saved yet. Please correct the fields marked below.{{ form.non_field_errors }}</div>{% endif %}
+  <div class="card stack">
+    <h2>What the client sees</h2>
+    <label>{{ form.name.label }} {{ form.name }}{{ form.name.errors }}</label>
+    <label>{{ form.image.label }} {{ form.image }}{{ form.image.errors }}</label>
+    {% if offer.image %}<p><img src="{% url 'offer_image' offer.pk %}" alt="" class="offer-picture"> <label class="check"><input type="checkbox" name="remove_image"> Remove this picture</label></p>{% endif %}
+    <label>{{ form.description.label }} {{ form.description }}{{ form.description.errors }}</label>
+    <label>{{ form.terms.label }} {{ form.terms }}{{ form.terms.errors }}</label>
+  </div>
+  <div class="card stack">
+    <h2>What they get</h2>
+    <div class="two"><label>{{ form.kind.label }} {{ form.kind }}{{ form.kind.errors }}</label><label>{{ form.form.label }} {{ form.form }}{{ form.form.errors }}</label></div>
+    <div class="two"><label>{{ form.percent.label }} {{ form.percent }}{{ form.percent.errors }}</label><label>{{ form.fixed_amount.label }} {{ form.fixed_amount }}{{ form.fixed_amount.errors }}</label></div>
+    <div class="two"><label>{{ form.min_deposit.label }} {{ form.min_deposit }}{{ form.min_deposit.errors }}</label><label>{{ form.max_bonus.label }} {{ form.max_bonus }}<span class="helptext">{{ form.max_bonus.help_text }}</span>{{ form.max_bonus.errors }}</label></div>
+    <label>{{ form.mode.label }} {{ form.mode }}{{ form.mode.errors }}</label>
+  </div>
+  <div class="card stack">
+    <h2>Conditions the CRM checks by itself</h2>
+    <div class="two"><label>{{ form.lots_to_release.label }} {{ form.lots_to_release }}<span class="helptext">{{ form.lots_to_release.help_text }}</span>{{ form.lots_to_release.errors }}</label><label>{{ form.valid_days.label }} {{ form.valid_days }}<span class="helptext">{{ form.valid_days.help_text }}</span>{{ form.valid_days.errors }}</label></div>
+    <label class="check">{{ form.remove_on_withdrawal }} {{ form.remove_on_withdrawal.label }}</label>
+    <label class="check">{{ form.once_per_client }} {{ form.once_per_client.label }}</label>
+    <label class="check">{{ form.requires_kyc }} {{ form.requires_kyc.label }}</label>
+    <div class="two"><label>{{ form.code.label }} {{ form.code }}<span class="helptext">{{ form.code.help_text }}</span>{{ form.code.errors }}</label><label>{{ form.countries.label }} {{ form.countries }}<span class="helptext">{{ form.countries.help_text }}</span>{{ form.countries.errors }}</label></div>
+    <label>{{ form.product.label }} {{ form.product }}<span class="helptext">{{ form.product.help_text }}</span>{{ form.product.errors }}</label>
+    <div class="two"><label>{{ form.starts_at.label }} {{ form.starts_at }}{{ form.starts_at.errors }}</label><label>{{ form.ends_at.label }} {{ form.ends_at }}{{ form.ends_at.errors }}</label></div>
+    <p class="muted small">Dates are in UTC. Empty = no start or end date.</p>
+  </div>
+  <label class="check">{{ form.active }} {{ form.active.label }}</label>
+  <div class="save-bar"><button class="primary">Save offer</button></div>
+</form>
+{% endblock %}

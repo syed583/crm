@@ -2,6 +2,7 @@ from pathlib import Path
 
 from django.conf import settings
 from django.contrib import messages
+from core.parsing import safe_int
 from clients.decorators import staff_required
 from core.decorators import money_role_required, role_required
 from django.db.models import Count, Q, Sum
@@ -95,7 +96,6 @@ def group_mapping(request):
     filter_form = GroupFilterForm(request.GET or None)
     qs = _filtered_mappings(filter_form)
     total = qs.count()
-    from core.parsing import safe_int
     page = safe_int(request.GET.get("page"), 1, 1)
     pages = max((total + PAGE_SIZE - 1) // PAGE_SIZE, 1)
     page = min(page, pages)
@@ -111,11 +111,11 @@ def group_mapping(request):
         if request.POST.get("bulk_book") in ("A", "B", "mixed", "none"):
             changes["book"] = "" if request.POST["bulk_book"] == "none" else request.POST["bulk_book"]
         if request.POST.get("bulk_product"):
-            changes["product_id"] = None if request.POST["bulk_product"] == "none" else int(request.POST["bulk_product"])
+            changes["product_id"] = None if request.POST["bulk_product"] == "none" else safe_int(request.POST["bulk_product"], 0) or None
         if request.POST.get("bulk_open") in ("yes", "no"):
             changes["open_for_new_accounts"] = request.POST["bulk_open"] == "yes"
         if request.POST.get("bulk_leverage"):
-            changes["default_leverage_id"] = None if request.POST["bulk_leverage"] == "none" else int(request.POST["bulk_leverage"])
+            changes["default_leverage_id"] = None if request.POST["bulk_leverage"] == "none" else safe_int(request.POST["bulk_leverage"], 0) or None
         if not changes:
             messages.error(request, "Choose at least one value to apply.")
         else:
@@ -130,7 +130,7 @@ def group_mapping(request):
         if formset.is_valid():
             changed = 0
             for f in formset:
-                if f.has_changed():
+                if f.instance.pk and f.has_changed():
                     obj = f.save(commit=False)
                     obj.updated_by = request.user
                     obj.save()
@@ -142,7 +142,7 @@ def group_mapping(request):
         formset = GroupMappingFormSet(queryset=page_qs)
 
     # pair each form with its group for the template
-    rows = [(f, f.instance.group) for f in formset]
+    rows = [(f, f.instance.group) for f in formset if f.instance.pk]
     query = request.GET.copy()
     query.pop("page", None)
     return render(request, "portal/groups.html", {

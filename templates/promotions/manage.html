@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Bonuses and offers{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Bonuses and offers</h1><p class="muted">What you add here shows on each client's home page and Offers page.</p></div>
+  <div><a class="btn" href="{% url 'offer_awards' %}">Bonuses given</a> <a class="btn" href="{% url 'promo_cards' %}">News boxes</a> <a class="btn primary" href="{% url 'offer_new' %}">+ New offer</a></div></div>
+<div class="boxes">
+{% for r in rules %}<div class="box offer-admin">
+  {% if r.image %}<img src="{% url 'offer_image' r.pk %}" alt="">{% endif %}
+  <h3>{{ r.name }}</h3>
+  <p>{% if r.kind == 'welcome' %}{{ r.fixed_amount|floatformat }} USD welcome{% else %}{{ r.percent|floatformat }}% on deposits{% endif %}{% if r.min_deposit %} from {{ r.min_deposit|floatformat }} USD{% endif %}</p>
+  <p><span class="tag {% if r.is_live %}ok-tag{% else %}warn{% endif %}">{% if r.is_live %}Showing{% elif not r.active %}Switched off{% else %}Not in its dates{% endif %}</span> <span class="muted small">given {{ r.given }} time{{ r.given|pluralize }}</span></p>
+  <a class="btn small-btn primary" href="{% url 'offer_edit' r.pk %}">Edit</a>
+  <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="offer" value="{{ r.pk }}"><button class="small-btn" name="action" value="{% if r.active %}off{% else %}on{% endif %}">Switch {% if r.active %}off{% else %}on{% endif %}</button></form>
+  <form method="post" class="inline-form" data-confirm="Delete {{ r.name }}?">{% csrf_token %}<input type="hidden" name="offer" value="{{ r.pk }}"><button class="small-btn" name="action" value="delete">Delete</button></form>
+</div>
+{% empty %}<div class="box"><h3>No offers yet</h3><p class="muted">Press New offer to make your first one.</p></div>{% endfor %}
+</div>
+{% endblock %}

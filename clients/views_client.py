@@ -80,7 +80,7 @@ def home(request):
     from promotions.models import BonusAward, BonusRule, PromoCard
     from trading.models import Contest, PammFund, Strategy
     cards = [c for c in PromoCard.objects.select_related("rule") if c.is_live]
-    rules = [r for r in BonusRule.objects.filter(active=True) if r.is_live] if not cards else []
+    rules = [r for r in BonusRule.objects.filter(active=True) if r.is_live]
     return render(request, "clients/home.html", {
         "client": client,
         "accounts": accounts,

@@ -14,6 +14,7 @@ from django.http import HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 
+from core.parsing import safe_int
 from core.parsing import spreadsheet_row
 from clients.decorators import staff_required
 from clients.models import Client, TradingAccount, Transaction
@@ -25,7 +26,7 @@ from sales.models import Activity, Lead, Stage, Task
 
 
 def _period(request):
-    days = int(request.GET.get("days", 30) or 30)
+    days = min(safe_int(request.GET.get("days"), 30, 1), 3650)
     return days, timezone.now() - timedelta(days=days)
 
 

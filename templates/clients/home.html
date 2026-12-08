@@ -76,6 +76,7 @@
 <section class="home-sections">
     <h2 class="section-title">Offers for you</h2>
     <div class="boxes">
+      {% for r in rules %}<div class="box offer">{% if r.image %}<img src="{% url 'offer_image' r.pk %}" alt="">{% endif %}<span class="badge">{% if r.kind == 'welcome' %}{{ r.fixed_amount|floatformat }} USD{% else %}{{ r.percent|floatformat }}%{% endif %} {% if r.form == 'credit' %}CREDIT{% else %}BONUS{% endif %}</span><h3>{{ r.name }}</h3><p>{{ r.description|default:"See the conditions before you deposit." }}</p><a class="btn primary small-btn" href="{% url 'client_money' %}">Deposit now</a> <a class="btn small-btn" href="{% url 'client_offers' %}">Conditions</a></div>{% endfor %}
       {% for c in cards %}
       <div class="box {{ c.kind }}">{% if c.image_url %}<img src="{{ c.image_url }}" alt="">{% endif %}
         {% if c.badge %}<span class="badge">{{ c.badge }}</span>{% endif %}
@@ -83,10 +84,8 @@
         {% if c.rule %}<p class="muted small">{{ c.rule.percent }}% {% if c.rule.form == 'credit' %}credit{% else %}bonus{% endif %} on deposits{% if c.rule.min_deposit %} from {{ c.rule.min_deposit }} USD{% endif %}{% if c.rule.max_bonus %}, up to {{ c.rule.max_bonus }} USD{% endif %}. {% if c.rule.mode == 'auto' %}Added automatically when your deposit is approved.{% else %}Claim it after your deposit.{% endif %}</p>{% endif %}
         {% if c.button_link %}<a class="btn primary small-btn" href="{{ c.button_link }}">{{ c.button_text|default:"Learn more" }}</a>{% endif %}
       </div>
-      {% empty %}
-      {% for r in rules %}<div class="box offer"><span class="badge">{{ r.percent }}% {% if r.form == 'credit' %}CREDIT{% else %}BONUS{% endif %}</span><h3>{{ r.name }}</h3><p>{{ r.description|default:"On your next deposit." }}</p><a class="btn primary small-btn" href="{% url 'client_money' %}">Deposit now</a></div>
-      {% empty %}<div class="box"><h3>No offers right now</h3><p class="muted">Check back soon.</p></div>{% endfor %}
       {% endfor %}
+      {% if not rules and not cards %}<div class="box"><h3>No offers right now</h3><p class="muted">Check back soon.</p></div>{% endif %}
     </div>
 
     <div class="home-three">

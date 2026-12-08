@@ -10,7 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 
 from core.access import allowed, refusal
 from core.parsing import safe_int
-from core.uploads import check_upload, serve_upload
+from core.uploads import check_upload, remove_file, serve_upload
 
 from .decorators import client_required, staff_required
 from .models import Client, ClientFile, log
@@ -43,8 +43,9 @@ def _manage(request, client: Client | None):
             doc = ClientFile.objects.filter(pk=safe_int(request.POST.get("file_id"), 0), client=client).first()
             if doc and request.POST["action"] == "remove":
                 log("document_removed", actor=request.user, client=client, request=request, detail=doc.title)
-                doc.file.delete(save=False)
+                stored = doc.file.name
                 doc.delete()
+                remove_file(doc.file.storage, stored)
             elif doc and client is not None:
                 doc.visible_to_client = not doc.visible_to_client
                 doc.save(update_fields=["visible_to_client"])

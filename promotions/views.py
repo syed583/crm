@@ -1,24 +1,20 @@
 from django import forms
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.db.models import Count
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 
 from clients.decorators import client_required
+from clients.models import log
 from clients.services import AccountRuleError
 from core.decorators import money_role_required, role_required
+from core.parsing import safe_int
+from core.uploads import remove_file, serve_upload
 
+from .forms import OfferForm
 from .models import BonusAward, BonusRule
 from .services import claim
-
-RuleFormSet = forms.modelformset_factory(BonusRule, fields=["name", "description", "kind", "percent", "fixed_amount", "min_deposit", "max_bonus", "code", "mode", "form",
-                                                            "lots_to_release", "valid_days", "remove_on_withdrawal", "countries", "product", "once_per_client",
-                                                            "requires_kyc", "starts_at", "ends_at", "active"],
-                                         extra=1, can_delete=True,
-                                         labels={"requires_kyc": "Needs approved KYC", "code": "Promo code", "kind": "Offer type", "form": "Given as",
-                                                 "percent": "Bonus %", "lots_to_release": "Lots to release per 100 USD", "once_per_client": "Once per client"},
-                                         widgets={"description": forms.TextInput(attrs={"size": 24}), "starts_at": forms.DateTimeInput(attrs={"type": "datetime-local"}),
-                                                  "ends_at": forms.DateTimeInput(attrs={"type": "datetime-local"}), "code": forms.TextInput(attrs={"size": 8}),
-                                                  "countries": forms.TextInput(attrs={"size": 12}), "name": forms.TextInput(attrs={"size": 14})})
-
 
 @client_required
 def offers(request):
@@ -47,18 +43,57 @@ def claim_award(request, pk):
 
 @role_required("Owner")
 def rules_settings(request):
+    """Every offer, with its picture: make a new one, edit, switch on or off, delete."""
     if request.method == "POST":
-        fs = RuleFormSet(request.POST, queryset=BonusRule.objects.all())
-        if fs.is_valid():
-            fs.save()
-            messages.success(request, "Offers saved.")
-            return redirect("offer_rules")
-    else:
-        fs = RuleFormSet(queryset=BonusRule.objects.all())
-    return render(request, "sales/formset.html", {"formset": fs, "title": "Offers and deposit bonuses",
-                  "help_text": "Deposit offers pay a % of each approved deposit (Automatic) or wait for the client to claim. Welcome offers pay the fixed amount when KYC is approved. "
-                               "Promo code: only deposits made with that code qualify. Lots to release: closed lots per 100 USD of credit before it turns into withdrawable balance (the bonus job checks MT5 deals). "
-                               "Valid days: credit is removed after that time if not released. Remove on withdrawal: credit goes when the client withdraws from that account. Countries: names or ISO codes, comma separated."})
+        rule = get_object_or_404(BonusRule, pk=safe_int(request.POST.get("offer"), 0))
+        action = request.POST.get("action")
+        if action in ("on", "off"):
+            rule.active = action == "on"
+            rule.save(update_fields=["active"])
+            messages.success(request, f"{rule.name} is switched {action}.")
+        elif action == "delete" and rule.awards.exists():
+            rule.active = False
+            rule.save(update_fields=["active"])
+            messages.info(request, f"{rule.name} has already been given to clients, so it is kept for the records and switched off.")
+        elif action == "delete":
+            messages.success(request, f"{rule.name} deleted.")
+            picture = rule.image.name
+            rule.delete()
+            if picture:
+                remove_file(rule.image.storage, picture)
+        log("settings_changed", actor=request.user, request=request, detail=f"offer {rule.name}: {action}")
+        return redirect("offer_rules")
+    return render(request, "promotions/manage.html", {"rules": BonusRule.objects.annotate(given=Count("awards")).order_by("-active", "name")})
+
+
+@role_required("Owner")
+def offer_edit(request, pk=None):
+    offer = get_object_or_404(BonusRule, pk=pk) if pk else BonusRule()
+    old_picture = offer.image.name
+    form = OfferForm(request.POST or None, request.FILES or None, instance=offer)
+    if request.method == "POST" and form.is_valid():
+        offer = form.save(commit=False)
+        if request.POST.get("remove_image") and "image" not in request.FILES:
+            offer.image = ""
+        offer.save()
+        if old_picture and offer.image.name != old_picture:
+            remove_file(offer.image.storage, old_picture)
+        log("settings_changed", actor=request.user, request=request, detail=f"offer saved: {offer.name}")
+        messages.success(request, f"{offer.name} saved.")
+        return redirect("offer_rules")
+    return render(request, "promotions/offer_form.html", {"form": form, "offer": BonusRule.objects.filter(pk=pk).first() if pk else None})
+
+
+@login_required
+def offer_image(request, pk):
+    """An offer's picture. Clients get it only for offers they can see or already have."""
+    rule = get_object_or_404(BonusRule, pk=pk)
+    if not rule.image:
+        raise Http404
+    client = getattr(request.user, "client", None)
+    if not request.user.is_staff and not (rule.is_live or (client and rule.awards.filter(client=client).exists())):
+        raise Http404
+    return serve_upload(rule.image, rule.image.name)
 
 
 @money_role_required

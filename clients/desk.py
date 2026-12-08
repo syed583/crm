@@ -14,6 +14,7 @@ from decimal import Decimal, InvalidOperation
 from django.contrib import messages
 from django.shortcuts import redirect, render
 
+from core.parsing import safe_int
 from core.decorators import money_role_required
 from mt5.manager_service import (DEAL_BALANCE, DEAL_BONUS, DEAL_CREDIT, ManagerServiceError, get_manager_service)
 from mt5.models import LeverageOption
@@ -98,7 +99,7 @@ def account_desk(request, login: int):
                                                      reference=request.POST.get("reference", ""), note=request.POST.get("note", ""),
                                                      method=request.POST.get("method", "internal"), actor=request.user, request=request))
             elif request.POST.get("do") == "edit":
-                leverage = int(request.POST.get("leverage") or 0)
+                leverage = safe_int(request.POST.get("leverage"), 0, 0)
                 allowed = set(LeverageOption.objects.filter(active=True).values_list("value", flat=True))
                 with get_manager_service() as svc:
                     info = svc.user_info(login)

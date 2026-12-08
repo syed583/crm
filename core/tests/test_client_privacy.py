@@ -10,6 +10,7 @@ from django.test import Client as Browser, TestCase, override_settings
 from django.urls import get_resolver, reverse
 
 from clients.models import Client, ClientFile, KYCDocument, TradingAccount, Transaction, log
+from clients.tests import make_owner
 from core.tests.test_access import PASSWORD
 from mt5.models import MT5Group
 from sales.services import create_lead
@@ -125,6 +126,38 @@ class PrivacyTests(TestCase):
                     data["action"] = action
                     for method in ("get", "post"):
                         browser.force_login(self.other.user)
+                        response = getattr(browser, method)("/" + route, data)
+                        if response.status_code >= 500:
+                            kind, why, tb = response.exc_info
+                            ours = []
+                            while tb:
+                                name = tb.tb_frame.f_code.co_filename
+                                if "forex-crm" in name and ".venv" not in name and "test_" not in name:
+                                    ours.append(f"{name.split('forex-crm')[-1]}:{tb.tb_lineno}")
+                                tb = tb.tb_next
+                            errors.append(f"/{route} {kind.__name__}: {str(why)[:60]} at {ours[-1] if ours else '?'}")
+        self.assertEqual(sorted(set(errors)), [])
+
+    def test_odd_input_never_breaks_an_admin_page(self):
+        browser = Browser(raise_request_exception=False)
+        boss = make_owner(get_user_model().objects.create_user("boss", password=PASSWORD, is_staff=True))
+        pages = [route for _, route in every_page() if not route.startswith(("client/", "partner/", "register", "login", "logout", "forgot", "reset", "account/", "after-login", "api/", "support/tickets"))
+                 and "<" not in route]
+        odd = ["", "abc", "-1", "99999999999999999999999", "1e309", "NaN", "'\"<script>x</script>", "x" * 5000, "\x00", "2026-99-99"]
+        fields = ["action", "account_id", "amount", "fee", "ratio", "max_lot", "max_drawdown", "strategy_id", "fund_id", "investment_id", "subscription_id",
+                  "mapping", "leverage", "method", "reference", "type", "account", "from", "to", "contest_id", "rule_id", "section", "doc_type", "dob",
+                  "date_of_birth", "email", "phone", "country", "subject", "body", "category", "name", "code", "chat", "min_investment", "lockin_days",
+                  "min_follow_equity", "max_followers", "person_id", "payout_account", "days", "from_date", "page", "id", "offer", "user_id", "pk", "stage", "client_id",
+                  "group", "symbol", "start", "end", "q", "show", "period", "status", "kind", "lp", "form-TOTAL_FORMS", "form-INITIAL_FORMS", "contest", "plan", "file_id"]
+        actions = ["", "create", "delete", "on", "off", "roles", "limits", "reset_2fa", "save", "refresh", "pay", "terms", "approve", "pause", "check", "remove", "import", "claim"]
+        errors = []
+        for route in pages:
+            for value in odd:
+                for action in actions if value in ("abc", "-1") else [value]:
+                    data = {f: value for f in fields}
+                    data["action"] = action
+                    for method in ("get", "post"):
+                        browser.force_login(boss)
                         response = getattr(browser, method)("/" + route, data)
                         if response.status_code >= 500:
                             kind, why, tb = response.exc_info

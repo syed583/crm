@@ -12,6 +12,7 @@ from django.contrib import messages
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
+from core.parsing import safe_int
 from clients.models import log
 from core.decorators import money_role_required
 from mt5.manager_service import ManagerServiceError, get_manager_service
@@ -66,7 +67,7 @@ def check_groups(days: int = 90, only_with_accounts: bool = True) -> dict:
 
 @money_role_required
 def book_check(request):
-    days = int(request.GET.get("days", 90) or 90)
+    days = min(safe_int(request.GET.get("days"), 90, 1), 3650)
     result = check_groups(days=days) if request.GET.get("run") == "1" else None
     return render(request, "portal/book_check.html", {"result": result, "days": days})
 

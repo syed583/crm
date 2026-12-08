@@ -18,6 +18,7 @@ from django.http import JsonResponse
 from django.shortcuts import render
 from django.utils import timezone
 
+from core.parsing import safe_int
 from clients.models import TradingAccount
 from core.decorators import money_role_required
 from mt5.manager_service import ManagerServiceError, get_manager_service
@@ -190,7 +191,7 @@ def live_pnl(request):
         selection = "All MT5 accounts"
     else:
         selection = "CRM clients"
-    return render(request, "portal/live_pnl.html", {"scope": scope, "group": group, "interval": int(request.GET.get("every", 10) or 10),
+    return render(request, "portal/live_pnl.html", {"scope": scope, "group": group, "interval": min(safe_int(request.GET.get("every"), 10, 5), 3600),
                                                     "groups": groups, "folders": folders, "selection": selection})
 
 

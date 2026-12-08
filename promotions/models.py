@@ -26,6 +26,7 @@ class BonusRule(models.Model):
         BONUS = "bonus", "Bonus (added to balance)"
 
     name = models.CharField(max_length=80)
+    image = models.FileField(upload_to="offers/", blank=True)
     description = models.CharField(max_length=255, blank=True, help_text="Shown to clients on the Offers page")
     kind = models.CharField(max_length=8, choices=Kind.choices, default=Kind.DEPOSIT)
     fixed_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0"), help_text="Welcome bonus amount (USD)")
@@ -34,8 +35,8 @@ class BonusRule(models.Model):
     lots_to_release = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal("0"), help_text="Closed lots the client must trade per 100 USD of bonus before credit turns into withdrawable balance; 0 = never")
     valid_days = models.PositiveIntegerField(default=0, help_text="Credit is removed after this many days if not released; 0 = no expiry")
     remove_on_withdrawal = models.BooleanField(default=False, help_text="Remove the credit when the client withdraws from that account")
-    terms = models.CharField(max_length=500, blank=True, help_text="Extra terms shown to clients")
-    percent = models.DecimalField(max_digits=6, decimal_places=2, help_text="Bonus as % of the deposit, e.g. 30 = 30%")
+    terms = models.TextField(max_length=3000, blank=True, help_text="Conditions shown to clients, one per line")
+    percent = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal("0"), blank=True, help_text="Bonus as % of the deposit, e.g. 30 = 30%")
     min_deposit = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal("0"))
     max_bonus = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True, help_text="Cap per award; empty = no cap")
     mode = models.CharField(max_length=6, choices=Mode.choices, default=Mode.AUTO)

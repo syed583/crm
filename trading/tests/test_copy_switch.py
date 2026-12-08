@@ -59,3 +59,10 @@ class CopySwitchTests(CopierBase):
             Setting.set("copier_on", "0")
             self.assertIn("is off", says())               # no new trade
             self.assertEqual(says(position=5), "past the gate")      # but a copied one may still be closed
+
+    def test_waits_past_an_old_first_price(self):
+        old, fresh = mock.Mock(datetime=100, bid=1.0, ask=1.1), mock.Mock(datetime=10_000, bid=1.2, ask=1.3)
+        svc = object.__new__(LiveManagerService)
+        svc.manager = mock.Mock(**{"TickLast.side_effect": [None, old, fresh]})
+        with mock.patch.object(LiveManagerService, "_load_symbols"), mock.patch.object(LiveManagerService, "server_time", return_value=10_005):
+            self.assertEqual(svc._market_price(1, "EURUSD", "buy"), 1.3)

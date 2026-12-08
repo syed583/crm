@@ -685,9 +685,9 @@ class LiveManagerService(ManagerService):
             raise ManagerServiceError("Could not read the account: " + self._last_error())
         self.manager.SelectedAdd(symbol)
         tick = None
-        for _ in range(30):
+        for _ in range(50):     # just after subscribing, the first answer can be an old or empty price: wait for a live one
             tick = self.manager.TickLast(symbol, user.Group)
-            if tick:
+            if tick and tick.bid > 0 and self.server_time() - int(tick.datetime) <= MAX_PRICE_AGE:
                 break
             time.sleep(0.1)
         if not tick:

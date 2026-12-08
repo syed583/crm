@@ -10,9 +10,10 @@ from .models import MONEY_ROLES, TelegramLink, has_role
 
 @login_required
 def telegram_page(request):
-    """Connect or disconnect this person's own Telegram."""
+    """Connect or disconnect this person's own Telegram: staff on the admin bot, clients on the client bot."""
     user = request.user
-    ready = bool(telegram.token())
+    bot = telegram.bot_of(user)
+    ready = telegram.ready(bot)
     url = ""
     if request.method == "POST":
         action = request.POST.get("action")
@@ -35,13 +36,16 @@ def telegram_page(request):
             elif action == "test" and ready:
                 link = TelegramLink.objects.filter(user=user).exclude(chat_id="").first()
                 if link:
-                    telegram.send(link.chat_id, "Test alert from your CRM.")
+                    telegram.send(link.chat_id, "Test alert from your CRM.", bot)
                     messages.success(request, "Test message sent.")
                 return redirect("telegram_page")
         except telegram.TelegramError as exc:
             messages.error(request, str(exc))
     link = TelegramLink.objects.filter(user=user).exclude(chat_id="").first()
     gets_admin = user.is_staff and has_role(user, *MONEY_ROLES)
-    return render(request, "core/telegram.html", {"waiting": telegram.waiting() if gets_admin and not link else [],
-                                                  "ready": ready, "link": link, "url": url, "code": url.rpartition("start=")[2],
-                                                  "gets_admin": gets_admin})
+    return render(request, "core/telegram.html", {
+        "ready": ready, "link": link, "url": url, "code": url.rpartition("start=")[2], "gets_admin": gets_admin,
+        "waiting": telegram.waiting() if gets_admin and not link else [],
+        "client_bot_ready": telegram.ready(telegram.CLIENT) if user.is_staff else False,
+        "client_bot_connected": TelegramLink.objects.filter(user__is_staff=False).exclude(chat_id="").count() if user.is_staff else 0,
+    })

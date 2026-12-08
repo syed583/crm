@@ -3,7 +3,7 @@
 {% block content %}
 <div class="card narrow wide">
   <h1>Telegram alerts</h1>
-  <p class="muted">{% if gets_admin %}Get a message on your phone whenever credit or a bonus is given or removed on any real account, with the account number, MT5 deal number, balance, credit and equity.{% elif user.is_staff %}Only Owner and Finance staff get the credit alerts.{% else %}Get a message on your phone when a position on your account opens or closes, with the symbol, size, price and result.{% endif %}</p>
+  <p class="muted">{% if gets_admin %}Get a message on your phone whenever credit or a bonus is given or removed on any real account, with the account number, MT5 deal number, balance, credit and equity.{% elif user.is_staff %}Only Owner and Finance staff get the credit alerts.{% else %}Get a message on your phone about your own account: positions opened and closed, money, credit and bonus, new accounts, verification and your requests.{% endif %}</p>
   {% if waiting %}<div class="msg"><b>Pressed Start in your bot:</b>
     {% for w in waiting %}<form method="post" class="inline-form" style="display:block;margin-top:6px">{% csrf_token %}<input type="hidden" name="action" value="claim"><input type="hidden" name="chat" value="{{ w.chat }}">{{ w.name }} <button class="small-btn">This is me</button></form>{% endfor %}
     <div class="small muted">Press it only for your own name: that Telegram will receive the credit alerts.</div></div>{% endif %}
@@ -27,5 +27,6 @@
   {% else %}
     <form method="post">{% csrf_token %}<input type="hidden" name="action" value="connect"><button class="primary">Connect Telegram</button></form>
   {% endif %}
+  {% if user.is_staff %}<hr><p class="small muted">This is the <b>staff</b> bot. Clients have their own separate bot: {% if client_bot_ready %}set up, {{ client_bot_connected }} client{{ client_bot_connected|pluralize }} connected.{% else %}not set up yet. Put its token on the <code>TELEGRAM_CLIENT_BOT_TOKEN=</code> line of <code>.env</code>.{% endif %}</p>{% endif %}
 </div>
 {% endblock %}

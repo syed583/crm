@@ -1,9 +1,11 @@
-"""Telegram alerts.
+"""Telegram alerts, through two separate bots.
 
-A Telegram bot cannot write to a phone number: each person presses Start in the bot once, from a Connect link in the CRM.
-Clients are then told when their positions open and close. Owner and Finance staff are told about every credit or bonus
-given or removed on a real account, wherever it was done (the CRM or MT5 Manager), because MT5 deals are read.
-The bot token is TELEGRAM_BOT_TOKEN in .env.
+* The admin bot (TELEGRAM_BOT_TOKEN) is for staff only: Owner and Finance are told about every credit or bonus given or
+  removed on a real account, wherever it was done (the CRM or MT5 Manager), because MT5 deals are read.
+* The client bot (TELEGRAM_CLIENT_BOT_TOKEN) is for clients: each one is told about their own trades, money movements
+  and account updates, and nobody else's. Passwords are never sent.
+
+A Telegram bot cannot write to a phone number: each person presses Start once, from a Connect link in the CRM.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ import urllib.parse
 import urllib.request
 
 from django.conf import settings
+from django.db.models import Max
 from django.utils import timezone
 from dotenv import dotenv_values
 
@@ -31,6 +34,13 @@ _lock = threading.Lock()
 CODE_LIFE = timezone.timedelta(hours=1)
 MAX_PER_PASS = 100
 
+ADMIN, CLIENT = "admin", "client"
+TOKEN_NAME = {ADMIN: "TELEGRAM_BOT_TOKEN", CLIENT: "TELEGRAM_CLIENT_BOT_TOKEN"}
+OFFSET_KEY = {ADMIN: "tg_offset", CLIENT: "tg_client_offset"}
+NAME_KEY = {ADMIN: "tg_bot_name", CLIENT: "tg_client_bot_name"}
+CLIENT_EVENTS = ("account_created", "kyc_approved", "kyc_rejected", "password_reset", "deposit_requested",
+                 "withdrawal_requested", "transaction_rejected", "wallet_credit")
+
 
 class TelegramError(RuntimeError):
     def __init__(self, message: str, status: int = 0):
@@ -38,20 +48,30 @@ class TelegramError(RuntimeError):
         self.status = status
 
 
-def token() -> str:
-    value = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+def token(bot: str = ADMIN) -> str:
+    name = TOKEN_NAME[bot]
+    value = os.environ.get(name, "").strip()
     if not value:   # added to .env after the server started: no restart needed
-        value = (dotenv_values(settings.BASE_DIR / ".env").get("TELEGRAM_BOT_TOKEN") or "").strip()
+        value = (dotenv_values(settings.BASE_DIR / ".env").get(name) or "").strip()
     return value
 
 
-def call(method: str, **params) -> object:
+def ready(bot: str) -> bool:
+    """A client bot that is really the admin bot would mix the two, so it counts as not set up."""
+    return bool(token(bot)) and (bot == ADMIN or token(CLIENT) != token(ADMIN))
+
+
+def bot_of(user) -> str:
+    return ADMIN if user.is_staff else CLIENT
+
+
+def call(method: str, bot: str = ADMIN, **params) -> object:
     """One Bot API call. Error texts never contain the token."""
     if sys.argv[1:2] == ["test"]:
         raise TelegramError("tests never reach Telegram")
     data = urllib.parse.urlencode(params).encode()
     try:
-        with urllib.request.urlopen(f"https://api.telegram.org/bot{token()}/{method}", data=data, timeout=20) as response:
+        with urllib.request.urlopen(f"https://api.telegram.org/bot{token(bot)}/{method}", data=data, timeout=20) as response:
             body = json.load(response)
     except urllib.error.HTTPError as exc:
         raise TelegramError(f"Telegram refused ({exc.code}). " + ("Check the bot token." if exc.code in (401, 404) else ""), exc.code) from None
@@ -60,29 +80,34 @@ def call(method: str, **params) -> object:
     return body.get("result")
 
 
-def bot_name() -> str:
-    name = Setting.get("tg_bot_name")
+def bot_name(bot: str) -> str:
+    name = Setting.get(NAME_KEY[bot])
     if not name:
-        name = (call("getMe") or {}).get("username", "")
-        Setting.set("tg_bot_name", name)
+        name = (call("getMe", bot=bot) or {}).get("username", "")
+        Setting.set(NAME_KEY[bot], name)
     return name
 
 
 def connect_link(user) -> str:
     """A fresh one-time link that ties the Telegram chat that opens it to this user."""
-    name = bot_name()
+    name = bot_name(bot_of(user))
     link, _ = TelegramLink.objects.get_or_create(user=user)
     link.code, link.code_at = secrets.token_urlsafe(18), timezone.now()
     link.save(update_fields=["code", "code_at"])
     return f"https://t.me/{name}?start={link.code}"
 
 
-def send(chat_id: str, text: str) -> None:
-    call("sendMessage", chat_id=chat_id, text=text)
+def send(chat_id: str, text: str, bot: str = ADMIN) -> None:
+    call("sendMessage", bot=bot, chat_id=chat_id, text=text)
+
+
+def links_of(chat_id: str, bot: str):
+    """This chat's links on one bot. A person has the same chat number on every bot, so the two are kept apart."""
+    return TelegramLink.objects.filter(chat_id=chat_id, user__is_staff=bot == ADMIN)
 
 
 def waiting() -> list[dict]:
-    """Chats that pressed Start without a code in the last 30 minutes, for a logged-in admin to recognise as their own."""
+    """Chats that pressed Start on the admin bot without a code in the last 30 minutes, for an admin to recognise."""
     try:
         rows = json.loads(Setting.get("tg_waiting") or "[]")
     except ValueError:
@@ -102,19 +127,19 @@ def claim(user, chat_id: str) -> bool:
     """An admin says a waiting chat is theirs."""
     if not (user.is_staff and has_role(user, *MONEY_ROLES)) or chat_id not in [r["chat"] for r in waiting()]:
         return False
-    TelegramLink.objects.filter(chat_id=chat_id).exclude(user=user).delete()
+    links_of(chat_id, ADMIN).exclude(user=user).delete()
     TelegramLink.objects.update_or_create(user=user, defaults={"chat_id": chat_id, "code": "", "linked_at": timezone.now()})
     Setting.set("tg_waiting", json.dumps([r for r in waiting() if r["chat"] != chat_id]))
     send(chat_id, "Connected. You will get your alerts here. Send /stop to switch them off.")
     return True
 
 
-def read_replies() -> int:
-    """Handle people pressing Start (to connect) or sending /stop. Returns how many connected."""
-    updates = call("getUpdates", offset=int(Setting.get("tg_offset") or 0), timeout=0) or []
+def read_replies(bot: str = ADMIN) -> int:
+    """Handle people pressing Start (to connect) or sending /stop on one bot. Returns how many connected."""
+    updates = call("getUpdates", bot=bot, offset=int(Setting.get(OFFSET_KEY[bot]) or 0), timeout=0) or []
     connected = 0
     for update in updates:
-        Setting.set("tg_offset", str(update["update_id"] + 1))
+        Setting.set(OFFSET_KEY[bot], str(update["update_id"] + 1))
         message = update.get("message") or {}
         chat, text = message.get("chat") or {}, (message.get("text") or "").strip()
         if chat.get("type") != "private":
@@ -122,28 +147,37 @@ def read_replies() -> int:
         chat_id = str(chat.get("id"))
         try:
             if text.startswith("/start "):
-                link = TelegramLink.objects.filter(code=text.split(None, 1)[1], code_at__gte=timezone.now() - CODE_LIFE).first()
-                if link is None:
-                    send(chat_id, "This link is old or was already used. Press Connect in the CRM again.")
+                link = TelegramLink.objects.select_related("user").filter(code=text.split(None, 1)[1], code_at__gte=timezone.now() - CODE_LIFE).first()
+                if link is None or bot_of(link.user) != bot:
+                    send(chat_id, "This link is old or was already used. Press Connect in the CRM again.", bot)
                     continue
                 link.chat_id, link.code, link.linked_at = chat_id, "", timezone.now()
                 link.save(update_fields=["chat_id", "code", "linked_at"])
                 connected += 1
-                send(chat_id, "Connected. You will get your alerts here. Send /stop to switch them off.")
-            elif text == "/start" and not TelegramLink.objects.filter(chat_id=chat_id).exists():
-                _remember(chat_id, message.get("from") or {})
-                send(chat_id, "Almost there. Staff: open Telegram alerts in the CRM and press This is me. Clients: press Connect Telegram in the CRM and use the link it shows.")
+                send(chat_id, "Connected. You will get your alerts here. Send /stop to switch them off.", bot)
+            elif text == "/start" and not links_of(chat_id, bot).exists():
+                if bot == ADMIN:
+                    _remember(chat_id, message.get("from") or {})
+                    send(chat_id, "This bot is for staff only. Staff: open Telegram alerts in the CRM and press This is me.", bot)
+                else:
+                    send(chat_id, "To connect, log in to your account, open Telegram alerts, press Connect Telegram and use the link or line shown there.", bot)
             elif text == "/stop":
-                if TelegramLink.objects.filter(chat_id=chat_id).delete()[0]:
-                    send(chat_id, "Alerts are switched off.")
+                if links_of(chat_id, bot).delete()[0]:
+                    send(chat_id, "Alerts are switched off.", bot)
         except TelegramError as exc:
             logger.warning("telegram reply failed: %s", exc)
     return connected
 
 
 def _admins() -> list[TelegramLink]:
-    return [l for l in TelegramLink.objects.exclude(chat_id="").select_related("user")
-            if l.user.is_active and l.user.is_staff and has_role(l.user, *MONEY_ROLES)]
+    return [l for l in TelegramLink.objects.exclude(chat_id="").filter(user__is_staff=True).select_related("user")
+            if l.user.is_active and has_role(l.user, *MONEY_ROLES)]
+
+
+def _followers() -> dict[int, TelegramLink]:
+    """{client id: link} of the clients who connected the client bot."""
+    links = TelegramLink.objects.exclude(chat_id="").filter(user__is_staff=False, user__is_active=True, user__client__isnull=False)
+    return {l.user.client.pk: l for l in links.select_related("user__client")}
 
 
 def _position_text(d, account) -> str:
@@ -154,55 +188,117 @@ def _position_text(d, account) -> str:
     return f"Position closed\n{d.symbol} {lots} lot(s) at {d.price:g}\nResult: {result:+,.2f} {account.currency}\nAccount {account.login}"
 
 
+def _figures(state) -> str:
+    return "" if state is None else f"\nBalance {state.balance:,.2f} | Credit {state.credit:,.2f} | Equity {state.equity:,.2f}"
+
+
+def _money_text(d, account, state) -> str:
+    kind = {2: "Money", 3: "Credit", 6: "Bonus"}[d.action]
+    way = ("added" if d.profit >= 0 else "taken out" if d.action == 2 else "removed")
+    return f"{kind} {way}: {abs(d.profit):,.2f} {account.currency}\nAccount {account.login}" + _figures(state)
+
+
 def _credit_text(d, user, state) -> str:
     what = "Bonus" if d.action == 6 else "Credit"
     text = (f"{what} {'given' if d.profit >= 0 else 'removed'}: {abs(d.profit):,.2f}\n"
             f"Account {d.login}" + (f" ({user.name})" if user and user.name else "") + f"\nMT5 deal #{d.ticket}")
-    if state is not None:
-        text += f"\nBalance {state.balance:,.2f} | Credit {state.credit:,.2f} | Equity {state.equity:,.2f}"
-    return text + (f"\nComment: {d.comment}" if d.comment else "")
+    return text + _figures(state) + (f"\nComment: {d.comment}" if d.comment else "")
 
 
-def send_alerts() -> int:
-    """Announce what happened on MT5 since the last pass. The first pass only notes the time, so no history is sent."""
+def _event_text(e) -> str:
+    """A client's account update, from what the CRM recorded. Never a password."""
+    account = e.account
+    if e.action == "account_created" and account:
+        return f"Your {account.get_kind_display().lower()} account {account.login} is ready. Leverage 1:{account.leverage}.\nLog in to the CRM for the server and passwords."
+    if e.action == "kyc_approved":
+        return "Your identity verification is approved."
+    if e.action == "kyc_rejected":
+        return "Your identity verification was not accepted." + (f"\nReason: {e.detail}" if e.detail else "")
+    if e.action == "password_reset" and account:
+        return f"The trading password of account {account.login} was reset. If this was not you, contact support now."
+    if e.action in ("deposit_requested", "withdrawal_requested"):
+        amount = " ".join(e.detail.split()[:2])
+        return f"We received your {e.action.split('_')[0]} request: {amount}" + (f"\nAccount {account.login}" if account else "")
+    if e.action == "transaction_rejected":
+        return "Your deposit or withdrawal request was declined." + (f"\nAccount {account.login}" if account else "") + "\nOpen the CRM to see why."
+    if e.action == "wallet_credit":
+        return f"Added to your CRM wallet: {e.detail.split()[0]}"
+    return ""
+
+
+def _mt5_alerts(admins, followers) -> tuple[list, int]:
+    """Alerts for MT5 deals since the last pass, and the server time to remember if they all go out."""
     from clients.models import TradingAccount
-    admins = _admins()
-    followed = {a.login: a for a in TradingAccount.objects.filter(status="active", client__user__telegram__linked_at__isnull=False)
-                .exclude(client__user__telegram__chat_id="").select_related("client__user__telegram")}
-    if not admins and not followed:
+    mine = {a.login: a for a in TradingAccount.objects.filter(status="active", client_id__in=list(followers))}
+    if not admins and not mine:
         Setting.set("tg_since", "")
-        return 0
+        return [], 0
+    outbox = []   # (key, bot, link, text)
     with get_manager_service() as svc:
         now = svc.server_time()
         since = int(Setting.get("tg_since") or 0)
-        if not since:
+        if not since:               # the first pass only notes the time, so no history is sent
             Setting.set("tg_since", str(now))
-            return 0
-        deals = [d for d in svc.deals_in_group("*", since - 120, now + 60) if d.time >= since and d.action in (0, 1, 3, 6)]
-        outbox = []   # (key, link, text)
+            return [], 0
+        deals = [d for d in svc.deals_in_group("*", since - 120, now + 60) if d.time >= since and d.action in (0, 1, 2, 3, 6)]
         credits = [d for d in deals if d.action in (3, 6)] if admins else []
+        money = [d for d in deals if d.action in (2, 3, 6) and d.login in mine]
+        states = svc.account_states(sorted({d.login for d in credits + money})) if credits or money else {}
         if credits:
             users = {u.login: u for u in svc.users_in_group("*")}
-            credits = [d for d in credits if d.login in users and not users[d.login].group.lower().startswith("demo")]
-            states = svc.account_states(sorted({d.login for d in credits})) if credits else {}
             for d in credits:
-                text = _credit_text(d, users[d.login], states.get(d.login))
-                outbox += [(f"credit:{d.ticket}:{link.chat_id}", link, text) for link in admins]
+                user = users.get(d.login)
+                if user is None or user.group.lower().startswith("demo"):
+                    continue
+                text = _credit_text(d, user, states.get(d.login))
+                outbox += [(f"credit:{d.ticket}:{link.chat_id}", ADMIN, link, text) for link in admins]
         for d in deals:
-            account = followed.get(d.login)
-            if account is not None and d.action in (0, 1):
-                link = account.client.user.telegram
-                outbox.append((f"deal:{d.ticket}:{link.chat_id}", link, _position_text(d, account)))
+            account = mine.get(d.login)
+            if account is None:
+                continue
+            link = followers[account.client_id]
+            text = _position_text(d, account) if d.action in (0, 1) else _money_text(d, account, states.get(d.login))
+            outbox.append((f"deal:{d.ticket}:{link.chat_id}", CLIENT, link, text))
+    return outbox, now
+
+
+def _crm_alerts(followers) -> tuple[list, int]:
+    """Account updates the CRM recorded since the last pass, and the record number to remember."""
+    from clients.models import AuditLog
+    if not followers:
+        Setting.set("tg_event", "")
+        return [], 0
+    newest = AuditLog.objects.aggregate(m=Max("id"))["m"] or 0
+    mark = Setting.get("tg_event")
+    if not mark:
+        Setting.set("tg_event", str(newest or -1))
+        return [], 0
+    outbox = []
+    events = AuditLog.objects.filter(id__gt=int(mark), id__lte=newest, action__in=CLIENT_EVENTS, client_id__in=list(followers))
+    for e in events.select_related("account").order_by("id"):
+        link, text = followers[e.client_id], _event_text(e)
+        if text:
+            outbox.append((f"event:{e.id}:{link.chat_id}", CLIENT, link, text))
+    return outbox, newest
+
+
+def send_alerts() -> int:
+    """Announce what happened since the last pass."""
+    admins = _admins() if ready(ADMIN) else []
+    followers = _followers() if ready(CLIENT) else {}
+    crm, newest = _crm_alerts(followers)
+    mt5, now = _mt5_alerts(admins, followers)
+    outbox = crm + mt5
     sent, all_done = 0, True
-    done = set(TelegramMessage.objects.filter(key__in=[k for k, _, _ in outbox]).values_list("key", flat=True))
-    for key, link, text in outbox:
+    done = set(TelegramMessage.objects.filter(key__in=[o[0] for o in outbox]).values_list("key", flat=True))
+    for key, bot, link, text in outbox:
         if key in done:
             continue
         if sent >= MAX_PER_PASS:
             all_done = False
             break
         try:
-            send(link.chat_id, text)
+            send(link.chat_id, text, bot)
         except TelegramError as exc:
             if exc.status == 403:                       # the person blocked the bot
                 TelegramLink.objects.filter(pk=link.pk).delete()
@@ -214,19 +310,30 @@ def send_alerts() -> int:
         done.add(key)
         sent += 1
     if all_done:
-        Setting.set("tg_since", str(now))
+        if now:
+            Setting.set("tg_since", str(now))
+        if newest:
+            Setting.set("tg_event", str(newest))
     TelegramMessage.objects.filter(sent_at__lt=timezone.now() - timezone.timedelta(days=7)).delete()
     return sent
 
 
 def tick() -> str:
-    """One pass: connections, then alerts. Safe to call often; does nothing without a bot token."""
-    if not token() or not _lock.acquire(blocking=False):
+    """One pass: connections on both bots, then alerts. Safe to call often; does nothing without a bot token."""
+    bots = [b for b in (ADMIN, CLIENT) if ready(b)]
+    if not bots or not _lock.acquire(blocking=False):
         return ""
     try:
-        connected = read_replies()
-        return f"{connected} connected, {send_alerts()} alert(s) sent"
-    except (TelegramError, ManagerServiceError) as exc:
-        return str(exc)
+        connected, problems = 0, []
+        for bot in bots:
+            try:
+                connected += read_replies(bot)
+            except TelegramError as exc:
+                problems.append(f"{bot} bot: {exc}")
+        try:
+            sent = send_alerts()
+        except (TelegramError, ManagerServiceError) as exc:
+            return "; ".join(problems + [str(exc)])
+        return "; ".join([f"{connected} connected, {sent} alert(s) sent"] + problems)
     finally:
         _lock.release()

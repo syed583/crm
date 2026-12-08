@@ -586,12 +586,14 @@ class LiveManagerService(ManagerService):
     def _dealer_request(self, login: int, symbol: str, side: str, lots: float, comment: str, position: int = 0) -> int:
         """Send a market request on behalf of a login through the dealer channel.
 
-        Guarded by CRM_COPIER_EXECUTE=1: without it the call is refused so nothing trades by accident.
+        Refused unless the owner has switched copying on, so nothing trades by accident. Closing a trade that was
+        copied stays allowed after it is switched off.
         The result arrives through a sink; we wait up to 10 seconds for it."""
         import threading
 
-        if os.environ.get("CRM_COPIER_EXECUTE", "0") != "1":
-            raise ManagerServiceError("Live trade execution is disabled (set CRM_COPIER_EXECUTE=1 after supervised testing on test accounts).")
+        from trading.copier import open_copies, switched_on      # imported here: the copier itself uses this module
+        if not (switched_on() or (position and open_copies())):
+            raise ManagerServiceError("Trading from the CRM is off. Turn copying on on the Copy trading page.")
         M = self.sdk
         price = self._market_price(login, symbol, side)
         done = threading.Event()

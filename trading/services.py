@@ -253,7 +253,8 @@ def settle_fees(days: int = 30, *, actor=None, due_only: bool = False) -> list[F
         # fixed fee pro-rata per 30 days up to the day copying stopped; nothing while real copying is switched off
         until = sub.stopped_at if sub.status == "stopped" and sub.stopped_at else now
         paid_days = Decimal(max((until - start).total_seconds(), 0)) / Decimal(86400)
-        copying = backend != "live" or os.environ.get("CRM_COPIER_EXECUTE", "0") == "1"
+        from .copier import switched_on
+        copying = backend != "live" or switched_on()
         sub_fee = (strat.subscription_fee * paid_days / Decimal(30)).quantize(Decimal("0.01")) if strat.subscription_fee > 0 and copying else Decimal("0")
         lots = sum((Decimal(str(e.follower_lots)) for e in sub.events.filter(action="open", executed=True, created_at__gte=start, created_at__lt=now)), Decimal("0"))
         lot_fee = (lots * strat.fee_per_lot).quantize(Decimal("0.01")) if strat.fee_per_lot > 0 else Decimal("0")

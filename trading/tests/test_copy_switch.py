@@ -1,9 +1,12 @@
 """The owner's switch: off copies nothing new, but never leaves a follower holding a copied trade."""
 
+from unittest import mock
+
 from django.conf import settings
 from django.test import override_settings
 
 from core.models import Setting
+from mt5.manager_service import LiveManagerService, ManagerServiceError
 from core.scheduler import take_lock
 from trading import copier
 from trading.models import CopyEvent, Strategy
@@ -40,3 +43,19 @@ class CopySwitchTests(CopierBase):
         self.addCleanup(held.close)
         self.assertEqual(copier.run_once()["error"], "another copier pass is running")
         self.assertFalse(CopyEvent.objects.exists())
+
+    def test_the_mt5_side_obeys_the_same_switch(self):
+        svc = object.__new__(LiveManagerService)          # no connection: only the gate before one is tried
+        svc.sdk = None
+        with mock.patch.object(LiveManagerService, "_market_price", side_effect=ManagerServiceError("past the gate")):
+            def says(position=0):
+                with self.assertRaises(ManagerServiceError) as caught:
+                    svc._dealer_request(1, "EURUSD", "buy", 0.01, "c", position)
+                return str(caught.exception)
+            self.assertIn("is off", says())
+            Setting.set("copier_on", "1")
+            self.assertEqual(says(), "past the gate")
+            copier.run_once()                             # a copy is now open
+            Setting.set("copier_on", "0")
+            self.assertIn("is off", says())               # no new trade
+            self.assertEqual(says(position=5), "past the gate")      # but a copied one may still be closed

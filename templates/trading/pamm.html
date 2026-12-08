@@ -3,7 +3,7 @@
 {% block title %}PAMM{% endblock %}
 {% block content %}
 <h1>PAMM funds</h1>
-<p class="muted">Put money with a fund manager who trades for everyone in the fund. You share the profit and the loss by how much you put in. Trading can lose money.</p>
+<p class="muted">Put money with a fund manager who trades for everyone in the fund. You share the profit and the loss by how much you put in. The manager's commission comes only out of your profit: if you make a loss, you pay none. Trading can lose money.</p>
 {% if mine %}<div class="card"><h2>My investments</h2><div class="table-wrap"><table class="grid"><thead><tr><th>Fund</th><th class="r">I put in</th><th class="r">Worth now</th><th class="r">Profit / loss</th><th></th></tr></thead>
 {% for x in mine %}<tr><td>{{ x.i.fund.name }}<div class="muted small">from {{ x.i.source_account.login }}</div></td><td class="r">{{ x.i.amount }}</td><td class="r">{{ x.value|default_if_none:"-" }}</td><td class="r {% if x.profit < 0 %}bad{% else %}ok{% endif %}">{{ x.profit|default_if_none:"-" }}</td>
 <td>{% if x.i.status == 'active' %}{% if x.locked_until %}<span class="muted small">locked until {{ x.locked_until|date:"j M Y" }}</span>{% else %}<form method="post" class="inline-form" data-confirm="Take your money out of {{ x.i.fund.name }} now? You get today's value, less the manager's fee on any profit.">{% csrf_token %}<input type="hidden" name="action" value="redeem"><input type="hidden" name="investment_id" value="{{ x.i.pk }}"><button class="small-btn">Take money out</button></form>{% endif %}{% else %}<span class="tag">{{ x.i.get_status_display }}</span>{% endif %}</td></tr>{% endfor %}</table></div></div>{% endif %}
@@ -11,17 +11,18 @@
 {% for x in funds %}<div class="card" style="margin-bottom:12px"><h2>{{ x.fund.name }}</h2>
   {% if x.fund.description %}<p class="muted">{{ x.fund.description }}</p>{% endif %}
   <div class="kpi-row"><div class="kpi"><div><div class="num {% if x.change < 0 %}bad{% else %}ok{% endif %}">{{ x.change|floatformat:2 }}%</div><div class="lbl">Result since start</div></div></div>
-    <div class="kpi"><div><div class="num">{{ x.fund.performance_fee_pct|floatformat }}%</div><div class="lbl">Manager's share of profit</div></div></div>
+    <div class="kpi"><div><div class="num">{{ x.fund.performance_fee_pct|floatformat }}%</div><div class="lbl">Manager's commission, on profit only</div></div></div>
     <div class="kpi"><div><div class="num">{{ x.fund.min_investment|floatformat|intcomma }}</div><div class="lbl">Smallest investment</div></div></div></div>
-  <p class="muted small">{% if x.fund.management_fee_pct > 0 %}Yearly management fee {{ x.fund.management_fee_pct }}%. {% endif %}{% if x.fund.lockin_days %}Money stays at least {{ x.fund.lockin_days }} days. {% endif %}{{ x.fund.terms }}</p>
+  <p class="muted small">{% if x.fund.lockin_days %}Money stays at least {{ x.fund.lockin_days }} days. {% endif %}{{ x.fund.terms }}</p>
   {% if accounts %}<form method="post" class="filters" data-confirm="Invest in {{ x.fund.name }}? The money moves out of your account into the fund.">{% csrf_token %}<input type="hidden" name="action" value="invest"><input type="hidden" name="fund_id" value="{{ x.fund.pk }}"><label class="small">From account <select name="account_id">{% for a in accounts %}<option value="{{ a.pk }}">{{ a.login }}</option>{% endfor %}</select></label><label class="small">Amount <input type="text" inputmode="decimal" name="amount" required size="9"></label><button class="primary">Invest</button></form>
   {% else %}<p class="muted">Open a live account and add money to invest.</p>{% endif %}</div>
 {% empty %}<div class="card"><p class="empty">No fund is open right now.</p></div>{% endfor %}
 <details class="card" style="margin-top:12px"><summary>Want to manage a fund yourself?</summary>
   {% if my_funds %}<table class="plain small">{% for f in my_funds %}<tr><td>{{ f.name }} ({{ f.master_account.login }})</td><td>{{ f.get_status_display }}</td></tr>{% endfor %}</table>{% endif %}
+  <p class="muted small">You get a commission on investors' profit only. Prefer to talk first? <a href="{% url 'client_tickets' %}?subject=I+want+to+manage+a+PAMM+fund">Contact us</a>.</p>
   <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="create">
     <label>The account you will trade <select name="account_id">{% for a in accounts %}<option value="{{ a.pk }}">{{ a.login }}</option>{% endfor %}</select></label>
     <label>Fund name <input type="text" name="name" required maxlength="60"></label><label>Description <textarea name="description" rows="2"></textarea></label>
-    <div class="two"><label>Your share of profit % <input type="text" name="fee" value="20"></label><label>Smallest investment <input type="text" name="min_investment" value="100"></label></div>
+    <div class="two"><label>Your commission on profit % <input type="text" name="fee" value="20"></label><label>Smallest investment <input type="text" name="min_investment" value="100"></label></div>
     <button>Send for approval</button></form></details>
 {% endblock %}

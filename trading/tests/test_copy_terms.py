@@ -1,4 +1,4 @@
-"""Copy trading terms: capacity, drawdown stop, subscription and lot fees, high-water mark, broker share, staff editor."""
+"""Copy trading terms: capacity, drawdown stop, commission on profit only, broker share, staff editor."""
 
 from decimal import Decimal
 
@@ -32,7 +32,7 @@ class CopyTermsTests(TestCase):
         self.f1 = self._client("fone", 500)
         self.f2 = self._client("ftwo", 500)
         self.s = Strategy.objects.create(client=self.master, account=self.master.acc, name="Alpha", status="active", performance_fee_pct=Decimal("20"),
-                                         subscription_fee=Decimal("30"), fee_per_lot=Decimal("2"), broker_share_pct=Decimal("25"), max_followers=1)
+                                         broker_share_pct=Decimal("25"), max_followers=1)
 
     def _client(self, name, deposit):
         u = get_user_model().objects.create_user(name, password="p" * 12, first_name=name.title(), email=f"{name}@x.io")
@@ -63,7 +63,7 @@ class CopyTermsTests(TestCase):
         # the seat is free again
         follow(self.s, self.f2, self.f2.acc, mode="equity", ratio=Decimal("1"), max_lot=Decimal("5"))
 
-    def test_fees_with_high_water_mark_and_broker_share(self):
+    def test_commission_only_on_profit_after_losses(self):
         sub = follow(self.s, self.f1, self.f1.acc, mode="ratio", ratio=Decimal("1"), max_lot=Decimal("5"))
         sub.started_at = timezone.now() - timezone.timedelta(days=30)
         sub.save(update_fields=["started_at"])
@@ -75,13 +75,12 @@ class CopyTermsTests(TestCase):
         svc.close_position(self.master.acc.login, t, "m")
         run_once(execute=True)
         res = [x for x in settle_fees(actor=self.staff) if x.subscription == sub][0]
-        # loss: no performance fee, but 30 USD subscription for 30 days and 2 USD for the lot; broker keeps 25%
-        self.assertEqual((res.net_profit, res.performance_fee, res.subscription_fee, res.lot_fee, res.fee, res.broker_fee),
-                         (Decimal("-40.00"), Decimal("0"), Decimal("30.00"), Decimal("2.00"), Decimal("32.00"), Decimal("8.00")))
+        # a loss: nothing is charged at all, and it is carried forward
+        self.assertEqual((res.net_profit, res.fee, res.broker_fee), (Decimal("-40.00"), Decimal("0"), Decimal("0")))
         sub.refresh_from_db()
         self.assertEqual(sub.carried_loss, Decimal("40.00"))
         self.master.acc.refresh_from_db()
-        self.assertEqual(self.master.acc.last_balance, 1024.0)       # 32 fee minus the broker's 8
+        self.assertEqual(self.master.acc.last_balance, 1000.0)
         # next period: +100 profit; only 60 above the carried loss is charged at 20% = 12
         t2 = svc.open_position(self.master.acc.login, "GBPUSD", "sell", 1.0, "m")
         run_once(execute=True)
@@ -89,21 +88,32 @@ class CopyTermsTests(TestCase):
         svc.close_position(self.master.acc.login, t2, "m")
         run_once(execute=True)
         res = [x for x in settle_fees(actor=self.staff) if x.subscription == sub][0]
-        self.assertEqual((res.net_profit, res.performance_fee, res.lot_fee), (Decimal("100.00"), Decimal("12.00"), Decimal("2.00")))
+        self.assertEqual((res.net_profit, res.fee, res.broker_fee), (Decimal("100.00"), Decimal("12.00"), Decimal("3.00")))
+        self.master.acc.refresh_from_db()
+        self.assertEqual(self.master.acc.last_balance, 1009.0)       # 12 commission minus the broker's 3
         sub.refresh_from_db()
         self.assertEqual(sub.carried_loss, Decimal("0"))
 
     def test_staff_terms_editor_and_client_terms(self):
         self.client.force_login(self.staff)
-        r = self.client.post(reverse("staff_strategies"), {"strategy_id": self.s.pk, "action": "terms", "fee": "25", "subscription_fee": "10", "fee_per_lot": "1",
+        r = self.client.post(reverse("staff_strategies"), {"strategy_id": self.s.pk, "action": "terms", "fee": "25",
                                                            "min_follow_equity": "200", "max_followers": "50", "broker_share_pct": "30", "risk_level": "high",
-                                                           "high_water_mark": "on", "public": "on", "terms": "Weekly settlement"}, follow=True)
+                                                           "public": "on", "terms": "Weekly settlement"}, follow=True)
         self.assertContains(r, "terms saved")
         self.s.refresh_from_db()
-        self.assertEqual((self.s.performance_fee_pct, self.s.subscription_fee, self.s.max_followers, self.s.risk_level, self.s.broker_share_pct, self.s.terms),
-                         (Decimal("25"), Decimal("10"), 50, "high", Decimal("30"), "Weekly settlement"))
+        self.assertEqual((self.s.performance_fee_pct, self.s.max_followers, self.s.risk_level, self.s.broker_share_pct, self.s.terms),
+                         (Decimal("25"), 50, "high", Decimal("30"), "Weekly settlement"))
         self.client.force_login(self.f1.user)
         r = self.client.get(reverse("client_strategies"))
         self.assertContains(r, "Weekly settlement")
         self.assertContains(r, "High risk")
         self.assertContains(r, "Stop if equity falls")
+
+    def test_client_names_the_commission_within_limits(self):
+        self.client.force_login(self.f1.user)
+        data = {"action": "create", "account_id": self.f1.acc.pk, "name": "Mine", "fee": "150"}
+        self.assertContains(self.client.post(reverse("client_strategies"), data, follow=True), "between 0 and 100")
+        self.assertFalse(Strategy.objects.filter(name="Mine").exists())
+        self.client.post(reverse("client_strategies"), {**data, "fee": "35"})
+        self.assertEqual((Strategy.objects.get(name="Mine").performance_fee_pct, Strategy.objects.get(name="Mine").status), (Decimal("35"), "pending"))
+        self.assertContains(self.client.get(reverse("client_strategies")), "Contact us")

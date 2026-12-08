@@ -41,6 +41,8 @@ NAME_KEY = {ADMIN: "tg_bot_name", CLIENT: "tg_client_bot_name"}
 # what staff are told, and which roles hear it
 STAFF_EVENTS = {
     "client_registered": ("New registration", ("Owner", "Sales")),
+    "strategy_created": ("A client wants to be a social trader", ("Owner", "Finance")),
+    "pamm_applied": ("A client asks to run a PAMM fund", ("Owner", "Finance")),
     "kyc_submitted": ("Identity documents waiting for review", ("Owner", "Compliance")),
     "deposit_requested": ("Deposit request", ("Owner", "Finance")),
     "withdrawal_requested": ("Withdrawal request", ("Owner", "Finance")),

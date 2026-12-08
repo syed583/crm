@@ -221,7 +221,6 @@ def settle_fees(days: int = 30, *, actor=None, due_only: bool = False) -> list[F
     A follower who has stopped is still settled, so stopping does not avoid the fee on trades already copied.
     With due_only, a subscription is settled only once every copy_settle_days (Settings).
     """
-    import os
     from core.models import Setting
     from core.parsing import safe_int
     out = []
@@ -246,24 +245,16 @@ def settle_fees(days: int = 30, *, actor=None, due_only: bool = False) -> list[F
         max_ticket = max([d.ticket for d in deals] or [sub.settled_deal])
         strat = sub.strategy
         net = Decimal(str(round(sum(d.profit + d.swap + d.commission for d in deals), 2)))
-        # performance fee, with the high-water mark carrying earlier losses forward
-        chargeable = net - sub.carried_loss if strat.high_water_mark else net
+        # commission on profit only: earlier losses must be made back before anything is charged
+        chargeable = net - sub.carried_loss
         perf = (chargeable * strat.performance_fee_pct / Decimal("100")).quantize(Decimal("0.01")) if chargeable > 0 else Decimal("0")
         new_carry = Decimal("0") if chargeable > 0 else -chargeable
-        # fixed fee pro-rata per 30 days up to the day copying stopped; nothing while real copying is switched off
-        until = sub.stopped_at if sub.status == "stopped" and sub.stopped_at else now
-        paid_days = Decimal(max((until - start).total_seconds(), 0)) / Decimal(86400)
-        from .copier import switched_on
-        copying = backend != "live" or switched_on()
-        sub_fee = (strat.subscription_fee * paid_days / Decimal(30)).quantize(Decimal("0.01")) if strat.subscription_fee > 0 and copying else Decimal("0")
-        lots = sum((Decimal(str(e.follower_lots)) for e in sub.events.filter(action="open", executed=True, created_at__gte=start, created_at__lt=now)), Decimal("0"))
-        lot_fee = (lots * strat.fee_per_lot).quantize(Decimal("0.01")) if strat.fee_per_lot > 0 else Decimal("0")
-        fee = perf + sub_fee + lot_fee
+        fee = perf
         if sub.status == "stopped" and fee <= 0 and not deals:
             continue
         broker_fee = (fee * strat.broker_share_pct / Decimal("100")).quantize(Decimal("0.01")) if strat.broker_share_pct > 0 else Decimal("0")
         st = FeeSettlement(subscription=sub, period_start=start, period_end=now, net_profit=net, fee=fee, performance_fee=perf,
-                           subscription_fee=sub_fee, lot_fee=lot_fee, broker_fee=broker_fee)
+                           broker_fee=broker_fee)
         if fee > 0:
             try:
                 st.charge_tx = staff_post_transaction(sub.account, Transaction.Type.WITHDRAWAL, fee, method="internal",
@@ -274,8 +265,7 @@ def settle_fees(days: int = 30, *, actor=None, due_only: bool = False) -> list[F
                 out.append(st)
                 continue
         # the follower has paid (or owes nothing): move the markers now so this is never charged again
-        if strat.high_water_mark:
-            sub.carried_loss = new_carry
+        sub.carried_loss = new_carry
         sub.settled_deal = max_ticket
         sub.save(update_fields=["carried_loss", "settled_deal"])
         st.ok = True
@@ -359,9 +349,6 @@ def redeem(inv: PammInvestment, *, actor, request=None) -> PammInvestment:
     gross = (inv.units * Decimal(str(nav))).quantize(Decimal("0.01"))
     profit = gross - inv.amount
     fee = (profit * fund.performance_fee_pct / Decimal("100")).quantize(Decimal("0.01")) if profit > 0 else Decimal("0")
-    if fund.management_fee_pct > 0:
-        days = max((now - inv.created_at).days, 0)
-        fee += (gross * fund.management_fee_pct / Decimal("100") * Decimal(days) / Decimal(365)).quantize(Decimal("0.01"))
     fee = min(fee, gross)
     payout = gross - fee
     try:

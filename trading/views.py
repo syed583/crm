@@ -7,10 +7,10 @@ from django.utils import timezone
 
 from clients.decorators import client_required, staff_required
 from clients.models import log, TradingAccount
-from clients.services import AccountRuleError
+from clients.services import AccountRuleError, attach_existing_login
 from core.decorators import money_role_required, role_required
 from core.parsing import safe_int
-from mt5.manager_service import ManagerServiceError
+from mt5.manager_service import ManagerServiceError, get_manager_service
 
 from core.models import Setting
 
@@ -34,6 +34,13 @@ def _dec(v, default="0"):
         return Decimal(str(v or default))
     except InvalidOperation:
         return Decimal(default)
+
+
+def _commission(value, default: str) -> Decimal:
+    pct = _dec(value, default)
+    if not 0 <= pct <= 100:
+        raise AccountRuleError("The commission must be between 0 and 100 percent.")
+    return pct
 
 
 def _stale(ts, minutes=5):
@@ -136,8 +143,7 @@ def strategies(request):
             elif action == "create":
                 acc = get_object_or_404(TradingAccount, pk=request.POST.get("account_id"), client=client)
                 create_strategy(client, acc, name=request.POST.get("name", ""), description=request.POST.get("description", ""),
-                                fee_pct=_dec(request.POST.get("fee"), "20"), request=request,
-                                subscription_fee=_dec(request.POST.get("subscription_fee"), "0"), fee_per_lot=_dec(request.POST.get("fee_per_lot"), "0"),
+                                fee_pct=_commission(request.POST.get("fee"), "20"), request=request,
                                 min_follow_equity=_dec(request.POST.get("min_follow_equity"), "100"), max_followers=safe_int(request.POST.get("max_followers"), 0, 0),
                                 risk_level=request.POST.get("risk_level") if request.POST.get("risk_level") in ("low", "medium", "high") else "medium",
                                 terms=request.POST.get("terms", "")[:500])
@@ -164,11 +170,15 @@ def staff_strategies(request):
             messages.success(request, f"{s.name}: {s.get_status_display()}.")
         elif action == "terms":
             s = get_object_or_404(Strategy, pk=request.POST.get("strategy_id"))
-            s.performance_fee_pct = _dec(request.POST.get("fee"), str(s.performance_fee_pct)); s.subscription_fee = _dec(request.POST.get("subscription_fee"), str(s.subscription_fee))
-            s.fee_per_lot = _dec(request.POST.get("fee_per_lot"), str(s.fee_per_lot)); s.min_follow_equity = _dec(request.POST.get("min_follow_equity"), str(s.min_follow_equity))
+            try:
+                s.performance_fee_pct = _commission(request.POST.get("fee"), str(s.performance_fee_pct))
+            except AccountRuleError as exc:
+                messages.error(request, str(exc))
+                return redirect("staff_strategies")
+            s.min_follow_equity = _dec(request.POST.get("min_follow_equity"), str(s.min_follow_equity))
             s.broker_share_pct = _dec(request.POST.get("broker_share_pct"), str(s.broker_share_pct)); s.max_followers = safe_int(request.POST.get("max_followers"), s.max_followers, 0)
             s.risk_level = request.POST.get("risk_level") if request.POST.get("risk_level") in ("low", "medium", "high") else s.risk_level
-            s.high_water_mark = request.POST.get("high_water_mark") == "on"; s.public = request.POST.get("public") == "on"; s.terms = request.POST.get("terms", "")[:500]
+            s.public = request.POST.get("public") == "on"; s.terms = request.POST.get("terms", "")[:500]
             s.save()
             messages.success(request, f"{s.name}: terms saved.")
         elif action in ("copying_on", "copying_off"):
@@ -212,10 +222,11 @@ def pamm(request):
                 acc = get_object_or_404(TradingAccount, pk=request.POST.get("account_id"), client=client, kind="live")
                 if hasattr(acc, "pamm_fund"):
                     raise AccountRuleError("This account already runs a fund.")
-                PammFund.objects.create(manager=client, master_account=acc, name=request.POST.get("name", "")[:60],
-                                        description=request.POST.get("description", "")[:2000], performance_fee_pct=_dec(request.POST.get("fee"), "20"),
-                                        min_investment=_dec(request.POST.get("min_investment"), "100"), management_fee_pct=_dec(request.POST.get("mgmt_fee"), "0"),
+                fund = PammFund.objects.create(manager=client, master_account=acc, name=request.POST.get("name", "")[:60],
+                                        description=request.POST.get("description", "")[:2000], performance_fee_pct=_commission(request.POST.get("fee"), "20"),
+                                        min_investment=_dec(request.POST.get("min_investment"), "100"),
                                         lockin_days=safe_int(request.POST.get("lockin_days"), 0, 0), terms=request.POST.get("terms", "")[:500])
+                log("pamm_applied", actor=request.user, client=client, account=acc, request=request, detail=fund.name)
                 messages.success(request, "Fund submitted for approval.")
         except (AccountRuleError, ManagerServiceError) as exc:
             messages.error(request, str(exc))
@@ -257,6 +268,26 @@ def _refresh(fund: PammFund) -> None:
             pass
 
 
+def _connect_for_fund(manager, login: int, request) -> TradingAccount:
+    """An account already on MT5, by its number: use it if it is the manager's, attach it if the CRM does not have it yet."""
+    if login <= 0:
+        raise AccountRuleError("Type the MT5 account number.")
+    account = TradingAccount.objects.filter(login=login).select_related("client__user").first()
+    if account is None:
+        with get_manager_service() as svc:
+            info = svc.user_info(login)
+        if info is None:
+            raise AccountRuleError(f"MT5 has no account {login}.")
+        if info.group.lower().startswith(("demo", "coverage", "manager")):
+            raise AccountRuleError(f"{login} is in the group {info.group}, which is not a real client account.")
+        account = attach_existing_login(manager, info, actor=request.user, request=request)
+    if account.client_id != manager.pk:
+        raise AccountRuleError(f"{login} belongs to {account.client}. Choose that person as the manager.")
+    if account.kind != "live" or account.status != "active":
+        raise AccountRuleError("Only an active real account can run a fund.")
+    return account
+
+
 @money_role_required
 def staff_pamm(request):
     """All funds, and a one-form way to create a new one."""
@@ -270,11 +301,9 @@ def staff_pamm(request):
             name = request.POST.get("name", "").strip()[:60]
             if manager is None or not name:
                 raise AccountRuleError("Choose the manager and give the fund a name.")
-            terms = {"performance_fee_pct": _dec(request.POST.get("fee"), "20"), "management_fee_pct": _dec(request.POST.get("mgmt_fee"), "0"),
+            terms = {"performance_fee_pct": _commission(request.POST.get("fee"), "20"),
                      "min_investment": _dec(request.POST.get("min_investment"), "100"), "max_fund_equity": _dec(request.POST.get("max_fund_equity"), "0"),
                      "lockin_days": safe_int(request.POST.get("lockin_days"), 0, 0), "description": request.POST.get("description", "")[:2000]}
-            if not (0 <= terms["performance_fee_pct"] <= 100 and 0 <= terms["management_fee_pct"] <= 100):
-                raise AccountRuleError("Fees must be between 0 and 100 percent.")
             created = None
             if request.POST.get("account") == "new":
                 mapping = openable_mappings("live").filter(pk=safe_int(request.POST.get("mapping"), 0)).first()
@@ -282,6 +311,10 @@ def staff_pamm(request):
                 if mapping is None or leverage is None:
                     raise AccountRuleError("Choose the account type and leverage for the new account.")
                 account, created = open_account(manager, mapping, leverage, "live", actor=request.user, request=request)
+            elif request.POST.get("account") == "mt5":
+                account = _connect_for_fund(manager, safe_int(request.POST.get("login"), 0), request)
+                if hasattr(account, "pamm_fund"):
+                    raise AccountRuleError("That account already runs a fund.")
             else:
                 account = TradingAccount.objects.filter(pk=safe_int(request.POST.get("account"), 0), client=manager, kind="live", status="active").first()
                 if account is None:
@@ -323,15 +356,12 @@ def staff_pamm_fund(request, pk):
                 log("pamm_fund_" + action, actor=request.user, client=fund.manager, request=request, detail=fund.name)
                 messages.success(request, f"{fund.name}: {fund.get_status_display()}.")
             elif action == "terms":
-                fee, mgmt = _dec(request.POST.get("fee"), str(fund.performance_fee_pct)), _dec(request.POST.get("mgmt_fee"), str(fund.management_fee_pct))
-                if not (0 <= fee <= 100 and 0 <= mgmt <= 100):
-                    raise AccountRuleError("Fees must be between 0 and 100 percent.")
-                fund.performance_fee_pct, fund.management_fee_pct = fee, mgmt
+                fund.performance_fee_pct = _commission(request.POST.get("fee"), str(fund.performance_fee_pct))
                 fund.min_investment = _dec(request.POST.get("min_investment"), str(fund.min_investment))
                 fund.max_fund_equity = _dec(request.POST.get("max_fund_equity"), str(fund.max_fund_equity))
                 fund.lockin_days = safe_int(request.POST.get("lockin_days"), fund.lockin_days, 0)
                 fund.terms = request.POST.get("terms", "")[:500]
-                fund.save(update_fields=["performance_fee_pct", "management_fee_pct", "min_investment", "max_fund_equity", "lockin_days", "terms"])
+                fund.save(update_fields=["performance_fee_pct", "min_investment", "max_fund_equity", "lockin_days", "terms"])
                 log("pamm_terms_changed", actor=request.user, client=fund.manager, request=request, detail=fund.name)
                 messages.success(request, "Terms saved.")
             elif action == "add":

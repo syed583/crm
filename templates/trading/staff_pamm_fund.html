@@ -15,7 +15,7 @@
 <div class="card"><h2>Investors</h2>
   {% if investments %}<div class="table-wrap"><table class="grid"><thead><tr><th>Investor</th><th>From account</th><th>Since</th><th class="r">Put in</th><th class="r">Value now</th><th class="r">Profit / loss</th><th>Status</th><th></th></tr></thead>
   {% for x in investments %}<tr><td><a href="{% url 'staff_client_detail' x.i.client.pk %}">{{ x.i.client }}</a></td><td>{{ x.i.source_account.login }}</td><td class="muted">{{ x.i.created_at|date:"j M Y" }}</td><td class="r">{{ x.i.amount }}</td><td class="r">{{ x.value|default_if_none:"-" }}</td><td class="r {% if x.profit < 0 %}bad{% else %}ok{% endif %}">{{ x.profit|default_if_none:"-" }}</td><td>{{ x.i.get_status_display }}{% if x.i.error %} <span class="bad small">{{ x.i.error }}</span>{% endif %}</td>
-  <td>{% if x.i.status == 'active' %}<form method="post" class="inline-form" data-confirm="Pay {{ x.i.client }} their share now? About {{ x.value }} before the manager's fee.">{% csrf_token %}<input type="hidden" name="action" value="payout"><input type="hidden" name="investment" value="{{ x.i.pk }}"><button class="small-btn">Pay out</button></form>{% endif %}</td></tr>{% endfor %}</table></div>
+  <td>{% if x.i.status == 'active' %}<form method="post" class="inline-form" data-confirm="Pay {{ x.i.client }} their share now? About {{ x.value }} before the manager's commission on any profit.">{% csrf_token %}<input type="hidden" name="action" value="payout"><input type="hidden" name="investment" value="{{ x.i.pk }}"><button class="small-btn">Pay out</button></form>{% endif %}</td></tr>{% endfor %}</table></div>
   {% else %}<p class="empty">No investors yet.</p>{% endif %}</div>
 <div class="cols" style="margin-top:12px">
   <form method="post" class="card stack" data-confirm="Move this money from the investor's account into the fund?">{% csrf_token %}<input type="hidden" name="action" value="add">
@@ -25,7 +25,7 @@
     <button class="primary" {% if fund.status != 'open' %}disabled{% endif %}>Invest</button></form>
   <form method="post" class="card stack">{% csrf_token %}<input type="hidden" name="action" value="terms">
     <h2>Terms</h2>
-    <div class="two"><label>Manager's share of profit % <input type="text" name="fee" value="{{ fund.performance_fee_pct }}"></label><label>Yearly management fee % <input type="text" name="mgmt_fee" value="{{ fund.management_fee_pct }}"></label></div>
+    <label>Manager's commission on profit % (none on a loss) <input type="text" name="fee" value="{{ fund.performance_fee_pct }}"></label>
     <div class="two"><label>Smallest investment <input type="text" name="min_investment" value="{{ fund.min_investment }}"></label><label>Locked for (days) <input type="text" name="lockin_days" value="{{ fund.lockin_days }}"></label></div>
     <label>Largest fund size (0 = no limit) <input type="text" name="max_fund_equity" value="{{ fund.max_fund_equity }}"></label>
     <label>Extra terms shown to investors <input type="text" name="terms" value="{{ fund.terms }}"></label>

@@ -3,7 +3,7 @@
 {% block title %}PAMM{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>PAMM funds</h1><p class="muted">One trading account, many investors. The manager trades it; everyone shares profit and loss by how much they put in.</p></div></div>
-<div class="card"><h2>How it works</h2><ol class="steps"><li><b>Create a fund</b> below: pick who manages it and its account.</li><li><b>Investors add money</b> from their own account, here or from their PAMM page. It moves into the fund account.</li><li><b>The manager trades</b> the fund account in MT5 as usual. Nothing is copied.</li><li><b>An investor takes money out</b>: they get their share at today's value, less the manager's fee on profit.</li></ol></div>
+<div class="card"><h2>How it works</h2><ol class="steps"><li><b>Create a fund</b> below: pick who manages it and its account.</li><li><b>Investors add money</b> from their own account, here or from their PAMM page. It moves into the fund account.</li><li><b>The manager trades</b> the fund account in MT5 as usual. Nothing is copied.</li><li><b>An investor takes money out</b>: they get their share at today's value, less the manager's commission on profit. On a loss there is no commission.</li></ol></div>
 
 <div class="card" style="margin-top:12px"><h2>Funds</h2>
   {% if funds %}<div class="table-wrap"><table class="grid"><thead><tr><th>Fund</th><th>Manager</th><th>Account</th><th>Status</th><th class="r">Fund value</th><th class="r">Since start</th><th class="r">Investors</th><th class="r">Investors' money</th><th></th></tr></thead>
@@ -14,19 +14,22 @@
   <h2>Create a fund</h2>
   <div class="two"><label>Fund name <input type="text" name="name" required maxlength="60" placeholder="e.g. Gold Growth"></label>
     <label>Manager (verified client) <select name="manager" required><option value="">Choose</option>{% for c in managers %}<option value="{{ c.pk }}">{{ c }}</option>{% endfor %}</select></label></div>
-  <label>Trading account for the fund <select name="account"><option value="new">Open a new account for the manager</option>{% for a in accounts %}<option value="{{ a.pk }}" data-owner="{{ a.client_id }}">{{ a.login }} ({{ a.client }})</option>{% endfor %}</select></label>
+  <label>Trading account for the fund <select name="account"><option value="mt5">Connect an account we already have on MT5</option><option value="new">Open a new account for the manager</option>{% for a in accounts %}<option value="{{ a.pk }}" data-owner="{{ a.client_id }}">{{ a.login }} ({{ a.client }})</option>{% endfor %}</select></label>
+  <div id="by-number"><label>MT5 account number <input type="text" inputmode="numeric" name="login" placeholder="e.g. 410048"></label>
+    <p class="muted small">All money already in this account counts as the manager's own. Add investors afterwards.</p></div>
   <div class="two" id="new-account"><label>Account type <select name="mapping">{% for m in mappings %}<option value="{{ m.pk }}">{{ m.product.name|default:m.group.short_name }}</option>{% endfor %}</select></label><label>Leverage <select name="leverage">{% for l in leverages %}<option value="{{ l.pk }}">1:{{ l.value }}</option>{% endfor %}</select></label></div>
-  <div class="two"><label>Manager's share of profit % <input type="text" name="fee" value="20"></label><label>Smallest investment <input type="text" name="min_investment" value="100"></label></div>
-  <details><summary>More options</summary><div class="two"><label>Yearly management fee % <input type="text" name="mgmt_fee" value="0"></label><label>Money locked for (days) <input type="text" name="lockin_days" value="0"></label></div>
+  <div class="two"><label>Manager's commission on profit % <input type="text" name="fee" value="20"></label><label>Smallest investment <input type="text" name="min_investment" value="100"></label></div>
+  <details><summary>More options</summary><label>Money locked for (days) <input type="text" name="lockin_days" value="0"></label>
     <div class="two"><label>Largest fund size (0 = no limit) <input type="text" name="max_fund_equity" value="0"></label><label>Description for investors <input type="text" name="description"></label></div></details>
   <button class="primary">Create fund</button></form>
 <script>
 (function () {
-  var manager = document.querySelector('select[name=manager]'), account = document.querySelector('select[name=account]'), fresh = document.getElementById('new-account');
+  var manager = document.querySelector('select[name=manager]'), account = document.querySelector('select[name=account]'), fresh = document.getElementById('new-account'), number = document.getElementById('by-number');
   function show() {
     Array.prototype.forEach.call(account.options, function (o) { if (o.dataset.owner) { o.hidden = o.disabled = o.dataset.owner !== manager.value; } });
-    if (account.selectedOptions[0].disabled) { account.value = 'new'; }
+    if (account.selectedOptions[0].disabled) { account.value = 'mt5'; }
     fresh.hidden = account.value !== 'new';
+    number.hidden = account.value !== 'mt5';
   }
   manager.addEventListener('change', show); account.addEventListener('change', show); show();
 })();

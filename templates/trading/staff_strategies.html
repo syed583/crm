@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Copy trading{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>Copy trading</h1><p class="muted">Copying is {% if on %}<span class="tag ok-tag">ON</span>: a trader's trades are placed on followers' accounts within a few seconds.{% else %}<span class="tag warn">OFF</span>: no new trades are copied.{% endif %} Fees are settled per follower: performance fee on net profit (high-water mark optional), a fixed fee per 30 days, a fee per lot copied; the broker share stays with the broker, the rest goes to the strategy owner. The performance fee counts copied trades only, and fees are collected automatically every few days (Settings).</p></div>
+<div class="page-head"><div><h1>Copy trading</h1><p class="muted">Copying is {% if on %}<span class="tag ok-tag">ON</span>: a trader's trades are placed on followers' accounts within a few seconds.{% else %}<span class="tag warn">OFF</span>: no new trades are copied.{% endif %} A trader's commission is taken only from a follower's profit on copied trades, never on a loss, and a loss is made back first. It is collected automatically every few days (Settings); the broker share stays with the broker, the rest goes to the trader.</p></div>
 <div>{% if not on %}<form method="post" class="inline-form" data-confirm="Real trades will be placed on followers' accounts. Turn copying on?">{% csrf_token %}<input type="hidden" name="action" value="copying_on"><button class="primary">Turn copying on</button></form>{% elif not forced %}<form method="post" class="inline-form" data-confirm="Stop copying new trades?">{% csrf_token %}<input type="hidden" name="action" value="copying_off"><button>Turn copying off</button></form>{% endif %} <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="stats"><button>Refresh stats</button></form> <form method="post" class="inline-form" data-confirm="Charge copy trading fees now?">{% csrf_token %}<input type="hidden" name="action" value="settle"><button>Settle fees</button></form></div></div>
 {% for s in strategies %}
 <div class="card" style="margin-bottom:12px">
@@ -9,14 +9,11 @@
     <p class="muted small">Owner <a href="{% url 'staff_client_detail' s.client.pk %}">{{ s.client }}</a> &middot; login {{ s.account.login }} &middot; 30-day return {{ s.stat_return_30d }}% &middot; {{ s.stat_trades_30d }} trades &middot; win rate {{ s.stat_win_rate }}% &middot; {{ s.stat_followers }} follower{{ s.stat_followers|pluralize }}{% if s.max_followers %} of {{ s.max_followers }}{% endif %}</p></div>
     <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="strategy_id" value="{{ s.pk }}">{% if s.status != 'active' %}<button class="small-btn primary" name="action" value="approve">Approve</button>{% else %}<button class="small-btn" name="action" value="pause">Pause</button>{% endif %}</form></div>
   <form method="post" class="filters" style="margin:0">{% csrf_token %}<input type="hidden" name="strategy_id" value="{{ s.pk }}"><input type="hidden" name="action" value="terms">
-    <label class="small">Performance fee % <input type="text" name="fee" value="{{ s.performance_fee_pct }}" size="4"></label>
-    <label class="small">Fee / 30 days (USD) <input type="text" name="subscription_fee" value="{{ s.subscription_fee }}" size="5"></label>
-    <label class="small">Fee per lot (USD) <input type="text" name="fee_per_lot" value="{{ s.fee_per_lot }}" size="4"></label>
+    <label class="small">Commission on profit % <input type="text" name="fee" value="{{ s.performance_fee_pct }}" size="4"></label>
     <label class="small">Min equity to follow <input type="text" name="min_follow_equity" value="{{ s.min_follow_equity }}" size="6"></label>
     <label class="small">Max followers (0 = any) <input type="text" name="max_followers" value="{{ s.max_followers }}" size="3"></label>
-    <label class="small">Broker share % of fees <input type="text" name="broker_share_pct" value="{{ s.broker_share_pct }}" size="4"></label>
+    <label class="small">Broker share % of commission <input type="text" name="broker_share_pct" value="{{ s.broker_share_pct }}" size="4"></label>
     <label class="small">Risk <select name="risk_level"><option value="low" {% if s.risk_level == 'low' %}selected{% endif %}>Low</option><option value="medium" {% if s.risk_level == 'medium' %}selected{% endif %}>Medium</option><option value="high" {% if s.risk_level == 'high' %}selected{% endif %}>High</option></select></label>
-    <label class="small"><input type="checkbox" name="high_water_mark" {% if s.high_water_mark %}checked{% endif %}> High-water mark</label>
     <label class="small"><input type="checkbox" name="public" {% if s.public %}checked{% endif %}> Listed to clients</label>
     <label class="small">Terms <input type="text" name="terms" value="{{ s.terms }}" size="26"></label>
     <button class="small-btn">Save terms</button></form>

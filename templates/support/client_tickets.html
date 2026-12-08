@@ -8,7 +8,7 @@
     <p class="muted small">Live chat and tickets go to the same team. {% if support_email %}You can also email <a href="mailto:{{ support_email }}">{{ support_email }}</a>.{% endif %}</p>
     <form method="post" class="stack">{% csrf_token %}
       <label>What is it about? <select name="category">{% for v, label in categories %}<option value="{{ v }}">{{ label }}</option>{% endfor %}</select></label>
-      <label>Subject <input type="text" name="subject" required maxlength="160"></label>
+      <label>Subject <input type="text" name="subject" required maxlength="160" value="{{ request.GET.subject|slice:':160' }}"></label>
       <label>Message <textarea name="body" rows="4" required></textarea></label>
       <label>How <select name="channel"><option value="chat">Live chat (I will wait for a reply)</option><option value="ticket">Ticket (reply by email is fine)</option></select></label>
       <button class="primary">Send</button>

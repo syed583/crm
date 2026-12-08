@@ -108,6 +108,7 @@ def compute(start: date | None, end: date | None) -> dict:
     unrouted_a, routed_b, unset = Counter(), Counter(), Counter()
     total = out["totals"]
     sent, bridge_profit = Counter(), 0.0
+    by_gateway = Counter()      # (gateway, instrument) -> lots sent outside the bridge
     for d in deals:
         user = users.get(d.login)
         if user is None:
@@ -143,6 +144,9 @@ def compute(start: date | None, end: date | None) -> dict:
             for name, raw in route["lps"].items():
                 sent[name] += lots_of(d.symbol, raw)
         elif share:
+            if found is not None:
+                by_gateway[(d.gateway or "ticket only", instrument(d.symbol))] += lots
+            else:
                 sent[d.gateway or "ticket only, no gateway name"] += lots
         if share:
             gateways[d.gateway or "ticket only, no gateway name"] += 1
@@ -194,23 +198,41 @@ def compute(start: date | None, end: date | None) -> dict:
         # one number: on split groups it spreads the broker's share over both rows, so it cannot be divided by book.
         out["lp"].update(a_gain=None, b_gain=-total["kept_result"], total=None, bridge_profit=bridge_profit)
         known_as = bridge.aliases()
-        accounts = defaultdict(lambda: {"lots": 0.0, "result": 0.0})
+        accounts = defaultdict(lambda: {"lots": 0.0, "result": 0.0, "traded": set()})
         for st in statements:
+            accounts[st.lp_name]["traded"] |= set(st.by_symbol)
             accounts[st.lp_name]["lots"] += float(st.lots)
             accounts[st.lp_name]["result"] += float(st.result)
         for c in cov.values():
-            accounts[f"MT5 coverage {c['login']}"] = {"lots": c["lots"], "result": c["result"]}
+            accounts[f"MT5 coverage {c['login']}"] = {"lots": c["lots"], "result": c["result"], "traded": set()}
+        # lots that left through an MT5 gateway rather than the bridge go to the one LP account that traded that instrument
+        via, loose = defaultdict(float), Counter()
+        for (gateway, name), lots in by_gateway.items():
+            holders = [a for a, v in accounts.items() if name in v["traded"]]
+            if len(holders) == 1:
+                via[holders[0]] += lots
+            else:
+                loose[(gateway, name)] += lots
         left = dict(accounts)
+
+        def row(name, lots, hit, extra):
+            mine = left.pop(hit) if hit else None
+            total_sent = lots + extra
+            out["providers"].append({"name": name, "sent": total_sent, "gateway": extra, "account": hit or "", "lots": mine["lots"] if mine else None,
+                                     "result": mine["result"] if mine else None, "difference": total_sent - mine["lots"] if mine else None})
+            if mine is None or abs(total_sent - mine["lots"]) > max(0.02 * total_sent, 0.05):
+                unmatched.append(f"{name}: {total_sent:.2f} lots sent, " + (f"{hit} shows {mine['lots']:.2f}" if mine else "no account of theirs is connected"))
+
         for name, lots in sent.most_common():
             hit = next((a for a in left if bridge.lp_name_matches(name, a, known_as.get(a, ""))), None)
-            mine = left.pop(hit) if hit else None
-            row = {"name": name, "sent": lots, "account": hit or "", "lots": mine["lots"] if mine else None, "result": mine["result"] if mine else None,
-                   "difference": lots - mine["lots"] if mine else None}
-            out["providers"].append(row)
-            if mine is None or abs(row["difference"]) > max(0.02 * lots, 0.05):
-                unmatched.append(f"{name}: bridge sent {lots:.2f} lots, " + (f"{hit} shows {mine['lots']:.2f}" if mine else "no account of theirs is connected"))
-        out["providers"] += [{"name": "-", "sent": 0.0, "account": a, "lots": v["lots"], "result": v["result"], "difference": -v["lots"]}
-                             for a, v in left.items() if v["lots"]]
+            row(name, lots, hit, via.pop(hit, 0.0) if hit else 0.0)
+        for account, extra in list(via.items()):
+            row("MT5 gateway", 0.0, account, extra)
+        for (gateway, name), lots in loose.most_common():
+            row(f"{gateway}: {name}", 0.0, None, lots)
+        for account, v in list(left.items()):
+            if v["lots"]:
+                out["providers"].append({"name": "-", "sent": 0.0, "gateway": 0.0, "account": account, "lots": v["lots"], "result": v["result"], "difference": -v["lots"]})
 
     # open positions right now: what clients hold that went to the LP, against what the coverage accounts hold
     now_rows = defaultdict(lambda: {"passed": 0.0, "kept": 0.0, "coverage": 0.0})

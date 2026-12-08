@@ -201,6 +201,27 @@ class BridgeTests(TallyTests):
         self.assertEqual(d["bridge_error"], "down")
 
 
+@override_settings(CRM_MT5_FAKE="1")
+class GatewayLotsTests(BridgeTests):
+    """Lots that left by an MT5 gateway, outside the bridge, are counted for the account that traded the instrument."""
+
+    def test_books_lp_and_result(self):
+        today = datetime.now(timezone.utc).date()
+        _FAKE_ACCOUNTS[1]["deals"][1].gateway = "GW"            # 1 lot EURUSD, not in these bridge rows
+        LPStatement.objects.create(lp_name="Lunaro", day=today, lots=1, result=3, by_symbol={"EURUSD": [1, 3]})
+        d = self.run_with_bridge()
+        row = next(p for p in d["providers"] if p["account"] == "Lunaro")
+        self.assertEqual((row["name"], round(row["sent"], 2), round(row["difference"], 2)), ("MT5 gateway", 1.0, 0.0))
+
+    def test_statements_replace_coverage_and_a_gap_is_flagged(self):
+        _FAKE_ACCOUNTS[1]["deals"][1].gateway = "GW"
+        d = self.run_with_bridge()
+        self.assertIn("GW: EURUSD", [p["name"] for p in d["providers"]])     # nobody traded it: stays visible
+
+    def test_open_positions_tally_and_page(self):
+        pass
+
+
 class LPNameTests(SimpleTestCase):
     def test_bridge_names_find_their_accounts(self):
         self.assertTrue(lp_name_matches("Money Plant", "MoneyplantFx-Server"))

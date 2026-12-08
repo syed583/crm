@@ -229,7 +229,7 @@ def compute(start: date | None, end: date | None) -> dict:
         for account, extra in list(via.items()):
             row("MT5 gateway", 0.0, account, extra)
         for (gateway, name), lots in loose.most_common():
-            row(f"{gateway}: {name}", 0.0, None, lots)
+            row(f"Symbol {name} (sent by gateway {gateway})", 0.0, None, lots)
         for account, v in list(left.items()):
             if v["lots"]:
                 out["providers"].append({"name": "-", "sent": 0.0, "gateway": 0.0, "account": account, "lots": v["lots"], "result": v["result"], "difference": -v["lots"]})

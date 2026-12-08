@@ -216,7 +216,7 @@ class GatewayLotsTests(BridgeTests):
     def test_statements_replace_coverage_and_a_gap_is_flagged(self):
         _FAKE_ACCOUNTS[1]["deals"][1].gateway = "GW"
         d = self.run_with_bridge()
-        self.assertIn("GW: EURUSD", [p["name"] for p in d["providers"]])     # nobody traded it: stays visible
+        self.assertIn("Symbol EURUSD (sent by gateway GW)", [p["name"] for p in d["providers"]])     # nobody traded it: stays visible
 
     def test_open_positions_tally_and_page(self):
         pass

@@ -9,5 +9,6 @@ urlpatterns = [
     path("settings/legal/", legal.edit, name="legal_edit"),
     path("legal/<slug:slug>/", legal.page, name="legal_page"),
     path("telegram/", telegram_views.telegram_page, name="telegram_page"),
+    path("telegram/status/", telegram_views.telegram_status, name="telegram_status"),
     path("settings/users/", views.staff_users, name="staff_users"),
 ]

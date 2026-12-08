@@ -89,12 +89,19 @@ def bot_name(bot: str) -> str:
 
 
 def connect_link(user) -> str:
-    """A fresh one-time link that ties the Telegram chat that opens it to this user."""
+    """A one-time link that ties the Telegram chat that opens it to this user. Pressing Connect again keeps the same link."""
     name = bot_name(bot_of(user))
     link, _ = TelegramLink.objects.get_or_create(user=user)
-    link.code, link.code_at = secrets.token_urlsafe(18), timezone.now()
-    link.save(update_fields=["code", "code_at"])
+    if not link.code or not link.code_at or timezone.now() - link.code_at > CODE_LIFE / 2:
+        link.code, link.code_at = secrets.token_urlsafe(18), timezone.now()
+        link.save(update_fields=["code", "code_at"])
     return f"https://t.me/{name}?start={link.code}"
+
+
+def app_link(url: str) -> str:
+    """The same link for the installed Telegram app, which opens the bot without going through a web page."""
+    name, _, code = url.removeprefix("https://t.me/").partition("?start=")
+    return f"tg://resolve?domain={name}&start={code}"
 
 
 def send(chat_id: str, text: str, bot: str = ADMIN) -> None:
@@ -148,6 +155,8 @@ def read_replies(bot: str = ADMIN) -> int:
         try:
             if text.startswith("/start "):
                 link = TelegramLink.objects.select_related("user").filter(code=text.split(None, 1)[1], code_at__gte=timezone.now() - CODE_LIFE).first()
+                if link is None and links_of(chat_id, bot).exists():
+                    continue      # already connected (the same press read twice)
                 if link is None or bot_of(link.user) != bot:
                     send(chat_id, "This link is old or was already used. Press Connect in the CRM again.", bot)
                     continue

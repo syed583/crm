@@ -15,15 +15,23 @@
     <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="test"><button class="primary">Send a test message</button></form>
     <form method="post" class="inline-form" data-confirm="Switch Telegram alerts off?">{% csrf_token %}<input type="hidden" name="action" value="disconnect"><button>Disconnect</button></form>
   {% elif url %}
-    <p><b>1.</b> Open this link on your phone, or on a computer with Telegram:</p>
-    <p><a class="btn primary" href="{{ url }}" target="_blank" rel="noopener">Open Telegram</a></p>
-    <p class="copy-row"><input type="text" value="{{ url }}" readonly aria-label="Connect link"></p>
-    <p><b>2.</b> Press <b>Start</b> in Telegram.</p>
-    <p class="muted small">If the bot does not answer "Connected", copy this whole line and send it to the bot as a message:</p>
-    <p class="copy-row"><input type="text" value="/start {{ code }}" readonly aria-label="Line to send to the bot"></p>
-    <p><b>3.</b> Then press this button:</p>
-    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="check"><button>I pressed Start</button></form>
-    <p class="muted small">The link works once, for one hour.</p>
+    <p><b>1.</b> Open the bot:</p>
+    <p><a class="btn primary" href="{{ app_url }}">Open Telegram</a> <a class="btn" href="{{ url }}" target="_blank" rel="noopener">Open in the browser instead</a></p>
+    <p><b>2.</b> In Telegram press <b>Start</b>. This page then changes to <b>Connected</b> by itself.</p>
+    <p id="tg-wait" class="muted small">Waiting for you to press Start&hellip;</p>
+    <details class="small"><summary>The bot did not answer "Connected"</summary>
+      <p>Copy this whole line, send it to the bot as a message, and wait a few seconds:</p>
+      <p class="copy-row"><input type="text" value="/start {{ code }}" readonly aria-label="Line to send to the bot"></p></details>
+    <script>
+    (function () {
+      var tries = 0, timer = setInterval(function () {
+        if (++tries > 150) { clearInterval(timer); document.getElementById('tg-wait').textContent = 'Not connected yet. Press Connect Telegram again.'; return; }
+        fetch('{% url 'telegram_status' %}', {credentials: 'same-origin'}).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+          if (d && d.connected) { clearInterval(timer); location.href = '{% url 'telegram_page' %}'; }
+        }).catch(function () {});
+      }, 4000);
+    })();
+    </script>
   {% else %}
     <form method="post">{% csrf_token %}<input type="hidden" name="action" value="connect"><button class="primary">Connect Telegram</button></form>
   {% endif %}

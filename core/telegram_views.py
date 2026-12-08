@@ -1,5 +1,6 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.http import JsonResponse
 from django.shortcuts import redirect, render
 
 from clients.models import log
@@ -44,8 +45,21 @@ def telegram_page(request):
     link = TelegramLink.objects.filter(user=user).exclude(chat_id="").first()
     gets_admin = user.is_staff and has_role(user, *MONEY_ROLES)
     return render(request, "core/telegram.html", {
-        "ready": ready, "link": link, "url": url, "code": url.rpartition("start=")[2], "gets_admin": gets_admin,
+        "ready": ready, "link": link, "url": url, "app_url": telegram.app_link(url) if url else "", "code": url.rpartition("start=")[2], "gets_admin": gets_admin,
         "waiting": telegram.waiting() if gets_admin and not link else [],
         "client_bot_ready": telegram.ready(telegram.CLIENT) if user.is_staff else False,
         "client_bot_connected": TelegramLink.objects.filter(user__is_staff=False).exclude(chat_id="").count() if user.is_staff else 0,
     })
+
+
+@login_required
+def telegram_status(request):
+    """Asked by the Connect page every few seconds: has this person pressed Start yet?"""
+    mine = TelegramLink.objects.filter(user=request.user).exclude(chat_id="")
+    bot = telegram.bot_of(request.user)
+    if not mine.exists() and telegram.ready(bot):
+        try:
+            telegram.read_replies(bot)
+        except telegram.TelegramError:
+            pass
+    return JsonResponse({"connected": mine.exists()})

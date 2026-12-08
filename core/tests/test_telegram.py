@@ -155,3 +155,17 @@ class TelegramTests(TestCase):
         self.assertContains(self.client.get(reverse("telegram_page")), "This is me")
         self.client.post(reverse("telegram_page"), {"action": "claim", "chat": "44"})
         self.assertEqual(TelegramLink.objects.get(user=self.owner).chat_id, "44")
+
+    def test_connect_page_notices_start_by_itself(self):
+        self.client.force_login(self.amy)
+        first = self.client.post(reverse("telegram_page"), {"action": "connect"})
+        code = TelegramLink.objects.get(user=self.amy).code
+        self.assertContains(first, f"tg://resolve?domain=crm_client_bot&amp;start={code}")
+        self.client.post(reverse("telegram_page"), {"action": "connect"})          # pressing again keeps the same link
+        self.assertEqual(TelegramLink.objects.get(user=self.amy).code, code)
+        self.assertEqual(self.client.get(reverse("telegram_status")).json(), {"connected": False})
+        self.bots.start("client", 11, f"/start {code}")
+        self.assertEqual(self.client.get(reverse("telegram_status")).json(), {"connected": True})
+        self.bots.start("client", 11, f"/start {code}")                             # the same press read twice
+        telegram.read_replies("client")
+        self.assertEqual(len(self.bots.to("client", 11)), 1)

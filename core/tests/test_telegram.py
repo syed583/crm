@@ -71,7 +71,7 @@ class TelegramTests(TestCase):
         self.assertEqual(TelegramLink.objects.get(user=self.amy).chat_id, "")
         self.bot.start(11, "/start")                    # pressed Start without the code
         telegram.read_replies()
-        self.assertIn("send me the whole line", self.bot.sent[-1][1])
+        self.assertIn("This is me", self.bot.sent[-1][1])
         self.assertEqual(TelegramLink.objects.get(user=self.amy).chat_id, "")
         self.bot.start(11, f"/start {code}")
         telegram.read_replies()
@@ -121,3 +121,16 @@ class TelegramTests(TestCase):
         self.assertContains(r, "https://t.me/crm_test_bot?start=")
         self.client.force_login(self.owner)
         self.assertContains(self.client.get(reverse("telegram_page")), "whenever credit or a bonus")
+
+    def test_admin_can_recognise_a_chat_that_only_pressed_start(self):
+        self.bot.start(33, "/start")
+        telegram.read_replies()
+        self.client.force_login(self.amy)                    # a client never sees or takes waiting chats
+        self.assertNotContains(self.client.get(reverse("telegram_page")), "This is me")
+        self.client.post(reverse("telegram_page"), {"action": "claim", "chat": "33"})
+        self.assertFalse(TelegramLink.objects.filter(chat_id="33").exists())
+        self.client.force_login(self.owner)
+        self.assertContains(self.client.get(reverse("telegram_page")), "This is me")
+        self.client.post(reverse("telegram_page"), {"action": "claim", "chat": "33"})
+        self.assertEqual(TelegramLink.objects.get(user=self.owner).chat_id, "33")
+        self.assertEqual(telegram.waiting(), [])

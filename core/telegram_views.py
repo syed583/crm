@@ -24,6 +24,11 @@ def telegram_page(request):
                 log("telegram_disconnected", actor=user, client=getattr(user, "client", None), request=request)
                 messages.success(request, "Telegram alerts are switched off.")
                 return redirect("telegram_page")
+            elif action == "claim" and ready:
+                if telegram.claim(user, request.POST.get("chat", "")):
+                    log("telegram_connected", actor=user, request=request)
+                    messages.success(request, "Telegram connected.")
+                return redirect("telegram_page")
             elif action == "check" and ready:
                 telegram.tick()
                 return redirect("telegram_page")
@@ -36,5 +41,7 @@ def telegram_page(request):
         except telegram.TelegramError as exc:
             messages.error(request, str(exc))
     link = TelegramLink.objects.filter(user=user).exclude(chat_id="").first()
-    return render(request, "core/telegram.html", {"ready": ready, "link": link, "url": url, "code": url.rpartition("start=")[2],
-                                                  "gets_admin": user.is_staff and has_role(user, *MONEY_ROLES)})
+    gets_admin = user.is_staff and has_role(user, *MONEY_ROLES)
+    return render(request, "core/telegram.html", {"waiting": telegram.waiting() if gets_admin and not link else [],
+                                                  "ready": ready, "link": link, "url": url, "code": url.rpartition("start=")[2],
+                                                  "gets_admin": gets_admin})

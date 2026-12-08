@@ -81,6 +81,34 @@ def send(chat_id: str, text: str) -> None:
     call("sendMessage", chat_id=chat_id, text=text)
 
 
+def waiting() -> list[dict]:
+    """Chats that pressed Start without a code in the last 30 minutes, for a logged-in admin to recognise as their own."""
+    try:
+        rows = json.loads(Setting.get("tg_waiting") or "[]")
+    except ValueError:
+        return []
+    return [r for r in rows if r.get("at", 0) >= timezone.now().timestamp() - 1800]
+
+
+def _remember(chat_id: str, sender: dict) -> None:
+    name = " ".join(filter(None, (sender.get("first_name"), sender.get("last_name")))) or "No name"
+    if sender.get("username"):
+        name += f" (@{sender['username']})"
+    rows = [r for r in waiting() if r["chat"] != chat_id] + [{"chat": chat_id, "name": name[:80], "at": int(timezone.now().timestamp())}]
+    Setting.set("tg_waiting", json.dumps(rows[-5:]))
+
+
+def claim(user, chat_id: str) -> bool:
+    """An admin says a waiting chat is theirs."""
+    if not (user.is_staff and has_role(user, *MONEY_ROLES)) or chat_id not in [r["chat"] for r in waiting()]:
+        return False
+    TelegramLink.objects.filter(chat_id=chat_id).exclude(user=user).delete()
+    TelegramLink.objects.update_or_create(user=user, defaults={"chat_id": chat_id, "code": "", "linked_at": timezone.now()})
+    Setting.set("tg_waiting", json.dumps([r for r in waiting() if r["chat"] != chat_id]))
+    send(chat_id, "Connected. You will get your alerts here. Send /stop to switch them off.")
+    return True
+
+
 def read_replies() -> int:
     """Handle people pressing Start (to connect) or sending /stop. Returns how many connected."""
     updates = call("getUpdates", offset=int(Setting.get("tg_offset") or 0), timeout=0) or []
@@ -103,7 +131,8 @@ def read_replies() -> int:
                 connected += 1
                 send(chat_id, "Connected. You will get your alerts here. Send /stop to switch them off.")
             elif text == "/start" and not TelegramLink.objects.filter(chat_id=chat_id).exists():
-                send(chat_id, "Almost there. In the CRM open Telegram alerts, press Connect Telegram, and send me the whole line it shows (it starts with /start and has a code).")
+                _remember(chat_id, message.get("from") or {})
+                send(chat_id, "Almost there. Staff: open Telegram alerts in the CRM and press This is me. Clients: press Connect Telegram in the CRM and use the link it shows.")
             elif text == "/stop":
                 if TelegramLink.objects.filter(chat_id=chat_id).delete()[0]:
                     send(chat_id, "Alerts are switched off.")

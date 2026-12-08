@@ -4,6 +4,9 @@
 <div class="card narrow wide">
   <h1>Telegram alerts</h1>
   <p class="muted">{% if gets_admin %}Get a message on your phone whenever credit or a bonus is given or removed on any real account, with the account number, MT5 deal number, balance, credit and equity.{% elif user.is_staff %}Only Owner and Finance staff get the credit alerts.{% else %}Get a message on your phone when a position on your account opens or closes, with the symbol, size, price and result.{% endif %}</p>
+  {% if waiting %}<div class="msg"><b>Pressed Start in your bot:</b>
+    {% for w in waiting %}<form method="post" class="inline-form" style="display:block;margin-top:6px">{% csrf_token %}<input type="hidden" name="action" value="claim"><input type="hidden" name="chat" value="{{ w.chat }}">{{ w.name }} <button class="small-btn">This is me</button></form>{% endfor %}
+    <div class="small muted">Press it only for your own name: that Telegram will receive the credit alerts.</div></div>{% endif %}
   {% if not ready %}
     {% if user.is_staff %}<div class="msg">Not set up yet. In Telegram, open <b>@BotFather</b>, send <code>/newbot</code> and follow the questions. Put the token it gives you on the <code>TELEGRAM_BOT_TOKEN=</code> line of <code>.env</code> and save.</div>
     {% else %}<p class="empty">Telegram alerts are not available yet.</p>{% endif %}

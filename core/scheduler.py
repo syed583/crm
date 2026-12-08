@@ -19,6 +19,23 @@ from django.db import close_old_connections
 logger = logging.getLogger(__name__)
 
 
+def take_lock(path):
+    """Hold an exclusive lock on a file for as long as this process lives. None if another process already has it."""
+    handle = open(path, "a+")
+    try:
+        handle.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        return None
+    return handle
+
+
 def run_if_due(now: float | None = None) -> bool:
     from .models import Setting
     from .parsing import safe_int
@@ -34,8 +51,15 @@ def run_if_due(now: float | None = None) -> bool:
 
 def _loop() -> None:
     time.sleep(60)       # let the server finish starting
+    from django.conf import settings
     from . import telegram
+    lock = None
     while True:
+        # several servers may be open at once: only one of them does the work, and another takes over if it closes
+        lock = lock or take_lock(settings.BASE_DIR / ".scheduler.lock")
+        if lock is None:
+            time.sleep(30)
+            continue
         try:
             run_if_due()
         except Exception:

@@ -102,6 +102,8 @@ def read_replies() -> int:
                 link.save(update_fields=["chat_id", "code", "linked_at"])
                 connected += 1
                 send(chat_id, "Connected. You will get your alerts here. Send /stop to switch them off.")
+            elif text == "/start" and not TelegramLink.objects.filter(chat_id=chat_id).exists():
+                send(chat_id, "Almost there. In the CRM open Telegram alerts, press Connect Telegram, and send me the whole line it shows (it starts with /start and has a code).")
             elif text == "/stop":
                 if TelegramLink.objects.filter(chat_id=chat_id).delete()[0]:
                     send(chat_id, "Alerts are switched off.")

@@ -16,6 +16,8 @@
     <p><a class="btn primary" href="{{ url }}" target="_blank" rel="noopener">Open Telegram</a></p>
     <p class="copy-row"><input type="text" value="{{ url }}" readonly aria-label="Connect link"></p>
     <p><b>2.</b> Press <b>Start</b> in Telegram.</p>
+    <p class="muted small">If the bot does not answer "Connected", copy this whole line and send it to the bot as a message:</p>
+    <p class="copy-row"><input type="text" value="/start {{ code }}" readonly aria-label="Line to send to the bot"></p>
     <p><b>3.</b> Then press this button:</p>
     <form method="post">{% csrf_token %}<input type="hidden" name="action" value="check"><button>I pressed Start</button></form>
     <p class="muted small">The link works once, for one hour.</p>

@@ -69,6 +69,10 @@ class TelegramTests(TestCase):
         self.bot.start(5, f"/start {code}", kind="group")
         telegram.read_replies()
         self.assertEqual(TelegramLink.objects.get(user=self.amy).chat_id, "")
+        self.bot.start(11, "/start")                    # pressed Start without the code
+        telegram.read_replies()
+        self.assertIn("send me the whole line", self.bot.sent[-1][1])
+        self.assertEqual(TelegramLink.objects.get(user=self.amy).chat_id, "")
         self.bot.start(11, f"/start {code}")
         telegram.read_replies()
         self.bot.start(99, f"/start {code}")           # somebody else reusing the link

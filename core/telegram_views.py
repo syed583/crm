@@ -36,5 +36,5 @@ def telegram_page(request):
         except telegram.TelegramError as exc:
             messages.error(request, str(exc))
     link = TelegramLink.objects.filter(user=user).exclude(chat_id="").first()
-    return render(request, "core/telegram.html", {"ready": ready, "link": link, "url": url,
+    return render(request, "core/telegram.html", {"ready": ready, "link": link, "url": url, "code": url.rpartition("start=")[2],
                                                   "gets_admin": user.is_staff and has_role(user, *MONEY_ROLES)})

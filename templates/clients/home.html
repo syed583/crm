@@ -10,7 +10,8 @@
     <p class="muted">{{ client.email }}{% if client.phone %} &middot; {{ client.phone }}{% endif %} &middot; {{ client.country }} &middot; client since {{ client.created_at|date:"j M Y" }}
       &middot; <a href="{% url 'client_profile' %}">edit profile</a></p>
   </div>
-  <div class="client-status">
+  {% if client.kyc_status == 'pending' %}<div class="msg">We are reviewing your documents. We will get back to you soon.</div>{% endif %}
+<div class="client-status">
     <span class="tag big {% if client.kyc_approved %}ok-tag{% elif client.kyc_status == 'pending' %}warn{% else %}bad{% endif %}">KYC: {{ client.get_kyc_status_display }}</span>
     {% if not client.kyc_approved and client.kyc_status != 'pending' %}<a class="btn small-btn" href="{% url 'client_kyc' %}">Verify now</a>{% endif %}
   </div>

@@ -85,11 +85,21 @@ class ClientFlowTests(TestCase):
                              "file": SimpleUploadedFile("s.exe", b"MZ", content_type="application/octet-stream")})
         self.assertContains(r, "Upload a JPEG, PNG or PDF")
         r = self.client.post(reverse("client_kyc"), {"submit_for_review": "1"}, follow=True)
-        client.refresh_from_db()
-        self.assertEqual(client.kyc_status, Client.KYC.PENDING)
-        self.assertIsNotNone(client.biometric_consent_at)
-
+        self.assertContains(r, "Still needed: proof of address")            # nothing goes to the team half done
+        photo = lambda name: SimpleUploadedFile(name, PNG, content_type="image/png")
         Declaration.objects.create(client=client, occupation="x", source_of_funds="salary", annual_income="under_25k", experience="none", tax_country="India")
+        self.client.post(reverse("client_kyc"), {"doc_type": "proof_of_address", "file": photo("a.png")})
+        self.client.post(reverse("client_kyc"), {"doc_type": "bank_statement", "file": photo("b.png")})
+        r = self.client.post(reverse("client_kyc"), {"section": "face", "face_front": photo("1.png")}, follow=True)
+        self.assertContains(r, "A photo is missing")
+        faces = {f"face_{p}": photo(f"{p}.png") for p in ("front", "left", "right", "up", "down")}
+        r = self.client.post(reverse("client_kyc"), {"section": "face", **faces}, follow=True)
+        client.refresh_from_db()
+        self.assertEqual(client.kyc_status, Client.KYC.PENDING)     # the last part sends it by itself
+        self.assertContains(r, "We are reviewing your documents")
+        self.assertNotContains(r, "Upload my ID")
+        self.assertContains(self.client.get(reverse("client_home")), "We will get back to you soon")
+        self.assertIsNotNone(client.biometric_consent_at)
 
         # staff reviews
         self.client.logout()

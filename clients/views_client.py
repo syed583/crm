@@ -4,16 +4,21 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from core.uploads import check_upload
 from mt5.manager_service import ManagerServiceError, using_fake_backend
 
 from .symbols import symbols_of
 from .decorators import client_required
 from .forms import KYCUploadForm, OpenAccountForm, RegisterForm
-from .models import Client, TradingAccount, log
+from .models import Client, KYCDocument, TradingAccount, log
+from . import kyc as verification
+from .ocr import scan_document
+from .onboarding import missing as application_missing
 from .services import AccountRuleError, open_account, refresh_account, reset_password, submit_kyc
 
 ONE_TIME_KEY = "one_time_credentials"
@@ -97,30 +102,35 @@ def kyc(request):
     form = KYCUploadForm(request.POST or None, request.FILES or None)
     if request.method == "POST":
         if "submit_for_review" in request.POST:
-            try:
+            still = verification.missing(client)
+            if still:
+                messages.error(request, "Still needed: " + ", ".join(still) + ".")
+            else:
                 submit_kyc(client, request=request)
-                messages.success(request, "Your documents were sent for review.")
-            except AccountRuleError as exc:
-                messages.error(request, str(exc))
+                messages.success(request, "Sent. We are reviewing your documents and will get back to you soon.")
             return redirect("client_kyc")
+        if request.POST.get("section") == "face":
+            return _face_check(request, client)
+        back = request.FILES.get("back_file")
         if form.is_valid():
-            if not client.biometric_consent_at:
-                if not form.cleaned_data.get("consent"):
-                    form.add_error("consent", "Consent is required before we can check your documents.")
-                else:
-                    client.biometric_consent_at = timezone.now()
-                    client.save(update_fields=["biometric_consent_at"])
-                    log("biometric_consent", actor=request.user, client=client, request=request)
+            if not _consented(request, client, form.cleaned_data.get("consent")):
+                form.add_error("consent", "Consent is required before we can check your documents.")
+            if back and not form.errors:
+                try:
+                    back = check_upload(back)
+                except ValidationError as exc:
+                    form.add_error("file", "Back side: " + " ".join(exc.messages))
             if not form.errors:
                 doc = form.save(commit=False)
                 doc.client = client
                 doc.original_name = getattr(form.cleaned_data["file"], "name", "")[:255]
                 doc.save()
-                if client.kyc_status in (Client.KYC.NOT_STARTED, Client.KYC.REJECTED):
-                    pass  # stays until the client clicks "Submit for review"
-                log("kyc_document_uploaded", actor=request.user, client=client, request=request,
-                    detail=doc.get_doc_type_display())
-                from .ocr import scan_document
+                log("kyc_document_uploaded", actor=request.user, client=client, request=request, detail=doc.get_doc_type_display())
+                if back:
+                    other = KYCDocument.objects.create(client=client, doc_type=KYCDocument.Type.ID_BACK, file=back,
+                                                       original_name=back.name[:255], expires_on=doc.expires_on)
+                    log("kyc_document_uploaded", actor=request.user, client=client, request=request, detail=other.get_doc_type_display())
+                    scan_document(other)
                 found = scan_document(doc)
                 messages.success(request, f"{doc.get_doc_type_display()} uploaded.")
                 if found and not found.get("error"):
@@ -130,11 +140,56 @@ def kyc(request):
                         messages.error(request, "This document looks expired. Please upload a valid one.")
                     elif found["name_match"] == "no":
                         messages.info(request, "We could not find your name on it. Check that it is your own document and the photo is clear.")
+                _send_when_complete(request, client)
                 return redirect("client_kyc")
+    parts = verification.done(client)
     return render(request, "clients/kyc.html", {
-        "client": client, "form": form, "documents": client.documents.all(),
+        "client": client, "form": form, "documents": client.documents.all(), "parts": parts, "total": 5,
+        "details_done": not application_missing(client), "face_steps": verification.FACE_STEPS,
         "needs_consent": client.biometric_consent_at is None,
     })
+
+
+def _consented(request, client, ticked) -> bool:
+    if client.biometric_consent_at:
+        return True
+    if not ticked:
+        return False
+    client.biometric_consent_at = timezone.now()
+    client.save(update_fields=["biometric_consent_at"])
+    log("biometric_consent", actor=request.user, client=client, request=request)
+    return True
+
+
+def _send_when_complete(request, client) -> None:
+    if verification.submit_if_complete(client, request=request):
+        messages.success(request, "Everything is in. We are reviewing your documents and will get back to you soon.")
+
+
+def _face_check(request, client):
+    """The five camera photos, all or nothing."""
+    photos = []
+    for field, doc_type, _ in verification.FACE_STEPS:
+        upload = request.FILES.get(field)
+        try:
+            if upload is None:
+                raise ValidationError("A photo is missing.")
+            upload = check_upload(upload)
+            if upload.name.lower().endswith(".pdf"):
+                raise ValidationError("The face check needs photos from the camera.")
+        except ValidationError as exc:
+            messages.error(request, "Please do the face check again. " + " ".join(exc.messages))
+            return redirect("client_kyc")
+        photos.append((doc_type, upload))
+    if not _consented(request, client, request.POST.get("consent")):
+        messages.error(request, "Consent is required before we can check your photos.")
+        return redirect("client_kyc")
+    for doc_type, upload in photos:
+        KYCDocument.objects.create(client=client, doc_type=doc_type, file=upload, original_name=upload.name[:255])
+    log("kyc_document_uploaded", actor=request.user, client=client, request=request, detail="face check, 5 photos")
+    messages.success(request, "Face check done.")
+    _send_when_complete(request, client)
+    return redirect("client_kyc")
 
 
 @client_required

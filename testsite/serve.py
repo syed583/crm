@@ -8,9 +8,11 @@ no email and no automatic work. It listens on this machine only; a tunnel is wha
 
 import json
 import os
+import pickle
 import re
 import secrets
 import sys
+import threading
 from pathlib import Path
 from socketserver import ThreadingMixIn
 from wsgiref.simple_server import WSGIServer, make_server
@@ -85,6 +87,27 @@ def real_address(app):
     return wrapped
 
 
+def keep_pretend_accounts(app):
+    """The pretend MT5 lives in memory: save it after every change, so a restart does not lose testers' accounts."""
+    from mt5 import manager_service as mt5
+    saved, lock = DATA / "pretend_mt5.pickle", threading.Lock()
+    parts = (mt5._FAKE_ACCOUNTS, mt5._FAKE_POSITIONS, mt5._FAKE_NEXT_LOGIN, mt5._FAKE_NEXT_DEAL)
+    if saved.exists():
+        for target, value in zip(parts, pickle.loads(saved.read_bytes())):      # our own file, in our own data folder
+            if isinstance(target, dict):
+                target.update(value)
+            else:
+                target[:] = value
+
+    def wrapped(environ, start_response):
+        response = app(environ, start_response)
+        if environ.get("REQUEST_METHOD") == "POST":
+            with lock:
+                saved.write_bytes(pickle.dumps(parts))
+        return response
+    return wrapped
+
+
 class Threaded(ThreadingMixIn, WSGIServer):
     daemon_threads = True
 
@@ -96,7 +119,7 @@ def main() -> None:
     from django.contrib.staticfiles.handlers import StaticFilesHandler
     from django.core.wsgi import get_wsgi_application
     print(f"Test site on http://localhost:{PORT} (pretend MT5). Admin login is in testsite/data/LOGIN.txt")
-    make_server("127.0.0.1", PORT, real_address(StaticFilesHandler(get_wsgi_application())), server_class=Threaded).serve_forever()
+    make_server("127.0.0.1", PORT, real_address(keep_pretend_accounts(StaticFilesHandler(get_wsgi_application()))), server_class=Threaded).serve_forever()
 
 
 if __name__ == "__main__":

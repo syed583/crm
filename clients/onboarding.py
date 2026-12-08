@@ -167,6 +167,10 @@ def my_application(request):
         try:
             if _handle(request, client, actor=request.user):
                 messages.success(request, "Saved.")
+                from .kyc import submit_if_complete
+                if submit_if_complete(client, request=request):
+                    messages.success(request, "Everything is in. We are reviewing your documents and will get back to you soon.")
+                    return redirect("client_kyc")
         except AccountRuleError as exc:
             messages.error(request, str(exc))
         return redirect("client_application")

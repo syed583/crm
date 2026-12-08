@@ -1,6 +1,6 @@
 <div class="scan">
   {% with s=d.ocr_data %}
-  {% if d.doc_type == 'selfie' %}<span class="muted small">Selfies are not scanned. Compare the face with the ID yourself.</span>
+  {% if d.doc_type == 'selfie' or d.doc_type|slice:':5' == 'face_' %}<span class="muted small">Face photos are not checked by the computer. Compare them with the ID yourself.</span>
   {% elif not s %}<span class="muted small">Not scanned yet.</span>
   {% elif s.error %}<span class="tag warn">scan failed</span> <span class="muted small">{{ s.error }}</span>
   {% else %}

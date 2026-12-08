@@ -197,7 +197,8 @@ def analyse(lines: list[str], *, first_name: str, last_name: str, date_of_birth:
 
 def scan_document(doc) -> dict:
     """Read an uploaded document and store what was found. Never raises: a failed scan must not lose an upload."""
-    if not getattr(settings, "CRM_OCR_ENABLED", True) or doc.doc_type == doc.Type.SELFIE:
+    from .kyc import FACE_TYPES
+    if not getattr(settings, "CRM_OCR_ENABLED", True) or doc.doc_type in FACE_TYPES:
         return {}
     client = doc.client
     try:
@@ -209,7 +210,7 @@ def scan_document(doc) -> dict:
         lines, data = [], {"error": f"The scan failed ({type(exc).__name__})."}
     doc.ocr_data, doc.ocr_text, doc.ocr_at = data, "\n".join(lines)[:5000], timezone.now()
     fields = ["ocr_data", "ocr_text", "ocr_at"]
-    if data.get("expiry") and not doc.expires_on and doc.doc_type != doc.Type.PROOF_OF_ADDRESS:
+    if data.get("expiry") and not doc.expires_on and doc.doc_type not in (doc.Type.PROOF_OF_ADDRESS, doc.Type.BANK_STATEMENT):
         doc.expires_on = date.fromisoformat(data["expiry"])
         fields.append("expires_on")
     doc.save(update_fields=fields)

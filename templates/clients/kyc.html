@@ -1,50 +1,98 @@
 {% extends "base.html" %}
 {% block title %}Verification - {{ brand.company_name }}{% endblock %}
 {% block content %}
-<div class="msg"><a class="btn small-btn primary" href="{% url 'client_application' %}">Declarations and company details</a> {% if client.kyc_status == 'approved' %}Please keep these up to date.{% else %}Fill these in as well; we need them before we can approve you.{% endif %}</div>
 <h1>Identity verification (KYC)</h1>
-<p class="muted">Status: <strong>{{ client.get_kyc_status_display }}</strong>{% if client.kyc_status == 'rejected' %}. Reason: {{ client.kyc_reject_reason }}{% endif %}</p>
 
-<div class="cols">
-  <div class="card">
-    <h2>Add a document</h2>
-    <p class="muted small">Add your national ID, passport or driving licence, a selfie, and proof of address. Take a photo or choose a file: JPEG, PNG or PDF, up to 10 MB each.</p>
-    <form method="post" enctype="multipart/form-data" class="stack" id="kyc-form">{% csrf_token %}
-      <label>Document type {{ form.doc_type }}{{ form.doc_type.errors }}</label>
-      <div class="capture-row">
-        <button type="button" class="btn primary" id="open-camera">&#128247; Take a photo</button>
-        <span class="muted small">or choose a file</span>
-      </div>
-      <label>File {{ form.file }}{{ form.file.errors }}</label>
-      <div id="shot-preview" class="shot-preview" hidden><img alt="Your photo"><span class="muted small">This photo will be uploaded.</span></div>
-      <p id="camera-error" class="msg error" hidden></p>
-      <label>Expiry date (if printed on it) {{ form.expires_on }}{{ form.expires_on.errors }}</label>
-      {% if needs_consent %}<label class="check">{{ form.consent }} {{ form.consent.label }}</label>{{ form.consent.errors }}{% endif %}
-      <button class="primary">Upload</button>
-      <p class="muted small">Documents are read on our own server to help check your name and expiry date. They are not sent to any outside service.</p>
-    </form>
-  </div>
-  <div class="card">
-    <h2>Your documents</h2>
-    {% if documents %}
-    <table class="plain">
-      {% for d in documents %}<tr><td>{{ d.get_doc_type_display }}{% if d.ocr_data and not d.ocr_data.error %}<br>{% if not d.ocr_data.readable %}<span class="tag bad">hard to read, retake</span>{% elif d.ocr_data.expired %}<span class="tag bad">expired</span>{% else %}<span class="tag ok-tag">text read</span>{% endif %}{% endif %}</td><td class="muted small">{{ d.uploaded_at|date:"j M Y H:i" }}</td><td>{{ d.get_status_display }}</td><td class="muted small">{{ d.review_note }}</td></tr>{% endfor %}
-    </table>
-    {% if client.kyc_status != 'pending' and client.kyc_status != 'approved' %}
-    <form method="post" style="margin-top:12px">{% csrf_token %}<button name="submit_for_review" value="1" class="primary">Submit for review</button></form>
-    {% elif client.kyc_status == 'pending' %}<p class="muted small">Our team is reviewing your documents.</p>{% endif %}
-    {% else %}<div class="empty-state"><div class="e-ico">&#129706;</div><h3>Nothing uploaded yet</h3><p>Upload your ID and a proof of address to unlock real accounts and withdrawals.</p></div>{% endif %}
+{% if client.kyc_status == 'pending' %}
+<div class="card review-card">
+  <div class="review-ico">&#9203;</div>
+  <h2>We are reviewing your documents</h2>
+  <p class="muted">Thank you. We will get back to you soon. You don't need to do anything now.</p>
+  <a class="btn primary" href="{% url 'client_home' %}">Go to my account</a>
+</div>
+{% elif client.kyc_status == 'approved' %}
+<div class="card review-card">
+  <div class="review-ico">&#9989;</div>
+  <h2>You are verified</h2>
+  <p class="muted">You can open a real account. <a href="{% url 'client_application' %}">Keep your declarations up to date</a>.</p>
+</div>
+{% else %}
+  {% if client.kyc_status == 'rejected' %}<div class="msg error">We could not approve this yet: {{ client.kyc_reject_reason }}. Upload what is asked, then press Send again.</div>{% endif %}
+  <p class="muted">Complete the {{ total }} steps below. Your application is sent to our team by itself when the last one is done.</p>
+{% endif %}
+
+{% if client.kyc_status == 'approved' %}<details class="card" style="margin-top:12px"><summary>Upload a newer document</summary>{% endif %}
+{% if client.kyc_status != 'pending' %}
+<p id="camera-error" class="msg error" hidden></p>
+<div class="kyc-steps">
+
+  <form method="post" enctype="multipart/form-data" class="card stack doc-form">{% csrf_token %}
+    <h2>1. Your ID {% if parts.identity %}<span class="tag ok-tag">done</span>{% endif %}</h2>
+    <label>Which ID? <select name="doc_type" id="id-type"><option value="national_id">National ID card</option><option value="driving_licence">Driving licence</option><option value="passport">Passport</option></select></label>
+    <label><span id="front-label">Front side</span> <input type="file" name="file" accept="image/jpeg,image/png,application/pdf" required></label>
+    <button type="button" class="btn small-btn photo">&#128247; Take a photo</button>
+    <div id="back-side" class="stack">
+      <label>Back side <input type="file" name="back_file" accept="image/jpeg,image/png,application/pdf" required></label>
+      <button type="button" class="btn small-btn photo">&#128247; Take a photo</button>
+    </div>
+    <label>Expiry date (if printed on it) <input type="date" name="expires_on"></label>
+    {% if needs_consent %}<label class="check"><input type="checkbox" name="consent" required> {{ form.consent.label }}</label>{{ form.consent.errors }}{% endif %}
+    {{ form.file.errors }}
+    <button class="primary">Upload my ID</button>
+  </form>
+
+  <form method="post" enctype="multipart/form-data" class="card stack doc-form">{% csrf_token %}<input type="hidden" name="doc_type" value="proof_of_address">
+    <h2>2. Proof of address {% if parts.address %}<span class="tag ok-tag">done</span>{% endif %}</h2>
+    <p class="muted small">A utility bill or government letter from the last 3 months showing your name and address.</p>
+    <label>File <input type="file" name="file" accept="image/jpeg,image/png,application/pdf" required></label>
+    <button type="button" class="btn small-btn photo">&#128247; Take a photo</button>
+    {% if needs_consent %}<label class="check"><input type="checkbox" name="consent" required> {{ form.consent.label }}</label>{% endif %}
+    <button class="primary">Upload</button>
+  </form>
+
+  <form method="post" enctype="multipart/form-data" class="card stack doc-form">{% csrf_token %}<input type="hidden" name="doc_type" value="bank_statement">
+    <h2>3. Bank statement {% if parts.bank %}<span class="tag ok-tag">done</span>{% endif %}</h2>
+    <p class="muted small">From the last 3 months, showing your name and bank. A PDF from your bank is best.</p>
+    <label>File <input type="file" name="file" accept="image/jpeg,image/png,application/pdf" required></label>
+    <button type="button" class="btn small-btn photo">&#128247; Take a photo</button>
+    {% if needs_consent %}<label class="check"><input type="checkbox" name="consent" required> {{ form.consent.label }}</label>{% endif %}
+    <button class="primary">Upload</button>
+  </form>
+
+  <form method="post" enctype="multipart/form-data" class="card stack" id="face-form">{% csrf_token %}<input type="hidden" name="section" value="face">
+    <h2>4. Face check {% if parts.face %}<span class="tag ok-tag">done</span>{% endif %}</h2>
+    <p class="muted small">Use your camera. We ask you to look straight, left, right, up and down, and take a photo of each. Take off glasses and caps and sit in good light.</p>
+    {% for field, doc_type, say in face_steps %}<input type="file" name="{{ field }}" data-say="{{ say }}" hidden>{% endfor %}
+    {% if needs_consent %}<label class="check"><input type="checkbox" name="consent" required> {{ form.consent.label }}</label>{% endif %}
+    <button type="button" class="btn primary" id="start-face">&#128247; Start face check</button>
+  </form>
+
+  <div class="card stack">
+    <h2>5. Your details {% if details_done %}<span class="tag ok-tag">done</span>{% endif %}</h2>
+    <p class="muted small">A few questions: your work, where your money comes from and your tax country.</p>
+    <a class="btn {% if not details_done %}primary{% endif %}" href="{% url 'client_application' %}">Declarations and company details</a>
   </div>
 </div>
+{% if client.kyc_status == 'rejected' %}<form method="post" style="margin-top:12px">{% csrf_token %}<button name="submit_for_review" value="1" class="primary">Send again for review</button></form>{% endif %}
+<p class="muted small">Your documents are read on our own server to help check your name and expiry date. They are not sent to any outside service.</p>
+{% endif %}
+{% if client.kyc_status == 'approved' %}</details>{% endif %}
+
+{% if documents %}<div class="card" style="margin-top:12px"><h2>What you have sent</h2>
+  <table class="plain">
+    {% for d in documents %}<tr><td>{{ d.get_doc_type_display }}{% if d.ocr_data and not d.ocr_data.error %}<br>{% if not d.ocr_data.readable %}<span class="tag bad">hard to read, retake</span>{% elif d.ocr_data.expired %}<span class="tag bad">expired</span>{% else %}<span class="tag ok-tag">text read</span>{% endif %}{% endif %}</td><td class="muted small">{{ d.uploaded_at|date:"j M Y H:i" }}</td><td>{{ d.get_status_display }}</td><td class="muted small">{{ d.review_note }}</td></tr>{% endfor %}
+  </table></div>{% endif %}
 
 <div class="camera-back" id="camera" hidden>
   <div class="camera-box" role="dialog" aria-modal="true" aria-label="Camera">
-    <div class="camera-stage"><video id="cam-video" autoplay playsinline muted></video><canvas id="cam-canvas" hidden></canvas><div class="camera-frame" id="cam-frame"></div></div>
-    <p class="muted small" id="cam-hint">Hold the document inside the frame, in good light, without glare.</p>
+    <p class="face-say" id="cam-say" aria-live="polite"></p>
+    <div class="camera-stage"><video id="cam-video" autoplay playsinline muted></video><canvas id="cam-canvas" hidden></canvas><div class="camera-frame" id="cam-frame"></div><div class="face-oval" id="cam-oval" hidden></div><div class="face-count" id="cam-count"></div></div>
+    <div class="shots" id="cam-shots" hidden></div>
+    <p class="muted small" id="cam-hint"></p>
     <div class="camera-actions">
       <button type="button" class="btn" id="cam-cancel">Cancel</button>
       <button type="button" class="btn" id="cam-switch">Switch camera</button>
-      <button type="button" class="btn" id="cam-retake" hidden>Retake</button>
+      <button type="button" class="btn" id="cam-retake" hidden>Do it again</button>
       <button type="button" class="btn primary" id="cam-shot">Capture</button>
       <button type="button" class="btn primary" id="cam-use" hidden>Use this photo</button>
     </div>
@@ -54,49 +102,124 @@
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
-  var form = $('kyc-form'), fileInput = form.querySelector('input[type=file]'), typeSelect = form.querySelector('select[name=doc_type]');
-  var box = $('camera'), video = $('cam-video'), canvas = $('cam-canvas'), preview = $('shot-preview'), error = $('camera-error');
-  var stream = null, facing = 'environment';
-  fileInput.setAttribute('accept', 'image/jpeg,image/png,application/pdf');
+  var box = $('camera'), video = $('cam-video'), canvas = $('cam-canvas'), error = $('camera-error');
+  var stream = null, facing = 'environment', target = null, face = false, shots = [], timer = null, run = 0;
+  var faceForm = $('face-form'), faceInputs = faceForm ? [].slice.call(faceForm.querySelectorAll('input[type=file]')) : [];
 
-  function stop() { if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } }
-  function live(on) {
-    video.hidden = !on; canvas.hidden = on; $('cam-shot').hidden = !on; $('cam-switch').hidden = !on;
-    $('cam-retake').hidden = on; $('cam-use').hidden = on; $('cam-frame').hidden = !on || typeSelect.value === 'selfie';
+  var idType = $('id-type');
+  if (idType) {
+    var back = $('back-side');
+    var sides = function () {
+      var one = idType.value === 'passport';
+      back.hidden = one; back.querySelector('input').required = !one; back.querySelector('input').disabled = one;
+      $('front-label').textContent = one ? 'Photo page' : 'Front side';
+    };
+    idType.addEventListener('change', sides); sides();
   }
-  function fail(text) { stop(); box.hidden = true; error.textContent = text; error.hidden = false; }
-  function start() {
-    stop(); live(true);
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
-      .then(function (s) { stream = s; video.srcObject = s; })
-      .catch(function () { fail('The camera could not be opened. Allow camera access for this page, or choose a file instead.'); });
+
+  function stop() { run += 1; clearTimeout(timer); if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } }
+  function close() { stop(); box.hidden = true; }
+  function fail(text) { close(); error.textContent = text; error.hidden = false; error.scrollIntoView({ block: 'center' }); }
+  function buttons(shown) {
+    ['cam-switch', 'cam-retake', 'cam-shot', 'cam-use'].forEach(function (id) { $(id).hidden = shown.indexOf(id) < 0; });
   }
-  $('open-camera').addEventListener('click', function () {
-    error.hidden = true;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { fail('This browser cannot use the camera here. Please choose a file instead.'); return; }
-    facing = typeSelect.value === 'selfie' ? 'user' : 'environment';
-    $('cam-hint').textContent = typeSelect.value === 'selfie' ? 'Look at the camera with your whole face visible.' : 'Hold the document inside the frame, in good light, without glare.';
-    box.hidden = false; start();
-  });
-  $('cam-switch').addEventListener('click', function () { facing = facing === 'user' ? 'environment' : 'user'; start(); });
-  $('cam-cancel').addEventListener('click', function () { stop(); box.hidden = true; });
-  $('cam-retake').addEventListener('click', start);
-  $('cam-shot').addEventListener('click', function () {
-    if (!video.videoWidth) { return; }
+  function show(live) {
+    video.hidden = !live; canvas.hidden = live || face;
+    $('cam-frame').hidden = !live || face; $('cam-oval').hidden = !live || !face;
+    $('cam-shots').hidden = true; $('cam-count').textContent = '';
+    video.classList.toggle('mirror', face || facing === 'user');
+  }
+  function start(then) {
+    stop(); show(true);
+    var mine = run;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { fail('This browser cannot use the camera here. Open this page on a phone or a computer with a camera.'); return; }
+    box.hidden = false;
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 } }, audio: false })
+      .then(function (s) {
+        if (mine !== run) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
+        stream = s; video.srcObject = s;
+        if (then) { then(); }
+      })
+      .catch(function () { fail('The camera could not be opened. Allow camera access for this page, then try again.'); });
+  }
+  function grab(done) {
     canvas.width = video.videoWidth; canvas.height = video.videoHeight;
     canvas.getContext('2d').drawImage(video, 0, 0);
-    stop(); live(false);
+    canvas.toBlob(function (blob) { if (blob) { done(blob); } else { fail('The photo could not be saved. Please try again.'); } }, 'image/jpeg', 0.9);
+  }
+  function put(input, blob, name) {
+    var files = new DataTransfer();
+    files.items.add(new File([blob], name, { type: 'image/jpeg' }));
+    input.files = files.files;
+  }
+
+  // ---- one photo of a document
+  function documentPhoto() { buttons(['cam-switch', 'cam-shot']); $('cam-say').textContent = ''; $('cam-hint').textContent = 'Hold the document inside the frame, in good light, without glare.'; start(); }
+  [].forEach.call(document.querySelectorAll('button.photo'), function (button) {
+    button.addEventListener('click', function () {
+      var near = button.previousElementSibling;
+      target = near.querySelector('input[type=file]'); face = false; facing = 'environment'; error.hidden = true;
+      documentPhoto();
+    });
+  });
+  $('cam-shot').addEventListener('click', function () {
+    if (!video.videoWidth) { return; }
+    if (face) { buttons([]); pose(0); return; }
+    grab(function () { stop(); show(false); buttons(['cam-retake', 'cam-use']); });
   });
   $('cam-use').addEventListener('click', function () {
-    canvas.toBlob(function (blob) {
-      if (!blob) { fail('The photo could not be saved. Please try again.'); return; }
-      var files = new DataTransfer();
-      files.items.add(new File([blob], 'camera-photo.jpg', { type: 'image/jpeg' }));
-      fileInput.files = files.files;
-      preview.querySelector('img').src = URL.createObjectURL(blob); preview.hidden = false; box.hidden = true;
-    }, 'image/jpeg', 0.92);
+    if (face) {
+      shots.forEach(function (blob, i) { put(faceInputs[i], blob, faceInputs[i].name + '.jpg'); });
+      $('cam-use').disabled = true; $('cam-say').textContent = 'Sending your photos...'; faceForm.submit(); return;
+    }
+    canvas.toBlob(function (blob) { put(target, blob, 'camera-photo.jpg'); close(); }, 'image/jpeg', 0.9);
   });
-  fileInput.addEventListener('change', function () { preview.hidden = true; });
+  $('cam-switch').addEventListener('click', function () { facing = facing === 'user' ? 'environment' : 'user'; start(); });
+  $('cam-cancel').addEventListener('click', close);
+  $('cam-retake').addEventListener('click', function () { if (face) { faceCheck(); } else { documentPhoto(); } });
+
+  // ---- the face check: five poses, each photographed after a short count
+  function pose(i) {
+    var mine = run;
+    if (i === faceInputs.length) { review(); return; }
+    $('cam-say').textContent = faceInputs[i].dataset.say;
+    $('cam-hint').textContent = 'Photo ' + (i + 1) + ' of ' + faceInputs.length + '. Hold still when the count ends.';
+    var left = 3;
+    (function count() {
+      if (mine !== run) { return; }
+      if (left === 0) {
+        $('cam-count').textContent = '';
+        grab(function (blob) { if (mine === run) { shots.push(blob); pose(i + 1); } });
+        return;
+      }
+      $('cam-count').textContent = left; left -= 1; timer = setTimeout(count, 1000);
+    })();
+  }
+  function review() {
+    stop(); show(false);
+    var strip = $('cam-shots'); strip.textContent = ''; strip.hidden = false;
+    shots.forEach(function (blob) { var img = document.createElement('img'); img.src = URL.createObjectURL(blob); img.alt = 'Your photo'; strip.appendChild(img); });
+    $('cam-say').textContent = 'Are your photos clear?';
+    $('cam-hint').textContent = 'Your whole face should be visible in each one.';
+    buttons(['cam-retake', 'cam-use']);
+  }
+  function faceCheck() {
+    face = true; facing = 'user'; shots = []; error.hidden = true; $('cam-use').disabled = false;
+    $('cam-say').textContent = 'Put your face in the oval';
+    $('cam-hint').textContent = 'Press Start, then follow the words at the top.';
+    $('cam-shot').textContent = 'Start'; $('cam-use').textContent = 'Send my photos';
+    buttons(['cam-shot']); start();
+  }
+  if (faceForm) {
+    $('start-face').addEventListener('click', function () {
+      var consent = faceForm.querySelector('input[name=consent]');
+      if (consent && !consent.reportValidity()) { return; }
+      faceCheck();
+    });
+  }
+  [].forEach.call(document.querySelectorAll('button.photo'), function (button) {
+    button.addEventListener('click', function () { $('cam-shot').textContent = 'Capture'; $('cam-use').textContent = 'Use this photo'; });
+  });
   window.addEventListener('pagehide', stop);
 })();
 </script>

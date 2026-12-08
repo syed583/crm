@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Edit group - Forex CRM{% endblock %}
+{% block title %}Edit group - {{ brand.company_name }}{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>{{ group.name }}</h1><p class="muted">{{ group.currency }}{% if count is not None %} &middot; {{ count }} account{{ count|pluralize }} on the server now{% endif %}{% if config %} &middot; {{ config.symbols }} symbol setting{{ config.symbols|pluralize }}{% endif %}</p></div>
 <div><a class="btn" href="{% url 'mt5_groups' %}">All groups</a>{% if mapping %}<a class="btn" href="{% url 'group_mapping' %}?q={{ group.name|urlencode }}">Mapping</a>{% endif %}</div></div>

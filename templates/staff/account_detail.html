@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Account {{ account.login }} - Forex CRM{% endblock %}
+{% block title %}Account {{ account.login }} - {{ brand.company_name }}{% endblock %}
 {% block content %}
 <div class="page-head"><div>
   <h1>Account {{ account.login }} <span class="tag ok-tag">{{ account.get_kind_display }}</span> <span class="tag">{{ account.backend }}</span></h1>

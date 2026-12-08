@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load humanize %}
-{% block title %}Wallet - Forex CRM{% endblock %}
+{% block title %}Wallet - {{ brand.company_name }}{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>My wallet</h1><p class="muted">Bonuses, prizes and other earnings arrive here. Move them to a real MT5 account when you want.</p></div></div>
 <div class="kpi-row"><div class="kpi ok"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ balance|floatformat:2|intcomma }}</div><div class="lbl">USD in your wallet</div></div></div></div>

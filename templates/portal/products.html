@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Account types - Forex CRM{% endblock %}
+{% block title %}Account types - {{ brand.company_name }}{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Account types</h1><p class="muted">Each box is a card clients see when they open an account. Choose which MT5 group it opens in on <a href="{% url 'group_mapping' %}?kind=live">Group mapping</a>. Spread and commission are really charged by that MT5 group, so keep the words here the same as the group.</p></div></div>
 <form method="post">{% csrf_token %}{{ formset.management_form }}{{ formset.non_form_errors }}

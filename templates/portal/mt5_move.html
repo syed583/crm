@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Move account - Forex CRM{% endblock %}
+{% block title %}Move account - {{ brand.company_name }}{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Move login {{ login }} to another group</h1><p class="muted">{% if account %}Client <a href="{% url 'staff_client_detail' account.client_id %}">{{ account.client }}</a>{% else %}This login is not linked to a CRM client.{% endif %}</p></div></div>
 {% if error %}<div class="msg error">Could not read the server: {{ error }}</div>{% endif %}

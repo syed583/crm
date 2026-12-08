@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Dashboard - Forex CRM{% endblock %}
+{% block title %}Dashboard - {{ brand.company_name }}{% endblock %}
 {% block content %}
 <h1>Dashboard</h1>
 <p class="muted">What the MT5 server reported at the last import{% if last_import %}, {{ last_import.ran_at|date:"j M Y H:i" }} UTC via {{ last_import.get_source_display|lower }}{% endif %}.</p>

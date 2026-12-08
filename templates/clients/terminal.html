@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Web terminal - Forex CRM{% endblock %}
+{% block title %}Web terminal - {{ brand.company_name }}{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Web terminal</h1></div>
   {% if terminal_url %}<div><button type="button" class="btn" id="term-full">Full screen</button><a class="btn" href="{{ terminal_url }}" target="_blank" rel="noopener noreferrer">Open in a new tab</a></div>{% endif %}</div>

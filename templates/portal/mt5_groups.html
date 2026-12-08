@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}MT5 groups - Forex CRM{% endblock %}
+{% block title %}MT5 groups - {{ brand.company_name }}{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>MT5 groups</h1><p class="muted">Create, edit and remove groups on the live MT5 server. Only <code>real\</code> and <code>demo\CRM\</code> groups are shown. Every change is recorded in the audit log.</p></div>
 <div><a class="btn" href="{% url 'group_mapping' %}">Group mapping</a></div></div>

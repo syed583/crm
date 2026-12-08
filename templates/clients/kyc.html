@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}Verification - Forex CRM{% endblock %}
+{% block title %}Verification - {{ brand.company_name }}{% endblock %}
 {% block content %}
-<div class="msg"><a class="btn small-btn primary" href="{% url 'client_application' %}">Declarations and company details</a> Fill these in as well; we need them before we can approve you.</div>
+<div class="msg"><a class="btn small-btn primary" href="{% url 'client_application' %}">Declarations and company details</a> {% if client.kyc_status == 'approved' %}Please keep these up to date.{% else %}Fill these in as well; we need them before we can approve you.{% endif %}</div>
 <h1>Identity verification (KYC)</h1>
 <p class="muted">Status: <strong>{{ client.get_kyc_status_display }}</strong>{% if client.kyc_status == 'rejected' %}. Reason: {{ client.kyc_reject_reason }}{% endif %}</p>
 

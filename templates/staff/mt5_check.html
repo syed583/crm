@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}MT5 check - Forex CRM{% endblock %}
+{% block title %}MT5 check - {{ brand.company_name }}{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>MT5 check</h1><p class="muted">Ask the MT5 server directly and compare with the CRM. Read-only.</p></div>
 <div><a class="btn" href="{% url 'staff_mt5_reconcile' %}">Reconcile all CRM accounts</a></div></div>

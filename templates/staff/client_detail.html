@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ client }} - Forex CRM{% endblock %}
+{% block title %}{{ client }} - {{ brand.company_name }}{% endblock %}
 {% block content %}
 <div class="profile-head">
   <div class="p-avatar">{{ client.full_name|default:client.user.username|slice:":1"|upper }}</div>

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Clients - Forex CRM{% endblock %}
+{% block title %}Clients - {{ brand.company_name }}{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Clients</h1><p class="muted">{{ total }} client{{ total|pluralize }}. {% if pending %}<a href="{% url 'staff_kyc_queue' %}">{{ pending }} waiting for KYC review</a>.{% endif %}</p></div><div><a class="btn primary" href="{% url 'staff_new_client' %}">+ New application</a></div></div>
 <div class="tabs"><a class="tab active" href="{% url 'staff_clients' %}">CRM clients <span class="count">{{ total }}</span></a><a class="tab" href="{% url 'staff_mt5_users' %}">All MT5 accounts on the server</a></div>

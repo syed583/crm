@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load humanize %}
-{% block title %}Client wallets - Forex CRM{% endblock %}
+{% block title %}Client wallets - {{ brand.company_name }}{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Client wallets</h1><p class="muted">Money you owe clients that is still in their CRM wallet. It reaches MT5 only when the client moves it.</p></div></div>
 <div class="kpi-row"><div class="kpi warn"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ total|floatformat:2|intcomma }}</div><div class="lbl">USD held in all wallets</div></div></div></div>

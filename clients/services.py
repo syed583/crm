@@ -438,7 +438,7 @@ def reconcile_all(limit: int = 300) -> dict:
     return out
 
 
-def attach_existing_login(client: Client, info: UserInfo, *, actor, request=None) -> TradingAccount:
+def attach_existing_login(client: Client, info: UserInfo, *, actor, request=None, backend: str | None = None) -> TradingAccount:
     """Record an account that already exists on MT5 (created in the Manager terminal) under a CRM client. No MT5 write."""
     from mt5.models import MT5Group
 
@@ -449,8 +449,9 @@ def attach_existing_login(client: Client, info: UserInfo, *, actor, request=None
         raise AccountRuleError(f"Group {info.group} is not in the CRM yet. Run a live sync first.")
     mapping = getattr(group, "mapping", None)
     kind = TradingAccount.Kind.DEMO if (mapping and mapping.kind == "demo") else TradingAccount.Kind.LIVE
-    with get_manager_service() as svc:
-        backend = svc.backend
+    if backend is None:
+        with get_manager_service() as svc:
+            backend = svc.backend
     account = TradingAccount.objects.create(
         client=client, login=info.login, group=group, product=mapping.product if mapping else None, kind=kind,
         leverage=info.leverage or 100, currency=group.currency or "USD", created_by=actor, backend=backend,

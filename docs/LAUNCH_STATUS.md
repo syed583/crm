@@ -48,3 +48,9 @@ Checked against the real MT5 server (read only) and the real database. No data w
 4. Open a live account. Check it appears in MT5 with the right group.
 5. Deposit a small amount, approve, check the MT5 balance. Withdraw it back.
 6. Create an IB plan, approve a test partner, register a client through their link, trade a small lot, check the commission and pay it out.
+
+
+## Local import run (9 Dec 2026)
+Done on a **copy** of the database in `local-import/` (not tracked by git), from a saved read of the MT5 server. The real `db.sqlite3`, the MT5 server and email were not changed.
+- 47 clients created, 58 MT5 accounts linked, 0 invitations sent. 299 accounts left out: 284 no email, 10 group not mapped, 4 already linked, 1 non-client account. The full list with a reason for each is in `local-import/skipped-accounts.csv`.
+- Switching the database later is done in `.env` only: `CRM_DB_ENGINE=postgres` with `CRM_DB_NAME`, `CRM_DB_USER`, `CRM_DB_PASSWORD`, `CRM_DB_HOST`, `CRM_DB_PORT`, or `CRM_DB_PATH` for another SQLite file. Not yet tried against a real PostgreSQL server.

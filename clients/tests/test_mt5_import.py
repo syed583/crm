@@ -148,3 +148,41 @@ class Mt5ImportTests(TestCase):
             self.assertTrue(gate.check_token(user, token))
         with mock.patch.object(imp.InviteTokenGenerator, "_now", return_value=imp.invite_token_generator._now() + __import__("datetime").timedelta(days=15)):
             self.assertFalse(gate.check_token(user, token))
+
+
+@override_settings(CRM_MT5_FAKE="1", MAILERS=LOCMEM)
+class SavedReadTests(Mt5ImportTests):
+    """The same import, from a saved read of the server: it must not connect to MT5 at all."""
+
+    def test_a_saved_read_gives_the_same_plan_without_connecting_and_lists_each_skipped_account(self):
+        import os
+        import tempfile
+        live_plan = imp.build_plan()
+        path = os.path.join(tempfile.mkdtemp(), "read.json")
+        imp.save_read(imp.read_server(), path)
+        saved = imp.load_read(path)
+        with mock.patch("clients.mt5_import.get_manager_service", side_effect=AssertionError("must not connect")):
+            plan = imp.build_plan(saved)
+            done = imp.apply_plan(self.owner, read=saved)
+        self.assertEqual((plan.to_create, plan.to_attach, plan.accounts, dict(plan.skipped)), (live_plan.to_create, live_plan.to_attach, live_plan.accounts, dict(live_plan.skipped)))
+        self.assertEqual((done["created"], done["matched"], done["attached"], done["errors"]), (1, 1, 3, []))
+        self.assertEqual(sorted(a[0] for a in plan.skipped_accounts), [800004, 800005, 800006, 800007, 800008, 800009])
+        self.assertTrue(all(len(a) == 3 and a[2] for a in plan.skipped_accounts))
+        self.assertEqual(TradingAccount.objects.get(login=800001).backend, "fake")
+
+
+class DatabaseChoiceTests(TestCase):
+    def engine(self, **env):
+        import os
+        import subprocess
+        import sys
+        from django.conf import settings
+        base = {k: v for k, v in os.environ.items() if not k.startswith("CRM_DB_")}
+        out = subprocess.run([sys.executable, "-c", "import crm.settings as s; d=s.DATABASES['default']; print(d['ENGINE'], d['NAME'])"],
+                             cwd=settings.BASE_DIR, env={**base, "CRM_DEBUG": "1", **env}, capture_output=True, text=True, timeout=60)
+        return out.stdout.strip()
+
+    def test_the_database_is_chosen_in_the_environment(self):
+        self.assertTrue(self.engine().startswith("django.db.backends.sqlite3"))
+        self.assertTrue(self.engine(CRM_DB_PATH="other.db").endswith("other.db"))
+        self.assertEqual(self.engine(CRM_DB_ENGINE="postgres", CRM_DB_NAME="stg"), "django.db.backends.postgresql stg")

@@ -6,3 +6,4 @@ python-dotenv>=1.0       # optional: loads a local .env file
 # CRM web app
 django>=5.2
 cryptography>=42          # encrypts bank and wallet details
+psycopg[binary]>=3.2      # only needed when CRM_DB_ENGINE=postgres

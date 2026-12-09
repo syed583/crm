@@ -32,3 +32,4 @@ testsite/data/
 
 # a copy of the liquidity-provider data taken out of the CRM
 backups/
+local-import/

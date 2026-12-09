@@ -7,6 +7,7 @@ real MT5 login to its client. The invitation email (a link to choose a password)
 from __future__ import annotations
 
 import dataclasses
+import json
 import re
 from collections import Counter
 
@@ -23,7 +24,7 @@ from django.utils.encoding import force_bytes
 from django.utils.http import base36_to_int, urlsafe_base64_encode
 
 from core.models import Setting
-from mt5.manager_service import ManagerServiceError, get_manager_service
+from mt5.manager_service import AccountState, ManagerServiceError, UserInfo, get_manager_service
 from mt5.models import GroupMapping
 
 from .models import Client, TradingAccount, log
@@ -96,6 +97,7 @@ class ImportPlan:
     total: int = 0
     rows: list = dataclasses.field(default_factory=list)
     skipped: Counter = dataclasses.field(default_factory=Counter)
+    skipped_accounts: list = dataclasses.field(default_factory=list)      # (login, group, reason)
 
     @property
     def to_create(self) -> int:
@@ -114,27 +116,59 @@ class ImportPlan:
         return [(SKIP_REASONS[k], n) for k, n in self.skipped.most_common()]
 
 
-def build_plan() -> ImportPlan:
-    """Read the MT5 users and decide, per email, what the import would do. Nothing is written anywhere."""
+@dataclasses.dataclass
+class ServerRead:
+    """What the MT5 server holds for every login, read once. It can be saved to a file and used later without a connection."""
+    users: list
+    states: dict
+    backend: str = "live"
+
+
+def read_server() -> ServerRead:
+    """One read-only pass over the MT5 server."""
     with get_manager_service() as svc:
         users = svc.users_in_group("*")
+        states = svc.account_states([u.login for u in users])
+        return ServerRead(users=users, states=states, backend=svc.backend)
+
+
+def save_read(read: ServerRead, path) -> None:
+    data = {"backend": read.backend, "users": [dataclasses.asdict(u) for u in read.users],
+            "states": {str(k): dataclasses.asdict(v) for k, v in read.states.items()}}
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(data, fh)
+
+
+def load_read(path) -> ServerRead:
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    return ServerRead(users=[UserInfo(**u) for u in data["users"]], states={int(k): AccountState(**v) for k, v in data["states"].items()}, backend=data["backend"])
+
+
+def build_plan(read: ServerRead | None = None) -> ImportPlan:
+    """Decide, per email, what the import would do, from a read of the MT5 server (made now, or a saved one). Nothing is written anywhere."""
+    users = (read or read_server()).users
     kinds = {m.group.name: m.kind for m in GroupMapping.objects.select_related("group")}
     linked = set(TradingAccount.objects.values_list("login", flat=True))
     plan = ImportPlan(total=len(users))
     by_email: dict[str, ImportRow] = {}
+    def skip(u, why):
+        plan.skipped[why] += 1
+        plan.skipped_accounts.append((u.login, u.group, SKIP_REASONS[why]))
+
     for u in users:
         email = (u.email or "").strip().lower()
         kind = kinds.get(u.group)
         if u.login in linked:
-            plan.skipped["linked"] += 1
+            skip(u, "linked")
         elif kind is None or kind in ("", "unassigned"):
-            plan.skipped["unmapped"] += 1
+            skip(u, "unmapped")
         elif kind != "live":
-            plan.skipped["not_real"] += 1
+            skip(u, "not_real")
         elif not email:
-            plan.skipped["no_email"] += 1
+            skip(u, "no_email")
         elif not EMAIL_RE.match(email) or len(email) > 150:
-            plan.skipped["bad_email"] += 1
+            skip(u, "bad_email")
         else:
             row = by_email.get(email)
             if row is None:
@@ -145,7 +179,8 @@ def build_plan() -> ImportPlan:
         if existing is not None:
             client = getattr(existing, "client", None) if not existing.is_staff else None
             if client is None:
-                plan.skipped["staff" if existing.is_staff else "other_user"] += len(row.logins)
+                for u in row.logins:
+                    skip(u, "staff" if existing.is_staff else "other_user")
                 continue
             row.client = client
         plan.rows.append(row)
@@ -157,11 +192,11 @@ def _names(full: str) -> tuple[str, str]:
     return (parts[0][:150] if parts else ""), " ".join(parts[1:])[:150]
 
 
-def apply_plan(actor, request=None) -> dict:
-    """Create the clients and attach the logins. The plan is read again now, so it is never stale."""
-    plan = build_plan()
-    with get_manager_service() as svc:
-        states = svc.account_states([u.login for r in plan.rows for u in r.logins])
+def apply_plan(actor, request=None, read: ServerRead | None = None) -> dict:
+    """Create the clients and attach the logins. Without a saved read, the server is read again now, so the plan is never stale."""
+    read = read or read_server()
+    plan = build_plan(read)
+    states = read.states
     done = {"created": 0, "matched": 0, "attached": 0, "errors": []}
     for row in plan.rows:
         try:
@@ -180,7 +215,7 @@ def apply_plan(actor, request=None) -> dict:
                     st = states.get(info.login)
                     if st is not None:
                         info = dataclasses.replace(info, balance=st.balance, equity=st.equity, credit=st.credit)
-                    attach_existing_login(client, info, actor=actor, request=request)
+                    attach_existing_login(client, info, actor=actor, request=request, backend=read.backend)
                     done["attached"] += 1
         except (AccountRuleError, ManagerServiceError) as exc:
             if len(done["errors"]) < MAX_ERRORS_SHOWN:

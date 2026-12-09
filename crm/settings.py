@@ -91,14 +91,28 @@ WSGI_APPLICATION = 'crm.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
-        # the automatic work writes while pages are being used: let readers carry on, and make a writer wait its turn
-        'OPTIONS': {'timeout': 30, 'transaction_mode': 'IMMEDIATE', 'init_command': 'PRAGMA journal_mode=WAL;'},
+# Choose the database in .env, with no code change:
+#   nothing set                 -> the local SQLite file db.sqlite3
+#   CRM_DB_PATH=/some/file.db   -> another SQLite file
+#   CRM_DB_ENGINE=postgres      -> PostgreSQL, with CRM_DB_NAME, CRM_DB_USER, CRM_DB_PASSWORD, CRM_DB_HOST, CRM_DB_PORT
+if os.environ.get('CRM_DB_ENGINE', 'sqlite').lower() in ('postgres', 'postgresql'):
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': os.environ.get('CRM_DB_NAME', 'crm'), 'USER': os.environ.get('CRM_DB_USER', ''), 'PASSWORD': os.environ.get('CRM_DB_PASSWORD', ''),
+            'HOST': os.environ.get('CRM_DB_HOST', 'localhost'), 'PORT': os.environ.get('CRM_DB_PORT', '5432'),
+            'CONN_MAX_AGE': 60, 'OPTIONS': {'sslmode': os.environ.get('CRM_DB_SSLMODE', 'prefer')},
+        }
     }
-}
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': os.environ.get('CRM_DB_PATH') or BASE_DIR / 'db.sqlite3',
+            # the automatic work writes while pages are being used: let readers carry on, and make a writer wait its turn
+            'OPTIONS': {'timeout': 30, 'transaction_mode': 'IMMEDIATE', 'init_command': 'PRAGMA journal_mode=WAL;'},
+        }
+    }
 
 
 # Password validation

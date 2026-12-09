@@ -70,7 +70,7 @@ def twofactor_verify(request):
             lockout.clear(who, kinds=("otp",))
             request.session["otp_verified"] = True
             return redirect(request.session.pop("otp_next", None) or "post_login")
-    return render(request, "core/twofactor_verify.html", {"partner_area": request.session.get("otp_next", "").startswith("/partner/")})
+    return render(request, "core/twofactor_verify.html")
 
 
 @role_required(ROLE_OWNER)

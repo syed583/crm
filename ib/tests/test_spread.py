@@ -100,3 +100,29 @@ class IBSpreadTests(TestCase):
         self.assertEqual(account.group, self.mapping.group)
         self.client.force_login(other.user)
         self.assertNotEqual(self.client.get(reverse("ib_spreads")).status_code, 200)         # clients cannot manage spreads
+
+    def test_a_sub_ib_picks_a_spread_and_gets_its_share_while_the_upline_still_earns_the_lot_difference(self):
+        self._add_option()
+        option = IBSpreadOption.objects.get()
+        u = get_user_model().objects.create_user("sub", password="p" * 12, first_name="Sub", email="sub@x.io")
+        sub_client = Client.objects.create(user=u, country="AE", kyc_status="approved")
+        sub_acc, _ = open_account(sub_client, self.mapping, self.lev, "live", actor=self.staff)
+        sub = IBProfile.objects.create(client=sub_client, code="SUB1", status="active", parent=self.ib,
+                                       plan=IBPlan.objects.create(name="Sub plan", per_lot=Decimal("1.5"), owner_ib=None), payout_account=sub_acc)
+        self.client.force_login(sub_client.user)
+        self.assertContains(self.client.post(reverse("partner_home"), {"action": "spread", "spread": option.pk}, follow=True), "Spread saved")
+        self.assertContains(self.client.get(reverse("partner_home")), "Your spread")                 # inside the client portal
+        trader_user = get_user_model().objects.create_user("tom", password="p" * 12, first_name="Tom", email="tom@x.io")
+        tom = Client.objects.create(user=trader_user, country="AE", kyc_status="approved")
+        from ib.services import assign_client
+        assign_client(tom, sub, actor=self.staff)
+        tom = Client.objects.get(pk=tom.pk)                                                           # as the next page load would see it
+        acc, _ = open_account(tom, self.mapping, self.lev, "live", actor=self.staff)
+        self.assertEqual(acc.group, option.group)                                                      # opened in the sub-IB's spread group
+        _FAKE_ACCOUNTS[acc.login]["deals"].append(DealInfo(ticket=8100, time=int(time.time()), action=0, entry=1, symbol="EURUSD",
+                                                          volume_lots=2.0, price=1, profit=0, swap=0, commission=0, comment=""))
+        run_commissions(days=2, payout=False, actor=self.staff)
+        mine = {c.kind: c.amount for c in IBCommission.objects.filter(ib=sub, source_client=tom)}
+        self.assertEqual(mine, {"spread": Decimal("14.00"), "lot": Decimal("3.00")})                  # 2 lots x 7 spread, 2 x 1.5 own rate
+        above = {c.kind: c.amount for c in IBCommission.objects.filter(ib=self.ib, source_client=tom)}
+        self.assertEqual(above, {"override": Decimal("1.00")})                                         # 2 x (2.0 - 1.5) difference

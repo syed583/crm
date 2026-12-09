@@ -1,18 +1,14 @@
-from functools import wraps
-
 from django import forms
 from django.contrib import messages
 from django.contrib.auth import login
-from django.contrib.auth.views import LoginView, PasswordChangeView, redirect_to_login
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse, reverse_lazy
+from django.urls import reverse
 from django.utils import timezone
 
 from clients.decorators import client_required
 from clients.forms import RegisterForm
 from clients.models import TradingAccount, log
 from clients.services import AccountRuleError
-from core.auth_forms import LoginForm
 from core.decorators import money_role_required, role_required
 from core.lockout import too_many_signups
 from core.parsing import safe_int
@@ -32,55 +28,21 @@ RateFormSet = forms.modelformset_factory(IBPlanRate, fields=["plan", "symbol_mas
                                          widgets={"symbol_mask": forms.TextInput(attrs={"size": 10})})
 
 
-def partner_required(view):
-    """Like client_required, but a visitor who is not logged in is sent to the partner login."""
-    inner = client_required(view)
-
-    @wraps(view)
-    def outer(request, *args, **kwargs):
-        if not request.user.is_authenticated:
-            return redirect_to_login(request.get_full_path(), reverse("partner_login"))
-        return inner(request, *args, **kwargs)
-    return outer
-
-
-class PartnerLogin(LoginView):
-    template_name = "ib/login.html"
-    authentication_form = LoginForm
-    redirect_authenticated_user = True
-    next_page = "partner_home"
-    extra_context = {"partner_area": True}
-
-
-class PartnerPassword(PasswordChangeView):
-    template_name = "registration/password_change.html"
-    success_url = reverse_lazy("partner_home")
-    extra_context = {"partner_area": True}
-
-
 def partner_join(request):
-    """Sign up as a partner. The application with proof follows on the partner page."""
-    if request.user.is_authenticated:
-        return redirect("partner_home")
-    ref = (request.GET.get("ref") or request.POST.get("ref") or "").strip().upper()
-    form = RegisterForm(request.POST or None)
-    if request.method == "POST" and too_many_signups(request):
-        messages.error(request, "Too many tries from your connection. Please wait 15 minutes.")
-        return redirect("partner_join")
-    if request.method == "POST" and form.is_valid():
-        user = form.save()
-        user.client.terms_accepted_at = timezone.now()
-        user.client.save(update_fields=["terms_accepted_at"])
-        log("client_registered", actor=user, client=user.client, request=request, detail="signed up as a partner; terms accepted")
-        if ref:
-            attribute_referral(user.client, ref)   # a sub-partner of the partner whose link it was
-        login(request, user, backend="core.backends.EmailOrUsernameBackend")
-        messages.success(request, "Welcome. Send your application below.")
-        return redirect("partner_home")
-    return render(request, "ib/join.html", {"form": form, "ref": ref, "partner_area": True})
+    """The old separate sign-up address: partners now sign up like any client."""
+    ref = (request.GET.get("ref") or "").strip().upper()
+    return redirect(reverse("register") + (f"?ref={ref}" if ref else ""))
 
 
-@partner_required
+def partner_login(request):
+    return redirect(reverse("login") + ("?next=" + request.GET["next"] if request.GET.get("next", "").startswith("/") else ""))
+
+
+def partner_password(request):
+    return redirect("password_change")
+
+
+@client_required
 def partner(request):
     client = request.client
     ib = getattr(client, "ib", None)
@@ -151,7 +113,7 @@ def partner(request):
         ib.save(update_fields=["payout_account"])
         messages.success(request, f"Commissions will be paid into {acc.login}.")
         return redirect("partner_home")
-    ctx = {"client": client, "ib": ib, "partner_area": True}
+    ctx = {"client": client, "ib": ib}
     if ib:
         ctx.update({
             "link": request.build_absolute_uri(f"/register/?ref={ib.code}"),
@@ -189,7 +151,7 @@ def _network(ib):
 def partner_invite(request, token):
     """The link a parent IB sends: a new sub-IB signs up (or logs in) and is placed under them, waiting for our approval."""
     inv = invitation_for(token)
-    ctx = {"inv": inv, "partner_area": True, "token": token, "problem": "" if inv and inv.usable else "This invitation is no longer valid."}
+    ctx = {"inv": inv, "token": token, "problem": "" if inv and inv.usable else "This invitation is no longer valid."}
     if ctx["problem"]:
         return render(request, "ib/invite.html", ctx)
     if request.user.is_authenticated:

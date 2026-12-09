@@ -4,15 +4,31 @@
     {
       "name": "crm",
       "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["manage.py", "runserver", "127.0.0.1:8765", "--noreload"],
+      "runtimeArgs": [
+        "manage.py",
+        "runserver",
+        "127.0.0.1:8765",
+        "--noreload"
+      ],
       "port": 8765
     },
     {
       "name": "testsite",
       "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["testsite/serve.py"],
+      "runtimeArgs": [
+        "testsite/serve.py"
+      ],
       "port": 8767,
       "url": "http://localhost:8767"
+    },
+    {
+      "name": "ib-demo",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "C:/Users/initi/AppData/Local/Temp/claude/2d829e7972ed76c2/c6493327-d6ee-4257-a3fd-afeda1e16217/scratchpad/ib_demo_server.py"
+      ],
+      "port": 8768,
+      "url": "http://localhost:8768"
     }
   ]
 }

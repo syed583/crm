@@ -5,9 +5,9 @@ from . import views
 urlpatterns = [
     # the partner area: its own links, separate from the client area
     path("partner/", views.partner, name="partner_home"),
-    path("partner/login/", views.PartnerLogin.as_view(), name="partner_login"),
+    path("partner/login/", views.partner_login, name="partner_login"),
     path("partner/join/", views.partner_join, name="partner_join"),
-    path("partner/password/", views.PartnerPassword.as_view(), name="partner_password"),
+    path("partner/password/", views.partner_password, name="partner_password"),
     path("ib/", views.ib_list, name="staff_ibs"),
     path("partner/invite/<str:token>/", views.partner_invite, name="partner_invite"),
     path("ib/tree/", views.ib_tree, name="staff_ib_tree"),

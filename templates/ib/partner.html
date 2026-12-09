@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Partner area{% endblock %}
+{% block title %}Partner (IB){% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Partner (IB) programme</h1><p class="muted">Refer traders with your personal link and earn on their trading and deposits.</p></div>
 {% if ib and ib.status == 'active' %}<div><form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="request_payout"><button class="btn primary" {% if pending <= 0 or ib.payout_requested_at %}disabled{% endif %}>{% if ib.payout_requested_at %}Payout requested{% else %}Request payout{% endif %}</button></form></div>{% endif %}</div>

@@ -11,18 +11,28 @@ from django.utils import timezone
 from clients.models import Client, TradingAccount, Transaction
 
 
+def plan_rate(plan, symbol: str) -> Decimal:
+    """USD per standard lot a plan pays for a symbol: an exact symbol beats a mask, which beats a family, which beats the base."""
+    if plan is None:
+        return Decimal("0")
+    for r in sorted(plan.rates.all(), key=lambda r: (r.symbol_mask.startswith("@"), "*" in r.symbol_mask)):
+        if r.matches(symbol):
+            return r.per_lot
+    return plan.per_lot
+
+
 class IBPlan(models.Model):
     name = models.CharField(max_length=60, unique=True)
     per_lot = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"), help_text="USD per closed standard lot traded by referred clients")
     deposit_percent = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal("0"), help_text="% of each completed deposit by referred clients")
     description = models.CharField(max_length=300, blank=True, help_text="Shown to partners on their Partner page")
-    level2_percent = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0"), help_text="% of a sub-IB's commissions paid to the IB who referred that sub-IB (level 2)")
-    level3_percent = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0"), help_text="% paid one level further up (level 3)")
     cpa_amount = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"), help_text="One-off USD per referred client once their deposits reach the CPA minimum; 0 = off")
     cpa_min_deposit = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0"), help_text="Total completed deposits a referred client needs before the CPA is paid")
     min_payout = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"), help_text="Automatic payout waits until pending commission reaches this amount")
     auto_payout = models.BooleanField(default=True, help_text="Pay commissions into the IB's MT5 account automatically when the commission job runs")
     active = models.BooleanField(default=True)
+    owner_ib = models.ForeignKey("IBProfile", null=True, blank=True, on_delete=models.CASCADE, related_name="own_plans",
+                                 help_text="Set for the rates a parent IB gave one sub-IB; empty for plans the Owner sets")
 
     def __str__(self) -> str:
         return f"{self.name} ({self.per_lot}/lot, {self.deposit_percent}% deposits)"
@@ -87,6 +97,9 @@ class IBProfile(models.Model):
 
     client = models.OneToOneField(Client, on_delete=models.CASCADE, related_name="ib")
     code = models.CharField(max_length=16, unique=True)
+    parent = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="children",
+                               help_text="The IB above this one; empty for a top IB")
+    can_invite = models.BooleanField(default=False, help_text="May invite sub-IBs and give them rates")
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
     plan = models.ForeignKey(IBPlan, null=True, blank=True, on_delete=models.SET_NULL)
     payout_account = models.ForeignKey(TradingAccount, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
@@ -116,20 +129,46 @@ class IBProfile(models.Model):
             if not IBProfile.objects.filter(code=code).exists():
                 return code
 
-    @property
-    def parent(self):
-        """The IB who referred this IB's client (for level-2 and level-3 shares)."""
-        p = self.client.referred_by
-        return p if p is not None and p.status == IBProfile.Status.ACTIVE and p.pk != self.pk else None
-
     def rate_for(self, symbol: str) -> Decimal:
-        if self.plan is None:
-            return Decimal("0")
-        # an exact symbol beats a mask, which beats a family
-        for r in sorted(self.plan.rates.all(), key=lambda r: (r.symbol_mask.startswith("@"), "*" in r.symbol_mask)):
-            if r.matches(symbol):
-                return r.per_lot
-        return self.plan.per_lot
+        return plan_rate(self.plan, symbol)
+
+    @property
+    def depth(self) -> int:
+        """1 for a top IB, 2 for a sub-IB under it, and so on."""
+        n, node, seen = 1, self, {self.pk}
+        while node.parent_id and node.parent_id not in seen:
+            seen.add(node.parent_id)
+            node = node.parent
+            n += 1
+        return n
+
+    def chain_up(self) -> list["IBProfile"]:
+        """This IB, then the IB above it, up to the top."""
+        out, node, seen = [], self, set()
+        while node is not None and node.pk not in seen:
+            out.append(node)
+            seen.add(node.pk)
+            node = node.parent
+        return out
+
+    def descendants(self) -> list["IBProfile"]:
+        out, todo = [], list(self.children.all())
+        while todo:
+            node = todo.pop(0)
+            out.append(node)
+            todo += list(node.children.all())
+        return out
+
+    def available_qs(self):
+        """Earnings that have passed the hold period (reversals count at once, so a correction is never held back)."""
+        from core.models import Setting
+        from core.parsing import safe_int
+        hold = timezone.now() - timezone.timedelta(days=safe_int(Setting.get("ib_hold_days"), 0, 0))
+        return self.commissions.filter(status=IBCommission.Status.PENDING).filter(
+            models.Q(earned_at__lte=hold) | models.Q(kind=IBCommission.Kind.REVERSAL))
+
+    def available_total(self) -> Decimal:
+        return self.available_qs().aggregate(s=models.Sum("amount"))["s"] or Decimal("0")
 
     @property
     def referred_clients(self):
@@ -147,7 +186,8 @@ class IBCommission(models.Model):
         LOT = "lot", "Per lot"
         DEPOSIT = "deposit", "Deposit share"
         CPA = "cpa", "CPA (funded client)"
-        OVERRIDE = "override", "Sub-IB share"
+        OVERRIDE = "override", "Sub-IB difference"
+        REVERSAL = "reversal", "Reversal"
         SPREAD = "spread", "Spread share"
 
     class Status(models.TextChoices):
@@ -163,7 +203,9 @@ class IBCommission(models.Model):
     lots = models.DecimalField(max_digits=12, decimal_places=4, default=Decimal("0"))
     base_amount = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal("0"), help_text="Deposit amount for deposit-share commissions")
     amount = models.DecimalField(max_digits=14, decimal_places=2)
-    level = models.PositiveSmallIntegerField(default=1, help_text="1 = the client's own IB; 2 and 3 = shares paid to the IBs above")
+    level = models.PositiveSmallIntegerField(default=1, help_text="1 = the client's own IB; 2 and up = the IBs above it, who earn the difference")
+    reversal_of = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="reversals")
+    reason = models.CharField(max_length=200, blank=True)
     symbol = models.CharField(max_length=32, blank=True)
     source_commission = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="overrides")
     status = models.CharField(max_length=8, choices=Status.choices, default=Status.PENDING)
@@ -175,6 +217,60 @@ class IBCommission(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_kind_display()} {self.amount} for {self.ib.code}"
+
+
+class IBAssignment(models.Model):
+    """Which IB a client belongs to, and from when. A move never rewrites the past: old trades keep their old IB."""
+
+    client = models.ForeignKey(Client, on_delete=models.CASCADE, related_name="ib_assignments")
+    ib = models.ForeignKey(IBProfile, on_delete=models.PROTECT, related_name="assignments")
+    effective_from = models.DateTimeField(default=timezone.now)
+    effective_to = models.DateTimeField(null=True, blank=True)
+    source = models.CharField(max_length=12, default="referral", help_text="referral, staff or invite")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["client", "effective_from"]
+
+
+class IBParentLink(models.Model):
+    """Who an IB's parent was, and from when, so a move of a whole branch keeps the earlier trades on the old path."""
+
+    ib = models.ForeignKey(IBProfile, on_delete=models.CASCADE, related_name="parent_links")
+    parent = models.ForeignKey(IBProfile, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    effective_from = models.DateTimeField(default=timezone.now)
+    effective_to = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["ib", "effective_from"]
+
+
+class IBInvitation(models.Model):
+    """A parent IB's invitation for a new sub-IB, with the rates they are offered."""
+
+    class Status(models.TextChoices):
+        OPEN = "open", "Waiting"
+        ACCEPTED = "accepted", "Accepted"
+        CANCELLED = "cancelled", "Cancelled"
+
+    parent = models.ForeignKey(IBProfile, on_delete=models.CASCADE, related_name="invitations")
+    name = models.CharField(max_length=120)
+    email = models.EmailField(blank=True)
+    country = models.CharField(max_length=60, blank=True)
+    rates = models.JSONField(default=dict, help_text='{"base": "5", "@gold": "8"}: USD per lot offered')
+    token_hash = models.CharField(max_length=64, unique=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.OPEN)
+    expires_at = models.DateTimeField()
+    accepted_by = models.OneToOneField(IBProfile, null=True, blank=True, on_delete=models.SET_NULL, related_name="invitation")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    @property
+    def usable(self) -> bool:
+        return self.status == self.Status.OPEN and self.expires_at > timezone.now()
 
 
 class IBPayout(models.Model):

@@ -26,7 +26,7 @@
 <div class="kpi-row">
   <div class="kpi {% if ib.status == 'active' %}ok{% else %}warn{% endif %}"><div class="kico"><i class="ic ic-check"></i></div><div><div class="num">{{ ib.get_status_display }}</div><div class="lbl">Status</div></div></div>
   <div class="kpi"><div class="kico"><i class="ic ic-users"></i></div><div><div class="num">{{ referrals|length }}</div><div class="lbl">Referred clients</div></div></div>
-  <div class="kpi"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ pending|floatformat:2 }}</div><div class="lbl">Pending commission (USD)</div></div></div>
+  <div class="kpi"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ available|floatformat:2 }}</div><div class="lbl">Available to pay out (USD){% if pending != available %}, {{ pending|floatformat:2 }} earned{% endif %}</div></div></div>
   <div class="kpi ok"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ paid|floatformat:2 }}</div><div class="lbl">Paid out (USD)</div></div></div>
 </div>
 <div class="cols">
@@ -34,7 +34,6 @@
     {% if ib.status == 'active' %}<div class="copy-row"><input type="text" id="reflink" value="{{ link }}" readonly><button type="button" class="btn" onclick="navigator.clipboard.writeText(document.getElementById('reflink').value); this.textContent='Copied';">Copy</button></div>
     <p class="muted small">Code <strong>{{ ib.code }}</strong>. Anyone who registers through this link, or enters your code at signup, is attributed to you.</p>
     {% else %}<p class="muted">Your link activates once we approve the application.</p>{% endif %}
-    {% if sub_link and ib.status == 'active' %}<h3>Link for partners you bring</h3><div class="copy-row"><input type="text" value="{{ sub_link }}" readonly aria-label="Link for sub-partners"></div>{% endif %}
     <h3>Payout account</h3>
     <form method="post" class="filters">{% csrf_token %}<input type="hidden" name="action" value="payout_account"><select name="account_id">{% for a in live_accounts %}<option value="{{ a.pk }}" {% if ib.payout_account_id == a.pk %}selected{% endif %}>{{ a.login }}</option>{% endfor %}</select><button>Save</button></form>
     {% if not live_accounts %}<p class="muted small">Earnings go to your CRM wallet unless you choose MT5 on the Wallet page. To be paid into MT5 you need a live account.</p>{% endif %}
@@ -43,9 +42,9 @@
     {% if ib.plan %}{% if ib.plan.description %}<p class="muted">{{ ib.plan.description }}</p>{% endif %}
     <table class="plain terms">
       <tr><th>Per closed lot</th><td><strong>{{ ib.plan.per_lot }} USD</strong>{% if rates %} standard rate; by symbol: {% for r in rates %}<span class="tag">{{ r.label }} {{ r.per_lot }}</span> {% endfor %}{% endif %}</td></tr>
-      {% if ib.plan.deposit_percent > 0 %}<tr><th>Deposit share</th><td><strong>{{ ib.plan.deposit_percent }}%</strong> of every approved deposit by your clients</td></tr>{% endif %}
+      {% if ib.plan.deposit_percent > 0 and not ib.parent %}<tr><th>Deposit share</th><td><strong>{{ ib.plan.deposit_percent }}%</strong> of every approved deposit by your clients</td></tr>{% endif %}
       {% if ib.plan.cpa_amount > 0 %}<tr><th>Per funded client</th><td><strong>{{ ib.plan.cpa_amount }} USD</strong> once a client's deposits reach {{ ib.plan.cpa_min_deposit }} USD</td></tr>{% endif %}
-      {% if ib.plan.level2_percent > 0 %}<tr><th>Sub-partners</th><td><strong>{{ ib.plan.level2_percent }}%</strong> of what partners you referred earn{% if ib.plan.level3_percent > 0 %}, and {{ ib.plan.level3_percent }}% one level further{% endif %}</td></tr>{% endif %}
+      <tr><th>Sub-IBs</th><td>For every sub-IB below you, you earn the <strong>difference</strong> between your rate and theirs on each lot their clients trade.</td></tr>
       <tr><th>Payout</th><td>{% if ib.plan.auto_payout %}Automatic into your payout account{% if ib.plan.min_payout > 0 %} once pending commission reaches {{ ib.plan.min_payout }} USD{% endif %}{% else %}On request, paid by our team{% endif %}</td></tr>
     </table>
     {% else %}<p class="muted">Your plan is set when the application is approved.</p>{% endif %}
@@ -60,7 +59,27 @@
     </div><button class="primary" style="margin-top:10px">Save my spread</button></form>
   <script>document.querySelectorAll('.spread input').forEach(function(r){ r.addEventListener('change', function(){ document.querySelectorAll('.spread').forEach(function(l){ l.classList.toggle('selected', l.contains(r)); }); }); });</script>
   {% else %}<p class="empty">Spread choices are not available yet.</p>{% endif %}</div>{% endif %}
-<div class="card" style="margin-top:12px"><h2>Your network</h2>
+<div class="card" style="margin-top:12px"><h2>Your sub-IBs</h2>
+  {% if new_invite %}<div class="msg"><strong>Invitation for {{ new_invite.name }}.</strong> Send them this link now. It is shown only once and works for 14 days:<div class="copy-row"><input type="text" value="{{ new_invite.link }}" readonly onclick="this.select()"></div></div>{% endif %}
+  {% if ib.parent %}<p class="muted small">You are a sub-IB under <strong>{{ ib.parent.code }}</strong>. Your rates were given by them and cannot be changed by you.</p>{% endif %}
+  {% if children %}<div class="table-wrap"><table class="plain small"><thead><tr><th>IB</th><th>Level</th><th>Status</th><th class="r">Base rate</th><th class="r">Clients</th></tr></thead>
+  {% for c in children %}<tr><td>{{ c.ib.client.user.first_name }} {{ c.ib.client.user.last_name|slice:":1" }}. <span class="muted">{{ c.ib.code }}</span></td><td>{{ c.level }}</td><td>{{ c.ib.get_status_display }}</td><td class="r">{{ c.base }}</td><td class="r">{{ c.clients }}</td></tr>{% endfor %}</table></div>
+  {% else %}<p class="muted">No sub-IBs yet.</p>{% endif %}
+  {% if ib.status == 'active' and ib.can_invite %}
+    {% if can_invite %}<h3>Invite a sub-IB</h3>
+    <p class="muted small">You are on level {{ depth }} of at most {{ max_depth }}. A sub-IB's rate can never be above yours; you keep the difference.</p>
+    <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="invite">
+      <div class="two"><label>Name <input type="text" name="name" required maxlength="120"></label><label>Email <input type="email" name="email"></label></div>
+      <label>Country <input type="text" name="country" maxlength="60"></label>
+      <div class="two"><label>Base rate, USD per lot <input type="text" name="rate_base" required inputmode="decimal" placeholder="e.g. {{ ib.plan.per_lot }}"></label></div>
+      <p class="muted small">Different rate for a family of symbols (leave empty to use the base rate). Your own rate is shown as the limit.</p>
+      <div class="access-grid">{% for key, label, cap in cap_fields %}<label class="small">{{ label }} <input type="text" name="rate_{{ key }}" inputmode="decimal" placeholder="up to {{ cap }}"></label>{% endfor %}</div>
+      <button class="primary">Create invitation</button></form>
+    {% else %}<p class="muted small">You cannot invite further: the tree can be at most {{ max_depth }} levels deep.</p>{% endif %}
+  {% elif ib.status == 'active' %}<p class="muted small">Inviting sub-IBs is switched on by our team. Ask us if you want it.</p>{% endif %}
+  {% if invitations %}<h3>Waiting invitations</h3><table class="plain small">{% for i in invitations %}<tr><td>{{ i.name }}</td><td class="muted">until {{ i.expires_at|date:"j M" }}</td><td><form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="cancel_invite"><input type="hidden" name="invite" value="{{ i.pk }}"><button class="small-btn">Cancel</button></form></td></tr>{% endfor %}</table>{% endif %}
+</div>
+<div class="card" style="margin-top:12px"><h2>Your clients</h2>
   {% if network %}<div class="table-wrap"><table class="grid"><thead><tr><th>Level</th><th>Client</th><th>Country</th><th>KYC</th><th class="r">Live accounts</th><th class="r">Lots</th><th class="r">Earned you (USD)</th><th>Joined</th></tr></thead>
   {% for n in network %}<tr><td><span class="tag {% if n.level == 1 %}ok-tag{% endif %}">Level {{ n.level }}</span>{% if n.via %} <span class="muted small">via {{ n.via }}</span>{% endif %}</td><td>{{ n.client.user.first_name }} {{ n.client.user.last_name|slice:":1" }}.</td><td>{{ n.client.country }}</td><td>{{ n.client.get_kyc_status_display }}</td><td class="r">{{ n.accounts }}</td><td class="r">{{ n.lots|floatformat:2 }}</td><td class="r ok">{{ n.amount|floatformat:2 }}</td><td class="muted">{{ n.client.created_at|date:"j M Y" }}</td></tr>{% endfor %}
   </table></div>{% else %}<div class="empty-state"><div class="e-ico">&#128101;</div><h3>No referred clients yet</h3><p>Share your link. Clients who sign up through it appear here with the lots they trade and what they earn you.</p></div>{% endif %}</div>

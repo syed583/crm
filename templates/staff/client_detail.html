@@ -13,7 +13,7 @@
       {% if client.preferred_channel %}<span>prefers {{ client.get_preferred_channel_display|lower }}</span>{% endif %}
       <span>USD + {{ client.national_currency }}</span><span>owner {{ client.owner|default:"unassigned" }}</span><span>registered {{ client.created_at|date:"j M Y" }}</span>
       {% if lead_obj %}<a href="{% url 'lead_detail' lead_obj.pk %}">pipeline: {{ lead_obj.stage }}</a>{% endif %}
-      {% if client.referred_by %}<a href="{% url 'staff_ib_detail' client.referred_by.pk %}">referred by IB {{ client.referred_by.code }}</a>{% endif %}
+      {% if client.referred_by %}<a href="{% url 'staff_ib_detail' client.referred_by.pk %}">IB: {% for n in ib_chain %}{{ n.code }}{% if not forloop.last %} &larr; {% endif %}{% endfor %}</a>{% endif %}
     </div>
   </div>
   <div class="p-actions">
@@ -21,6 +21,12 @@
     <a class="btn" href="mailto:{{ client.email }}">&#9993; Email</a>
   </div>
 </div>
+<details class="card" style="margin:10px 0"><summary>Introducing broker{% if client.referred_by %}: {{ client.referred_by.code }}{% else %}: none{% endif %}</summary>
+  <form method="post" class="filters" data-confirm="Put this client under that IB? Trades before the date keep their earlier IB.">{% csrf_token %}<input type="hidden" name="action" value="assign_ib">
+    <label class="small">IB <select name="ib" required><option value="">Choose</option>{% for x in active_ibs %}<option value="{{ x.pk }}" {% if client.referred_by_id == x.pk %}selected{% endif %}>{{ x.code }} {{ x.client }}</option>{% endfor %}</select></label>
+    <label class="small">From <input type="datetime-local" name="effective"></label><button class="small-btn">Assign</button></form>
+  <p class="muted small">Only the Owner and Finance can move a client. Empty date = now.</p></details>
+
 
 <div class="kpi-row six">
   <div class="kpi"><div class="kico"><i class="ic ic-users"></i></div><div><div class="num">{{ stats.live }} <small class="muted">/ {{ stats.demo }}</small></div><div class="lbl">Live / demo accounts</div></div></div>

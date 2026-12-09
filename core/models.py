@@ -73,6 +73,8 @@ class Setting(models.Model):
         "webterminal_url": "",
         "copy_settle_days": "7",
         "auto_jobs_minutes": "5",
+        "ib_max_depth": "5",
+        "ib_hold_days": "0",
     }
 
     @classmethod

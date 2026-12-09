@@ -12,7 +12,7 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 
 EXEMPT_NAMES = {"login", "partner_login", "partner_join", "logout", "register", "twofactor_verify", "lead_capture_api", "gateway_notify", "healthz", "legal_page", "password_reset",
-                "password_reset_done", "password_reset_confirm", "password_reset_complete"}
+                "password_reset_done", "password_reset_confirm", "password_reset_complete", "partner_invite"}
 
 
 class TwoFactorMiddleware:

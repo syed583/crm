@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}IB network{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>IB network</h1><p class="muted">Every IB under the IB above it. The tree can be at most {{ max_depth }} levels deep.</p></div>
+  <div><a class="btn" href="{% url 'staff_ibs' %}">All partners</a>{% if is_owner %} <a class="btn" href="{% url 'ib_network' %}">Limits</a>{% endif %}</div></div>
+<div class="card"><table class="plain"><thead><tr><th>IB</th><th>Status</th><th class="r">Base rate</th><th class="r">Clients</th><th class="r">Pending</th></tr></thead>
+{% for r in rows %}<tr><td style="padding-left:{{ r.depth }}0px">{% if r.depth > 1 %}&#8627; {% endif %}<a href="{% url 'staff_ib_detail' r.ib.pk %}">{{ r.ib.code }}</a> {{ r.ib.client }}{% if r.ib.can_invite %} <span class="tag">may invite</span>{% endif %}</td><td><span class="tag {% if r.ib.status == 'active' %}ok-tag{% elif r.ib.status == 'pending' %}warn{% else %}bad{% endif %}">{{ r.ib.get_status_display }}</span></td><td class="r">{{ r.ib.plan.per_lot|default:"-" }}</td><td class="r">{{ r.clients }}</td><td class="r">{{ r.pending|floatformat:2 }}</td></tr>
+{% empty %}<tr><td colspan="5" class="empty-row">No partners yet.</td></tr>{% endfor %}</table></div>
+{% endblock %}

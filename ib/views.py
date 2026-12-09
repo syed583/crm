@@ -19,13 +19,14 @@ from core.parsing import safe_int
 from mt5.instruments import CATEGORIES
 
 from .models import IBCommission, IBPlan, IBPlanRate, IBProfile, IBSpreadOption
-from .services import add_proofs, apply_for_ib, approve_ib, attribute_referral, pay_out, reject_ib, request_payout, run_commissions, set_spread
+from .services import (accept_invitation, assign_client, categories, invitation_for, invite_sub_ib, reverse_commission, set_parent, subtree_over_cap,
+                       max_depth, add_proofs, apply_for_ib, approve_ib, attribute_referral, pay_out, reject_ib, request_payout, run_commissions, set_spread)
 
 PlanFormSet = forms.modelformset_factory(IBPlan, fields=["name", "description", "per_lot", "deposit_percent", "cpa_amount", "cpa_min_deposit",
-                                                          "level2_percent", "level3_percent", "min_payout", "auto_payout", "active"], extra=1, can_delete=True,
+                                                          "min_payout", "auto_payout", "active"], extra=1, can_delete=True,
                                          widgets={"description": forms.TextInput(attrs={"size": 26})},
                                          labels={"per_lot": "USD per lot", "deposit_percent": "Share of deposits %", "cpa_amount": "Per funded client (CPA), USD",
-                                                 "cpa_min_deposit": "CPA minimum deposit", "level2_percent": "Level 2 share %", "level3_percent": "Level 3 share %",
+                                                 "cpa_min_deposit": "CPA minimum deposit",
                                                  "min_payout": "Minimum payout", "auto_payout": "Pay automatically"})
 RateFormSet = forms.modelformset_factory(IBPlanRate, fields=["plan", "symbol_mask", "per_lot"], extra=2, can_delete=True,
                                          widgets={"symbol_mask": forms.TextInput(attrs={"size": 10})})
@@ -123,11 +124,26 @@ def partner(request):
             messages.success(request, "Spread saved. It applies to accounts your clients open from now on.")
         return redirect("partner_home")
     if request.method == "POST" and ib is not None and request.POST.get("action") == "request_payout":
-        if ib.status != "active" or ib.pending_total() <= 0:
-            messages.error(request, "Nothing to pay out yet.")
+        if ib.status != "active" or ib.available_total() <= 0:
+            messages.error(request, "Nothing is available to pay out yet.")
         else:
             request_payout(ib, request=request)
             messages.success(request, "Payout requested. Our team will pay your pending commission into your payout account.")
+        return redirect("partner_home")
+    if request.method == "POST" and ib is not None and request.POST.get("action") == "invite":
+        try:
+            rates = {"base": request.POST.get("rate_base")}
+            rates.update({"@" + key: request.POST.get("rate_" + key) for key, _ in categories()})
+            inv, token = invite_sub_ib(ib, name=request.POST.get("name", ""), email=request.POST.get("email", ""), country=request.POST.get("country", ""),
+                                       rates=rates, created_by=request.user)
+            link = request.build_absolute_uri(reverse("partner_invite", args=[token]))
+            request.session["new_invite"] = {"name": inv.name, "link": link}
+        except AccountRuleError as exc:
+            messages.error(request, str(exc))
+        return redirect("partner_home")
+    if request.method == "POST" and ib is not None and request.POST.get("action") == "cancel_invite":
+        ib.invitations.filter(pk=safe_int(request.POST.get("invite"), 0), status="open").update(status="cancelled")
+        messages.success(request, "Invitation cancelled.")
         return redirect("partner_home")
     if request.method == "POST" and ib is not None and request.POST.get("action") == "payout_account":
         acc = get_object_or_404(TradingAccount, pk=safe_int(request.POST.get("account_id"), 0), client=client, kind="live")
@@ -139,11 +155,15 @@ def partner(request):
     if ib:
         ctx.update({
             "link": request.build_absolute_uri(f"/register/?ref={ib.code}"),
-            "sub_link": request.build_absolute_uri(f"{reverse('partner_join')}?ref={ib.code}") if ib.plan and ib.plan.level2_percent > 0 else "",
+            "new_invite": request.session.pop("new_invite", None), "invitations": ib.invitations.filter(status="open")[:30],
+            "can_invite": ib.status == "active" and ib.can_invite and ib.depth < max_depth(), "depth": ib.depth, "max_depth": max_depth(),
+            "children": [{"ib": d, "level": d.depth - ib.depth, "clients": d.referrals.count(), "base": d.plan.per_lot if d.plan else 0} for d in ib.descendants()],
+            "cap_fields": [(key, label, ib.rate_for({"forex": "EURUSD", "gold": "XAUUSD", "silver": "XAGUSD", "indices": "US30", "energy": "USOIL", "crypto": "BTCUSD", "other": "AAPL"}.get(key, "EURUSD")))
+                           for key, label in categories()],
             "referrals": ib.referrals.select_related("user").order_by("-created_at")[:200],
             "commissions": ib.commissions.select_related("source_client__user")[:100],
             "payouts": ib.payouts.all()[:50],
-            "pending": ib.pending_total(), "paid": ib.paid_total(),
+            "pending": ib.pending_total(), "available": ib.available_total(), "paid": ib.paid_total(),
             "live_accounts": client.accounts.filter(kind="live", status="active"),
             "rates": ib.plan.rates.all() if ib.plan else [],
             "network": _network(ib),
@@ -153,20 +173,56 @@ def partner(request):
 
 
 def _network(ib):
-    """Referred clients by level with their lots and the commission they earned this IB."""
+    """Clients of this IB and of every IB below them, with what each earned this IB. Nothing outside the subtree."""
     from django.db.models import Sum
-    from clients.models import Client
     rows = []
-    level1 = list(ib.referrals.select_related("user").order_by("-created_at"))
-    sub_ibs = IBProfile.objects.filter(client__in=level1, status="active")
-    level2 = list(Client.objects.filter(referred_by__in=sub_ibs).select_related("user", "referred_by"))
     earned = {r["source_client"]: r for r in ib.commissions.values("source_client").annotate(amount=Sum("amount"), lots=Sum("lots"))}
-    for lvl, clients in ((1, level1), (2, level2)):
-        for c in clients:
+    for node in [ib] + ib.descendants():
+        level = node.depth - ib.depth + 1
+        for c in node.referrals.select_related("user").order_by("-created_at"):
             e = earned.get(c.pk, {})
-            rows.append({"level": lvl, "client": c, "via": c.referred_by.code if lvl == 2 and c.referred_by else "", "lots": e.get("lots") or 0,
+            rows.append({"level": level, "client": c, "via": "" if node.pk == ib.pk else node.code, "lots": e.get("lots") or 0,
                          "amount": e.get("amount") or 0, "accounts": c.accounts.filter(kind="live").count()})
     return rows
+
+
+def partner_invite(request, token):
+    """The link a parent IB sends: a new sub-IB signs up (or logs in) and is placed under them, waiting for our approval."""
+    inv = invitation_for(token)
+    ctx = {"inv": inv, "partner_area": True, "token": token, "problem": "" if inv and inv.usable else "This invitation is no longer valid."}
+    if ctx["problem"]:
+        return render(request, "ib/invite.html", ctx)
+    if request.user.is_authenticated:
+        client = getattr(request.user, "client", None)
+        if client is None:
+            ctx["problem"] = "Staff accounts cannot become partners."
+        elif request.method == "POST":
+            try:
+                accept_invitation(inv, client)
+                messages.success(request, "Welcome. Our team will approve your partner account.")
+                return redirect("partner_home")
+            except AccountRuleError as exc:
+                ctx["problem"] = str(exc)
+        return render(request, "ib/invite.html", ctx)
+    form = RegisterForm(request.POST or None, initial={"first_name": inv.name.split(" ")[0], "email": inv.email, "country": inv.country})
+    if request.method == "POST" and too_many_signups(request):
+        messages.error(request, "Too many tries from your connection. Please wait 15 minutes.")
+        return redirect("partner_invite", token=token)
+    if request.method == "POST" and form.is_valid():
+        user = form.save()
+        user.client.terms_accepted_at = timezone.now()
+        user.client.save(update_fields=["terms_accepted_at"])
+        log("client_registered", actor=user, client=user.client, request=request, detail="signed up from a sub-IB invitation; terms accepted")
+        try:
+            accept_invitation(inv, user.client)
+        except AccountRuleError as exc:
+            ctx["problem"] = str(exc)
+            return render(request, "ib/invite.html", ctx)
+        login(request, user, backend="core.backends.EmailOrUsernameBackend")
+        messages.success(request, "Welcome. Our team will approve your partner account.")
+        return redirect("partner_home")
+    ctx["form"] = form
+    return render(request, "ib/invite.html", ctx)
 
 
 @money_role_required
@@ -179,8 +235,8 @@ def ib_list(request):
                              + (" Payouts: " + "; ".join(f"{c}: {m}" for c, m in r["payouts"]) if r["payouts"] else "") + (f" Error: {r['error']}" if r["error"] else ""))
         return redirect("staff_ibs")
     ibs = IBProfile.objects.select_related("client__user", "plan", "payout_account").order_by("status", "-created_at")
-    rows = [{"ib": ib, "referrals": ib.referrals.count(), "pending": ib.pending_total(), "paid": ib.paid_total()} for ib in ibs]
-    return render(request, "ib/staff_list.html", {"rows": rows, "plans": IBPlan.objects.filter(active=True)})
+    rows = [{"ib": ib, "referrals": ib.referrals.count(), "pending": ib.pending_total(), "paid": ib.paid_total(), "depth": ib.depth} for ib in ibs]
+    return render(request, "ib/staff_list.html", {"rows": rows, "plans": IBPlan.objects.filter(active=True, owner_ib__isnull=True)})
 
 
 @money_role_required
@@ -201,6 +257,19 @@ def ib_detail(request, pk):
                 ib.status = IBProfile.Status.SUSPENDED
                 ib.save(update_fields=["status"])
                 messages.success(request, "IB suspended.")
+            elif action == "toggle_invite":
+                ib.can_invite = not ib.can_invite
+                ib.save(update_fields=["can_invite"])
+                messages.success(request, "This IB " + ("may now invite sub-IBs." if ib.can_invite else "may no longer invite sub-IBs."))
+            elif action == "set_parent":
+                parent = IBProfile.objects.filter(pk=safe_int(request.POST.get("parent"), 0)).first()
+                when = _when_from(request.POST.get("effective"))
+                set_parent(ib, parent, actor=request.user, effective_from=when, request=request)
+                messages.success(request, "Moved. Trades before that moment keep their old path.")
+            elif action == "reverse":
+                c = get_object_or_404(ib.commissions, pk=safe_int(request.POST.get("commission"), 0))
+                row = reverse_commission(c, reason=request.POST.get("reason", ""), actor=request.user)
+                messages.success(request, "Reversed with a linked negative entry." if row else "That entry cannot be reversed again.")
             elif action == "payout":
                 p = pay_out(ib, actor=request.user, request=request)
                 if p is None:
@@ -213,7 +282,9 @@ def ib_detail(request, pk):
             messages.error(request, str(exc))
         return redirect("staff_ib_detail", pk=pk)
     return render(request, "ib/staff_detail.html", {
-        "ib": ib, "plans": IBPlan.objects.filter(active=True), "accounts": ib.client.accounts.filter(kind="live"),
+        "ib": ib, "plans": IBPlan.objects.filter(active=True, owner_ib__isnull=True), "accounts": ib.client.accounts.filter(kind="live"),
+        "children": ib.children.select_related("client__user", "plan"), "chain": list(reversed(ib.chain_up())), "available": ib.available_total(),
+        "movable_to": [x for x in IBProfile.objects.filter(status="active").select_related("client__user") if x.pk != ib.pk and ib.pk not in {n.pk for n in x.chain_up()}],
         "referrals": ib.referrals.select_related("user"), "commissions": ib.commissions.select_related("source_client__user")[:200],
         "payouts": ib.payouts.all()[:50], "pending": ib.pending_total(), "paid": ib.paid_total(),
     })
@@ -276,17 +347,21 @@ def spreads_settings(request):
 
 @role_required("Owner")
 def plans_settings(request):
-    rates_fs = RateFormSet(request.POST or None, queryset=IBPlanRate.objects.select_related("plan"), prefix="rates")
+    rates_fs = RateFormSet(request.POST or None, queryset=IBPlanRate.objects.filter(plan__owner_ib__isnull=True).select_related("plan"), prefix="rates")
     if request.method == "POST":
-        fs = PlanFormSet(request.POST, queryset=IBPlan.objects.all(), prefix="plans")
+        fs = PlanFormSet(request.POST, queryset=IBPlan.objects.filter(owner_ib__isnull=True), prefix="plans")
         if fs.is_valid() and rates_fs.is_valid():
             fs.save()
             rates_fs.save()
             messages.success(request, "IB plans saved.")
+            for plan in IBPlan.objects.filter(owner_ib__isnull=True):
+                over = subtree_over_cap(plan)
+                if over:
+                    messages.warning(request, f"After this change, some sub-IBs earn more per lot than the IB above them ({', '.join(over)}). Their extra is not paid; lower their rates.")
             return redirect("ib_plans")
         messages.error(request, "Some rows could not be saved. Check the highlighted fields.")
     else:
-        fs = PlanFormSet(queryset=IBPlan.objects.all(), prefix="plans")
+        fs = PlanFormSet(queryset=IBPlan.objects.filter(owner_ib__isnull=True), prefix="plans")
     return render(request, "ib/plans.html", {"formset": fs, "rates": rates_fs, "title": "IB commission plans",
                   "help_text": "Per lot: USD per closed standard lot traded by referred clients (from MT5 deal history). Deposit share: % of each approved deposit. Auto payout pays into the IB's MT5 account when the commission job runs (python manage.py run_ib_commissions, or the Run button on the IB page)."})
 
@@ -309,7 +384,7 @@ def rebates(request):
         if name and not IBPlan.objects.filter(name__iexact=name).exists():
             IBPlan.objects.create(name=name, per_lot=money(request.POST.get("new_rate")) or Decimal("0"))
         bad = 0
-        for plan in IBPlan.objects.all():
+        for plan in IBPlan.objects.filter(owner_ib__isnull=True):
             if f"other_{plan.pk}" not in request.POST:
                 continue
             other = money(request.POST.get(f"other_{plan.pk}") or "0")
@@ -339,3 +414,39 @@ def rebates(request):
                      "symbols": [r for r in plan.rates.all() if not r.symbol_mask.startswith("@")],
                      "partners": IBProfile.objects.filter(plan=plan, status="active").count()})
     return render(request, "ib/rebates.html", {"rows": rows, "families": families})
+
+
+def _when_from(text):
+    """A date and time typed in a form (empty means now)."""
+    from datetime import datetime
+    try:
+        return timezone.make_aware(datetime.strptime((text or "").strip(), "%Y-%m-%dT%H:%M")) if (text or "").strip() else None
+    except ValueError:
+        raise AccountRuleError("Write the date and time as shown.")
+
+
+@money_role_required
+def ib_tree(request):
+    """The whole IB network, top IBs first, each with the IBs below."""
+    rows = []
+
+    def walk(ib, depth):
+        rows.append({"ib": ib, "depth": depth, "pad": range(depth), "clients": ib.referrals.count(), "pending": ib.pending_total()})
+        for child in ib.children.select_related("client__user", "plan").order_by("code"):
+            walk(child, depth + 1)
+
+    for top in IBProfile.objects.filter(parent__isnull=True).select_related("client__user", "plan").order_by("code"):
+        walk(top, 1)
+    return render(request, "ib/tree.html", {"rows": rows, "max_depth": max_depth()})
+
+
+@role_required("Owner")
+def ib_network_settings(request):
+    from core.models import Setting
+    if request.method == "POST":
+        Setting.set("ib_max_depth", str(min(safe_int(request.POST.get("depth"), 5, 1), 10)))
+        Setting.set("ib_hold_days", str(min(safe_int(request.POST.get("hold"), 0, 0), 90)))
+        log("settings_changed", actor=request.user, request=request, detail="IB network limits")
+        messages.success(request, "Saved.")
+        return redirect("ib_network")
+    return render(request, "ib/network_settings.html", {"depth": max_depth(), "hold": Setting.get("ib_hold_days")})

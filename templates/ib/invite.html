@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Partner invitation{% endblock %}
+{% block content %}
+<div class="card" style="max-width:560px;margin:20px auto">
+  <h1>Partner invitation</h1>
+  {% if problem %}<div class="msg error">{{ problem }}</div>
+  {% elif inv %}
+    <p><strong>{{ inv.parent.client.user.first_name }}</strong> ({{ inv.parent.code }}) invites {{ inv.name }} to become a sub-IB.</p>
+    <p class="muted small">You would earn {{ inv.rates.base }} USD per lot{% if inv.rates|length > 1 %}, with different amounts for some symbol families{% endif %}. Our team approves every new partner before it starts.</p>
+    {% if user.is_authenticated %}
+      <form method="post" class="stack">{% csrf_token %}<button class="primary">Accept the invitation</button></form>
+    {% else %}
+      <form method="post" class="stack">{% csrf_token %}
+        {{ form.non_field_errors }}
+        <div class="two"><label>First name {{ form.first_name }}{{ form.first_name.errors }}</label><label>Last name {{ form.last_name }}{{ form.last_name.errors }}</label></div>
+        <label>Email {{ form.email }}{{ form.email.errors }}</label>
+        <div class="two phone"><label>Code {{ form.dial_code }}</label><label>Phone {{ form.phone }}{{ form.phone.errors }}</label></div>
+        <label>Country {{ form.country }}{{ form.country.errors }}</label>
+        <label>Date of birth {{ form.date_of_birth }}{{ form.date_of_birth.errors }}</label>
+        <div class="two"><label>Password {{ form.password1 }}{{ form.password1.errors }}</label><label>Confirm password {{ form.password2 }}{{ form.password2.errors }}</label></div>
+        <label class="check">{{ form.accept_terms }} {{ form.accept_terms.label }}</label>{{ form.accept_terms.errors }}
+        <button class="primary">Create my account and accept</button></form>
+      <p class="muted small">Already have an account? <a href="{% url 'partner_login' %}?next={{ request.path }}">Log in</a>, then open this link again.</p>
+    {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}IB network limits{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>IB network limits</h1></div><div><a class="btn" href="{% url 'staff_ib_tree' %}">See the network</a></div></div>
+<form method="post" class="card stack" style="max-width:520px">{% csrf_token %}
+  <label>Most levels in the tree <input type="text" name="depth" value="{{ depth }}" inputmode="numeric"><span class="helptext">1 to 10. A top IB is level 1.</span></label>
+  <label>Days an earning is held before it can be paid out <input type="text" name="hold" value="{{ hold }}" inputmode="numeric"><span class="helptext">0 = available at once. Corrections apply at once.</span></label>
+  <button class="primary">Save</button>
+</form>
+{% endblock %}

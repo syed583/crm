@@ -2,7 +2,7 @@
 {% block title %}IB commission plans{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>IB commission plans</h1>
-<p class="muted">What a partner earns. Per lot: USD per closed standard lot traded by referred clients (symbol rates below override it). Deposit share: % of each approved deposit. CPA: one-off amount once a referred client's deposits reach the minimum. Level 2 / 3: share of a sub-partner's commissions paid to the partner above. Auto payout pays into the IB's MT5 account when the commission job runs (<code>python manage.py run_ib_commissions</code> or the Run button on IB partners), once pending commission reaches the minimum payout.</p></div>
+<p class="muted">What a partner earns. Per lot: USD per closed standard lot traded by referred clients (symbol rates below override it). A sub-IB's rate can never be above the rate of the IB above; the IB above earns the difference. Deposit share: % of each approved deposit. CPA: one-off amount once a referred client's deposits reach the minimum. Level 2 / 3: share of a sub-partner's commissions paid to the partner above. Auto payout pays into the IB's MT5 account when the commission job runs (<code>python manage.py run_ib_commissions</code> or the Run button on IB partners), once pending commission reaches the minimum payout.</p></div>
 <div><a class="btn" href="{% url 'staff_ibs' %}">IB partners</a><a class="btn" href="{% url 'ib_spreads' %}">Spread options</a></div></div>
 <form method="post">{% csrf_token %}
   {{ formset.management_form }}

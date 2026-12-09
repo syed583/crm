@@ -72,6 +72,17 @@ def _client_stats(client):
     }
 
 
+def _ib_chain(client):
+    """The IBs above this client now, nearest first, for the client's page."""
+    ib = client.referred_by
+    return ib.chain_up() if ib else []
+
+
+def _active_ibs():
+    from ib.models import IBProfile
+    return IBProfile.objects.filter(status="active").select_related("client__user").order_by("code")
+
+
 @staff_required
 def client_detail(request, pk):
     client = get_object_or_404(Client.objects.select_related("user"), pk=pk)
@@ -85,6 +96,20 @@ def client_detail(request, pk):
                  "open_demo": "open_account", "reset_password": "password"}.get(action)
         if needs and not allowed(request.user, needs):
             messages.error(request, refusal(needs))
+            return redirect("staff_client_detail", pk=pk)
+        if action == "assign_ib":
+            from core.models import MONEY_ROLES, has_role
+            from ib.models import IBProfile
+            from ib.services import assign_client
+            from ib.views import _when_from
+            try:
+                if not has_role(request.user, *MONEY_ROLES):
+                    raise AccountRuleError("Only the Owner and Finance can move a client to another IB.")
+                ib = get_object_or_404(IBProfile, pk=safe_int(request.POST.get("ib"), 0))
+                assign_client(client, ib, actor=request.user, effective_from=_when_from(request.POST.get("effective")), source="staff", request=request)
+                messages.success(request, f"Now under IB {ib.code}. Trades before that moment keep their earlier IB.")
+            except AccountRuleError as exc:
+                messages.error(request, str(exc))
             return redirect("staff_client_detail", pk=pk)
         if action == "review_kyc":
             review_form = KYCReviewForm(request.POST, prefix="kyc")
@@ -209,6 +234,7 @@ def client_detail(request, pk):
     soon = _tz.now().date() + _tz.timedelta(days=alert_days)
     return render(request, "staff/client_detail.html", {
         "client": client,
+        "ib_chain": _ib_chain(client), "active_ibs": _active_ibs(),
         "may": permissions_of(request.user),
         "blocked_country": is_blocked(client.country),
         "timeline": timeline(client=client),

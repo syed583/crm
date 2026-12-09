@@ -1,9 +1,12 @@
-"""IB rules: referral attribution, deposit-share and per-lot commissions, payouts into the IB's MT5 account."""
+"""IB rules: the IB tree, rates that may only shrink downwards, differential commissions, reversals, payouts."""
 
 from __future__ import annotations
 
+import hashlib
+import secrets
 import time
-from decimal import Decimal
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
 
 from django.db import models, transaction as db_tx
 from django.utils import timezone
@@ -13,29 +16,10 @@ from clients.services import AccountRuleError, staff_post_transaction
 from mt5.instruments import rebate_lots, standard_sizes
 from mt5.manager_service import ManagerServiceError, get_manager_service
 
-from .models import IBCommission, IBPayout, IBPlan, IBProfile, IBProof, IBSpreadOption
+from .models import (IBAssignment, IBCommission, IBInvitation, IBParentLink, IBPayout, IBPlan, IBPlanRate, IBProfile, IBProof, IBSpreadOption,
+                     plan_rate)
 
 MAX_PROOFS = 8
-
-
-def _overrides(commission: IBCommission) -> list[IBCommission]:
-    """Level-2 and level-3 shares: the IB who referred this IB earns level2_percent of the commission, and so on one level up."""
-    out, child, level = [], commission.ib, 2
-    while level <= 3:
-        parent = child.parent
-        if parent is None or parent.plan is None:
-            break
-        pct = parent.plan.level2_percent if level == 2 else parent.plan.level3_percent
-        ref = f"{commission.reference}:L{level}:{parent.pk}"
-        if pct > 0 and not IBCommission.objects.filter(reference=ref).exists():
-            amount = (commission.amount * pct / Decimal("100")).quantize(Decimal("0.01"))
-            if amount > 0:
-                out.append(IBCommission.objects.create(ib=parent, source_client=commission.source_client, source_account=commission.source_account,
-                                                       kind=IBCommission.Kind.OVERRIDE, reference=ref, lots=commission.lots, base_amount=commission.amount,
-                                                       amount=amount, level=level, symbol=commission.symbol, source_commission=commission,
-                                                       earned_at=commission.earned_at))
-        child, level = parent, level + 1
-    return out
 
 
 def _maybe_cpa(client: Client, ib: IBProfile) -> IBCommission | None:
@@ -52,7 +36,6 @@ def _maybe_cpa(client: Client, ib: IBProfile) -> IBCommission | None:
     if total < plan.cpa_min_deposit:
         return None
     c = IBCommission.objects.create(ib=ib, source_client=client, kind=IBCommission.Kind.CPA, reference=ref, base_amount=total, amount=plan.cpa_amount)
-    _overrides(c)
     return c
 
 
@@ -103,6 +86,10 @@ def apply_for_ib(client: Client, *, website: str = "", notes: str = "", previous
 
 
 def approve_ib(ib: IBProfile, *, plan: IBPlan | None, payout_account: TradingAccount | None, actor, request=None) -> IBProfile:
+    if ib.parent_id and ib.parent.status != IBProfile.Status.ACTIVE:
+        raise AccountRuleError("The IB above this one is not active yet.")
+    if ib.parent_id:
+        plan = None                       # a sub-IB keeps the rates their parent gave
     if payout_account is not None and payout_account.client_id != ib.client_id:
         raise AccountRuleError("The payout account must belong to the IB.")
     ib.status, ib.plan, ib.payout_account = IBProfile.Status.ACTIVE, plan or ib.plan, payout_account or ib.payout_account
@@ -117,15 +104,14 @@ def attribute_referral(client: Client, code: str) -> IBProfile | None:
     ib = IBProfile.objects.filter(code=(code or "").strip().upper(), status=IBProfile.Status.ACTIVE).first()
     if ib is None or ib.client_id == client.pk or client.referred_by_id:
         return None
-    client.referred_by = ib
-    client.save(update_fields=["referred_by"])
+    assign_client(client, ib, actor=None, source="referral", effective_from=client.created_at)
     log("referral_attributed", client=client, detail=f"IB {ib.code}")
     return ib
 
 
 def record_deposit_commission(deposit: Transaction) -> IBCommission | None:
     """A completed deposit by a referred client earns the IB plan's deposit share."""
-    ib = deposit.client.referred_by
+    ib = ib_for_client_at(deposit.client, timezone.now())
     if ib is None or ib.status != IBProfile.Status.ACTIVE or ib.plan is None:
         return None
     if deposit.type != Transaction.Type.DEPOSIT or deposit.status != Transaction.Status.COMPLETED:
@@ -141,7 +127,6 @@ def record_deposit_commission(deposit: Transaction) -> IBCommission | None:
         return None
     c = IBCommission.objects.create(ib=ib, source_client=deposit.client, source_account=deposit.account, kind=IBCommission.Kind.DEPOSIT,
                                     reference=ref, base_amount=deposit.amount, amount=amount)
-    _overrides(c)
     return c
 
 
@@ -158,7 +143,6 @@ def _record_spread(ib: IBProfile, acc: TradingAccount, d, spreads: dict, out: di
     c = IBCommission.objects.create(ib=ib, source_client=acc.client, source_account=acc, kind=IBCommission.Kind.SPREAD, reference=ref,
                                     lots=lots, amount=amount, symbol=d.symbol,
                                     earned_at=timezone.datetime.fromtimestamp(d.time, tz=timezone.timezone.utc) if d.time else timezone.now())
-    _overrides(c)
     out["commissions"] += 1
 
 
@@ -171,47 +155,311 @@ def set_spread(ib: IBProfile, option: IBSpreadOption | None, *, actor, request=N
     return ib
 
 
+def _when(ts: int) -> datetime:
+    return datetime.fromtimestamp(ts, tz=timezone.timezone.utc) if ts else timezone.now()
+
+
+def ib_for_client_at(client: Client, when) -> IBProfile | None:
+    """The IB this client belonged to at that moment."""
+    if not client.ib_assignments.exists():
+        return client.referred_by
+    row = (client.ib_assignments.filter(effective_from__lte=when).filter(models.Q(effective_to__isnull=True) | models.Q(effective_to__gt=when))
+           .select_related("ib__plan").order_by("-effective_from").first())
+    return row.ib if row else None
+
+
+def parent_at(ib: IBProfile, when) -> IBProfile | None:
+    if not ib.parent_links.exists():
+        return ib.parent
+    row = (ib.parent_links.filter(effective_from__lte=when).filter(models.Q(effective_to__isnull=True) | models.Q(effective_to__gt=when))
+           .select_related("parent__plan").order_by("-effective_from").first())
+    return row.parent if row else None
+
+
+def chain_at(ib: IBProfile, when) -> list[IBProfile]:
+    """The IB, then each IB above it as they were at that moment, up to the depth limit."""
+    out, node, seen = [], ib, set()
+    while node is not None and node.pk not in seen and len(out) < max_depth():
+        out.append(node)
+        seen.add(node.pk)
+        node = parent_at(node, when)
+    return out
+
+
+def differential_credits(chain: list[IBProfile], symbol: str, lots: Decimal) -> list[tuple[IBProfile, Decimal, int]]:
+    """Who earns what on `lots` of a symbol, as (IB, USD, level). The IB nearest the client earns their own full rate;
+    each IB above earns the difference between their rate and the rate of the IB below. Rates are first capped from
+    the top down, so the credits can never add up to more than the top IB's rate."""
+    rates = [plan_rate(ib.plan, symbol) for ib in chain]
+    for i in range(len(rates) - 2, -1, -1):
+        rates[i] = min(rates[i], rates[i + 1])
+    out = []
+    for i, ib in enumerate(chain):
+        share = rates[i] - (rates[i - 1] if i else Decimal("0"))
+        amount = (lots * share).quantize(Decimal("0.01"))
+        if amount > 0 and ib.status == IBProfile.Status.ACTIVE:
+            out.append((ib, amount, i + 1))
+    return out
+
+
+def _credit_deal(acc: TradingAccount, d, ib: IBProfile, lots: Decimal, when) -> int:
+    """Record every credit for one closed deal, once. Returns how many were new."""
+    made, first = 0, None
+    for owner, amount, level in differential_credits(chain_at(ib, when), d.symbol, lots):
+        ref = f"deal:{d.ticket}" if level == 1 else f"deal:{d.ticket}:D:{owner.pk}"
+        if IBCommission.objects.filter(reference=ref).exists():
+            continue
+        c = IBCommission.objects.create(ib=owner, source_client=acc.client, source_account=acc, reference=ref, lots=lots, amount=amount, symbol=d.symbol,
+                                        kind=IBCommission.Kind.LOT if level == 1 else IBCommission.Kind.OVERRIDE, level=level, earned_at=when,
+                                        source_commission=first)
+        first = first or c
+        made += 1
+    return made
+
+
 def scan_lot_commissions(days: int = 2) -> dict:
-    """Read closed trades of referred clients' live accounts from MT5 and record per-lot commissions once per deal."""
+    """Read closed trades of IB clients' live accounts from MT5 and record commissions once per deal."""
     out = {"ibs": 0, "accounts": 0, "deals": 0, "commissions": 0, "error": ""}
     now = int(time.time())
     frm = now - days * 86400
-    ibs = IBProfile.objects.filter(status=IBProfile.Status.ACTIVE, plan__isnull=False).select_related("plan").prefetch_related("plan__rates")
+    clients = Client.objects.filter(models.Q(ib_assignments__isnull=False) | models.Q(referred_by__isnull=False)).distinct()
+    out["ibs"] = IBProfile.objects.filter(status=IBProfile.Status.ACTIVE).count()
     spreads = {o.group_id: o for o in IBSpreadOption.objects.filter(usd_per_lot__gt=0)}
     try:
         with get_manager_service() as svc:
-            contracts = svc.contract_sizes() if ibs else {}
+            contracts = svc.contract_sizes() if clients.exists() else {}
             standard = standard_sizes(contracts)
-            for ib in ibs:
-                out["ibs"] += 1
-                accounts = TradingAccount.objects.filter(client__referred_by=ib, kind=TradingAccount.Kind.LIVE, backend=svc.backend)
-                for acc in accounts:
-                    out["accounts"] += 1
-                    for d in svc.deals(acc.login, frm, now + 86400):
-                        if d.action not in (0, 1) or d.entry not in (1, 2, 3) or d.volume_lots <= 0:
-                            continue
-                        out["deals"] += 1
-                        _record_spread(ib, acc, d, spreads, out)
-                        ref = f"deal:{d.ticket}"
-                        if IBCommission.objects.filter(reference=ref).exists():
-                            continue
-                        lots = Decimal(str(round(rebate_lots(d.symbol, d.volume_lots, contracts.get(d.symbol), standard), 4)))
-                        amount = (lots * ib.rate_for(d.symbol)).quantize(Decimal("0.01"))
-                        if amount <= 0:
-                            continue
-                        c = IBCommission.objects.create(ib=ib, source_client=acc.client, source_account=acc, kind=IBCommission.Kind.LOT,
-                                                        reference=ref, lots=lots, amount=amount, symbol=d.symbol,
-                                                        earned_at=timezone.datetime.fromtimestamp(d.time, tz=timezone.timezone.utc) if d.time else timezone.now())
-                        _overrides(c)
-                        out["commissions"] += 1
+            for acc in TradingAccount.objects.filter(client__in=clients, kind=TradingAccount.Kind.LIVE, backend=svc.backend).select_related("client"):
+                out["accounts"] += 1
+                for d in svc.deals(acc.login, frm, now + 86400):
+                    if d.action not in (0, 1) or d.entry not in (1, 2, 3) or d.volume_lots <= 0:
+                        continue
+                    when = _when(d.time)
+                    ib = ib_for_client_at(acc.client, when)
+                    if ib is None:
+                        continue
+                    out["deals"] += 1
+                    _record_spread(ib, acc, d, spreads, out)
+                    lots = Decimal(str(round(rebate_lots(d.symbol, d.volume_lots, contracts.get(d.symbol), standard), 4)))
+                    out["commissions"] += _credit_deal(acc, d, ib, lots, when)
     except ManagerServiceError as exc:
         out["error"] = str(exc)
     return out
 
 
+# ---------------------------------------------------------------- the tree
+
+def max_depth() -> int:
+    from core.models import Setting
+    from core.parsing import safe_int
+    return max(safe_int(Setting.get("ib_max_depth"), 5, 1), 1)
+
+
+def subtree_height(ib: IBProfile) -> int:
+    """How many levels there are below this IB (0 for none)."""
+    return max((d.depth - ib.depth for d in ib.descendants()), default=0)
+
+
+def check_parent(child: IBProfile | None, parent: IBProfile) -> None:
+    """Refuse a parent that would make a loop or a tree deeper than allowed."""
+    if parent.status != IBProfile.Status.ACTIVE:
+        raise AccountRuleError("That IB is not active.")
+    if child is not None:
+        if parent.pk == child.pk or child.pk in {n.pk for n in parent.chain_up()}:
+            raise AccountRuleError("An IB cannot be placed under itself or under one of its own sub-IBs.")
+    below = (subtree_height(child) + 1) if child is not None else 1
+    if parent.depth + below > max_depth():
+        raise AccountRuleError(f"The tree can be at most {max_depth()} levels deep.")
+
+
+def set_parent(ib: IBProfile, parent: IBProfile | None, *, actor, effective_from=None, request=None) -> IBProfile:
+    """Staff move an IB (and everything under it) below another IB. Earlier trades keep the old path."""
+    if parent is not None:
+        check_parent(ib, parent)
+    when = effective_from or timezone.now()
+    with db_tx.atomic():
+        ib.parent_links.filter(effective_to__isnull=True).update(effective_to=when)
+        IBParentLink.objects.create(ib=ib, parent=parent, effective_from=when)
+        ib.parent = parent
+        ib.save(update_fields=["parent"])
+    log("ib_moved", actor=actor, client=ib.client, request=request, detail=f"{ib.code} now under {parent.code if parent else 'the top'} from {when:%Y-%m-%d %H:%M}")
+    return ib
+
+
+def assign_client(client: Client, ib: IBProfile, *, actor, effective_from=None, source: str = "staff", request=None) -> IBAssignment:
+    """Put a client under an IB from a date. The earlier assignment ends there, so earlier trades keep their IB."""
+    if ib.status != IBProfile.Status.ACTIVE:
+        raise AccountRuleError("The IB must be active.")
+    if ib.client_id == client.pk:
+        raise AccountRuleError("An IB cannot be their own client.")
+    when = (effective_from or timezone.now()).replace(microsecond=0)      # MT5 times are whole seconds
+    with db_tx.atomic():
+        client.ib_assignments.filter(effective_to__isnull=True).update(effective_to=when)
+        row = IBAssignment.objects.create(client=client, ib=ib, effective_from=when, source=source, created_by=actor)
+        client.referred_by = ib
+        client.save(update_fields=["referred_by"])
+    if source != "referral":
+        log("ib_client_assigned", actor=actor, client=client, request=request, detail=f"{ib.code} from {when:%Y-%m-%d %H:%M}")
+    return row
+
+
+# ---------------------------------------------------------------- rates that only shrink downwards
+
+def categories() -> list[tuple[str, str]]:
+    from mt5.instruments import CATEGORIES
+    return list(CATEGORIES)
+
+
+def _sample_symbols() -> list[str]:
+    """Symbols to compare two rate cards on: every symbol on the server when it can be read, else one per family."""
+    from django.core.cache import cache
+    names = cache.get("ib.symbols")
+    if names is None:
+        try:
+            with get_manager_service() as svc:
+                names = sorted(svc.contract_sizes())
+        except ManagerServiceError:
+            names = []
+        names = names or ["EURUSD", "XAUUSD", "XAGUSD", "US30", "USOIL", "BTCUSD", "AAPL"]
+        cache.set("ib.symbols", names, 600)
+    return names
+
+
+def parse_rates(raw: dict) -> dict[str, Decimal]:
+    """{"base": "5", "@gold": "8"}: blanks mean 'same as the base'. Raises on anything that is not a sensible amount."""
+    out = {}
+    for key, value in raw.items():
+        text = str(value or "").strip()
+        if not text:
+            continue
+        try:
+            number = Decimal(text).quantize(Decimal("0.01"))
+        except (InvalidOperation, ValueError):
+            raise AccountRuleError(f"{text!r} is not an amount.")
+        if not number.is_finite() or number < 0 or number > Decimal("100000"):
+            raise AccountRuleError("Rates must be between 0 and 100000 USD per lot.")
+        out[key] = number
+    if "base" not in out:
+        raise AccountRuleError("Give the base rate per lot.")
+    return out
+
+
+def check_rates(parent_plan: IBPlan | None, rates: dict[str, Decimal]) -> None:
+    """The rates may not be higher than the parent's, for any symbol."""
+    base = rates["base"]
+    kinds = {k for k in rates if k != "base"}
+    from mt5.instruments import category
+
+    def child_rate(symbol):
+        return rates.get("@" + category(symbol), base)
+
+    if kinds - {"@" + key for key, _ in categories()}:
+        raise AccountRuleError("Unknown symbol group in the rates.")
+    for symbol in _sample_symbols():
+        cap = plan_rate(parent_plan, symbol)
+        if child_rate(symbol) > cap:
+            raise AccountRuleError(f"{symbol} would pay {child_rate(symbol)} USD per lot but the parent's rate is {cap}. "
+                                   "A sub-IB's rate cannot be above the rate of the IB above.")
+
+
+def make_private_plan(owner: IBProfile, rates: dict[str, Decimal]) -> IBPlan:
+    plan = IBPlan.objects.create(name=f"Sub-IB {owner.code}", per_lot=rates["base"], owner_ib=owner, auto_payout=True)
+    for key, value in rates.items():
+        if key != "base":
+            IBPlanRate.objects.create(plan=plan, symbol_mask=key, per_lot=value)
+    return plan
+
+
+def subtree_over_cap(plan: IBPlan) -> list[str]:
+    """After the Owner changes a plan: which sub-IBs below IBs on it now have a rate above their parent's."""
+    problems = []
+    for ib in IBProfile.objects.filter(plan=plan):
+        for child in ib.descendants():
+            parent_plan = child.parent.plan if child.parent else None
+            if child.plan is None or parent_plan is None:
+                continue
+            for symbol in _sample_symbols():
+                if plan_rate(child.plan, symbol) > plan_rate(parent_plan, symbol):
+                    problems.append(f"{child.code} under {child.parent.code}")
+                    break
+    return sorted(set(problems))
+
+
+# ---------------------------------------------------------------- invitations
+
+def _hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def invite_sub_ib(parent: IBProfile, *, name: str, email: str, country: str, rates: dict, created_by) -> tuple[IBInvitation, str]:
+    """A parent IB invites a sub-IB with their rates. Returns the invitation and the secret link token (shown once)."""
+    if parent.status != IBProfile.Status.ACTIVE:
+        raise AccountRuleError("Your partner account is not active.")
+    if not parent.can_invite:
+        raise AccountRuleError("You are not allowed to invite sub-IBs. Ask our team.")
+    if parent.depth + 1 > max_depth():
+        raise AccountRuleError(f"The tree can be at most {max_depth()} levels deep.")
+    if not (name or "").strip():
+        raise AccountRuleError("Give the person's name.")
+    parsed = parse_rates(rates)
+    check_rates(parent.plan, parsed)
+    token = secrets.token_urlsafe(24)
+    inv = IBInvitation.objects.create(parent=parent, name=name.strip()[:120], email=(email or "").strip()[:254], country=(country or "").strip()[:60],
+                                      rates={k: str(v) for k, v in parsed.items()}, token_hash=_hash(token),
+                                      expires_at=timezone.now() + timezone.timedelta(days=14), created_by=created_by)
+    log("ib_invited", actor=created_by, client=parent.client, detail=f"{parent.code} invited {inv.name}")
+    return inv, token
+
+
+def invitation_for(token: str) -> IBInvitation | None:
+    return IBInvitation.objects.filter(token_hash=_hash(token or "")).select_related("parent__client__user", "parent__plan").first()
+
+
+def accept_invitation(inv: IBInvitation, client: Client) -> IBProfile:
+    """The invited person becomes a sub-IB waiting for our approval, with the rates they were offered."""
+    if not inv.usable:
+        raise AccountRuleError("This invitation is no longer valid.")
+    if IBProfile.objects.filter(client=client).exists():
+        raise AccountRuleError("You already have a partner application.")
+    parent = inv.parent
+    check_parent(None, parent)
+    rates = parse_rates(inv.rates)
+    check_rates(parent.plan, rates)
+    with db_tx.atomic():
+        ib = IBProfile.objects.create(client=client, code=IBProfile.new_code(), parent=parent, previous_broker="", notes=f"Invited by {parent.code}")
+        ib.plan = make_private_plan(ib, rates)
+        ib.save(update_fields=["plan"])
+        IBParentLink.objects.create(ib=ib, parent=parent, effective_from=timezone.now())
+        inv.status, inv.accepted_by = IBInvitation.Status.ACCEPTED, ib
+        inv.save(update_fields=["status", "accepted_by"])
+    log("ib_invitation_accepted", actor=client.user, client=client, detail=f"{ib.code} under {parent.code}")
+    return ib
+
+
+# ---------------------------------------------------------------- corrections
+
+def reverse_commission(c: IBCommission, *, reason: str, actor) -> IBCommission | None:
+    """Undo one earning with a linked negative entry. Nothing is ever deleted. Returns None if already reversed."""
+    if c.kind == IBCommission.Kind.REVERSAL or c.reversals.exists():
+        return None
+    row = IBCommission.objects.create(ib=c.ib, source_client=c.source_client, source_account=c.source_account, kind=IBCommission.Kind.REVERSAL,
+                                      reference=f"rev:{c.pk}", lots=c.lots, amount=-c.amount, level=c.level, symbol=c.symbol, reversal_of=c,
+                                      reason=(reason or "")[:200])
+    log("ib_commission_reversed", actor=actor, client=c.source_client, detail=f"{c.ib.code}: {c.amount} ({reason})"[:250])
+    return row
+
+
+def reverse_deal(ticket: int, *, reason: str, actor) -> int:
+    """A deal was cancelled or corrected on MT5: reverse every credit it paid, up the whole chain."""
+    done = 0
+    for c in IBCommission.objects.filter(models.Q(reference=f"deal:{ticket}") | models.Q(reference__startswith=f"deal:{ticket}:D:")):
+        done += bool(reverse_commission(c, reason=reason, actor=actor))
+    return done
+
+
 def pay_out(ib: IBProfile, *, actor=None, request=None) -> IBPayout | None:
     """Deposit all pending commissions into the IB's payout account as one MT5 balance operation."""
-    pending = list(ib.commissions.filter(status=IBCommission.Status.PENDING))
+    pending = list(ib.available_qs())
     total = sum((c.amount for c in pending), Decimal("0"))
     if not pending or total <= 0:
         return None
@@ -258,7 +506,7 @@ def run_commissions(*, days: int = 2, payout: bool = True, actor=None) -> dict:
     if payout:
         ready = models.Q(payout_account__isnull=False) | models.Q(client__reward_to="wallet")
         for ib in IBProfile.objects.filter(ready, status=IBProfile.Status.ACTIVE, plan__auto_payout=True).select_related("plan", "client"):
-            if ib.plan.min_payout > 0 and ib.pending_total() < ib.plan.min_payout and not ib.payout_requested_at:
+            if ib.plan.min_payout > 0 and ib.available_total() < ib.plan.min_payout and not ib.payout_requested_at:
                 result["payouts"].append((ib.code, f"below minimum payout {ib.plan.min_payout}"))
                 continue
             try:

@@ -1,4 +1,4 @@
-"""Multi-level IB shares, CPA, per-symbol lot rates, minimum payout and payout requests."""
+"""CPA, per-symbol lot rates, minimum payout and payout requests (the IB tree itself is in test_network.py)."""
 
 import time
 from decimal import Decimal
@@ -28,12 +28,14 @@ class IBLevelTests(TestCase):
         self.m.save()
         self.staff = make_owner(get_user_model().objects.create_user("staff", password="s" * 12, is_staff=True))
         self.plan = IBPlan.objects.create(name="Master", per_lot=Decimal("5"), deposit_percent=Decimal("10"), cpa_amount=Decimal("50"),
-                                          cpa_min_deposit=Decimal("300"), level2_percent=Decimal("20"), level3_percent=Decimal("5"), min_payout=Decimal("1000"))
+                                          cpa_min_deposit=Decimal("300"), min_payout=Decimal("1000"))
         IBPlanRate.objects.create(plan=self.plan, symbol_mask="XAU*", per_lot=Decimal("10"))
         IBPlanRate.objects.create(plan=self.plan, symbol_mask="*JPY", per_lot=Decimal("3"))
         # top IB -> sub IB -> trader
         self.top = self._ib("top", code_from=None)
         self.sub = self._ib("sub", code_from=self.top)
+        self.sub.parent = self.top
+        self.sub.save()
         self.trader = self._client("trader", ref=self.sub)
         self.trader_acc, _ = open_account(self.trader, self.m, self.lev, "live", actor=self.staff)
 
@@ -58,8 +60,7 @@ class IBLevelTests(TestCase):
         staff_post_transaction(self.trader_acc, "deposit", Decimal("200"), method="bank", reference="", note="", actor=self.staff)
         dep = IBCommission.objects.filter(kind="deposit", ib=self.sub)
         self.assertEqual(sum(c.amount for c in dep), Decimal("40.00"))
-        over = IBCommission.objects.filter(kind="override", ib=self.top, level=2)
-        self.assertEqual(sum(c.amount for c in over), Decimal("8.00") + Decimal("10.00"))   # 20% of 40 deposit share + 20% of 50 CPA
+        self.assertFalse(IBCommission.objects.filter(kind="override").exists())             # deposit shares go to the client's own IB only
         cpa = IBCommission.objects.get(kind="cpa")
         self.assertEqual((cpa.ib, cpa.amount), (self.sub, Decimal("50.00")))
         staff_post_transaction(self.trader_acc, "deposit", Decimal("100"), method="bank", reference="", note="", actor=self.staff)
@@ -74,7 +75,7 @@ class IBLevelTests(TestCase):
         self.assertEqual(res["commissions"], 3)
         lot = {c.symbol: c.amount for c in IBCommission.objects.filter(kind="lot", ib=self.sub)}
         self.assertEqual(lot, {"XAUUSD": Decimal("10.00"), "USDJPY": Decimal("6.00"), "EURUSD": Decimal("5.00")})
-        self.assertEqual(sum(c.amount for c in IBCommission.objects.filter(kind="override", ib=self.top, symbol="XAUUSD")), Decimal("2.00"))
+        self.assertFalse(IBCommission.objects.filter(ib=self.top).exists())                # same rate as the IB above: no difference to pay
         # minimum payout 1000 not reached: nothing paid automatically
         self.assertEqual(self.sub.payouts.count(), 0)
         self.assertTrue(any("below minimum" in m for _, m in res["payouts"]))
@@ -90,10 +91,6 @@ class IBLevelTests(TestCase):
         r = self.client.get(reverse("partner_home"))
         self.assertContains(r, "XAU*")
         self.assertContains(r, "Per funded client")
-        self.client.force_login(self.top.client.user)
-        r = self.client.get(reverse("partner_home"))
-        self.assertContains(r, "Level 2")
-        self.assertContains(r, "Sub-partners")
 
     def test_owner_plan_editor_saves_rates(self):
         self.client.force_login(self.staff)

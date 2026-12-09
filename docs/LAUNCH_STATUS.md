@@ -25,7 +25,7 @@ Checked against the real MT5 server (read only) and the real database. No data w
 3. **The app is still in developer mode** (`CRM_DEBUG=1` in `.env`). It must be off for a live server.
 4. **No live server yet:** no Windows server, domain, HTTPS, always-on service, scheduled backups or scheduled jobs.
 5. **Database:** it runs on SQLite. Fine for testing and a small start; PostgreSQL is the plan in the PRD and is safer for many users and for backups.
-6. **Legal texts** are drafts. They need the company's real details and a lawyer's check.
+6. **Legal texts** are drafts. The company details are filled in (legal name, registration number, registered office, regulator and licence number), but a lawyer must still read them and finish the remaining bracketed parts.
 7. **No supervised test with real money** on the live server yet (small deposit, withdrawal, IB payout).
 8. **IB plans, spread options, staff, blocked countries** are not entered yet.
 

@@ -7,9 +7,16 @@
 <form method="post" class="card stack">{% csrf_token %}
   <h2>Branding</h2>
   <label>Company name <input type="text" name="company_name" value="{{ vals.company_name }}"></label>
+  <label>Legal company name <input type="text" name="legal_name" value="{{ vals.legal_name }}" placeholder="as on the certificate of incorporation"></label>
+  <label>Registration number <input type="text" name="legal_registration" value="{{ vals.legal_registration }}"></label>
+  <label>Registered office <input type="text" name="legal_address" value="{{ vals.legal_address }}"></label>
+  <label>Regulator and licence type <input type="text" name="legal_regulator" value="{{ vals.legal_regulator }}" placeholder="e.g. the Financial Services Commission as an Investment Dealer"></label>
+  <label>Licence number <input type="text" name="legal_licence" value="{{ vals.legal_licence }}"></label>
+  <p class="muted small">These fill the client agreement and the privacy policy. A lawyer should still read the finished texts.</p>
   <label>Brand colour <input type="text" name="brand_colour" value="{{ vals.brand_colour }}" placeholder="#0f5fd6"></label>
   <label>Logo URL <input type="text" name="logo_url" value="{{ vals.logo_url }}" placeholder="https://..."></label>
   <label>Support email <input type="text" name="support_email" value="{{ vals.support_email }}"></label>
+  <label>Support phone <input type="text" name="support_phone" value="{{ vals.support_phone }}" placeholder="+44 ..."></label>
   <h2>Web terminal</h2>
   <label>Web terminal address <input type="text" name="webterminal_url" value="{{ vals.webterminal_url }}" placeholder="https://trade.yourbroker.com/terminal"></label>
   <p class="muted small">Your MetaTrader 5 web terminal. Clients see it under Web terminal and log in there with their MT5 password. Leave empty to hide the menu item.</p>

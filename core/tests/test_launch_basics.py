@@ -80,6 +80,23 @@ class ResetAndLockTests(TestCase):
 
 
 class LegalTests(TestCase):
+    def test_company_facts_from_settings_fill_the_draft_brackets(self):
+        from core.models import Setting
+        Setting.set("legal_name", "Example Markets (Mauritius) Limited")
+        Setting.set("legal_registration", "C123456")
+        Setting.set("legal_address", "1 Example Street, Port Louis, Mauritius")
+        Setting.set("legal_regulator", "the Example Commission as a Dealer")
+        Setting.set("legal_licence", "LIC-99")
+        r = self.client.get(reverse("legal_page", args=["terms"]))
+        for text in ("Example Markets (Mauritius) Limited", "C123456", "1 Example Street, Port Louis, Mauritius"):
+            self.assertContains(r, text)
+        self.assertNotContains(r, "[legal company name]")
+        for text in ("the Example Commission as a Dealer", "LIC-99"):
+            self.assertContains(r, text)
+        self.assertNotContains(r, "[licence number]")
+        self.assertContains(r, "[percent]")                   # other parts are still to be written: the draft warning stays
+        self.assertContains(r, "Draft. This is not final")
+
     def test_outline_is_marked_draft_until_the_owner_writes_the_text(self):
         for slug in ("terms", "risk", "privacy"):
             self.assertContains(self.client.get(reverse("legal_page", args=[slug])), "Draft. This is not final")

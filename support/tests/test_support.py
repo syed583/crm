@@ -48,3 +48,20 @@ class SupportTests(TestCase):
         self.client.post(reverse("staff_ticket", args=[t.pk]), {"action": "close"})
         t.refresh_from_db()
         self.assertEqual(t.status, Ticket.Status.CLOSED)
+
+
+class SupportContactTests(TestCase):
+    def test_the_support_page_shows_the_email_and_phone_set_in_settings(self):
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+        from clients.models import Client
+        from core.models import Setting
+        Setting.set("support_email", "help@example.com")
+        Setting.set("support_phone", "+44 7000 000000")
+        u = get_user_model().objects.create_user("sup", password="p" * 12, first_name="S", email="s@x.io")
+        Client.objects.create(user=u, country="AE")
+        self.client.force_login(u)
+        r = self.client.get(reverse("client_tickets"))
+        self.assertContains(r, "mailto:help@example.com")
+        self.assertContains(r, 'href="tel:+447000000000"')
+        self.assertContains(r, "+44 7000 000000")

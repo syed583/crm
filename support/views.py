@@ -60,7 +60,7 @@ def client_tickets(request):
             log("complaint_opened" if category == Ticket.Category.COMPLAINT else "ticket_opened", actor=request.user, client=request.client,
                 request=request, detail=f"#{t.pk} {t.subject}")
             return redirect("client_ticket", pk=t.pk)
-    return render(request, "support/client_tickets.html", {"tickets": tickets, "support_email": Setting.get("support_email"), "categories": Ticket.Category.choices})
+    return render(request, "support/client_tickets.html", {"tickets": tickets, "support_email": Setting.get("support_email"), "support_phone": Setting.get("support_phone"), "categories": Ticket.Category.choices})
 
 
 @client_required

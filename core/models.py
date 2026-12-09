@@ -66,6 +66,7 @@ class Setting(models.Model):
         "brand_colour": "#0f5fd6",
         "logo_url": "",
         "support_email": "",
+        "support_phone": "",
         "lead_api_key": "",
         "kyc_retention_years": "7",
         "kyc_expiry_alert_days": "30",

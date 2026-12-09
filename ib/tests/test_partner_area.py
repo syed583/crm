@@ -81,4 +81,4 @@ class PartnerDashboardTests(TestCase):
         self.assertEqual((page.context["dash"]["clients"], float(page.context["dash"]["earned"])), (0, 0.0))
         self.assertContains(page, "Welcome back, Boss")
         self.assertContains(page, "Total sub-partners")
-        self.assertContains(self.client.get(reverse("partner_home"), {"from": "garbage"}), "Select date range")
+        self.assertContains(self.client.get(reverse("partner_home"), {"from": "garbage"}), "All time")

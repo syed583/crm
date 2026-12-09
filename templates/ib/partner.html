@@ -37,11 +37,12 @@
     <span class="hchip">Status: <b>{{ ib.get_status_display }}</b></span>
     <span class="hchip">IB code <code>{{ ib.code }}</code> <button type="button" class="hchip-btn" title="Copy the code" onclick="navigator.clipboard.writeText('{{ ib.code }}'); this.textContent='Copied';">Copy</button></span>
   </div>
-  <details class="range"><summary>{% if since or until %}{{ since|date:"j M Y"|default:"Start" }} to {{ until|date:"j M Y"|default:"today" }}{% else %}Select date range{% endif %}</summary>
-    <form method="get"><label>From <input type="date" name="from" value="{{ since|date:'Y-m-d' }}"></label><label>To <input type="date" name="to" value="{{ until|date:'Y-m-d' }}"></label>
-    <button class="primary">Apply</button>{% if since or until %} <a class="btn" href="{% url 'partner_home' %}">All time</a>{% endif %}</form></details></div>
+  <span class="hchip period">{% if since or until %}Period: <b>{{ since|date:"j M Y"|default:"start" }} to {{ until|date:"j M Y"|default:"today" }}</b>{% else %}Period: <b>All time</b>{% endif %}</span></div>
   {% if ib.status == 'active' %}<div class="ib-hero-link"><input type="text" id="reflink" value="{{ link }}" readonly><button type="button" class="btn" onclick="navigator.clipboard.writeText(document.getElementById('reflink').value); this.textContent='Copied';">Copy link</button></div>
   {% else %}<p class="ib-hero-note">Your link activates once we approve the application.</p>{% endif %}
+  <form method="get" class="ib-hero-range"><b>Show numbers for</b>
+    <label>From <input type="date" name="from" value="{{ since|date:'Y-m-d' }}"></label><label>To <input type="date" name="to" value="{{ until|date:'Y-m-d' }}"></label>
+    <button class="primary">Apply</button>{% if since or until %}<a class="btn" href="{% url 'partner_home' %}">All time</a>{% endif %}</form>
 </div>
 <div class="ib-tiles">
   <div class="ib-tile c1"><span class="ti"><i class="ic ic-money"></i></span><span class="tl">Total earned (USD)</span><b>{{ dash.earned|floatformat:2 }}</b></div>

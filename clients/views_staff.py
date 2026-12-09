@@ -52,6 +52,33 @@ def client_list(request):
 
 
 @staff_required
+def staff_search(request):
+    """One box for staff: a client by name, email or phone, an MT5 login, or a lead. An exact login goes straight to that account."""
+    from core.access import level
+    q = (request.GET.get("q") or "").strip()[:80]
+    out = {"q": q, "clients": [], "accounts": [], "leads": []}
+    if len(q) >= 2:
+        digits = "".join(ch for ch in q if ch.isdigit())
+        if q.isdigit():
+            exact = TradingAccount.objects.filter(login=int(q)).first()
+            if exact is not None:
+                return redirect("staff_account_detail", pk=exact.pk)
+            out["accounts"] = list(TradingAccount.objects.filter(login__startswith=q).select_related("client__user")[:15])
+        cond = Q(user__first_name__icontains=q) | Q(user__last_name__icontains=q) | Q(user__email__icontains=q) | Q(user__username__icontains=q)
+        if len(digits) >= 5:
+            cond |= Q(phone__contains=digits)
+        out["clients"] = list(Client.objects.filter(cond).select_related("user").distinct()[:15])
+        if level(request.user, "sales") != "none":
+            from sales.models import Lead
+            lead_cond = Q(first_name__icontains=q) | Q(last_name__icontains=q) | Q(email__icontains=q)
+            if len(digits) >= 5:
+                lead_cond |= Q(phone__contains=digits)
+            out["leads"] = list(Lead.objects.filter(lead_cond)[:15])
+    out["nothing"] = len(q) >= 2 and not (out["clients"] or out["accounts"] or out["leads"])
+    return render(request, "staff/search.html", {**out, "nav_query": q})
+
+
+@staff_required
 def kyc_queue(request):
     clients = Client.objects.filter(kyc_status=Client.KYC.PENDING).select_related("user").order_by("kyc_submitted_at")
     return render(request, "staff/kyc_queue.html", {"clients": clients})

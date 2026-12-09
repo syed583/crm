@@ -147,17 +147,56 @@ def strategies(request):
                                 fee_pct=_commission(request.POST.get("fee"), "20"), request=request,
                                 min_follow_equity=_dec(request.POST.get("min_follow_equity"), "100"), max_followers=safe_int(request.POST.get("max_followers"), 0, 0),
                                 risk_level=request.POST.get("risk_level") if request.POST.get("risk_level") in ("low", "medium", "high") else "medium",
+                                display_name=request.POST.get("display_name", "").strip()[:40], style=request.POST.get("style") if request.POST.get("style") in ("scalper", "day", "swing", "position") else "",
                                 terms=request.POST.get("terms", "")[:500])
                 messages.success(request, "Strategy submitted. It appears to others once approved.")
         except (AccountRuleError, ManagerServiceError) as exc:
             messages.error(request, str(exc))
         return redirect("client_strategies")
+    my_subs = client.subscriptions.select_related("strategy", "account").order_by("-started_at")
     return render(request, "trading/strategies.html", {
-        "strategies": Strategy.objects.filter(status="active", public=True).select_related("account", "client__user"),
-        "my_subs": client.subscriptions.select_related("strategy", "account").order_by("-started_at"),
+        "strategies": _cards(Strategy.objects.filter(status="active", public=True).select_related("account", "client__user"), client, my_subs),
+        "my_subs": my_subs,
         "my_strategies": client.strategies.select_related("account"),
         "accounts": client.accounts.filter(kind="live", status="active"),
+        "updated": Strategy.objects.exclude(stats_updated=None).order_by("-stats_updated").values_list("stats_updated", flat=True).first(),
     })
+
+
+def _spark(curve, width=400, height=90, pad=6):
+    """The small return chart as two SVG paths (the line and the filled area under it)."""
+    if len(curve) < 2:
+        return None
+    lo, hi = min(curve), max(curve)
+    span = (hi - lo) or 1.0
+    pts = [(pad + i * (width - 2 * pad) / (len(curve) - 1), pad + (hi - v) / span * (height - 2 * pad)) for i, v in enumerate(curve)]
+    line = "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in pts)
+    return {"line": line, "area": f"{line} L{pts[-1][0]:.1f},{height} L{pts[0][0]:.1f},{height} Z", "up": curve[-1] >= curve[0]}
+
+
+def _cards(queryset, client, my_subs):
+    """Traders for the list: ranked ones first (best return first, with their rank), then the rest. Adds what the page needs to each."""
+    copying = {s.strategy_id for s in my_subs if s.status == "active"}
+    items = list(queryset)
+    ranked = sorted((s for s in items if s.ranked), key=lambda s: -s.stat_return_total)
+    rest = sorted((s for s in items if not s.ranked), key=lambda s: s.trader_name.lower())
+    for number, s in enumerate(ranked, 1):
+        s.rank = number
+    for s in ranked + rest:
+        s.spark, s.copying, s.mine = _spark(s.stat_curve or []), s.pk in copying, s.client_id == client.pk
+    return ranked + rest
+
+
+@client_required
+def strategy_detail(request, pk):
+    s = get_object_or_404(Strategy.objects.select_related("account", "client__user"), pk=pk, status="active", public=True)
+    client = request.client
+    my_subs = client.subscriptions.select_related("strategy", "account")
+    card = _cards([s], client, my_subs)[0]
+    if card.ranked:
+        card.rank = 1 + sum(1 for o in Strategy.objects.filter(status="active", public=True, stat_trades_90d__gte=Strategy.MIN_TRADES_TO_RANK).exclude(stat_return_total=None)
+                            if o.stat_return_total > card.stat_return_total)
+    return render(request, "trading/strategy_detail.html", {"s": card, "accounts": client.accounts.filter(kind="live", status="active"), "strategies": [card]})
 
 
 @money_role_required

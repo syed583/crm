@@ -18,13 +18,13 @@ PERMISSIONS = {
 # parts of the admin the Owner can limit per person: key, name, roles that use it at all, page names in it
 AREAS = (
     ("clients", "Clients", ROLES, ("staff_clients", "staff_client_detail", "staff_new_client", "staff_client_application", "staff_client_files",
-                                   "staff_account_detail", "staff_mt5_users", "staff_mt5_import", "client_activity")),
+                                   "staff_account_detail", "staff_mt5_users", "staff_mt5_import", "staff_search", "client_activity")),
     ("kyc", "KYC and identity documents", ROLES, ("staff_kyc_queue", "staff_document")),
     ("money", "Deposits, withdrawals and wallets", ROLES, ("staff_transactions", "staff_transaction_review", "staff_post_transaction",
                                                            "staff_wallets", "account_desk", "money_csv")),
     ("support", "Support", ROLES, ("staff_tickets", "staff_ticket", "staff_ticket_messages", "complaint_register")),
     ("sales", "Leads and tasks", ROLES, ("leads", "kanban", "lead_new", "lead_import", "lead_detail", "lead_move", "tasks", "task_done")),
-    ("reports", "Reports", ROLES, ("reports", "client_accounts", "team_report")),
+    ("reports", "Reports", ROLES, ("reports", "reports_sales", "reports_money", "client_accounts", "team_report")),
     ("books", "Live P/L, summary and symbols", MONEY_ROLES, ("live_pnl", "live_pnl_json", "summary", "symbol_groups")),
     ("ib", "IB partners", MONEY_ROLES, ("staff_ibs", "staff_ib_detail", "staff_ib_proof", "staff_ib_tree", "staff_ib_payouts")),
     ("trading", "Copy trading and PAMM", MONEY_ROLES, ("staff_strategies", "staff_pamm", "staff_pamm_fund")),

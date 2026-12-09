@@ -95,5 +95,5 @@ class IBLevelTests(TestCase):
     def test_owner_plan_editor_saves_rates(self):
         self.client.force_login(self.staff)
         r = self.client.get(reverse("ib_plans"))
-        self.assertContains(r, "Per-symbol lot rates")
+        self.assertContains(r, "a special rate for certain symbols")
         self.assertContains(r, "XAU*")

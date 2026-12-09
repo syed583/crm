@@ -193,7 +193,46 @@ def unfollow(sub: Subscription, *, actor, request=None, reason: str = "") -> Sub
     return sub
 
 
-def refresh_strategy_stats(days: int = 30) -> int:
+PERIOD_DAYS = 90
+MARKET_NAMES = {"forex": "Forex", "gold": "Metals", "silver": "Metals", "indices": "Indices", "energy": "Energy", "crypto": "Crypto", "other": "Stocks"}
+
+
+def strategy_figures(deals, state, registered: int, now: int, days: int = PERIOD_DAYS) -> dict:
+    """The page's numbers from one account's deals: closed trades only, so deposits and withdrawals never count as profit."""
+    from collections import Counter
+    from mt5.instruments import category, instrument
+    net = lambda d: d.profit + d.swap + d.commission
+    window_start = now - days * 86400
+    closed = sorted((d for d in deals if d.action in (0, 1) and d.entry in (1, 2, 3)), key=lambda d: d.time)
+    total = sum(net(d) for d in closed)
+    start = max(window_start, registered or 0)
+    span_days = max((now - start) / 86400.0, 1.0)
+    # capital at the start of the period: today's balance, less everything that moved the balance since (trades, deposits, withdrawals)
+    moved = sum(net(d) for d in deals if d.action in (0, 1, 2, 5))
+    capital = (state.balance - moved) + state.credit
+    enough_history = not registered or (now - registered) >= 7 * 86400
+    ret = round(100.0 * total / capital, 2) if capital > 0 and enough_history and closed else None
+    curve, running, peak, worst = [0.0], 0.0, capital, 0.0
+    for d in closed:
+        running += net(d)
+        curve.append(round(100.0 * running / capital, 2) if capital > 0 else 0.0)
+        peak = max(peak, capital + running)
+        worst = max(worst, (peak - (capital + running)) / peak * 100.0 if peak > 0 else 0.0)
+    if len(curve) > 30:
+        step = (len(curve) - 1) / 29.0
+        curve = [curve[round(i * step)] for i in range(30)]
+    markets = ", ".join(name for name, _ in Counter(MARKET_NAMES[category(instrument(d.symbol))] for d in closed if d.symbol).most_common(3))
+    last30 = [d for d in closed if d.time >= now - 30 * 86400]
+    p30 = sum(net(d) for d in last30)
+    return {
+        "return_30d": round(100.0 * p30 / max(state.equity - p30, 1.0), 2), "trades_30d": len(last30),
+        "win_rate": round(100.0 * sum(1 for d in closed if d.profit > 0) / len(closed), 1) if closed else 0.0,
+        "total_profit": round(total, 2), "avg_daily": round(total / span_days, 2), "return_total": ret, "max_dd": round(worst, 2),
+        "trades_90d": len(closed), "markets": markets[:80], "curve": curve,
+    }
+
+
+def refresh_strategy_stats(days: int = PERIOD_DAYS) -> int:
     n = 0
     now = int(time.time())
     try:
@@ -201,13 +240,16 @@ def refresh_strategy_stats(days: int = 30) -> int:
             for s in Strategy.objects.select_related("account"):
                 if s.account.backend != svc.backend:
                     continue
-                deals = [d for d in svc.deals(s.account.login, now - days * 86400, now + 86400) if d.action in (0, 1) and d.entry in (1, 2, 3)]
+                deals = svc.deals(s.account.login, now - days * 86400, now + 86400)
                 state = svc.account_state(s.account.login)
-                profit = sum(d.profit + d.swap + d.commission for d in deals)
-                base = max(state.equity - profit, 1.0)
-                s.stat_return_30d = round(100.0 * profit / base, 2)
-                s.stat_trades_30d = len(deals)
-                s.stat_win_rate = round(100.0 * sum(1 for d in deals if d.profit > 0) / len(deals), 1) if deals else 0.0
+                try:
+                    registered = int((svc.user_info(s.account.login) or None).registration or 0)
+                except (ManagerServiceError, AttributeError):
+                    registered = 0
+                f = strategy_figures(deals, state, registered, now, days)
+                s.stat_return_30d, s.stat_trades_30d, s.stat_win_rate = f["return_30d"], f["trades_30d"], f["win_rate"]
+                s.stat_total_profit, s.stat_avg_daily, s.stat_return_total, s.stat_max_dd = f["total_profit"], f["avg_daily"], f["return_total"], f["max_dd"]
+                s.stat_trades_90d, s.stat_markets, s.stat_curve = f["trades_90d"], f["markets"], f["curve"]
                 s.stat_followers = s.subscriptions.filter(status="active").count()
                 s.stats_updated = timezone.now()
                 s.save()

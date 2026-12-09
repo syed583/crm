@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ s.name }}{% endblock %}
+{% block content %}
+<div class="st-head">
+  <div class="st-title"><span class="st-bar"></span><div><h1>{{ s.name }}</h1><p class="muted"><a href="{% url 'client_strategies' %}">&larr; Social / Copy Trading</a></p></div></div>
+  {% if s.mine %}<span class="st-btn off">Your strategy</span>{% elif s.copying %}<span class="st-btn on">Copying</span>
+  {% else %}<button type="button" class="st-become" data-unlock data-id="{{ s.pk }}" data-name="{{ s.name }}" data-fee="{{ s.performance_fee_pct }}" data-min="{{ s.min_follow_equity }}" data-terms="{{ s.terms }}">Unlock and copy</button>{% endif %}
+</div>
+<div class="card st-card" style="padding:18px 20px">
+  <div class="st-who">
+    <span class="st-avatar" style="--h:{{ s.avatar_hue }}">{{ s.trader_name|slice:":1"|upper }}</span>
+    <div class="st-id"><div class="st-name">{{ s.trader_name }}</div>
+      <div class="st-badges">{% if s.ranked %}<span class="st-rank" title="Rank">{{ s.rank }}</span>{% endif %}{% if s.client.kyc_status == 'approved' %}<span class="st-verified" title="Identity verified">&#10003;</span>{% endif %}<span class="st-risk r-{{ s.risk_level }}">{{ s.get_risk_level_display }} risk</span></div>
+      <div class="st-sub">MT5 &middot; {{ s.style_label }}{% if s.stat_markets %} &middot; {{ s.stat_markets }}{% endif %}</div></div>
+  </div>
+  <div class="st-tiles">
+    <div><span>Total profit</span><b class="{% if s.stat_total_profit < 0 %}neg{% else %}pos{% endif %}">{% if s.stat_total_profit > 0 %}+{% endif %}{{ s.stat_total_profit|floatformat:2 }} USD</b></div>
+    <div><span>Return (total)</span>{% if s.stat_return_total is not None %}<b class="{% if s.stat_return_total < 0 %}neg{% else %}pos{% endif %}">{{ s.stat_return_total|floatformat:2 }}%</b>{% else %}<b>&mdash;</b>{% endif %}</div>
+    <div><span>Avg daily profit</span><b>{{ s.stat_avg_daily|floatformat:2 }}</b></div>
+    <div><span>Max drawdown</span><b class="neg">{{ s.stat_max_dd|floatformat:2 }}%</b></div>
+    <div><span>Win rate</span><b>{{ s.stat_win_rate|floatformat:2 }}%</b></div>
+    <div><span>Closed trades (90 days)</span><b>{{ s.stat_trades_90d }}</b></div>
+    <div><span>Followers</span><b>{{ s.stat_followers }}{% if s.max_followers %} / {{ s.max_followers }}{% endif %}</b></div>
+  </div>
+  <div class="st-bigchart" style="--c:{% if s.spark and not s.spark.up %}#e11d48{% else %}#16a34a{% endif %}">
+    <span class="st-label">Return over the last 90 days</span>
+    {% if s.spark %}<svg viewBox="0 0 400 90" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="gd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--c)" stop-opacity=".28"/><stop offset="1" stop-color="var(--c)" stop-opacity="0"/></linearGradient></defs><path d="{{ s.spark.area }}" fill="url(#gd)"/><path d="{{ s.spark.line }}" fill="none" stroke="var(--c)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>{% else %}<div class="st-nochart">Not enough trades yet</div>{% endif %}
+  </div>
+</div>
+<div class="cols" style="margin-top:14px">
+  <div class="card"><h2>About this strategy</h2>{% if s.description %}<p>{{ s.description|linebreaksbr }}</p>{% else %}<p class="muted">The trader has not written a description.</p>{% endif %}</div>
+  <div class="card"><h2>Terms</h2><ul class="o-terms">
+    <li>Commission <strong>{{ s.performance_fee_pct }}%</strong> of your profit only. No commission on a loss, and a loss is made back first.</li>
+    <li>Minimum equity to follow: <strong>{{ s.min_follow_equity }} USD</strong>.</li>
+    {% if s.terms %}<li>{{ s.terms }}</li>{% endif %}
+    <li>You can stop at any time and set a loss limit that stops copying by itself.</li></ul></div>
+</div>
+<p class="muted small" style="margin-top:10px">Figures come from the trader's linked MetaTrader account: closed trades only, deposits and withdrawals excluded. Past results don't guarantee future returns.</p>
+{% include "trading/_follow_dialog.html" %}
+{% endblock %}

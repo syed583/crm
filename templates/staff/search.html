@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Search{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Search</h1><p class="muted">Type at least 2 letters of a name or email, a phone number, or an MT5 login. Press <kbd>/</kbd> anywhere to jump to the box.</p></div></div>
+<form method="get" class="filters"><input type="search" name="q" value="{{ q }}" placeholder="Client, email, phone, MT5 login or lead" style="min-width:320px" autofocus><button class="primary">Search</button></form>
+{% if q and q|length < 2 %}<p class="empty">Type at least 2 characters.</p>{% endif %}
+{% if nothing %}<div class="card"><p class="empty">Nothing found for "{{ q }}".</p></div>{% endif %}
+{% if clients %}<div class="card search-group" style="margin-bottom:12px"><h2>Clients</h2>{% for c in clients %}<div class="search-hit"><a href="{% url 'staff_client_detail' c.pk %}"><strong>{{ c }}</strong></a><span class="muted small">{{ c.user.email }}{% if c.phone %} &middot; {{ c.phone }}{% endif %} &middot; KYC {{ c.get_kyc_status_display }}</span></div>{% endfor %}</div>{% endif %}
+{% if accounts %}<div class="card search-group" style="margin-bottom:12px"><h2>MT5 accounts</h2>{% for a in accounts %}<div class="search-hit"><a href="{% url 'staff_account_detail' a.pk %}"><strong>{{ a.login }}</strong></a><span class="muted small">{{ a.client }} &middot; {{ a.get_kind_display }}</span></div>{% endfor %}</div>{% endif %}
+{% if leads %}<div class="card search-group"><h2>Leads</h2>{% for l in leads %}<div class="search-hit"><a href="{% url 'lead_detail' l.pk %}"><strong>{{ l.first_name }} {{ l.last_name }}</strong></a><span class="muted small">{{ l.email }}{% if l.phone %} &middot; {{ l.phone }}{% endif %}</span></div>{% endfor %}</div>{% endif %}
+{% endblock %}

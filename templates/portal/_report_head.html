@@ -1,0 +1,2 @@
+<div class="page-head"><div><h1>{{ title }}</h1><p class="muted">{{ subtitle }}{% if show_period %} Showing the last {{ days }} days.{% endif %}</p></div>
+{% if show_period %}<div><form method="get" class="filters"><select name="days" onchange="this.form.submit()">{% for d, label in periods %}<option value="{{ d }}" {% if days == d %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></form></div>{% endif %}</div>

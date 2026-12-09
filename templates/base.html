@@ -6,7 +6,7 @@
 <title>{% block title %}{{ brand.company_name }}{% endblock %}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'css/app.css' %}?v=11">
+<link rel="stylesheet" href="{% static 'css/app.css' %}?v=15">
 <style>:root { --brand: {{ brand.brand_colour|default:"#2563eb" }}; }</style>
 </head>
 <body class="{% if user.is_authenticated %}with-sidebar{% else %}public{% endif %}">
@@ -15,10 +15,11 @@
   <a class="logo" href="{% url 'post_login' %}">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt="">{% else %}<span class="logo-mark">{{ brand.company_name|slice:":1" }}</span>{% endif %}<span class="logo-text">{{ brand.company_name }}</span></a>
   {% with n=request.resolver_match.url_name %}
   {% if user.is_staff %}
+  {% if can_see.clients %}<form class="nav-search" action="{% url 'staff_search' %}" role="search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" name="q" id="nav-q" placeholder="Search client, email, login…  ( / )" autocomplete="off" value="{{ nav_query|default:'' }}"></form>{% endif %}
   <nav>
     <div class="nav-group">Overview</div>
     <a href="{% url 'dashboard' %}" class="{% if n == 'dashboard' %}active{% endif %}"><i class="ic ic-home"></i>Dashboard</a>
-    {% if can_see.reports %}<a href="{% url 'reports' %}" class="{% if n == 'reports' or n == 'client_accounts' %}active{% endif %}"><i class="ic ic-chart"></i>Reports</a>{% endif %}
+    {% if can_see.reports %}<a href="{% url 'reports' %}" class="{% if n == 'reports' or n == 'reports_sales' or n == 'reports_money' or n == 'client_accounts' %}active{% endif %}"><i class="ic ic-chart"></i>Reports</a>{% endif %}
     {% if can_see.reports %}<a href="{% url 'team_report' %}" class="{% if n == 'team_report' %}active{% endif %}"><i class="ic ic-chart"></i>Team report</a>{% endif %}
     {% if can_money %}{% if can_see.books %}<a href="{% url 'live_pnl' %}" class="{% if n == 'live_pnl' %}active{% endif %}"><i class="ic ic-pulse"></i>Live P/L</a>{% endif %}
     
@@ -145,6 +146,29 @@ document.addEventListener('input', function (e) {
   var q = e.target.value.trim().toUpperCase();
   e.target.parentNode.querySelectorAll('.symbol-list code').forEach(function (c) { c.hidden = c.textContent.toUpperCase().indexOf(q) < 0; });
 });
+</script>
+<script>
+/* admin menu: each heading folds its items (remembered), and "/" jumps to the search box */
+(function () {
+  var nav = document.querySelector('.sidebar nav'); if (!nav) { return; }
+  var saved = {}; try { saved = JSON.parse(localStorage.getItem('nav-groups') || '{}'); } catch (e) {}
+  nav.querySelectorAll('.nav-group').forEach(function (g) {
+    var items = [], el = g.nextElementSibling;
+    while (el && !el.classList.contains('nav-group')) { items.push(el); el = el.nextElementSibling; }
+    if (!items.length) { return; }
+    var name = g.textContent.trim(), closed = saved[name] === true && !items.some(function (i) { return i.classList.contains('active'); });
+    function apply() { g.classList.toggle('closed', closed); items.forEach(function (i) { i.hidden = closed; }); }
+    g.classList.add('collapsible'); g.setAttribute('role', 'button'); g.tabIndex = 0;
+    function flip() { closed = !closed; saved[name] = closed; try { localStorage.setItem('nav-groups', JSON.stringify(saved)); } catch (e) {} apply(); }
+    g.addEventListener('click', flip); g.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } });
+    apply();
+  });
+  var q = document.getElementById('nav-q');
+  document.addEventListener('keydown', function (e) {
+    var t = e.target.tagName;
+    if (q && e.key === '/' && t !== 'INPUT' && t !== 'TEXTAREA' && t !== 'SELECT') { e.preventDefault(); q.focus(); q.select(); }
+  });
+})();
 </script>
 <script>
 /* keep the side menu where it was, so choosing a lower item does not jump the menu back to the top */

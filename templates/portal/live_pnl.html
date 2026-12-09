@@ -32,17 +32,18 @@
   <span class="muted small" id="shown"></span>
 </div>
 <div class="tiles" id="splittiles">
-  <div class="tile" id="r_tile"><div class="num" id="r_floating">-</div><div class="lbl">REAL accounts: floating P/L (<span id="r_accounts">-</span> accounts, <span id="r_positions">-</span> positions, equity <span id="r_equity">-</span>)</div></div>
-  <div class="tile" id="d_tile"><div class="num" id="d_floating">-</div><div class="lbl">DEMO accounts: floating P/L (<span id="d_accounts">-</span> accounts, <span id="d_positions">-</span> positions, equity <span id="d_equity">-</span>)</div></div>
+  <div class="tile" id="r_tile"><div class="lbl"><strong>Real accounts</strong> &middot; floating P/L</div><div class="num" id="r_floating">-</div><div class="lbl"><span id="r_accounts">-</span> accounts &middot; <span id="r_positions">-</span> open positions &middot; equity <span id="r_equity">-</span></div></div>
+  <div class="tile" id="d_tile"><div class="lbl"><strong>Demo accounts</strong> &middot; floating P/L</div><div class="num" id="d_floating">-</div><div class="lbl"><span id="d_accounts">-</span> accounts &middot; <span id="d_positions">-</span> open positions &middot; equity <span id="d_equity">-</span></div></div>
 </div>
 <div class="card" id="groupcard" style="display:none;margin-bottom:12px"><h2>Per group <span class="muted small">(balance, equity and floating per group)</span></h2><table class="grid"><thead><tr><th>Group</th><th class="r">Accounts</th><th class="r">Balance</th><th class="r">Equity</th><th class="r">Open positions</th><th class="r">Floating P/L</th></tr></thead><tbody id="grows"></tbody></table></div>
 <div id="err" class="msg error" style="display:none"></div>
+<div id="unmapped_note" class="msg" style="display:none"></div>
 <div class="tiles">
-  <div class="tile"><div class="num" id="t_accounts">-</div><div class="lbl">Accounts (<span id="t_in_market">-</span> in the market, <span id="t_positions">-</span> positions)</div></div>
-  <div class="tile"><div class="num" id="t_balance">-</div><div class="lbl">Balance, USD accounts only (<span id="t_usd_accounts">-</span>). <span id="t_other" class="muted"></span></div></div>
-  <div class="tile"><div class="num" id="t_credit">-</div><div class="lbl">Credit</div></div>
-  <div class="tile"><div class="num" id="t_equity">-</div><div class="lbl">Equity</div></div>
-  <div class="tile" id="tile_float"><div class="num" id="t_floating">-</div><div class="lbl">Clients' floating P/L (<span id="t_lots">-</span> lots open). Incl. swap: <strong id="t_full">-</strong> (swap <span id="t_swap">-</span>). MT5 Manager's Summary shows "Profit" and "Profit full" the same way.</div></div>
+  <div class="tile"><div class="lbl"><strong>Accounts</strong></div><div class="num" id="t_accounts">-</div><div class="lbl"><span id="t_in_market">-</span> in the market &middot; <span id="t_positions">-</span> open positions</div></div>
+  <div class="tile"><div class="lbl"><strong>Balance</strong> (USD, real)</div><div class="num" id="t_balance">-</div><div class="lbl"><span id="t_usd_accounts">-</span> accounts. <span id="t_other" class="muted"></span></div></div>
+  <div class="tile"><div class="lbl"><strong>Credit</strong></div><div class="num" id="t_credit">-</div><div class="lbl">bonus money, not withdrawable</div></div>
+  <div class="tile"><div class="lbl"><strong>Equity</strong></div><div class="num" id="t_equity">-</div><div class="lbl">balance + credit + floating P/L</div></div>
+  <div class="tile" id="tile_float"><div class="lbl"><strong>Floating P/L</strong> (clients)</div><div class="num" id="t_floating">-</div><div class="lbl"><span id="t_lots">-</span> lots open. With swap <strong id="t_full">-</strong> (swap <span id="t_swap">-</span>). Negative = clients are losing.</div></div>
 </div>
 <div class="card"><h2>Per account <span class="muted small">(sorted by floating P/L size)</span></h2>
 <div class="table-wrap"><table class="grid"><thead><tr><th>Client</th><th>Login</th><th>Group</th><th>Product</th><th class="r">Balance</th><th class="r">Credit</th><th class="r">Equity</th><th class="r">Margin</th><th class="r">Free margin</th><th class="r">Margin level</th><th class="r">Open pos.</th><th class="r">Lots</th><th class="r">Floating P/L</th></tr></thead>
@@ -108,6 +109,8 @@
     document.getElementById('stamp').textContent = 'updated ' + new Date().toLocaleTimeString() + (d.truncated ? ' (first 400 logins)' : '') + (lastMs ? ' (' + Math.round(lastMs / 1000) + ' s per refresh)' : '');
     var e = document.getElementById('err'); if (d.error) { e.textContent = d.error; e.style.display = ''; } else { e.style.display = 'none'; }
     var t = d.totals || {};
+    var un = document.getElementById('unmapped_note');
+    if (d.unmapped) { un.innerHTML = '<strong>' + d.unmapped + ' account(s) sit in ' + d.unmapped_groups + ' group(s) that are not set up.</strong> They are counted as real or demo only by their folder name. <a href="/books/symbols/groups/">Check the mapping</a>'; un.style.display = ''; } else { un.style.display = 'none'; }
     ['accounts','in_market','positions','usd_accounts'].forEach(function(k){ document.getElementById('t_' + k).textContent = t[k] === undefined ? '-' : t[k]; });
     var oc = d.other_currencies || []; document.getElementById('t_other').textContent = oc.length ? ('Not included, other currencies: ' + oc.map(function(c){ return c.accounts + ' account(s) in ' + c.currency + ', balance ' + f(c.balance); }).join('; ')) : '';
     ['balance','credit','equity','floating','lots','swap'].forEach(function(k){ document.getElementById('t_' + k).textContent = f(t[k]); });

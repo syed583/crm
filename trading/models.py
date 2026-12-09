@@ -153,10 +153,41 @@ class Strategy(models.Model):
     stat_win_rate = models.FloatField(default=0.0)
     stat_followers = models.PositiveIntegerField(default=0)
     stats_updated = models.DateTimeField(null=True, blank=True)
+    # the page's figures: closed trades of the last 90 days, deposits and withdrawals left out
+    display_name = models.CharField(max_length=40, blank=True, help_text="Name shown to others; empty = first name and the first letter of the last name")
+    style = models.CharField(max_length=10, blank=True, choices=[("scalper", "Scalper"), ("day", "Day Trader"), ("swing", "Swing Trader"), ("position", "Position Trader")])
+    stat_total_profit = models.FloatField(default=0.0, help_text="USD, closed trades, 90 days")
+    stat_avg_daily = models.FloatField(default=0.0)
+    stat_return_total = models.FloatField(null=True, blank=True, help_text="% on the capital at the start of the period; empty when the account has too little history")
+    stat_max_dd = models.FloatField(default=0.0, help_text="Biggest fall from a peak, in %, on closed trades")
+    stat_trades_90d = models.PositiveIntegerField(default=0)
+    stat_markets = models.CharField(max_length=80, blank=True)
+    stat_curve = models.JSONField(default=list, blank=True, help_text="Return in % after each stretch of the period, for the small chart")
 
     class Meta:
         ordering = ["-stat_return_30d", "name"]
         verbose_name_plural = "strategies"
+
+    MIN_TRADES_TO_RANK = 10
+
+    @property
+    def trader_name(self) -> str:
+        if self.display_name.strip():
+            return self.display_name.strip()
+        user = self.client.user
+        return f"{user.first_name} {user.last_name[:1]}.".strip() if user.last_name else (user.first_name or "Trader")
+
+    @property
+    def avatar_hue(self) -> int:
+        return sum(ord(c) for c in self.trader_name) * 7 % 360
+
+    @property
+    def style_label(self) -> str:
+        return self.get_style_display() or "Trader"
+
+    @property
+    def ranked(self) -> bool:
+        return self.stat_trades_90d >= self.MIN_TRADES_TO_RANK and self.stat_return_total is not None
 
     def __str__(self) -> str:
         return f"{self.name} ({self.account.login})"

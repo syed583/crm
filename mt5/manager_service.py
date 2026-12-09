@@ -264,6 +264,10 @@ class ManagerService:
     def move_account(self, login: int, group: str) -> None:
         raise NotImplementedError
 
+    def delete_account(self, login: int) -> None:
+        """Delete a login on the server. Callers check first that it is a demo account."""
+        raise NotImplementedError
+
     def update_user(self, login: int, *, name: str, email: str, phone: str, country: str, leverage: int) -> None:
         """Change an account's details on the server."""
         raise NotImplementedError
@@ -361,6 +365,13 @@ class FakeManagerService(ManagerService):
 
     def move_account(self, login: int, group: str) -> None:
         _FAKE_ACCOUNTS[login]["group"] = group
+
+    def delete_account(self, login: int) -> None:
+        if login not in _FAKE_ACCOUNTS:
+            raise ManagerServiceError(f"Fake backend has no account {login}")
+        if _FAKE_POSITIONS.get(login):
+            raise ManagerServiceError("The account has open positions (fake backend)")
+        del _FAKE_ACCOUNTS[login]
 
     def update_user(self, login: int, *, name, email, phone, country, leverage) -> None:
         _FAKE_ACCOUNTS[login].update(name=name, email=email, phone=phone, country=country, leverage=leverage)
@@ -577,6 +588,13 @@ class LiveManagerService(ManagerService):
         user.Group = group
         if not self.manager.UserUpdate(user):
             raise ManagerServiceError("The server refused the move: " + self._last_error())
+
+    def delete_account(self, login: int) -> None:
+        user = self.manager.UserRequest(int(login))
+        if user is False or user is None:
+            raise ManagerServiceError("Could not read the account: " + self._last_error())
+        if not self.manager.UserDelete(int(login)):
+            raise ManagerServiceError("The server refused to delete the account: " + self._last_error())
 
     def server_name(self) -> str:
         try:

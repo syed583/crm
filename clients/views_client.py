@@ -221,6 +221,8 @@ def open_account_view(request, kind):
         except (AccountRuleError, ManagerServiceError) as exc:
             messages.error(request, f"The account could not be opened: {exc}")
         else:
+            if getattr(account, "removed_demos", None):
+                messages.info(request, "Your demo account " + ", ".join(str(n) for n in account.removed_demos) + " was removed because you now have a live account.")
             request.session[ONE_TIME_KEY] = {
                 "account_id": account.pk, "login": created.login,
                 "master": created.master_password, "investor": created.investor_password,

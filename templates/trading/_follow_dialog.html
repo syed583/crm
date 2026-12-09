@@ -1,0 +1,34 @@
+<dialog id="follow-dialog" class="st-dialog">
+  <form method="post" action="{% url 'client_strategies' %}" class="stack">{% csrf_token %}<input type="hidden" name="action" value="follow"><input type="hidden" name="strategy_id" id="fd-id">
+    <h2 id="fd-title">Copy this trader</h2>
+    <ul class="o-terms">
+      <li>Commission <strong id="fd-fee"></strong>% of your profit only. No commission on a loss, and a loss is made back first.</li>
+      <li>Minimum equity to follow: <strong id="fd-min"></strong> USD.</li>
+      <li id="fd-terms" hidden></li>
+    </ul>
+    {% if accounts %}
+    <label>Copy with <select name="account_id">{% for a in accounts %}<option value="{{ a.pk }}">{{ a.login }}</option>{% endfor %}</select></label>
+    <label>Sizing <select name="mode"><option value="equity">Proportional to equity</option><option value="ratio">Fixed ratio</option></select></label>
+    <div class="two"><label>Ratio <input type="text" name="ratio" value="1"></label><label>Max lot <input type="text" name="max_lot" value="5"></label></div>
+    <label>Stop if equity falls <input type="text" name="max_drawdown" value="20">%</label>
+    <div class="st-dialog-actions"><button type="button" class="btn" id="fd-cancel">Cancel</button><button class="primary">Start copying</button></div>
+    {% else %}<p class="empty">Open a real account first.</p><div class="st-dialog-actions"><button type="button" class="btn" id="fd-cancel">Close</button></div>{% endif %}
+  </form>
+</dialog>
+<script>
+(function () {
+  var dlg = document.getElementById('follow-dialog');
+  if (!dlg) { return; }
+  document.querySelectorAll('[data-unlock]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.getElementById('fd-id').value = b.dataset.id;
+      document.getElementById('fd-title').textContent = 'Copy ' + b.dataset.name;
+      document.getElementById('fd-fee').textContent = b.dataset.fee;
+      document.getElementById('fd-min').textContent = b.dataset.min;
+      var t = document.getElementById('fd-terms'); t.textContent = b.dataset.terms || ''; t.hidden = !b.dataset.terms;
+      dlg.showModal();
+    });
+  });
+  document.getElementById('fd-cancel').addEventListener('click', function () { dlg.close(); });
+})();
+</script>

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Money report{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Money in &amp; out</h1><p class="muted">Completed deposits and withdrawals on real accounts. Moves between a client's own accounts are not counted.</p></div>
+<div><form method="get" class="filters"><select name="days" onchange="this.form.submit()"><option value="7" {% if days == 7 %}selected{% endif %}>7 days</option><option value="30" {% if days == 30 %}selected{% endif %}>30 days</option><option value="90" {% if days == 90 %}selected{% endif %}>90 days</option><option value="365" {% if days == 365 %}selected{% endif %}>365 days</option></select></form>{% if can_money %} <a class="btn" href="{% url 'money_csv' %}?days={{ days }}">Export CSV</a>{% endif %}</div></div>
+{% include "portal/_report_tabs.html" %}
+<div class="cols">
+  <div class="card"><h2>Last {{ days }} days</h2><table class="plain"><tr><th>Type</th><th class="r">Count</th><th class="r">Amount</th></tr>{% for r in money %}<tr><td>{{ r.type|capfirst }}</td><td class="r">{{ r.n }}</td><td class="r">{{ r.amount|floatformat:2 }}</td></tr>{% empty %}<tr><td class="muted" colspan="3">None.</td></tr>{% endfor %}</table></div>
+  <div class="card"><h2>Funded clients per month</h2><table class="plain"><tr><th>Month</th><th class="r">Clients with a deposit</th><th class="r">Deposited</th></tr>{% for r in funded_per_month %}<tr><td>{{ r.m|date:"M Y" }}</td><td class="r">{{ r.clients }}</td><td class="r">{{ r.amount|floatformat:2 }}</td></tr>{% empty %}<tr><td class="muted" colspan="3">No deposits yet.</td></tr>{% endfor %}</table></div>
+</div>
+{% if can_money %}
+<div class="card" style="margin-top:12px"><h2>Largest groups by equity <small class="muted">(Owner / Finance only)</small></h2><table class="plain"><tr><th>Group</th><th class="r">Accounts</th><th class="r">Equity</th></tr>{% for g in top_groups %}<tr><td class="small">{{ g.name }}</td><td class="r">{{ g.account_count }}</td><td class="r">{{ g.equity_total|floatformat:2 }}</td></tr>{% endfor %}</table></div>
+{% endif %}
+{% endblock %}

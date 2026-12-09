@@ -2,9 +2,11 @@
 {% block title %}Client accounts{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Client accounts: money and P/L</h1>
-<p class="muted">Deposits, withdrawals and bonus/credit come from the CRM's completed transactions. Balance, credit, equity, floating P/L and closed P/L ({{ days }} days) come from MT5{% if live %}, read live just now{% else %}, as of the last sync. Press <strong>Refresh live</strong> to read them from the server now{% endif %}. Client result = equity minus credit minus net deposits: positive means the client is up.</p></div>
-<div><a class="btn primary" href="?live=1&days={{ days }}">Refresh live from MT5</a> <a class="btn" href="{% url 'reports' %}">Reports</a></div></div>
+<p class="muted">{% if live %}Everything below was read from MT5 just now, including each account's whole deposit and withdrawal history.{% else %}Balance, credit and equity are as of the last sync, and floating P/L is worked out from them (equity - balance - credit). Deposits and withdrawals are the ones made through the CRM. Press <strong>Refresh live</strong> to read everything, including each account's full deposit history, from MT5 now.{% endif %} Client result = equity - credit - net deposits: positive means the client is up. It is shown only where the deposit history is known.</p></div>
+<div><a class="btn primary" href="?live=1&days={{ days }}">Refresh live from MT5</a> <a class="btn" href="{% url 'reports' %}">Reports overview</a></div></div>
+{% include "portal/_report_tabs.html" %}
 {% if error %}<div class="msg error">{{ error }}</div>{% endif %}
+{% if history_unknown and not live %}<div class="msg">{{ history_unknown }} of {{ usd_count }} accounts have no deposits recorded in the CRM (for example accounts that came from MT5). Their deposits, withdrawals and result show "-" until you press <strong>Refresh live from MT5</strong>.</div>{% endif %}
 {% if other_currencies %}<div class="msg">Totals below cover the {{ usd_count }} USD accounts only. Accounts in {{ other_currencies|join:", " }} are listed in the table but not added to USD totals.</div>{% endif %}
 <div class="tiles">
   <div class="tile"><div class="num">{{ totals.deposits|floatformat:2 }}</div><div class="lbl">Deposits</div></div>
@@ -12,15 +14,15 @@
   <div class="tile"><div class="num">{{ totals.balance|floatformat:2 }}</div><div class="lbl">Balance</div></div>
   <div class="tile"><div class="num">{{ totals.credit|floatformat:2 }}</div><div class="lbl">Credit</div></div>
   <div class="tile"><div class="num">{{ totals.equity|floatformat:2 }}</div><div class="lbl">Equity</div></div>
-  <div class="tile {% if totals.floating > 0 %}warn{% endif %}"><div class="num">{{ totals.floating|floatformat:2 }}</div><div class="lbl">Floating P/L{% if not live %} (refresh for live){% endif %}</div></div>
-  <div class="tile"><div class="num">{{ totals.client_result|floatformat:2 }}</div><div class="lbl">Clients' overall result</div></div>
+  <div class="tile"><div class="num">{{ totals.floating|floatformat:2 }}</div><div class="lbl">Floating P/L{% if not live %} (from last sync){% endif %}</div></div>
+  <div class="tile"><div class="num">{{ totals.client_result|floatformat:2 }}</div><div class="lbl">Clients' overall result{% if history_unknown %} ({{ history_known }} of {{ usd_count }} accounts){% endif %}</div></div>
 </div>
 <div class="table-wrap"><table class="grid"><thead><tr><th>Client</th><th>Login</th><th>Type</th><th>Product</th><th class="r">Deposits</th><th class="r">Withdrawals</th><th class="r">Bonus / credit given</th><th class="r">Net deposits</th><th class="r">Balance</th><th class="r">Credit</th><th class="r">Equity</th><th class="r">Floating P/L</th><th class="r">Open pos.</th><th class="r">Closed P/L {{ days }}d</th><th class="r">Client result</th><th>Synced</th></tr></thead>
 {% for r in rows %}<tr>
   <td><a href="{% url 'staff_client_detail' r.account.client.pk %}">{{ r.account.client }}</a></td><td><a href="{% url 'staff_account_detail' r.account.pk %}">{{ r.account.login }}</a></td><td>{{ r.account.get_kind_display }}</td><td>{{ r.account.product|default:r.account.group.short_name }}</td>
-  <td class="r">{{ r.deposits|floatformat:2 }}</td><td class="r">{{ r.withdrawals|floatformat:2 }}</td><td class="r">{{ r.bonus|floatformat:2 }}</td><td class="r">{{ r.net_deposits|floatformat:2 }}</td>
+  {% if r.history %}<td class="r">{{ r.deposits|floatformat:2 }}</td><td class="r">{{ r.withdrawals|floatformat:2 }}</td><td class="r">{{ r.bonus|floatformat:2 }}</td><td class="r">{{ r.net_deposits|floatformat:2 }}</td>{% else %}<td class="r muted" colspan="4" title="No deposit history in the CRM. Press Refresh live from MT5 to read it.">history not loaded</td>{% endif %}
   <td class="r">{{ r.balance|floatformat:2|default:"-" }}</td><td class="r">{{ r.credit|floatformat:2|default:"-" }}</td><td class="r">{{ r.equity|floatformat:2|default:"-" }}</td>
-  <td class="r {% if r.floating and r.floating < 0 %}bad{% elif r.floating %}ok{% endif %}">{% if r.floating is not None %}{{ r.floating|floatformat:2 }}{% else %}<span class="muted">-</span>{% endif %}</td>
+  <td class="r {% if r.floating and r.floating < 0 %}bad{% elif r.floating %}ok{% endif %}">{% if r.floating is not None %}{% if r.floating_from == 'sync' %}<span title="From the last sync: equity - balance - credit">~</span>{% endif %}{{ r.floating|floatformat:2 }}{% else %}<span class="muted">-</span>{% endif %}</td>
   <td class="r">{% if r.positions is not None %}{{ r.positions }}{% else %}-{% endif %}</td>
   <td class="r {% if r.closed_pnl and r.closed_pnl < 0 %}bad{% elif r.closed_pnl %}ok{% endif %}">{% if r.closed_pnl is not None %}{{ r.closed_pnl|floatformat:2 }}{% else %}<span class="muted">-</span>{% endif %}</td>
   <td class="r {% if r.client_result and r.client_result < 0 %}bad{% elif r.client_result %}ok{% endif %}">{{ r.client_result|floatformat:2|default:"-" }}</td>

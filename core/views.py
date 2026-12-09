@@ -75,7 +75,7 @@ def twofactor_verify(request):
 
 @role_required(ROLE_OWNER)
 def settings_general(request):
-    keys = ["company_name", "legal_name", "legal_registration", "legal_address", "legal_regulator", "legal_licence", "brand_colour", "logo_url", "support_email", "support_phone", "lead_api_key", "kyc_retention_years", "kyc_expiry_alert_days", "webterminal_url", "copy_settle_days", "auto_jobs_minutes", "auto_account_mapping", "auto_account_leverage"]
+    keys = ["company_name", "legal_name", "legal_registration", "legal_address", "legal_regulator", "legal_licence", "brand_colour", "logo_url", "support_email", "support_phone", "lead_api_key", "kyc_retention_years", "kyc_expiry_alert_days", "webterminal_url", "copy_settle_days", "auto_jobs_minutes", "auto_account_mapping", "auto_account_leverage", "demo_cleanup"]
     if request.method == "POST":
         url = request.POST.get("webterminal_url", "").strip()
         if url and not url.lower().startswith("https://"):
@@ -89,7 +89,8 @@ def settings_general(request):
     vals = Setting.all_values()
     from clients.models import openable_mappings
     from mt5.models import LeverageOption
-    return render(request, "core/settings.html", {"vals": vals, "keys": keys, "auto_types": openable_mappings("live"), "auto_leverages": LeverageOption.objects.filter(active=True)})
+    from clients import demo_cleanup
+    return render(request, "core/settings.html", {"demo_modes": demo_cleanup.MODES, "demo_mode": demo_cleanup.mode(), "vals": vals, "keys": keys, "auto_types": openable_mappings("live"), "auto_leverages": LeverageOption.objects.filter(active=True)})
 
 
 @role_required(ROLE_OWNER)

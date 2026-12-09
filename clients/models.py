@@ -157,6 +157,7 @@ class TradingAccount(models.Model):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
         help_text="Staff member who opened it, or empty when the client opened it")
     backend = models.CharField(max_length=8, default="live", help_text="live = real MT5 server, fake = local test backend")
+    attached_existing = models.BooleanField(default=False, help_text="The account already existed on MT5 and was linked to the client (for example by the MT5 import). It is not a new account in the reports")
     last_balance = models.FloatField(null=True, blank=True)
     last_equity = models.FloatField(null=True, blank=True)
     last_credit = models.FloatField(null=True, blank=True)

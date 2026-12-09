@@ -30,15 +30,47 @@ def _period(request):
     return days, timezone.now() - timedelta(days=days)
 
 
+def _real_money(since=None):
+    """Completed deposits and withdrawals on real accounts. Moves between a client's own accounts are not money in or out."""
+    q = Transaction.objects.filter(status="completed").exclude(account__kind="demo").exclude(method="internal")
+    return q.filter(reviewed_at__gte=since) if since is not None else q
+
+
 @staff_required
 def reports(request):
+    """The overview: the main numbers of the period, with a door to each detailed page."""
     days, since = _period(request)
-    ctx = {"days": days}
-    ctx["leads_by_source"] = Lead.objects.filter(created_at__gte=since).values("source").annotate(n=Count("id")).order_by("-n")[:15]
+    money = {r["type"]: r for r in _real_money(since).filter(type__in=("deposit", "withdrawal")).values("type").annotate(n=Count("id"), amount=Sum("amount"))}
+    deposits, withdrawals = money.get("deposit", {}), money.get("withdrawal", {})
+    ctx = {"days": days, "tab": "overview", "can_money": has_role(request.user, *MONEY_ROLES)}
+    ctx["kpis"] = {
+        "leads": Lead.objects.filter(created_at__gte=since).count(), "new_clients": Client.objects.filter(created_at__gte=since).exclude(imported_from_mt5=True).count(),
+        "deposits": deposits.get("amount") or 0, "deposit_count": deposits.get("n") or 0,
+        "withdrawals": withdrawals.get("amount") or 0, "withdrawal_count": withdrawals.get("n") or 0,
+        "net": (deposits.get("amount") or 0) - (withdrawals.get("amount") or 0),
+        "funded": _real_money(since).filter(type="deposit").values("client").distinct().count(), "clients": Client.objects.count(),
+    }
+    ctx["churn"] = {
+        "dormant_clients": Client.objects.filter(accounts__isnull=False).exclude(accounts__last_synced_at__gte=since).distinct().count(),
+        "no_accounts": Client.objects.filter(accounts__isnull=True).count(),
+    }
+    return render(request, "portal/reports.html", ctx)
+
+
+@staff_required
+def reports_sales(request):
+    """Leads: where they come from, how far they get, and how each agent does."""
+    days, since = _period(request)
+    ctx = {"days": days, "tab": "sales"}
+    sources = []
+    for r in Lead.objects.filter(created_at__gte=since).values("source").annotate(n=Count("id"), won=Count("client")).order_by("-n")[:15]:
+        sources.append({"name": (r["source"] or "unknown").replace("_", " "), "n": r["n"], "won": r["won"], "rate": round(100 * r["won"] / r["n"]) if r["n"] else 0})
+    ctx["sources"], ctx["lead_total"] = sources, sum(r["n"] for r in sources)
     stages = list(Stage.objects.all())
     counts = {r["stage"]: r["n"] for r in Lead.objects.values("stage").annotate(n=Count("id"))}
     total_leads = sum(counts.values()) or 1
     ctx["by_stage"] = [(s, counts.get(s.pk, 0), round(100 * counts.get(s.pk, 0) / total_leads)) for s in stages]
+    ctx["stage_total"] = sum(counts.values())
     agents = defaultdict(lambda: {"leads": 0, "converted": 0, "activities": 0, "tasks_done": 0})
     for r in Lead.objects.values("owner__username").annotate(n=Count("id")):
         agents[r["owner__username"] or "unassigned"]["leads"] = r["n"]
@@ -49,18 +81,20 @@ def reports(request):
     for r in Task.objects.filter(done=True, done_at__gte=since).values("assigned_to__username").annotate(n=Count("id")):
         agents[r["assigned_to__username"] or "unassigned"]["tasks_done"] = r["n"]
     ctx["agents"] = sorted(agents.items())
-    ctx["funded_per_month"] = (Transaction.objects.filter(type="deposit", status="completed").exclude(account__kind="demo").annotate(m=TruncMonth("reviewed_at"))
+    return render(request, "portal/reports_sales.html", ctx)
+
+
+@staff_required
+def reports_money(request):
+    """Money in and out: the period, month by month, and (Owner / Finance) the biggest groups."""
+    days, since = _period(request)
+    ctx = {"days": days, "tab": "money", "can_money": has_role(request.user, *MONEY_ROLES)}
+    ctx["money"] = _real_money(since).values("type").annotate(n=Count("id"), amount=Sum("amount")).order_by("type")
+    ctx["funded_per_month"] = (_real_money().filter(type="deposit").annotate(m=TruncMonth("reviewed_at"))
                                .values("m").annotate(clients=Count("client", distinct=True), amount=Sum("amount")).order_by("-m")[:12])
-    ctx["money"] = (Transaction.objects.filter(status="completed", reviewed_at__gte=since).exclude(account__kind="demo").values("type")
-                    .annotate(n=Count("id"), amount=Sum("amount")).order_by("type"))
-    ctx["churn"] = {
-        "dormant_clients": Client.objects.filter(accounts__isnull=False).exclude(accounts__last_synced_at__gte=since).distinct().count(),
-        "no_accounts": Client.objects.filter(accounts__isnull=True).count(),
-    }
-    ctx["can_money"] = has_role(request.user, *MONEY_ROLES)
     if ctx["can_money"]:
         ctx["top_groups"] = sorted(MT5Group.objects.filter(present_in_last_import=True, mapping__kind="live"), key=lambda g: -g.equity_total)[:15]
-    return render(request, "portal/reports.html", ctx)
+    return render(request, "portal/reports_money.html", ctx)
 
 
 @money_role_required
@@ -96,23 +130,32 @@ def client_accounts(request):
         if live:
             svc = get_manager_service().__enter__()
         for a in accounts:
+            has_crm_money = a.pk in money            # asked first: reading a missing key in this table would add it
             m = money[a.pk]
             row = {"account": a, "deposits": m["deposit"], "withdrawals": m["withdrawal"], "bonus": m["bonus"] + m["credit_in"] - m["credit_out"],
                    "net_deposits": m["deposit"] - m["withdrawal"], "balance": a.last_balance, "credit": a.last_credit, "equity": a.last_equity,
-                   "floating": None, "closed_pnl": None, "positions": None, "synced": a.last_synced_at, "live": False}
+                   "floating": None, "closed_pnl": None, "positions": None, "synced": a.last_synced_at, "live": False,
+                   "history": "CRM" if has_crm_money else "", "floating_from": ""}
+            if a.last_equity is not None and a.last_balance is not None:      # equity = balance + credit + floating, so floating can be read from the last sync
+                row["floating"], row["floating_from"] = round(a.last_equity - a.last_balance - (a.last_credit or 0), 2), "sync"
             if svc is not None and a.backend == svc.backend:
                 try:
                     st = svc.account_state(a.login)
                     pos = svc.positions(a.login)
                     deals = [d for d in svc.deals(a.login, now - days * 86400, now + 86400) if d.action in (0, 1) and d.entry in (1, 2, 3)]
-                    row.update({"balance": st.balance, "credit": st.credit, "equity": st.equity, "floating": round(sum(p.profit for p in pos), 2),
-                                "positions": len(pos), "closed_pnl": round(sum(d.profit + d.swap + d.commission for d in deals), 2), "live": True})
+                    everything = svc.deals(a.login, 0, now + 86400)                  # the whole history: what the client really put in and took out
+                    paid_in = sum(d.profit for d in everything if d.action == 2 and d.profit > 0)
+                    paid_out = -sum(d.profit for d in everything if d.action == 2 and d.profit < 0)
+                    row.update({"balance": st.balance, "credit": st.credit, "equity": st.equity, "floating": round(sum(p.profit for p in pos), 2), "floating_from": "live",
+                                "positions": len(pos), "closed_pnl": round(sum(d.profit + d.swap + d.commission for d in deals), 2), "live": True,
+                                "deposits": round(paid_in, 2), "withdrawals": round(paid_out, 2), "net_deposits": round(paid_in - paid_out, 2), "history": "MT5",
+                                "bonus": round(sum(d.profit for d in everything if d.action in (3, 6)), 2)})
                     a.last_balance, a.last_equity, a.last_credit, a.last_synced_at = st.balance, st.equity, st.credit, timezone.now()
                     a.save(update_fields=["last_balance", "last_equity", "last_credit", "last_synced_at"])
                 except ManagerServiceError as exc:
                     row["error"] = str(exc)
             # money result for the broker: what the client has versus what they put in
-            if row["balance"] is not None:
+            if row["balance"] is not None and row["history"]:         # without the deposit history the result would be wrong, so none is shown
                 row["client_result"] = round((row["equity"] if row["equity"] is not None else row["balance"]) - (row["credit"] or 0) - row["net_deposits"], 2)
             rows.append(row)
     except ManagerServiceError as exc:
@@ -123,5 +166,6 @@ def client_accounts(request):
     usd_rows = [r for r in rows if (r["account"].currency or "USD").upper() == "USD" and r["account"].kind != "demo"]
     totals = {k: round(sum((r.get(k) or 0) for r in usd_rows), 2) for k in ("deposits", "withdrawals", "bonus", "net_deposits", "balance", "credit", "equity", "floating", "closed_pnl", "client_result")}
     other = sorted({(r["account"].currency or "USD").upper() for r in rows} - {"USD"})
-    return render(request, "portal/client_accounts.html", {"rows": rows, "totals": totals, "live": live, "days": days, "error": error,
-                                                           "other_currencies": other, "usd_count": len(usd_rows)})
+    known = sum(1 for r in usd_rows if r["history"])
+    return render(request, "portal/client_accounts.html", {"tab": "accounts", "rows": rows, "totals": totals, "live": live, "days": days, "error": error,
+                                                           "other_currencies": other, "usd_count": len(usd_rows), "history_known": known, "history_unknown": len(usd_rows) - known})

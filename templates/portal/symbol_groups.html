@@ -1,23 +1,42 @@
 {% extends "base.html" %}
 {% block title %}Symbols by group{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>Symbols by group</h1><p class="muted">Pick a group to see every symbol it can trade and which instrument it is.</p></div>
-</div>
-<form method="get" class="filters">
-  <label class="small">Group <select name="group" onchange="this.form.submit()"><option value="">Choose a group</option>{% for g, m, count in groups %}<option value="{{ g.pk }}" {% if chosen and chosen.pk == g.pk %}selected{% endif %}>{{ g.name }}{% if m and m.product %} ({{ m.product.name }}){% endif %}</option>{% endfor %}</select></label>
-  {% if chosen %}<input type="text" name="q" value="{{ q }}" placeholder="search a symbol">
-  <select name="type" aria-label="Type"><option value="">All types</option>{% for key, label in families %}<option value="{{ key }}" {% if family == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
-  <button>Show</button> <a class="btn small-btn" href="?group={{ chosen.pk }}&amp;q={{ q|urlencode }}&amp;type={{ family }}&amp;csv=1">CSV</a> <span class="count">{{ rows|length }} symbol{{ rows|length|pluralize }}</span>{% endif %}
+<div class="page-head"><div><h1>Symbols by group</h1><p class="muted">Find the group an account trades in, or pick a group, to see every symbol it can trade.</p></div></div>
+<form method="get" class="card sg-find">
+  <label><strong>Find an account</strong><span class="muted small"> type its number to open its group</span>
+    <span class="sg-row"><input type="search" name="find" value="{{ find }}" placeholder="MT5 account number, for example 250134" inputmode="numeric" autofocus><button class="primary">Find</button></span></label>
 </form>
-{% if error %}<div class="msg error">Could not read the group: {{ error }}</div>{% endif %}
+{% if error %}<div class="msg error">{{ error }}</div>{% endif %}
 {% if chosen %}
-<p class="muted small">{{ chosen.name }}{% if mapping %} &middot; {{ mapping.get_kind_display }}{% if mapping.book %} &middot; book {{ mapping.get_book_display }}{% endif %}{% endif %}</p>
+<div class="card" style="margin:12px 0">
+  <p style="margin:0 0 6px"><a href="{% url 'symbol_groups' %}">&larr; All groups</a></p>
+  <h2 style="margin:0 0 4px">{{ chosen.name }}</h2>
+  <p class="muted small" style="margin:0">{% if found %}<strong>Account {{ found.login }}{% if found.name %} ({{ found.name }}){% endif %}</strong> trades in this group. {% endif %}{% if mapping and mapping.kind != 'unassigned' %}{{ mapping.get_kind_display }}{% if mapping.product %} &middot; {{ mapping.product.name }}{% endif %}{% if mapping.book %} &middot; book {{ mapping.get_book_display }}{% endif %}{% else %}<span class="bad">Not set up in Group mapping</span> <a href="{% url 'group_mapping' %}">Set it up</a>{% endif %}</p>
+</div>
+<form method="get" class="filters"><input type="hidden" name="group" value="{{ chosen.pk }}">
+  <input type="text" name="q" value="{{ q }}" placeholder="search a symbol">
+  <select name="type" aria-label="Type"><option value="">All types</option>{% for key, label in families %}<option value="{{ key }}" {% if family == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+  <button>Show</button> <a class="btn small-btn" href="?group={{ chosen.pk }}&amp;q={{ q|urlencode }}&amp;type={{ family }}&amp;csv=1">CSV</a> <span class="count">{{ rows|length }} symbol{{ rows|length|pluralize }}</span>
+</form>
 <div class="table-wrap"><table class="grid"><thead><tr><th>Symbol</th><th>Instrument</th><th>Type</th><th class="r">1 lot</th><th>Currency</th></tr></thead>
-{% for r in rows %}<tr><td><strong>{{ r.symbol }}</strong></td><td class="small">{{ r.instrument }}</td><td class="muted small">{{ r.family }}</td><td class="r">{{ r.size|floatformat:"-5" }}</td><td class="muted small">{{ r.currency }}</td>
-</tr>
+{% for r in rows %}<tr><td><strong>{{ r.symbol }}</strong></td><td class="small">{{ r.instrument }}</td><td class="muted small">{{ r.family }}</td><td class="r">{{ r.size|floatformat:"-5" }}</td><td class="muted small">{{ r.currency }}</td></tr>
 {% empty %}<tr><td colspan="5" class="empty-row">No symbols to show.</td></tr>{% endfor %}</table></div>
 {% else %}
-<div class="card"><h2>Groups</h2><table class="plain"><thead><tr><th>Group</th><th>Account type</th><th>Kind</th><th class="r">Accounts</th><th></th></tr></thead>
-{% for g, m, count in groups %}<tr><td>{{ g.name }}</td><td>{{ m.product.name|default:"-" }}</td><td>{{ m.get_kind_display|default:"-" }}</td><td class="r">{{ g.account_count }}</td><td><a class="btn small-btn" href="?group={{ g.pk }}">Symbols</a></td></tr>{% endfor %}</table></div>
+{% if checks %}<div class="card sg-check bad-border" style="margin-bottom:12px"><h2>Mapping check: {{ checks|length }} thing{{ checks|length|pluralize }} to fix</h2>
+  {% for c in checks %}<div class="sg-issue"><strong>{{ c.title }}</strong><p class="muted small">{{ c.help }}</p><ul class="small">{% for i in c.items %}<li>{{ i }}</li>{% endfor %}</ul></div>{% endfor %}
+  <a class="btn primary" href="{% url 'group_mapping' %}">Open Group mapping</a></div>
+{% elif count_error %}<div class="msg">The server could not be read just now ({{ count_error }}), so the mapping check and the account counts are missing.</div>
+{% else %}<div class="card sg-check ok-border" style="margin-bottom:12px"><strong>Mapping check: everything checked is set up correctly.</strong> <span class="muted small">Every group that holds accounts has a kind, names match kinds, and open groups have an account type.</span></div>{% endif %}
+<form method="get" class="filters">
+  <input type="search" name="find" value="{{ find }}" placeholder="filter groups by name" >
+  <select name="kind" aria-label="Kind"><option value="">All kinds</option>{% for key, label in kinds %}<option value="{{ key }}" {% if kind == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+  <label class="check small"><input type="checkbox" name="used" value="1" {% if used %}checked{% endif %}> only groups with accounts</label>
+  <button>Filter</button> <a href="{% url 'symbol_groups' %}" class="muted small">clear</a> <span class="count">{{ table|length }} of {{ total_groups }} groups</span>
+</form>
+<div class="card"><table class="plain"><thead><tr><th>Group</th><th>Account type</th><th>Kind</th><th class="r">Accounts on MT5</th><th class="r">In the CRM</th><th></th></tr></thead>
+{% for r in table %}<tr><td>{{ r.g.name }}</td><td>{{ r.m.product.name|default:"-" }}</td>
+  <td>{% if r.state == 'unassigned' %}<span class="tag warn">not set up</span>{% else %}{{ r.m.get_kind_display }}{% endif %}</td>
+  <td class="r">{{ r.on_server }}</td><td class="r">{{ r.crm }}</td><td><a class="btn small-btn" href="?group={{ r.g.pk }}">Symbols</a></td></tr>
+{% empty %}<tr><td colspan="6" class="empty-row">No group matches.</td></tr>{% endfor %}</table></div>
 {% endif %}
 {% endblock %}

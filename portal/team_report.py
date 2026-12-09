@@ -28,7 +28,8 @@ def build(start: date, end: date, *, with_volume: bool = True) -> dict:
     """Figures for the days start to end inclusive. Money is completed client deposits and withdrawals on real accounts."""
     frm = timezone.make_aware(datetime.combine(start, datetime.min.time()))
     to = timezone.make_aware(datetime.combine(end, datetime.max.time()))
-    registered = Client.objects.filter(created_at__range=(frm, to))
+    everyone = Client.objects.filter(created_at__range=(frm, to))
+    registered = everyone.exclude(imported_from_mt5=True)           # people brought in from MT5 did not register in this period
     money = Transaction.objects.filter(status="completed", reviewed_at__range=(frm, to)).exclude(account__kind="demo").exclude(method="internal")
     deposits, withdrawals = money.filter(type="deposit"), money.filter(type="withdrawal")
     first = (Transaction.objects.filter(type="deposit", status="completed").exclude(account__kind="demo").exclude(method="internal")
@@ -39,7 +40,8 @@ def build(start: date, end: date, *, with_volume: bool = True) -> dict:
         "start": start, "end": end,
         "registrations": registered.count(),
         "kyc_approved": AuditLog.objects.filter(action="kyc_approved", at__range=(frm, to)).count(),
-        "new_accounts": TradingAccount.objects.filter(created_at__range=(frm, to), kind="live").count(),
+        "new_accounts": TradingAccount.objects.filter(created_at__range=(frm, to), kind="live", attached_existing=False).count(),
+        "imported": everyone.filter(imported_from_mt5=True).count(),
         "first_deposits": len(ftd),
         "conversion": round(100.0 * Client.objects.filter(pk__in=ftd, created_at__range=(frm, to)).count() / registered.count(), 1) if registered else 0.0,
         "deposits": dep, "deposit_count": deposits.count(), "withdrawals": wd, "withdrawal_count": withdrawals.count(), "net": dep - wd,
@@ -76,7 +78,8 @@ def lines(r: dict) -> list[tuple[str, str]]:
             ("Deposits", f"{r['deposits']:,.2f} ({r['deposit_count']})"), ("Withdrawals", f"{r['withdrawals']:,.2f} ({r['withdrawal_count']})"),
             ("Net money in", f"{r['net']:,.2f}"), ("Waiting for approval now", str(r["pending"])),
             ("Lots traded (real)", "not read" if r["lots"] is None else f"{r['lots']:,.2f} by {r['traders']} accounts"),
-            ("Support tickets", f"{r['tickets']} ({r['complaints']} complaints)")]
+            ("Support tickets", f"{r['tickets']} ({r['complaints']} complaints)")] + (
+        [("Brought in from MT5 (not counted above)", str(r["imported"]))] if r.get("imported") else [])
 
 
 def label(r: dict) -> str:

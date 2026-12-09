@@ -77,6 +77,7 @@ class Setting(models.Model):
         "ib_max_depth": "5",
         "ib_hold_days": "0",
         "usd_inr_rate": "100",
+        "demo_cleanup": "live_opened",
     }
 
     @classmethod

@@ -142,6 +142,8 @@ def compute(scope: str, group: str = "") -> dict:
         out["groups"] = [{"group": k, "kind": kind_for(k), "currency": currency_of_group.get(k, "USD"),
                           **{kk: round(vv, 2) if isinstance(vv, float) else vv for kk, vv in v.items()}} for k, v in sorted(per.items())]
     rows = [r for r in out["rows"] if "error" not in r]
+    loose = [r for r in rows if kind_of_group.get(r["group_full"], "unassigned") in ("", "unassigned")]
+    out["unmapped"], out["unmapped_groups"] = len(loose), len({r["group_full"] for r in loose})     # counted as real or demo by folder name only
     usd = [r for r in rows if r.get("currency", "USD") == "USD" and r.get("kind") != "demo"]   # practice money stays out of totals
     other = [r for r in rows if r.get("currency", "USD") != "USD"]
     out["totals"] = {k: round(sum(r[k] for r in usd), 2) for k in ("balance", "credit", "equity", "floating", "swap", "lots")}

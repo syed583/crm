@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Sales report{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Sales: leads &amp; agents</h1><p class="muted">Leads created in the last {{ days }} days, the stages of all leads, and agent work.</p></div>
+<div><form method="get" class="filters"><select name="days" onchange="this.form.submit()"><option value="7" {% if days == 7 %}selected{% endif %}>7 days</option><option value="30" {% if days == 30 %}selected{% endif %}>30 days</option><option value="90" {% if days == 90 %}selected{% endif %}>90 days</option><option value="365" {% if days == 365 %}selected{% endif %}>365 days</option></select></form> <a class="btn" href="{% url 'kanban' %}">Open the pipeline</a></div></div>
+{% include "portal/_report_tabs.html" %}
+<div class="cols">
+  <div class="card"><h2>Leads by source</h2><p class="muted small">{{ lead_total }} lead{{ lead_total|pluralize }} in the period. "Became clients" counts leads linked to a client account.</p>
+    {% if sources %}<table class="plain"><tr><th>Source</th><th class="r">Leads</th><th class="r">Became clients</th><th class="r">Rate</th></tr>
+    {% for r in sources %}<tr><td>{{ r.name|capfirst }}</td><td class="r">{{ r.n }}</td><td class="r">{{ r.won }}</td><td class="r"><strong>{{ r.rate }}%</strong></td></tr>{% endfor %}</table>
+    {% else %}<p class="empty">No leads in the period.</p>{% endif %}</div>
+  <div class="card"><h2>Conversion by stage</h2><p class="muted small">All {{ stage_total }} lead{{ stage_total|pluralize }}, by the stage they are in now.</p>
+    <div class="bars">{% for s, n, pct in by_stage %}<div class="bar"><span>{{ s }}</span><div class="track"><div class="fill" style="width:{{ pct }}%"></div></div><span class="n">{{ n }} <small class="muted">{{ pct }}%</small></span></div>{% endfor %}</div></div>
+</div>
+<div class="card" style="margin-top:12px"><h2>Agent performance</h2>
+  <table class="plain"><tr><th>Agent</th><th class="r">Leads</th><th class="r">Converted</th><th class="r">Activities</th><th class="r">Tasks done</th></tr>{% for name, a in agents %}<tr><td>{{ name }}</td><td class="r">{{ a.leads }}</td><td class="r">{{ a.converted }}</td><td class="r">{{ a.activities }}</td><td class="r">{{ a.tasks_done }}</td></tr>{% empty %}<tr><td class="muted">No data yet.</td></tr>{% endfor %}</table></div>
+{% endblock %}

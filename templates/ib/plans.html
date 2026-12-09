@@ -1,18 +1,66 @@
 {% extends "base.html" %}
-{% block title %}IB commission plans{% endblock %}
+{% block title %}Partner plans{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>IB commission plans</h1>
-<p class="muted">What a partner earns. Per lot: USD per closed standard lot traded by referred clients (symbol rates below override it). A sub-IB's rate can never be above the rate of the IB above; the IB above earns the difference. Deposit share: % of each approved deposit. CPA: one-off amount once a referred client's deposits reach the minimum. Auto payout pays into the IB's MT5 account when the commission job runs (<code>python manage.py run_ib_commissions</code> or the Run button on IB partners), once pending commission reaches the minimum payout.</p></div>
-<div><a class="btn" href="{% url 'staff_ibs' %}">IB partners</a><a class="btn" href="{% url 'ib_spreads' %}">Spread options</a></div></div>
+<div class="page-head"><div><h1>Partner plans</h1>
+<p class="muted">A plan is the deal you offer a partner (an introducing broker, or IB): what they earn when the clients they bring trade or deposit. Make a plan here, then choose it when you approve a partner.</p></div>
+<div><a class="btn" href="{% url 'staff_ibs' %}">IB partners</a><a class="btn" href="{% url 'ib_rebates' %}">Rates by instrument</a><a class="btn" href="{% url 'ib_spreads' %}">Spread options</a></div></div>
+<div class="card plan-help">
+  <strong>How a partner earns</strong>
+  <ul>
+    <li><b>Per lot:</b> every time a client the partner brought in closes a trade, the partner earns a fixed amount for each lot traded. Example: 8 USD per lot, and a client trades 2 lots, so the partner earns 16 USD.</li>
+    <li><b>Sub-partners:</b> if a partner brings in other partners, they earn the <em>difference</em> between their rate and the sub-partner's rate. A sub-partner can never be given a higher rate than the partner above.</li>
+    <li><b>Optional extras</b> on each plan: a share of every deposit, and a one-time reward when a client first funds their account.</li>
+  </ul>
+</div>
 <form method="post">{% csrf_token %}
   {{ formset.management_form }}
-  {% for f in formset %}{% include "sales/_form_card.html" with f=f %}{% endfor %}
-  <div class="card" style="margin-top:12px">{{ rates.management_form }}
-    <h2>Per-symbol lot rates <span class="muted small">(optional; e.g. XAU* 10, EUR* 7, *JPY 6, BTC* 3)</span></h2>
-    <table class="plain"><thead><tr><th>Plan</th><th>Symbol or mask</th><th>USD per lot</th><th>Delete</th></tr></thead>
+  {% for f in formset %}
+  <div class="card plan-card {% if not f.instance.pk %}new-card{% endif %}" data-plan>
+    {{ f.non_field_errors }}{% for hidden in f.hidden_fields %}{{ hidden }}{% endfor %}
+    <div class="form-card-head"><h2>{% if f.instance.pk %}{{ f.instance.name }}{% else %}Create a new plan{% endif %}</h2>
+      {% if f.instance.pk %}<label class="check small" title="Tick, then save, to delete this plan">{{ f.DELETE }} Delete this plan</label>{% endif %}</div>
+
+    <div class="plan-step"><span class="plan-no">1</span><div class="plan-body"><h3>Name it</h3>
+      <div class="two"><label>Plan name {{ f.name }}{{ f.name.errors }}</label><label>Short note shown to the partner (optional) {{ f.description }}{{ f.description.errors }}</label></div></div></div>
+
+    <div class="plan-step"><span class="plan-no">2</span><div class="plan-body"><h3>When clients trade</h3>
+      <label class="plan-inline">The partner earns {{ f.per_lot }} <span>USD for every 1 lot traded</span></label>{{ f.per_lot.errors }}
+      <p class="plan-example muted small" data-example>Example: a client trades 2 lots, so the partner earns <b data-out>0.00</b> USD.</p>
+      <p class="muted small">A different rate for gold, indices or crypto is set on the <a href="{% url 'ib_rebates' %}">Rates by instrument</a> page.</p></div></div>
+
+    <div class="plan-step"><span class="plan-no">3</span><div class="plan-body"><h3>Share of deposits <span class="muted small">(optional, 0 = none)</span></h3>
+      <label class="plan-inline">Also pay {{ f.deposit_percent }} <span>% of every deposit the client makes</span></label>{{ f.deposit_percent.errors }}</div></div>
+
+    <div class="plan-step"><span class="plan-no">4</span><div class="plan-body"><h3>Reward for a new funded client <span class="muted small">(optional, 0 = none)</span></h3>
+      <label class="plan-inline">Pay once {{ f.cpa_amount }} <span>USD when a client has deposited at least</span> {{ f.cpa_min_deposit }} <span>USD in total</span></label>{{ f.cpa_amount.errors }}{{ f.cpa_min_deposit.errors }}</div></div>
+
+    <div class="plan-step"><span class="plan-no">5</span><div class="plan-body"><h3>Payout</h3>
+      <label class="check">{{ f.auto_payout }} Pay the partner by itself</label>
+      <label class="plan-inline">Wait until at least {{ f.min_payout }} <span>USD is waiting before paying by itself</span></label>
+      <p class="muted small">A partner can always ask for a payout from their page, and you can pay from IB payouts. When it is paid by itself, the money goes to their MT5 account or CRM wallet.</p>{{ f.min_payout.errors }}</div></div>
+
+    <label class="check plan-active">{{ f.active }} This plan can be given to partners</label>
+  </div>
+  {% endfor %}
+
+  <details class="card" style="margin-top:12px"{% if rates.total_form_count and rates.forms.0.instance.pk %} open{% endif %}>
+    <summary><strong>Advanced: a special rate for certain symbols</strong> <span class="muted small">(most plans do not need this)</span></summary>
+    {{ rates.management_form }}
+    <p class="muted small" style="margin:10px 0">Use a star for "anything": <code>XAU*</code> is all gold, <code>EUR*</code> all euro pairs, <code>*JPY</code> all yen pairs. The special rate replaces the plan's normal rate for those symbols. For the usual groups (forex, gold, indices, crypto) the <a href="{% url 'ib_rebates' %}">Rates by instrument</a> page is easier.</p>
+    <table class="plain"><thead><tr><th>Plan</th><th>Symbols</th><th>USD per lot</th><th>Remove</th></tr></thead>
     {% for f in rates %}<tr>{{ f.id }}<td>{{ f.plan }}{{ f.plan.errors }}</td><td>{{ f.symbol_mask }}{{ f.symbol_mask.errors }}</td><td>{{ f.per_lot }}{{ f.per_lot.errors }}</td><td class="c">{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td></tr>{% endfor %}
     </table>
-  </div>
-  <button class="primary" style="margin-top:12px">Save plans and rates</button>
+  </details>
+  <button class="primary" style="margin-top:12px">Save plans</button>
 </form>
+<script>
+(function () {
+  document.querySelectorAll('[data-plan]').forEach(function (card) {
+    var input = card.querySelector('input[name$="-per_lot"]'), out = card.querySelector('[data-out]');
+    if (!input || !out) { return; }
+    function show() { var v = parseFloat(input.value); out.textContent = (isNaN(v) ? 0 : v * 2).toFixed(2); }
+    input.addEventListener('input', show); show();
+  });
+})();
+</script>
 {% endblock %}

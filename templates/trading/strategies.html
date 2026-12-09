@@ -1,37 +1,73 @@
 {% extends "base.html" %}
-{% block title %}Copy trading{% endblock %}
+{% block title %}Social / Copy Trading{% endblock %}
 {% block content %}
-<h1>Copy trading</h1>
-<p class="muted">Follow a strategy and its trades are copied to your account. You can stop any time, and you can set a loss limit that stops copying automatically. The trader's commission comes only out of your profit on copied trades: if you make a loss, you pay nothing.</p>
-<div class="card"><h2>Strategies</h2>
-  {% if strategies %}<div class="strategy-grid">
-  {% for s in strategies %}<div class="strategy">
-    <div class="s-head"><div><div class="s-name">{{ s.name }}</div><div class="muted small">by {{ s.client.user.first_name }} &middot; <span class="tag {% if s.risk_level == 'low' %}ok-tag{% elif s.risk_level == 'high' %}bad{% else %}warn{% endif %}">{{ s.get_risk_level_display }} risk</span></div></div>
-      <div class="s-ret {% if s.stat_return_30d < 0 %}bad{% else %}ok{% endif %}">{{ s.stat_return_30d|floatformat:2 }}%<small>30 days</small></div></div>
-    {% if s.description %}<p class="small">{{ s.description|truncatechars:160 }}</p>{% endif %}
-    <div class="s-stats"><span><b>{{ s.stat_trades_30d }}</b> trades</span><span><b>{{ s.stat_win_rate }}%</b> win rate</span><span><b>{{ s.stat_followers }}</b>{% if s.max_followers %} / {{ s.max_followers }}{% endif %} followers</span></div>
-    <ul class="o-terms">
-      <li>Commission <strong>{{ s.performance_fee_pct }}%</strong> of your profit only. No commission on a loss, and a loss is made back first.</li>
-      <li>Minimum equity to follow: <strong>{{ s.min_follow_equity }} USD</strong>.</li>
-      {% if s.terms %}<li>{{ s.terms }}</li>{% endif %}
-    </ul>
-    <form method="post" class="s-follow">{% csrf_token %}<input type="hidden" name="action" value="follow"><input type="hidden" name="strategy_id" value="{{ s.pk }}">
-      <label>Copy with <select name="account_id">{% for a in accounts %}<option value="{{ a.pk }}">{{ a.login }}</option>{% endfor %}</select></label>
-      <label>Sizing <select name="mode"><option value="equity">Proportional to equity</option><option value="ratio">Fixed ratio</option></select></label>
-      <label>Ratio <input type="text" name="ratio" value="1" size="3"></label>
-      <label>Max lot <input type="text" name="max_lot" value="5" size="3"></label>
-      <label>Stop if equity falls <input type="text" name="max_drawdown" value="20" size="3">%</label>
-      <button class="primary small-btn">Follow</button></form>
-  </div>{% endfor %}</div>
-  {% else %}<div class="empty-state"><div class="e-ico">&#128200;</div><h3>No public strategies yet</h3><p>Traders who publish a strategy will be listed here with their results. You can offer your own account as a strategy below.</p></div>{% endif %}</div>
-<div class="cols" style="margin-top:12px">
-  <div class="card"><h2>Your subscriptions</h2>{% if my_subs %}<table class="plain small">{% for sub in my_subs %}<tr><td>{{ sub.account.login }} copies <strong>{{ sub.strategy.name }}</strong></td><td>{{ sub.get_mode_display }}{% if sub.mode == 'ratio' %} x{{ sub.ratio }}{% endif %}, max {{ sub.max_lot }} lot</td><td>{% if sub.max_drawdown_pct > 0 %}stops at -{{ sub.max_drawdown_pct }}%{% else %}no loss limit{% endif %}</td><td>{{ sub.get_status_display }}{% if sub.stop_reason %} <span class="muted small">({{ sub.stop_reason }})</span>{% endif %}</td><td>{% if sub.status == 'active' %}<form method="post" class="inline-form" data-confirm="Stop copying?">{% csrf_token %}<input type="hidden" name="action" value="unfollow"><input type="hidden" name="subscription_id" value="{{ sub.pk }}"><button class="small-btn">Stop</button></form>{% endif %}</td></tr>{% endfor %}</table>{% else %}<p class="empty">You are not copying anyone yet.</p>{% endif %}</div>
-  <div class="card" id="become"><h2>Become a social trader</h2>
+<div class="st-head">
+  <div class="st-title"><span class="st-bar"></span><div><h1>Social / Copy Trading</h1><p class="muted">Browse traders, follow strategies, and manage your copy trading.</p></div></div>
+  <button type="button" class="st-become" id="become-btn">Become a Social Trader</button>
+</div>
+
+<div class="card st-card">
+  <div class="st-list-head">
+    <div><h2>Social Traders</h2><p class="muted small">Discover and follow traders that match your investment style</p></div>
+    <div class="st-tools">
+      <label class="st-search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="st-q" placeholder="Search trader..." autocomplete="off"></label>
+      <button type="button" class="st-filter" id="st-filter-btn" aria-label="Filters" title="Filters"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
+    </div>
+  </div>
+  <div class="st-filters" id="st-filters" hidden>
+    <label>Risk <select id="st-risk"><option value="">All</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+    <label>Sort by <select id="st-sort"><option value="rank">Best ranked</option><option value="profit">Total profit</option><option value="return">Return</option><option value="win">Win rate</option><option value="dd">Lowest drawdown</option></select></label>
+  </div>
+
+  <div id="st-rows">
+  {% for s in strategies %}
+  <div class="st-row" data-name="{{ s.trader_name|lower }} {{ s.name|lower }}" data-risk="{{ s.risk_level }}" data-order="{{ forloop.counter }}" data-profit="{{ s.stat_total_profit }}" data-return="{% if s.stat_return_total is not None %}{{ s.stat_return_total }}{% else %}-999{% endif %}" data-win="{{ s.stat_win_rate }}" data-dd="{{ s.stat_max_dd }}">
+    <div class="st-who">
+      <span class="st-avatar" style="--h:{{ s.avatar_hue }}">{{ s.trader_name|slice:":1"|upper }}</span>
+      <div class="st-id">
+        <div class="st-name">{{ s.trader_name }}</div>
+        <div class="st-badges">{% if s.ranked %}<span class="st-rank" title="Rank">{{ s.rank }}</span>{% endif %}{% if s.client.kyc_status == 'approved' %}<span class="st-verified" title="Identity verified">&#10003;</span>{% endif %}<span class="st-risk r-{{ s.risk_level }}">{{ s.get_risk_level_display }} risk</span></div>
+        <div class="st-sub">MT5 &middot; {{ s.style_label }}{% if s.stat_markets %} &middot; {{ s.stat_markets }}{% endif %}</div>
+        <a class="st-strategy" href="{% url 'client_strategy' s.pk %}">{{ s.name }}</a>
+      </div>
+    </div>
+    <div class="st-nums">
+      <div class="st-label">Total profit</div>
+      <div class="st-profit {% if s.stat_total_profit < 0 %}neg{% endif %}">{% if s.stat_total_profit > 0 %}+{% endif %}{{ s.stat_total_profit|floatformat:2 }} USD</div>
+      <div class="st-metrics">
+        <div><span>Avg daily profit</span><b class="{% if s.stat_avg_daily < 0 %}neg{% else %}pos{% endif %}">{% if s.stat_avg_daily > 0 %}+{% endif %}{{ s.stat_avg_daily|floatformat:2 }}</b></div>
+        <div><span>Return (total)</span>{% if s.stat_return_total is not None %}<b class="{% if s.stat_return_total < 0 %}neg{% else %}pos{% endif %}">{% if s.stat_return_total > 0 %}+{% endif %}{{ s.stat_return_total|floatformat:2 }}%</b>{% else %}<b>&mdash;</b>{% endif %}</div>
+        <div><span>Max drawdown</span><b class="neg">{{ s.stat_max_dd|floatformat:2 }}%</b></div>
+        <div><span>Win rate</span><b>{{ s.stat_win_rate|floatformat:2 }}%</b></div>
+      </div>
+    </div>
+    <div class="st-chart" style="--c:{% if s.spark and not s.spark.up %}#e11d48{% else %}#16a34a{% endif %}">
+      <span class="st-label">Return</span>
+      {% if s.spark %}<svg viewBox="0 0 400 90" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="g{{ s.pk }}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--c)" stop-opacity=".28"/><stop offset="1" stop-color="var(--c)" stop-opacity="0"/></linearGradient></defs><path d="{{ s.spark.area }}" fill="url(#g{{ s.pk }})"/><path d="{{ s.spark.line }}" fill="none" stroke="var(--c)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>{% else %}<div class="st-nochart">Not enough trades yet</div>{% endif %}
+    </div>
+    <div class="st-actions">
+      {% if s.mine %}<span class="st-btn off">Your strategy</span>
+      {% elif s.copying %}<span class="st-btn on">Copying</span>
+      {% else %}<button type="button" class="st-btn" data-unlock data-id="{{ s.pk }}" data-name="{{ s.name }}" data-fee="{{ s.performance_fee_pct }}" data-min="{{ s.min_follow_equity }}" data-terms="{{ s.terms }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0"/></svg> Unlock</button>{% endif %}
+      <a class="st-btn view" href="{% url 'client_strategy' s.pk %}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg> View</a>
+    </div>
+  </div>
+  {% empty %}<div class="empty-state"><div class="e-ico">&#128200;</div><h3>No social traders yet</h3><p>Traders who publish a strategy will be listed here with their results. You can offer your own account below.</p></div>
+  {% endfor %}
+  </div>
+  <p class="empty-state-note" id="st-none" hidden>No trader matches.</p>
+  <div class="st-foot">Figures come from each trader's linked MetaTrader account: closed trades only, deposits and withdrawals excluded, for the last 90 days. Return is on the account's capital (balance plus credit) at the start of the period; an account with less than a week of history shows "&mdash;". At least {{ 10 }} closed trades in 90 days are needed to be ranked. Only approved social traders are listed.{% if updated %} Updated {{ updated|date:"H:i" }}.{% endif %} Past results don't guarantee future returns. The trader's commission comes only out of your profit on copied trades: if you make a loss, you pay nothing.</div>
+</div>
+
+<div class="cols" style="margin-top:14px">
+  <div class="card"><h2>Your copy trading</h2>{% if my_subs %}<table class="plain small">{% for sub in my_subs %}<tr><td>{{ sub.account.login }} copies <strong>{{ sub.strategy.name }}</strong></td><td>{{ sub.get_mode_display }}{% if sub.mode == 'ratio' %} x{{ sub.ratio }}{% endif %}, max {{ sub.max_lot }} lot</td><td>{% if sub.max_drawdown_pct > 0 %}stops at -{{ sub.max_drawdown_pct }}%{% else %}no loss limit{% endif %}</td><td>{% if sub.status == 'active' %}<form method="post" class="inline-form" data-confirm="Stop copying? Open positions stay open.">{% csrf_token %}<input type="hidden" name="action" value="unfollow"><input type="hidden" name="subscription_id" value="{{ sub.pk }}"><button class="small-btn">Stop</button></form>{% else %}<span class="muted">stopped{% if sub.stop_reason %}: {{ sub.stop_reason }}{% endif %}</span>{% endif %}</td></tr>{% endfor %}</table>{% else %}<p class="empty">You are not copying anyone. Press Unlock on a trader above.</p>{% endif %}</div>
+  <div class="card" id="become" hidden><h2>Become a social trader</h2>
     <p class="muted small">Others copy your trades and you get a commission on their profit only. Your trades are read from your MT5 account, so there is nothing to upload. Prefer to talk first? <a href="{% url 'client_tickets' %}?subject=I+want+to+be+a+social+trader">Contact us</a>.</p>
     {% if my_strategies %}<table class="plain small">{% for s in my_strategies %}<tr><td>{{ s.name }} ({{ s.account.login }})</td><td>{{ s.get_status_display }}</td><td>{{ s.stat_followers }} followers</td><td>{{ s.performance_fee_pct }}% of profit</td></tr>{% endfor %}</table>{% endif %}
     <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="create">
       <label>Account <select name="account_id">{% for a in accounts %}<option value="{{ a.pk }}">{{ a.login }}</option>{% endfor %}</select></label>
-      <label>Name <input type="text" name="name" required maxlength="60"></label>
+      <label>Strategy name <input type="text" name="name" required maxlength="60"></label>
+      <div class="two"><label>Name shown to others (optional) <input type="text" name="display_name" maxlength="40" placeholder="first name and last initial if empty"></label><label>Trading style <select name="style"><option value="">Not stated</option><option value="scalper">Scalper</option><option value="day">Day Trader</option><option value="swing">Swing Trader</option><option value="position">Position Trader</option></select></label></div>
       <label>Description <textarea name="description" rows="2"></textarea></label>
       <div class="two"><label>Your commission on followers' profit % <input type="text" name="fee" value="20"></label><label>Minimum equity to follow <input type="text" name="min_follow_equity" value="100"></label></div>
       <div class="two"><label>Max followers (0 = unlimited) <input type="text" name="max_followers" value="0"></label><label>Risk level <select name="risk_level"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label></div>
@@ -40,4 +76,30 @@
     <p class="muted small">Our team checks it and your commission before it is listed. The broker may keep a share of the commission.</p>
   </div>
 </div>
+{% include "trading/_follow_dialog.html" %}
+<script>
+(function () {
+  var become = document.getElementById('become');
+  function showBecome() { become.hidden = false; become.scrollIntoView({behavior: 'smooth', block: 'start'}); }
+  document.getElementById('become-btn').addEventListener('click', showBecome);
+  if (location.hash === '#become' {% if my_strategies %}|| true{% endif %}) { become.hidden = false; }
+  var rows = Array.prototype.slice.call(document.querySelectorAll('.st-row')), box = document.getElementById('st-rows');
+  var q = document.getElementById('st-q'), risk = document.getElementById('st-risk'), sort = document.getElementById('st-sort');
+  document.getElementById('st-filter-btn').addEventListener('click', function () { var f = document.getElementById('st-filters'); f.hidden = !f.hidden; });
+  function apply() {
+    var text = q.value.trim().toLowerCase(), shown = 0;
+    rows.forEach(function (r) {
+      var ok = (!text || r.dataset.name.indexOf(text) >= 0) && (!risk.value || r.dataset.risk === risk.value);
+      r.hidden = !ok; if (ok) { shown++; }
+    });
+    var by = sort.value, key = {rank: 'order', profit: 'profit', 'return': 'return', win: 'win', dd: 'dd'}[by];
+    rows.slice().sort(function (a, b) {
+      var x = parseFloat(a.dataset[key]), y = parseFloat(b.dataset[key]);
+      return (by === 'rank' || by === 'dd') ? x - y : y - x;
+    }).forEach(function (r) { box.appendChild(r); });
+    document.getElementById('st-none').hidden = shown > 0 || !rows.length;
+  }
+  [q, risk, sort].forEach(function (el) { el.addEventListener('input', apply); el.addEventListener('change', apply); });
+})();
+</script>
 {% endblock %}

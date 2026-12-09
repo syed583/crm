@@ -72,6 +72,14 @@ def open_account(client: Client, mapping: GroupMapping, leverage: LeverageOption
         )
         log("account_created", actor=actor, client=client, account=account, request=request,
             detail=f"{kind} account {created.login} in {group.name} at 1:{leverage.value} ({backend})")
+    account.removed_demos = []
+    if kind == TradingAccount.Kind.LIVE:
+        from . import demo_cleanup
+        try:
+            if demo_cleanup.mode() == demo_cleanup.LIVE_OPENED:
+                account.removed_demos = demo_cleanup.remove_demo_accounts(client, actor=actor, request=request, reason="the client now has a live account")
+        except Exception as exc:       # the live account is already open: a cleanup problem must never undo or hide that
+            log("demo_account_kept", actor=actor, client=client, request=request, detail=f"demo cleanup failed: {type(exc).__name__}"[:250])
     return account, created
 
 
@@ -277,6 +285,13 @@ def _after_deposit(tx, *, actor=None, request=None) -> None:
     if tx.method == Transaction.Method.INTERNAL:
         return
     try:
+        from . import demo_cleanup
+        first = not tx.client.transactions.filter(type=Transaction.Type.DEPOSIT, status=Transaction.Status.COMPLETED).exclude(pk=tx.pk).exclude(method=Transaction.Method.INTERNAL).exists()
+        if first and demo_cleanup.mode() == demo_cleanup.FIRST_DEPOSIT:
+            demo_cleanup.remove_demo_accounts(tx.client, actor=actor, request=request, reason="the client made a first deposit")
+    except Exception as exc:  # pragma: no cover
+        log("demo_account_kept", actor=actor, client=tx.client, request=request, detail=f"demo cleanup failed: {type(exc).__name__}"[:250])
+    try:
         from promotions.services import apply_deposit_bonuses
         apply_deposit_bonuses(tx, actor=actor, request=request)
     except Exception as exc:  # pragma: no cover
@@ -453,7 +468,7 @@ def attach_existing_login(client: Client, info: UserInfo, *, actor, request=None
         with get_manager_service() as svc:
             backend = svc.backend
     account = TradingAccount.objects.create(
-        client=client, login=info.login, group=group, product=mapping.product if mapping else None, kind=kind,
+        client=client, login=info.login, group=group, product=mapping.product if mapping else None, kind=kind, attached_existing=True,
         leverage=info.leverage or 100, currency=group.currency or "USD", created_by=actor, backend=backend,
         last_balance=info.balance, last_equity=info.equity, last_credit=info.credit, last_synced_at=timezone.now())
     log("account_attached", actor=actor, client=client, account=account, request=request,

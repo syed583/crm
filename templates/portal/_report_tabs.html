@@ -1,0 +1,7 @@
+<div class="tabs report-tabs">
+  <a class="tab {% if tab == 'overview' %}active{% endif %}" href="{% url 'reports' %}?days={{ days }}">Overview</a>
+  <a class="tab {% if tab == 'sales' %}active{% endif %}" href="{% url 'reports_sales' %}?days={{ days }}">Sales: leads &amp; agents</a>
+  <a class="tab {% if tab == 'money' %}active{% endif %}" href="{% url 'reports_money' %}?days={{ days }}">Money in &amp; out</a>
+  <a class="tab {% if tab == 'accounts' %}active{% endif %}" href="{% url 'client_accounts' %}?days={{ days }}">Client accounts &amp; P/L</a>
+  <a class="tab" href="{% url 'team_report' %}">Team report</a>
+</div>

@@ -203,7 +203,7 @@ def _dashboard(ib, since, until):
     com = day(ib.commissions.all(), "earned_at")
     lots = lambda qs: qs.filter(kind__in=(IBCommission.Kind.LOT, IBCommission.Kind.OVERRIDE)).aggregate(s=Sum("lots"))["s"] or zero
     reversed_lots = com.filter(kind=IBCommission.Kind.REVERSAL, reversal_of__kind__in=(IBCommission.Kind.LOT, IBCommission.Kind.OVERRIDE)).aggregate(s=Sum("lots"))["s"] or zero
-    money = lambda t: day(Transaction.objects.filter(client__in=paid_clients, type=t, status=Transaction.Status.COMPLETED), "requested_at").aggregate(s=Sum("amount"))["s"] or zero
+    money = lambda t: day(Transaction.objects.filter(client__in=paid_clients, type=t, status=Transaction.Status.COMPLETED).exclude(method="internal"), "requested_at").aggregate(s=Sum("amount"))["s"] or zero
     subs = day(IBProfile.objects.filter(pk__in=[d.pk for d in ib.descendants()]), "created_at")
     recent = timezone.now() - timedelta(days=30)
     funded = set(Transaction.objects.filter(client__in=clients, type=Transaction.Type.DEPOSIT, status=Transaction.Status.COMPLETED).values_list("client_id", flat=True))

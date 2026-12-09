@@ -48,6 +48,7 @@ STAFF_EVENTS = {
     "deposit_requested": ("Deposit request", ("Owner", "Finance")),
     "withdrawal_requested": ("Withdrawal request", ("Owner", "Finance")),
     "transaction_failed": ("A money movement failed on MT5", ("Owner", "Finance")),
+    "transfer_stuck": ("A transfer between accounts stopped half-way: check it now", ("Owner", "Finance")),
     "gateway_payment_held": ("A gateway payment needs a person", ("Owner", "Finance")),
     "ticket_opened": ("New support ticket", ("Owner", "Support")),
     "complaint_opened": ("New complaint", ("Owner", "Support", "Compliance")),

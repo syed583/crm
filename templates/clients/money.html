@@ -27,7 +27,7 @@
       <div class="acct-pick">
         {% for a in live_accounts %}
         <label class="pick {% if forloop.first %}selected{% endif %}">
-          <input type="radio" name="account" value="{{ a.pk }}" {% if forloop.first %}checked{% endif %}>
+          <input type="radio" name="account" value="{{ a.pk }}" {% if a.pk == selected_account %}checked{% elif forloop.first and not selected_account %}checked{% endif %}>
           <span class="pick-login">{{ a.login }}</span>
           <span class="pick-meta">{{ a.product|default:a.group.short_name }} &middot; 1:{{ a.leverage }}</span>
           <span class="pick-bal">{{ a.last_balance|default:0|floatformat:2 }} <small>USD</small></span>

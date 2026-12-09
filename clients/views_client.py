@@ -316,7 +316,7 @@ def money(request):
             return redirect("client_money")
     from django.db.models import Sum as _Sum
     live_accounts = list(client.accounts.filter(kind="live", status="active").select_related("group"))
-    done = client.transactions.filter(status="completed").exclude(account__kind="demo")
+    done = client.transactions.filter(status="completed").exclude(account__kind="demo").exclude(method="internal")      # moves between own accounts are not deposits or withdrawals
     totals = {
         "balance": sum((a.last_balance or 0) for a in live_accounts),
         "deposited": done.filter(type="deposit").aggregate(s=_Sum("amount"))["s"] or 0,
@@ -330,6 +330,7 @@ def money(request):
         "has_live": client.accounts.filter(kind="live").exists(),
         "live_accounts": live_accounts, "totals": totals,
         "initial_type": "withdrawal" if initial_type == "withdrawal" else "deposit",
+        "selected_account": next((a.pk for a in live_accounts if str(a.pk) == (request.POST.get("account") if request.method == "POST" else request.GET.get("account"))), 0),
         "method_selected": (request.POST.get("method") if request.method == "POST" else None) or "bank",
     })
 
@@ -492,6 +493,26 @@ def wallet_page(request):
             client.save(update_fields=["reward_to"])
             log("reward_destination", actor=request.user, client=client, request=request, detail=client.reward_to)
             messages.success(request, "Saved.")
+        elif action == "transfer":
+            by_id = {str(a.pk): a for a in accounts}
+            source, target = request.POST.get("from_id", ""), request.POST.get("to_id", "")
+            try:
+                if source == target:
+                    raise AccountRuleError("Choose two different places.")
+                if source == "wallet" and target in by_id:
+                    wallet.move_to_account(client, by_id[target], Decimal(request.POST.get("amount", "").strip()), actor=request.user, request=request)
+                elif source in by_id and target == "wallet":
+                    wallet.move_to_wallet(client, by_id[source], request.POST.get("amount", ""), actor=request.user, request=request)
+                elif source in by_id and target in by_id:
+                    wallet.transfer_between_accounts(client, by_id[source], by_id[target], request.POST.get("amount", ""), actor=request.user, request=request)
+                else:
+                    raise AccountRuleError("Choose where the money comes from and where it goes.")
+            except InvalidOperation:
+                messages.error(request, "Enter an amount.")
+            except AccountRuleError as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(request, f"{Decimal(request.POST.get('amount', '0').strip()):.2f} USD moved.")
         elif action == "move":
             account = next((a for a in accounts if str(a.pk) == request.POST.get("account_id")), None)
             try:
@@ -506,8 +527,9 @@ def wallet_page(request):
             else:
                 messages.success(request, f"{amount:.2f} USD moved to MT5 account {account.login}.")
         return redirect("client_wallet")
+    moves = client.transactions.filter(method="internal").exclude(type__in=("credit_in", "credit_out", "bonus", "adjustment", "ib_commission")).select_related("account")
     return render(request, "clients/wallet.html", {"client": client, "balance": wallet.balance_of(client), "accounts": accounts,
-                                                   "entries": client.wallet_entries.all()[:100]})
+                                                   "entries": client.wallet_entries.all()[:100], "moves": moves.filter(reference__regex=r"^(to |from |wallet|TF-)")[:20]})
 
 
 @client_required

@@ -331,6 +331,7 @@ class WalletEntry(models.Model):
         IB = "ib", "Partner earnings"
         PRIZE = "prize", "Competition prize"
         TO_MT5 = "to_mt5", "Moved to MT5"
+        FROM_MT5 = "from_mt5", "Moved from MT5"
         RETURNED = "returned", "Returned"
 
     client = models.ForeignKey(Client, on_delete=models.PROTECT, related_name="wallet_entries")

@@ -2,17 +2,26 @@
 {% load humanize %}
 {% block title %}Wallet - {{ brand.company_name }}{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>My wallet</h1><p class="muted">Bonuses, prizes and other earnings arrive here. Move them to a real MT5 account when you want.</p></div></div>
+<div class="page-head"><div><h1>My wallet</h1><p class="muted">Bonuses, prizes and other earnings arrive here. Move money between your wallet and your real MT5 accounts, or withdraw from an account.</p></div></div>
 <div class="kpi-row"><div class="kpi ok"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ balance|floatformat:2|intcomma }}</div><div class="lbl">USD in your wallet</div></div></div></div>
 <div class="cols">
-  <div class="card"><h2>Move to MT5</h2>
+  <div class="card"><h2>Move money</h2>
+    <p class="muted small">Between your own accounts and your wallet, at once and free. This is not a deposit or a withdrawal, so it earns no bonus.</p>
     {% if not accounts %}<p class="empty">Open a real account first.</p>
-    {% elif balance <= 0 %}<p class="empty">Your wallet is empty.</p>
-    {% else %}<form method="post" class="stack" data-confirm="Move this amount to your MT5 account?">{% csrf_token %}<input type="hidden" name="action" value="move">
-      <label>To account <select name="account_id">{% for a in accounts %}<option value="{{ a.pk }}">{{ a.login }} ({{ a.last_balance|default:0|floatformat:2 }})</option>{% endfor %}</select></label>
-      <label>Amount (USD) <input type="number" name="amount" step="0.01" min="0.01" max="{{ balance }}" required></label>
-      <button class="primary">Move to MT5</button></form>{% endif %}
+    {% else %}<form method="post" class="stack" data-confirm="Move this money now?">{% csrf_token %}<input type="hidden" name="action" value="transfer">
+      <label>From <select name="from_id"><option value="wallet">CRM wallet ({{ balance|floatformat:2 }} USD)</option>{% for a in accounts %}<option value="{{ a.pk }}">MT5 account {{ a.login }} ({{ a.last_balance|default:0|floatformat:2 }} USD)</option>{% endfor %}</select></label>
+      <label>To <select name="to_id">{% for a in accounts %}<option value="{{ a.pk }}">MT5 account {{ a.login }}</option>{% endfor %}<option value="wallet">CRM wallet</option></select></label>
+      <label>Amount (USD) <input type="number" name="amount" step="0.01" min="0.01" required></label>
+      <button class="primary">Move money</button></form>
+    <p class="muted small">Money cannot leave an account that carries bonus credit, or more than its free margin. Balances shown can be a minute old.</p>{% endif %}
   </div>
+  <div class="card"><h2>Withdraw to my bank or wallet address</h2>
+    <p class="muted small">Take money out of an MT5 account to your own bank or crypto address. Our finance team checks and pays each request.</p>
+    {% if accounts %}<ul class="tips">{% for a in accounts %}<li>Account {{ a.login }}: {{ a.last_balance|default:0|floatformat:2 }} USD <a class="btn small-btn" href="{% url 'client_money' %}?type=withdrawal&amp;account={{ a.pk }}">Withdraw</a></li>{% endfor %}</ul>
+    {% else %}<p class="empty">Open a real account first.</p>{% endif %}
+  </div>
+</div>
+<div class="cols" style="margin-top:12px">
   <div class="card"><h2>Where should rewards go?</h2>
     <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="preference">
       <label class="check"><input type="radio" name="reward_to" value="wallet" {% if client.reward_to == 'wallet' %}checked{% endif %}> Into this wallet</label>
@@ -21,6 +30,8 @@
     <p class="muted small">Credit bonuses are trading credit, so they always go to the MT5 account.</p>
   </div>
 </div>
+{% if moves %}<div class="card" style="margin-top:12px"><h2>Recent moves between my accounts</h2><div class="table-wrap"><table class="grid"><thead><tr><th>Date</th><th>Account</th><th>What</th><th class="r">Amount</th></tr></thead>
+  {% for m in moves %}<tr><td class="muted small nowrap">{{ m.requested_at|date:"j M Y H:i" }}</td><td>{{ m.account.login }}</td><td class="small">{{ m.reference }}</td><td class="r num {% if m.type == 'withdrawal' %}bad{% else %}ok{% endif %}">{% if m.type == 'withdrawal' %}-{% endif %}{{ m.amount|floatformat:2|intcomma }}</td></tr>{% endfor %}</table></div></div>{% endif %}
 <div class="card" style="margin-top:12px"><h2>History</h2>
   {% if entries %}<div class="table-wrap"><table class="grid"><thead><tr><th>Date</th><th>What</th><th>Note</th><th class="r">Amount</th></tr></thead>
   {% for e in entries %}<tr><td class="muted small nowrap">{{ e.created_at|date:"j M Y H:i" }}</td><td>{{ e.get_kind_display }}</td><td class="small">{{ e.note }}</td><td class="r num {% if e.amount < 0 %}bad{% else %}ok{% endif %}">{{ e.amount|floatformat:2|intcomma }}</td></tr>{% endfor %}</table></div>

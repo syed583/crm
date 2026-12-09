@@ -55,6 +55,20 @@ class IBSpreadTests(TestCase):
         self.assertEqual(admin_service._FAKE_SPREADS[o.group.name], 10)
         self.assertFalse(GroupMapping.objects.get(group=o.group).open_for_new_accounts)     # only invited clients go there
 
+    def test_spread_options_page_lists_the_symbols_of_each_group_by_family(self):
+        from mt5.manager_service import _FAKE_SYMBOLS
+        self._add_option()
+        group = IBSpreadOption.objects.get().group
+        _FAKE_SYMBOLS[group.name] = {"EURUSD": (100000.0, "USD"), "XAUUSD": (100.0, "USD"), "US30": (1.0, "USD")}
+        try:
+            r = self.client.get(reverse("ib_spreads"))
+        finally:
+            _FAKE_SYMBOLS.pop(group.name, None)
+        self.assertContains(r, "Symbols in this group")
+        self.assertContains(r, "(3 symbols)")
+        for text in ("<code", "EURUSD", "XAUUSD", "US30", "Forex", "Gold", "Indices"):
+            self.assertContains(r, text)
+
     def test_invite_link_then_spread_group_then_earnings(self):
         self._add_option()
         option = IBSpreadOption.objects.get()

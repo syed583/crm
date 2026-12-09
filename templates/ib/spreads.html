@@ -13,6 +13,12 @@
     <div class="fg fg-check"><label>Partners can choose it</label><input type="checkbox" name="active" {% if o.active %}checked{% endif %}></div>
     <div class="fg"><label>&nbsp;</label><button class="primary">Save</button></div>
   </div>
+  <details class="group-symbols" style="margin-top:10px"><summary><strong>Symbols in this group</strong> <span class="muted small">({{ o.symbols.count }} symbols)</span></summary>
+    {% if o.symbols.error %}<p class="muted small">Could not read the symbols now: {{ o.symbols.error }}</p>
+    {% else %}{% for label, names in o.symbols.families %}<p class="small" style="margin:8px 0 2px"><strong>{{ label }}</strong> <span class="muted">({{ names|length }})</span></p>
+    <p class="small" style="margin:0;line-height:1.7">{% for n in names %}<code style="margin-right:6px">{{ n }}</code>{% endfor %}</p>{% empty %}<p class="muted small">This group has no tradable symbols.</p>{% endfor %}{% endif %}
+    <p class="small" style="margin-top:8px"><a href="{% url 'symbol_groups' %}?group={{ o.group.pk }}">Open in Symbols by group</a> (contract size and currency for each symbol)</p>
+  </details>
 </form>
 {% empty %}<div class="card"><div class="empty-state"><div class="e-ico">&#8596;</div><h3>No spread options yet</h3><p>Add the first one below. Until then partners earn only from their commission plan.</p></div></div>{% endfor %}
 

@@ -304,7 +304,27 @@ def spreads_settings(request):
                 messages.success(request, f"Spread option {name} added for {group.name}.")
             return redirect("ib_spreads")
     groups = [g for g in MT5Group.objects.filter(present_in_last_import=True).order_by("name") if manageable(g.name) and g.name.startswith("real")]
-    return render(request, "ib/spreads.html", {"options": IBSpreadOption.objects.select_related("group"), "groups": groups})
+    options = list(IBSpreadOption.objects.select_related("group"))
+    for o in options:
+        o.symbols = _group_symbols(o.group.name)
+    return render(request, "ib/spreads.html", {"options": options, "groups": groups})
+
+
+def _group_symbols(group_name: str) -> dict:
+    """The symbols one MT5 group can trade, by family, for the spread options page. Never raises: a down server shows a note."""
+    from mt5 import instruments
+    from mt5.manager_service import ManagerServiceError, get_manager_service
+    labels = dict(instruments.CATEGORIES)
+    try:
+        with get_manager_service() as svc:
+            names = sorted(svc.group_symbols(group_name))
+    except ManagerServiceError as exc:
+        return {"error": str(exc), "families": [], "count": 0}
+    by_family: dict[str, list[str]] = {}
+    for name in names:
+        by_family.setdefault(instruments.category(instruments.instrument(name)), []).append(name)
+    families = [(labels[key], by_family[key]) for key, _ in instruments.CATEGORIES if key in by_family]
+    return {"error": "", "families": families, "count": len(names)}
 
 
 @role_required("Owner")

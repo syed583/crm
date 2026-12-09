@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Symbols by group{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Symbols by group</h1><p class="muted">Pick a group to see every symbol it can trade, which instrument it is, and what that instrument is called at each LP.</p></div>
+  <div><a class="btn" href="{% url 'symbol_mapping' %}">All instruments</a></div></div>
+<form method="get" class="filters">
+  <label class="small">Group <select name="group" onchange="this.form.submit()"><option value="">Choose a group</option>{% for g, m, count in groups %}<option value="{{ g.pk }}" {% if chosen and chosen.pk == g.pk %}selected{% endif %}>{{ g.name }}{% if m and m.product %} ({{ m.product.name }}){% endif %}</option>{% endfor %}</select></label>
+  {% if chosen %}<input type="text" name="q" value="{{ q }}" placeholder="search a symbol">
+  <select name="type" aria-label="Type"><option value="">All types</option>{% for key, label in families %}<option value="{{ key }}" {% if family == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+  <button>Show</button> <a class="btn small-btn" href="?group={{ chosen.pk }}&amp;q={{ q|urlencode }}&amp;type={{ family }}&amp;csv=1">CSV</a> <span class="count">{{ rows|length }} symbol{{ rows|length|pluralize }}</span>{% endif %}
+</form>
+{% if error %}<div class="msg error">Could not read the group: {{ error }}</div>{% endif %}
+{% if chosen %}
+<p class="muted small">{{ chosen.name }}{% if mapping %} &middot; {{ mapping.get_kind_display }}{% if mapping.book %} &middot; book {{ mapping.get_book_display }}{% endif %}{% endif %}</p>
+<div class="table-wrap"><table class="grid"><thead><tr><th>Symbol</th><th>Instrument</th><th>Type</th><th class="r">1 lot</th><th>Currency</th>{% for name in lps %}<th>{{ name }}</th>{% endfor %}</tr></thead>
+{% for r in rows %}<tr><td><strong>{{ r.symbol }}</strong></td><td class="small">{{ r.instrument }}</td><td class="muted small">{{ r.family }}</td><td class="r">{{ r.size|floatformat:"-5" }}</td><td class="muted small">{{ r.currency }}</td>
+  {% for name, found in r.lps %}<td class="small">{% for s in found %}<code>{{ s }}</code> {% empty %}<span class="muted">-</span>{% endfor %}</td>{% endfor %}</tr>
+{% empty %}<tr><td colspan="9" class="empty-row">No symbols to show.</td></tr>{% endfor %}</table></div>
+{% else %}
+<div class="card"><h2>Groups</h2><table class="plain"><thead><tr><th>Group</th><th>Account type</th><th>Kind</th><th class="r">Accounts</th><th></th></tr></thead>
+{% for g, m, count in groups %}<tr><td>{{ g.name }}</td><td>{{ m.product.name|default:"-" }}</td><td>{{ m.get_kind_display|default:"-" }}</td><td class="r">{{ g.account_count }}</td><td><a class="btn small-btn" href="?group={{ g.pk }}">Symbols</a></td></tr>{% endfor %}</table></div>
+{% endif %}
+{% endblock %}

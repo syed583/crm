@@ -7,8 +7,6 @@ they go through the normal transaction records; for any other login they are kep
 from __future__ import annotations
 
 import secrets
-import time
-from datetime import datetime, timezone as dt_tz
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
@@ -19,6 +17,7 @@ from core.decorators import money_role_required
 from mt5.manager_service import (DEAL_BALANCE, DEAL_BONUS, DEAL_CREDIT, ManagerServiceError, get_manager_service)
 from mt5.models import LeverageOption
 
+from . import history
 from .models import ServerOperation, TradingAccount, Transaction, log
 from .services import AccountRuleError, staff_post_transaction
 
@@ -131,12 +130,11 @@ def account_desk(request, login: int):
             if ctx["info"] is not None:
                 ctx["state"] = svc.account_state(login)
                 ctx["positions"] = svc.positions(login)
-                now = int(time.time())
-                deals = sorted(svc.deals(login, now - 30 * 86400, now + 86400), key=lambda d: -d.ticket)[:100]
-                kinds = {0: "Buy", 1: "Sell", 2: "Balance", 3: "Credit", 4: "Charge", 5: "Correction", 6: "Bonus"}
-                ctx["deals"] = [{"d": d, "kind": kinds.get(d.action, "Other"), "when": datetime.fromtimestamp(d.time, dt_tz.utc)} for d in deals]
     except ManagerServiceError as exc:
         ctx["error"] = str(exc)
+    ctx.update(history.context(request, login))
+    if request.GET.get("csv") in ("money", "trades") and ctx["history"]:
+        return history.csv_response(request, login, ctx["history"])
     ctx["leverages"] = sorted(set(LeverageOption.objects.filter(active=True).values_list("value", flat=True))
                               | ({ctx["info"].leverage} if ctx["info"] else set()))
     request.session[NONCE] = ctx["nonce"] = secrets.token_urlsafe(16)

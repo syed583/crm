@@ -6,7 +6,7 @@
 <title>{% block title %}{{ brand.company_name }}{% endblock %}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'css/app.css' %}?v=4">
+<link rel="stylesheet" href="{% static 'css/app.css' %}?v=5">
 <style>:root { --brand: {{ brand.brand_colour|default:"#2563eb" }}; }</style>
 </head>
 <body class="{% if user.is_authenticated %}with-sidebar{% else %}public{% endif %}">
@@ -23,12 +23,12 @@
     {% if can_money %}{% if can_see.books %}<a href="{% url 'live_pnl' %}" class="{% if n == 'live_pnl' %}active{% endif %}"><i class="ic ic-pulse"></i>Live P/L</a>{% endif %}
     {% if can_see.books %}<a href="{% url 'books_live' %}" class="{% if n == 'books_live' or n == 'summary' or n == 'book_check' %}active{% endif %}"><i class="ic ic-book"></i>Books &amp; LP</a>{% endif %}
     {% if can_see.books %}<a href="{% url 'lp_tally' %}" class="{% if n == 'lp_tally' %}active{% endif %}"><i class="ic ic-chart"></i>LP tally</a>{% endif %}
-    {% if can_see.books %}<a href="{% url 'symbol_mapping' %}" class="{% if n == 'symbol_mapping' %}active{% endif %}"><i class="ic ic-layers"></i>Symbol mapping</a>{% endif %}{% endif %}
+    {% if can_see.books %}<a href="{% url 'symbol_mapping' %}" class="{% if n == 'symbol_mapping' %}active{% endif %}"><i class="ic ic-layers"></i>Symbol mapping</a><a href="{% url 'symbol_groups' %}" class="{% if n == 'symbol_groups' %}active{% endif %}"><i class="ic ic-layers"></i>Symbols by group</a>{% endif %}{% endif %}
     <div class="nav-group">Sales</div>
     {% if can_see.sales %}<a href="{% url 'leads' %}" class="{% if n == 'leads' or n == 'kanban' or n == 'lead_detail' or n == 'lead_new' or n == 'lead_import' %}active{% endif %}"><i class="ic ic-funnel"></i>Leads &amp; pipeline</a>{% endif %}
     {% if can_see.sales %}<a href="{% url 'tasks' %}" class="{% if n == 'tasks' %}active{% endif %}"><i class="ic ic-check"></i>Tasks</a>{% endif %}
     <div class="nav-group">Clients</div>
-    {% if can_see.clients %}<a href="{% url 'staff_clients' %}" class="{% if n == 'staff_clients' or n == 'staff_client_detail' or n == 'staff_account_detail' %}active{% endif %}"><i class="ic ic-users"></i>Clients</a>{% endif %}
+    {% if can_see.clients %}<a href="{% url 'staff_clients' %}" class="{% if n == 'staff_clients' or n == 'staff_client_detail' or n == 'staff_account_detail' %}active{% endif %}"><i class="ic ic-users"></i>Clients</a>{% endif %}{% if can_see.clients %}<a href="{% url 'staff_mt5_users' %}" class="{% if n == 'staff_mt5_users' or n == 'account_desk' %}active{% endif %}"><i class="ic ic-server"></i>All MT5 accounts</a>{% endif %}
     {% if can_see.kyc %}<a href="{% url 'staff_kyc_queue' %}" class="{% if n == 'staff_kyc_queue' %}active{% endif %}"><i class="ic ic-id"></i>KYC queue</a>{% endif %}
     {% if can_see.money %}<a href="{% url 'staff_transactions' %}" class="{% if n == 'staff_transactions' %}active{% endif %}"><i class="ic ic-money"></i>Deposits &amp; withdrawals</a>{% endif %}
     {% if can_money %}{% if can_see.money %}<a href="{% url 'staff_wallets' %}" class="{% if n == 'staff_wallets' %}active{% endif %}"><i class="ic ic-money"></i>Wallets</a>{% endif %}{% endif %}

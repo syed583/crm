@@ -1,0 +1,25 @@
+{% load humanize %}
+<div class="page-head" style="margin-top:16px"><div><h2>Balance, credit and trade history</h2><p class="muted small">Read from MT5 now, times are MT5 server time.</p></div>
+  <div>{% for p in periods %}<a class="btn small-btn{% if p == days %} primary{% endif %}" href="?days={{ p }}">{{ p }} days</a> {% endfor %}</div></div>
+{% if history_error %}<div class="msg error">Could not read the history: {{ history_error }}</div>{% elif history %}
+{% with s=history.sum %}
+<div class="kpi-row">
+  <div class="kpi"><div><div class="num">{{ s.deposits|floatformat:2|intcomma }}</div><div class="lbl">Deposited</div></div></div>
+  <div class="kpi"><div><div class="num">{{ s.withdrawals|floatformat:2|intcomma }}</div><div class="lbl">Withdrawn</div></div></div>
+  <div class="kpi"><div><div class="num">{{ s.credit_added|floatformat:2|intcomma }}</div><div class="lbl">Credit added</div></div></div>
+  <div class="kpi"><div><div class="num">{{ s.credit_removed|floatformat:2|intcomma }}</div><div class="lbl">Credit removed</div></div></div>
+  <div class="kpi"><div><div class="num">{{ s.closed }}</div><div class="lbl">Closed trades, {{ s.lots|floatformat:2 }} lots</div></div></div>
+  <div class="kpi"><div><div class="num {% if s.net < 0 %}bad{% else %}ok{% endif %}">{{ s.net|floatformat:2|intcomma }}</div><div class="lbl">Trading result</div></div></div>
+</div>
+{% endwith %}
+<div class="card" style="margin-top:12px"><div class="page-head"><h2>Balance, credit and bonus entries</h2><a class="btn small-btn" href="?days={{ days }}&amp;csv=money">CSV</a></div>
+  {% if history.money %}<div class="table-wrap"><table class="grid"><thead><tr><th>Date</th><th>What</th><th class="r">Amount</th><th>Added by</th><th>Reference</th><th>Deal</th></tr></thead>
+  {% for m in history.shown_money %}<tr><td class="muted nowrap">{{ m.when|date:"j M Y H:i" }}</td><td>{{ m.what }}</td><td class="r {% if m.amount < 0 %}bad{% else %}ok{% endif %}">{{ m.amount|floatformat:2|intcomma }}</td><td>{{ m.by }}{% if not m.in_crm %} <span class="tag warn">outside the CRM</span>{% endif %}</td><td class="small">{{ m.reference }}</td><td class="muted small">{{ m.deal }}</td></tr>{% endfor %}</table></div>
+  {% if history.money|length > history.shown_money|length %}<p class="muted small">Showing the latest {{ history.shown_money|length }} of {{ history.money|length }}. The CSV has all of them.</p>{% endif %}
+  {% else %}<p class="empty">No balance, credit or bonus entries in the last {{ days }} days.</p>{% endif %}</div>
+<div class="card" style="margin-top:12px"><div class="page-head"><h2>Trade history</h2><a class="btn small-btn" href="?days={{ days }}&amp;csv=trades">CSV</a></div>
+  {% if history.trades %}<div class="table-wrap"><table class="grid"><thead><tr><th>Date</th><th>Deal</th><th>Symbol</th><th>Side</th><th></th><th class="r">Lots</th><th class="r">Price</th><th class="r">Profit</th><th class="r">Commission</th><th class="r">Swap</th><th>LP</th></tr></thead>
+  {% for t in history.shown_trades %}<tr><td class="muted nowrap">{{ t.when|date:"j M Y H:i" }}</td><td class="muted small">{{ t.deal }}</td><td>{{ t.symbol }}</td><td>{{ t.side }}</td><td class="muted small">{{ t.stage }}</td><td class="r">{{ t.lots|floatformat:2 }}</td><td class="r">{{ t.price|floatformat:"-5" }}</td><td class="r {% if t.profit < 0 %}bad{% endif %}">{{ t.profit|floatformat:2 }}</td><td class="r">{{ t.commission|floatformat:2 }}</td><td class="r">{{ t.swap|floatformat:2 }}</td><td class="muted small">{{ t.lp }}</td></tr>{% endfor %}</table></div>
+  {% if history.trades|length > history.shown_trades|length %}<p class="muted small">Showing the latest {{ history.shown_trades|length }} of {{ history.trades|length }}. The CSV has all of them.</p>{% endif %}
+  {% else %}<p class="empty">No trades in the last {{ days }} days.</p>{% endif %}</div>
+{% endif %}

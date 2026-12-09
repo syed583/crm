@@ -4,7 +4,7 @@ from django.urls import path
 from core.auth_forms import LimitedPasswordResetForm, LoginForm
 from core.auth_views import PasswordSetView
 
-from . import bookcheck, books, livepnl, reports, summary, views, group_views, tally, symbolmap, team_report
+from . import bookcheck, books, livepnl, reports, summary, views, group_views, tally, symbolmap, team_report, symbolgroups
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
@@ -22,6 +22,7 @@ urlpatterns = [
     path("books/tally/", tally.tally, name="lp_tally"),
     path("reports/team/", team_report.team_report, name="team_report"),
     path("books/symbols/", symbolmap.symbol_mapping, name="symbol_mapping"),
+    path("books/symbols/groups/", symbolgroups.symbol_groups, name="symbol_groups"),
     path("books/check/", bookcheck.book_check, name="book_check"),
     path("books/summary/", summary.summary, name="summary"),
     path("books/check/apply/", bookcheck.book_apply, name="book_apply"),

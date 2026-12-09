@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Symbol mapping{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>Symbol mapping</h1><p class="muted">One line per instrument: the names it has on your server and at each LP. This is how the LP tally matches them. Every symbol each LP offers is read from its terminal; an empty cell means that LP does not offer it.</p></div></div>
+<div class="page-head"><div><h1>Symbol mapping <a class="btn small-btn" href="{% url 'symbol_groups' %}">By group</a></h1><p class="muted">One line per instrument: the names it has on your server and at each LP. This is how the LP tally matches them. Every symbol each LP offers is read from its terminal; an empty cell means that LP does not offer it.</p></div></div>
 {% if error %}<div class="msg error">Could not read your server's symbols: {{ error }}</div>{% endif %}
 <form method="get" class="filters"><input type="text" name="q" value="{{ q }}" placeholder="search, e.g. XAU or EURUSD">
   <select name="type" aria-label="Type"><option value="">All types</option>{% for key, label in families %}<option value="{{ key }}" {% if family == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>

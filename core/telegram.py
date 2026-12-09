@@ -302,12 +302,8 @@ def _money_text(d, account, state) -> str:
 
 def _records(tickets: list[int]) -> dict[int, tuple[str, str]]:
     """{MT5 deal: (who did it, reference)} for the movements made through the CRM."""
-    from clients.models import ServerOperation, Transaction
-    name = lambda user: (user.get_full_name() or user.username) + " (CRM)" if user else "the CRM, automatically"
-    out = {t.mt5_deal: (name(t.reviewed_by or t.requested_by), t.reference)
-           for t in Transaction.objects.filter(mt5_deal__in=tickets).select_related("reviewed_by", "requested_by")}
-    out.update({o.ticket: (name(o.actor), o.reference) for o in ServerOperation.objects.filter(ticket__in=tickets).select_related("actor")})
-    return out
+    from clients.history import who_added
+    return who_added(tickets)
 
 
 def _credit_text(d, user, state, record) -> str:

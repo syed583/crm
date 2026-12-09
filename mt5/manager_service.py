@@ -295,6 +295,9 @@ class FakeManagerService(ManagerService):
     def symbol_names(self, group: str) -> list[str]:
         return sorted(_FAKE_SYMBOLS.get(group) or ["EURUSD", "GBPUSD", "XAUUSD"])
 
+    def group_symbols(self, group: str, stems: set | None = None) -> dict:
+        return {name: _FAKE_SYMBOLS.get(group, {}).get(name, (100000.0, "USD")) for name in self.symbol_names(group)}
+
     def match_symbol(self, symbol: str, login: int) -> str:
         group = _FAKE_ACCOUNTS.get(login, {}).get("group", "")
         if group not in _FAKE_SYMBOLS:

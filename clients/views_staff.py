@@ -322,7 +322,12 @@ def staff_post(request, pk):
 def staff_account_detail(request, pk):
     account = get_object_or_404(TradingAccount.objects.select_related("client__user", "group", "product"), pk=pk)
     overview = account_overview(account)
+    from . import history
+    extra = history.context(request, account.login)
+    if request.GET.get("csv") in ("money", "trades") and extra["history"]:
+        return history.csv_response(request, account.login, extra["history"])
     return render(request, "staff/account_detail.html", {
+        **extra,
         "symbols": symbols_of(account.group),
         "opened": account.audit.filter(action="account_created").first(),
         "account": account, "o": overview, "transactions": account.transactions.all()[:100],

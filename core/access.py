@@ -26,7 +26,7 @@ AREAS = (
     ("sales", "Leads and tasks", ROLES, ("leads", "kanban", "lead_new", "lead_import", "lead_detail", "lead_move", "tasks", "task_done")),
     ("reports", "Reports", ROLES, ("reports", "client_accounts", "team_report")),
     ("books", "Live P/L, books, LP and symbols", MONEY_ROLES, ("live_pnl", "live_pnl_json", "books_live", "lp_tally", "symbol_mapping",
-                                                               "book_check", "book_apply", "summary", "volume_by_book")),
+                                                               "book_check", "book_apply", "summary", "volume_by_book", "symbol_groups")),
     ("ib", "IB partners", MONEY_ROLES, ("staff_ibs", "staff_ib_detail", "staff_ib_proof")),
     ("trading", "Copy trading and PAMM", MONEY_ROLES, ("staff_strategies", "staff_pamm", "staff_pamm_fund")),
     ("offers", "Bonuses and competitions", ROLES, ("offer_awards", "staff_contests", "staff_leaderboard")),

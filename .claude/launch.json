@@ -29,6 +29,15 @@
       ],
       "port": 8768,
       "url": "http://localhost:8768"
+    },
+    {
+      "name": "crm-local",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "local-import/run_local.py"
+      ],
+      "port": 8769,
+      "url": "http://localhost:8769"
     }
   ]
 }

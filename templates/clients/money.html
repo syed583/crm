@@ -54,16 +54,17 @@
         <div>
           <label>Payment method</label>
           <div class="method-grid">
-            {% for value, label in form.method.field.choices %}
+            {% for value, label in form.method.field.choices %}{% if value != 'rameepay' or rameepay_ready %}
             <label class="method {% if value == method_selected %}selected{% endif %}">
               <input type="radio" name="method" value="{{ value }}" {% if value == method_selected %}checked{% endif %}>
               <span class="m-ico m-{{ value }}">{% if value == 'bank' %}&#127974;{% elif value == 'card' %}&#128179;{% elif value == 'crypto' %}&#8383;{% else %}&#8943;{% endif %}</span>
               <span class="m-name">{{ label }}</span>
-              <span class="m-note">{% if value == 'bank' %}1-2 business days{% elif value == 'card' %}Instant, after review{% elif value == 'crypto' %}USDT / BTC, 30 min{% else %}We will contact you{% endif %}</span>
+              <span class="m-note">{% if value == 'bank' %}1-2 business days{% elif value == 'card' %}Instant, after review{% elif value == 'crypto' %}USDT / BTC, 30 min{% elif value == 'rameepay' %}Deposits only, paid in rupees{% else %}We will contact you{% endif %}</span>
             </label>
-            {% endfor %}
+            {% endif %}{% endfor %}
           </div>
           {{ form.method.errors }}
+          <p class="money-rule" id="inr-box" data-rate="{{ usd_inr_rate }}" hidden></p>
         </div>
       </div>
 
@@ -156,6 +157,21 @@
   var mx = document.getElementById('chip-max'); if (mx) mx.addEventListener('click', function(){ amount.value = selectedBalance().toFixed(2); });
   document.querySelectorAll('.acct-pick input').forEach(function(r){ r.addEventListener('change', function(){ document.querySelectorAll('.acct-pick .pick').forEach(function(l){ l.classList.toggle('selected', l.contains(r)); }); }); });
   document.querySelectorAll('.method-grid input').forEach(function(r){ r.addEventListener('change', function(){ document.querySelectorAll('.method-grid .method').forEach(function(l){ l.classList.toggle('selected', l.contains(r)); }); }); });
+})();
+</script>
+<script>
+(function () {
+  var box = document.getElementById('inr-box'), amount = document.getElementById('money-amount'), type = document.getElementById('money-type');
+  if (!box || !amount) { return; }
+  function show() {
+    var chosen = document.querySelector('input[name=method]:checked'), usd = parseFloat(amount.value), rate = parseFloat(box.dataset.rate);
+    if (!chosen || chosen.value !== 'rameepay' || (type && type.value === 'withdrawal') || !(usd > 0) || !(rate > 0)) { box.hidden = true; return; }
+    var inr = Math.round(usd * rate * 100) / 100;
+    box.textContent = 'You will pay ' + inr.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' INR (' + rate + ' INR for 1 USD). The rate is fixed by us and shown before you pay.';
+    box.hidden = false;
+  }
+  document.addEventListener('input', show); document.addEventListener('change', show); document.addEventListener('click', function () { setTimeout(show, 0); });
+  show();
 })();
 </script>
 {% endblock %}

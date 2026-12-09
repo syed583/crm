@@ -6,6 +6,7 @@ from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -311,6 +312,20 @@ def money(request):
         except (AccountRuleError, ManagerServiceError) as exc:
             messages.error(request, str(exc))
         else:
+            if tx.method == "rameepay" and tx.type == "deposit":
+                from . import rameepay, rameepay_deposit
+                try:
+                    if not rameepay.configured():
+                        raise AccountRuleError("This payment method is not available yet.")
+                    order = rameepay_deposit.start_order(tx, return_url=request.build_absolute_uri(reverse("client_money")), actor=request.user, request=request)
+                except AccountRuleError as exc:
+                    if tx.status == "pending":      # the method is switched off: do not leave a request waiting
+                        tx.status, tx.staff_note = "rejected", "RameePay is not set up"
+                        tx.save(update_fields=["status", "staff_note"])
+                    messages.error(request, str(exc))
+                    return redirect("client_money")
+                messages.success(request, f"Your deposit of {tx.amount:.2f} USD is an order of {order.inr_amount:,.2f} INR (rate {order.rate:.2f} INR for 1 USD). Complete the payment on the page that opens.")
+                return redirect(order.payment_url)
             messages.success(request, f"{tx.get_type_display()} request of {tx.amount:.2f} {tx.currency} received. "
                              "Our team will process it and you will see the status here.")
             return redirect("client_money")
@@ -330,6 +345,8 @@ def money(request):
         "has_live": client.accounts.filter(kind="live").exists(),
         "live_accounts": live_accounts, "totals": totals,
         "initial_type": "withdrawal" if initial_type == "withdrawal" else "deposit",
+        "rameepay_ready": __import__("clients.rameepay", fromlist=["configured"]).configured(),
+        "usd_inr_rate": __import__("core.rates", fromlist=["usd_inr_rate"]).usd_inr_rate(),
         "selected_account": next((a.pk for a in live_accounts if str(a.pk) == (request.POST.get("account") if request.method == "POST" else request.GET.get("account"))), 0),
         "method_selected": (request.POST.get("method") if request.method == "POST" else None) or "bank",
     })

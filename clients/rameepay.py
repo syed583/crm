@@ -44,6 +44,11 @@ def decode(access_key: str, text: str) -> dict:
         raise RameePayError("The answer from RameePay could not be read. Check the access key.") from None
 
 
+def configured() -> bool:
+    """True when the agent code and a 32-character access key are in .env. Nothing is sent to check."""
+    return bool(os.environ.get("RAMEEPAY_AGENT_CODE", "").strip()) and len(os.environ.get("RAMEEPAY_ACCESS_KEY", "").strip()) == 32
+
+
 def _credentials() -> tuple[str, str]:
     agent, key = os.environ.get("RAMEEPAY_AGENT_CODE", "").strip(), os.environ.get("RAMEEPAY_ACCESS_KEY", "").strip()
     if not agent or len(key) != 32:
@@ -65,13 +70,13 @@ def _post_json(url: str, body: dict, timeout: int = 25) -> dict:
         raise RameePayError("RameePay could not be reached. Nothing was changed; try again.") from None
 
 
-def call(path: str, params: dict | None = None, *, post=_post_json) -> dict:
+def call(path: str, params: dict | None = None, *, post=None) -> dict:
     """Send one call and return the decrypted result. `post` is replaced in tests so no network is used."""
     agent, key = _credentials()
     body = {"agentCode": agent}
     if params is not None:
         body["reqData"] = encode(key, params)
-    answer = post(BASE_URL.rstrip("/") + path, body)
+    answer = (post or _post_json)(BASE_URL.rstrip("/") + path, body)
     if "data" not in answer:        # a plain, unencrypted refusal: no agent code, or the body could not be decrypted
         raise RameePayError(str(answer.get("message") or "RameePay refused the call.")[:200])
     return decode(key, answer["data"])
@@ -84,7 +89,7 @@ def _need(result: dict) -> dict:
     return result
 
 
-def generate_order(amount, orderid: str, *, rurl: str = "", note: str = "", upiid: str = "", post=_post_json) -> dict:
+def generate_order(amount, orderid: str, *, rurl: str = "", note: str = "", upiid: str = "", post=None) -> dict:
     """Make a collection order (INR). The customer is sent to the returned url. The same orderid within 10 minutes gives the same url."""
     if not ORDER_ID.match(orderid or ""):
         raise RameePayError("The order id must be 4 to 35 letters or digits.")
@@ -100,14 +105,14 @@ def generate_order(amount, orderid: str, *, rurl: str = "", note: str = "", upii
     return _need(call("/order/generate", params, post=post))
 
 
-def order_status(orderid: str, *, post=_post_json) -> dict:
+def order_status(orderid: str, *, post=None) -> dict:
     """status is PENDING, SUCCESS, FAILED or SETTLED. A good answer has no success field: status itself is the signal."""
     if not ORDER_ID.match(orderid or ""):
         raise RameePayError("The order id must be 4 to 35 letters or digits.")
     return _need(call("/order/status", {"orderid": orderid}, post=post))
 
 
-def withdraw_to_account(*, name: str, mobile: str, account: str, ifsc: str, amount, orderid: str, note: str = "", post=_post_json) -> dict:
+def withdraw_to_account(*, name: str, mobile: str, account: str, ifsc: str, amount, orderid: str, note: str = "", post=None) -> dict:
     """An IMPS bank payout (INR) from the RameePay wallet. The wallet is debited at once; the final result comes later."""
     if not re.fullmatch(r"\d{10}", mobile or ""):
         raise RameePayError("The mobile number must be 10 digits.")
@@ -123,16 +128,16 @@ def withdraw_to_account(*, name: str, mobile: str, account: str, ifsc: str, amou
     return _need(call("/withdrawal/account", params, post=post))
 
 
-def withdrawal_status(orderid: str, *, post=_post_json) -> dict:
+def withdrawal_status(orderid: str, *, post=None) -> dict:
     """PENDING, SUCCESS, FAILED or REFUNDED, for payouts of the last 15 days."""
     return _need(call("/withdrawal/status", {"orderid": orderid}, post=post))
 
 
-def verify_account(*, name: str, mobile: str, account: str, ifsc: str, orderid: str, post=_post_json) -> dict:
+def verify_account(*, name: str, mobile: str, account: str, ifsc: str, orderid: str, post=None) -> dict:
     """Penny-drop check of a bank account. Each success costs the account's verification fee from the RameePay wallet."""
     return _need(call("/account/verification", {"name": name[:80], "mobile": mobile, "account": account[:80], "ifsc": ifsc, "orderid": orderid}, post=post))
 
 
-def balance(*, post=_post_json) -> dict:
+def balance(*, post=None) -> dict:
     """payout_balance, unsettle_balance and settle_balance. The only call without a request body."""
     return _need(call("/balance", None, post=post))

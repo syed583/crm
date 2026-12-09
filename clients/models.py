@@ -260,6 +260,7 @@ class Transaction(models.Model):
         BANK = "bank", "Bank transfer"
         CARD = "card", "Card"
         CRYPTO = "crypto", "Crypto"
+        RAMEEPAY = "rameepay", "UPI / bank in INR (RameePay)"
         INTERNAL = "internal", "Internal / manual"
         OTHER = "other", "Other"
 
@@ -502,3 +503,20 @@ class ClientFile(models.Model):
 
     def __str__(self) -> str:
         return self.title
+
+
+class RameePayOrder(models.Model):
+    """The rupee collection order made for one RameePay deposit, with the rate it was made at."""
+
+    transaction = models.OneToOneField(Transaction, on_delete=models.PROTECT, related_name="rameepay_order")
+    orderid = models.CharField(max_length=40, unique=True, help_text="The id sent to RameePay")
+    usd_amount = models.DecimalField(max_digits=14, decimal_places=2)
+    rate = models.DecimalField(max_digits=10, decimal_places=4, help_text="Rupees for 1 dollar, as it was when the order was made")
+    inr_amount = models.DecimalField(max_digits=16, decimal_places=2)
+    payment_url = models.CharField(max_length=500)
+    system_id = models.CharField(max_length=60, blank=True, help_text="RameePay's own id for the order")
+    status = models.CharField(max_length=10, default="PENDING")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return f"{self.orderid}: {self.inr_amount} INR for {self.usd_amount} USD"

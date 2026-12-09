@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Dollar rate{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Dollar rate for RameePay</h1><p class="muted">RameePay collects money in Indian rupees. This fixed rate turns a client's dollar deposit into the rupee order: a deposit of $50 becomes an order of {{ example }} INR. Only the Owner can change it.</p></div>
+<div><a class="btn" href="{% url 'settings_general' %}">Settings</a></div></div>
+<div class="cols">
+  <form method="post" class="card stack" data-confirm="Change the rate used for new RameePay deposits?">{% csrf_token %}
+    <h2>Rate now: {{ rate }} rupees for 1 dollar</h2>
+    <label>New rate (INR for 1 USD) <input type="text" name="rate" value="{{ rate }}" inputmode="decimal" required></label>
+    <label>Why is it changing? <small class="muted">(optional, kept in the log)</small><input type="text" name="note" maxlength="255"></label>
+    <button class="primary">Save rate</button>
+    <p class="muted small">Only new deposits use the new rate. An order already made keeps the rate it was made with. Withdrawals and fees are not affected.</p>
+  </form>
+  <div class="card"><h2>Who changed it</h2>
+    {% if changes %}<div class="table-wrap"><table class="grid"><thead><tr><th>When</th><th>Who</th><th>From</th><th>To</th><th>Why</th></tr></thead>
+    {% for c in changes %}<tr><td class="nowrap small">{{ c.changed_at|date:"j M Y H:i" }}</td><td>{{ c.changed_by.get_full_name|default:c.changed_by.username|default:"-" }}</td><td>{{ c.old_value }}</td><td><strong>{{ c.new_value }}</strong></td><td class="small">{{ c.note }}</td></tr>{% endfor %}</table></div>
+    {% else %}<p class="empty">The rate has not been changed yet. It is the default, 100.</p>{% endif %}</div>
+</div>
+{% endblock %}

@@ -24,9 +24,14 @@ Read from the RameePay seller portal (API Documentation page). Only the referenc
 - **A test (sandbox) address:** none is mentioned.
 - **Currency:** collections and payouts are in **Indian rupees (INR)**. Your clients deposit in USD.
 
-## Decisions needed before it is wired into deposits and withdrawals
-1. **Exchange rate:** which USD to INR rate, and who decides it (fixed in Settings, or typed by finance each day)? The client should see the INR amount before paying.
-2. **Deposits:** the client starts a deposit, is sent to the RameePay page, and the CRM credits the MT5 account when the order is SUCCESS. Auto-credit or finance approves each one?
-3. **Withdrawals:** pay clients' withdrawals by IMPS from the RameePay wallet, or keep paying by hand?
-4. **Fees:** who pays RameePay's fee, the client or the company?
-5. **Which clients:** only Indian clients with an INR bank account or UPI?
+## Decided and built: the dollar rate for deposits
+- The Owner sets a **fixed USD to INR rate** in *Settings > Dollar rate for RameePay* (default **100**; allowed 1 to 1000; only the Owner can change it). Every change is written down with who, when, the old and new rate, and an optional reason.
+- A client who deposits by **UPI / bank in INR (RameePay)** sees the rupee amount before paying. The CRM makes a collection order for dollars x rate: **$50 becomes an order of 5,000.00 INR**. The order keeps the rate it was made with.
+- The deposit stays **pending** after the order is made. Crediting the MT5 account on payment is not built yet (finance confirms it, as every deposit today, or the status check is added next).
+- Withdrawals and fees are not part of this: the method is refused for withdrawals.
+
+## Still to decide before the rest is wired in
+1. **Crediting a deposit:** when the order is SUCCESS, credit the MT5 account automatically, or let finance approve each one? (RameePay's `realAmount` can differ from the order amount.)
+2. **Withdrawals:** pay clients' withdrawals by IMPS from the RameePay wallet, or keep paying by hand?
+3. **Fees:** who pays RameePay's fee, the client or the company?
+4. **Which clients:** only Indian clients with an INR bank account or UPI?

@@ -192,6 +192,9 @@ class RequestTransactionForm(forms.Form):
         data["payout"] = {}
         if data.get("type") != "withdrawal":
             return data
+        if data.get("method") == "rameepay":
+            self.add_error("method", "UPI / bank in INR is for deposits only.")
+            return data
         required, optional = self.PAYOUT_FIELDS.get(data.get("method"), ((), ()))
         for name in required:
             if not (data.get(name) or "").strip():
@@ -214,7 +217,7 @@ class StaffTransactionForm(forms.Form):
     account = forms.ModelChoiceField(queryset=TradingAccount.objects.none(), empty_label=None)
     type = forms.ChoiceField(choices=[c for c in __import__("clients.models", fromlist=["Transaction"]).Transaction.Type.choices if c[0] != "wallet_in"])
     amount = forms.DecimalField(min_value=Decimal("0.01"), max_digits=14, decimal_places=2)
-    method = forms.ChoiceField(choices=__import__("clients.models", fromlist=["Transaction"]).Transaction.Method.choices, initial="bank",
+    method = forms.ChoiceField(choices=[c for c in __import__("clients.models", fromlist=["Transaction"]).Transaction.Method.choices if c[0] != "rameepay"], initial="bank",
                                help_text="Internal / manual is for corrections and transfers: it triggers no offers or IB commission")
     reference = forms.CharField(max_length=120, required=False)
     note = forms.CharField(max_length=255, required=False)

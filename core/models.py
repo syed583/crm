@@ -76,6 +76,7 @@ class Setting(models.Model):
         "auto_jobs_minutes": "5",
         "ib_max_depth": "5",
         "ib_hold_days": "0",
+        "usd_inr_rate": "100",
     }
 
     @classmethod
@@ -157,3 +158,20 @@ class EmailTemplate(models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+
+class SettingChange(models.Model):
+    """Who changed a setting that matters for money, from what, to what, and when."""
+
+    key = models.CharField(max_length=60, db_index=True)
+    old_value = models.CharField(max_length=255, blank=True)
+    new_value = models.CharField(max_length=255)
+    note = models.CharField(max_length=255, blank=True)
+    changed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    changed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-changed_at", "-pk"]
+
+    def __str__(self) -> str:
+        return f"{self.key}: {self.old_value} -> {self.new_value}"

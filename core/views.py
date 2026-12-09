@@ -216,3 +216,27 @@ def email_template_edit(request, pk):
     names = et.variables_in(t)
     subject, preview = et.render_template(t, {n: f"[{n}]" for n in names})
     return render(request, "core/email_template_edit.html", {"t": t, "variables": names, "preview_subject": subject, "preview": preview})
+
+
+@role_required(ROLE_OWNER)
+def usd_inr_rate_page(request):
+    """The fixed dollar to rupee rate for RameePay deposits. Only the Owner can change it, and every change is written down."""
+    from . import rates
+    from .models import SettingChange
+    current = rates.usd_inr_rate()
+    if request.method == "POST":
+        try:
+            new = rates.parse_rate(request.POST.get("rate", ""))
+        except ValueError as exc:
+            messages.error(request, str(exc))
+            return redirect("usd_inr_rate")
+        if new == current:
+            messages.info(request, "That is the rate already in use. Nothing changed.")
+            return redirect("usd_inr_rate")
+        note = request.POST.get("note", "").strip()[:255]
+        Setting.set(rates.KEY, str(new))
+        SettingChange.objects.create(key=rates.KEY, old_value=str(current), new_value=str(new), note=note, changed_by=request.user)
+        log("settings_changed", actor=request.user, request=request, detail=f"USD to INR rate {current} -> {new}")
+        messages.success(request, f"Saved. New RameePay deposits use {new} rupees for 1 dollar. Orders already made keep the rate they were made with.")
+        return redirect("usd_inr_rate")
+    return render(request, "core/usd_inr_rate.html", {"rate": current, "example": rates.inr_for(50, current), "changes": SettingChange.objects.filter(key=rates.KEY).select_related("changed_by")[:50]})

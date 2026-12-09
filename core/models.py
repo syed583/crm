@@ -139,3 +139,21 @@ class StaffAccess(models.Model):
 
     def __str__(self) -> str:
         return f"Limits for {self.user}"
+
+
+class EmailTemplate(models.Model):
+    """An email the Owner can edit in the admin panel: its subject and body use {{name}} places that are filled in when it is sent."""
+
+    type = models.CharField(max_length=80, unique=True, help_text="The short name the CRM uses to find it, for example welcome")
+    name = models.CharField(max_length=160, help_text="The name shown to staff")
+    subject = models.CharField(max_length=255)
+    body = models.TextField(help_text="HTML. Use {{name}} where a value goes")
+    is_active = models.BooleanField(default=True)
+    source = models.CharField(max_length=40, blank=True, help_text="Where it came from, for example the old CRM")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return self.name

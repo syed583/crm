@@ -6,7 +6,8 @@
   <div class="p-main">
     <div class="p-title"><h1>{{ client.full_name|default:client.user.username }}</h1>
       <span class="tag {% if client.kyc_status == 'approved' %}ok-tag{% elif client.kyc_status == 'pending' %}warn{% elif client.kyc_status == 'rejected' %}bad{% endif %}">KYC: {{ client.get_kyc_status_display }}</span>
-      {% if client.ib %}<a class="tag" href="{% url 'staff_ib_detail' client.ib.pk %}">IB {{ client.ib.code }}</a>{% endif %}</div>
+      {% if client.ib %}<a class="tag" href="{% url 'staff_ib_detail' client.ib.pk %}">IB {{ client.ib.code }}</a>{% endif %}
+      {% if client.imported_from_mt5 %}<span class="tag" title="Brought in from the MT5 server">Imported from MT5{% if client.invited_at %}, invited {{ client.invited_at|date:"j M Y" }}{% else %}, not invited yet{% endif %}</span>{% endif %}</div>
     <div class="p-meta">
       <span>&#9993; {{ client.email }}</span>{% if client.phone %}<span>&#9742; {{ client.phone }}</span>{% endif %}<span>&#127758; {{ client.country }}</span>
       {% if client.language %}<span>{{ client.language }}</span>{% endif %}{% if client.timezone %}<span>{{ client.timezone }}</span>{% endif %}

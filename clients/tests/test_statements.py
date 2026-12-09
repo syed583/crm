@@ -78,6 +78,17 @@ class StatementTests(TestCase):
         self.assertEqual([m.to for m in mail.outbox], [["bob@x.io"]])
         self.assertIn("Money added: 500.00", mail.outbox[0].body)
 
+    def test_a_client_brought_in_from_mt5_gets_no_statement_until_they_have_accepted_the_terms(self):
+        statements.switch("monthly", True, today=date(2026, 2, 1))
+        self.bob.imported_from_mt5 = True
+        self.bob.save()
+        statements.send_due()
+        self.assertEqual([m.to for m in mail.outbox], [["amy@x.io"]])
+        self.bob.terms_accepted_at = NOW
+        self.bob.save()
+        statements.send_due()
+        self.assertEqual(sorted(m.to[0] for m in mail.outbox), ["amy@x.io", "bob@x.io"])
+
     def test_a_mail_server_failure_is_tried_again(self):
         statements.switch("daily", True, today=date(2026, 3, 1))
         with mock.patch("clients.statements.deliver", side_effect=OSError("down")):

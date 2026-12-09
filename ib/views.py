@@ -319,6 +319,8 @@ def ib_detail(request, pk):
                 row = reverse_commission(c, reason=request.POST.get("reason", ""), actor=request.user)
                 messages.success(request, "Reversed with a linked negative entry." if row else "That entry cannot be reversed again.")
             elif action == "payout":
+                if ib.status != IBProfile.Status.ACTIVE:
+                    raise AccountRuleError("Only an active partner can be paid.")
                 p = pay_out(ib, actor=request.user, request=request)
                 if p is None:
                     messages.info(request, "Nothing pending to pay.")

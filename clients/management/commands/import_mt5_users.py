@@ -21,6 +21,7 @@ class Command(BaseCommand):
         parser.add_argument("--save-read", default="", help="read the MT5 server (read only) and save what it holds to this file, then stop")
         parser.add_argument("--from-read", default="", help="use a saved read instead of connecting to the MT5 server")
         parser.add_argument("--skipped-csv", default="", help="write the left-out accounts and the reason for each to this file")
+        parser.add_argument("--exclude-logins", default="", help="comma-separated MT5 logins to leave out on purpose")
         parser.add_argument("--base-url", default="", help="the CRM address used in the email link, e.g. https://crm.example.com")
 
     def handle(self, *args, **opts):
@@ -30,12 +31,13 @@ class Command(BaseCommand):
             self.stdout.write(f"Saved a read of {len(read.users)} MT5 accounts to {opts['save_read']}. Nothing was changed on the server.")
             return
         read = imp.load_read(opts["from_read"]) if opts["from_read"] else imp.read_server()
-        plan = imp.build_plan(read)
+        exclude = {int(x) for x in opts["exclude_logins"].split(",") if x.strip().isdigit()}
+        plan = imp.build_plan(read, exclude=exclude)
         self.stdout.write(f"MT5 accounts: {plan.total}; new clients: {plan.to_create}; existing clients matched: {plan.to_attach}; accounts to link: {plan.accounts}")
         for reason, n in plan.skipped_rows:
             self.stdout.write(f"  left out: {reason}: {n}")
         if opts["apply"]:
-            r = imp.apply_plan(None, read=read)
+            r = imp.apply_plan(None, read=read, exclude=exclude)
             self.stdout.write(self.style.SUCCESS(f"created {r['created']}, matched {r['matched']}, linked {r['attached']}"))
             for line in r["errors"]:
                 self.stdout.write(self.style.WARNING(line))

@@ -64,8 +64,20 @@ MIDDLEWARE = [
     'core.middleware.StaffIPAllowlistMiddleware',
     'core.middleware.TwoFactorMiddleware',
     'core.middleware.AccessLimitMiddleware',
+    'core.middleware.TermsMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
+
+# On a live server (debug off) the pages' CSS and scripts are served by the app itself through WhiteNoise.
+if not DEBUG:
+    try:
+        import whitenoise  # noqa: F401
+        MIDDLEWARE.insert(1, 'whitenoise.middleware.WhiteNoiseMiddleware')
+    except ImportError:
+        pass
+
+# The https address(es) people use, for example https://crm.example.com (comma separated). Needed for logins and forms over https.
+CSRF_TRUSTED_ORIGINS = [o.strip() for o in os.environ.get('CRM_CSRF_TRUSTED_ORIGINS', '').split(',') if o.strip()]
 
 ROOT_URLCONF = 'crm.urls'
 
@@ -94,16 +106,30 @@ WSGI_APPLICATION = 'crm.wsgi.application'
 # Choose the database in .env, with no code change:
 #   nothing set                 -> the local SQLite file db.sqlite3
 #   CRM_DB_PATH=/some/file.db   -> another SQLite file
-#   CRM_DB_ENGINE=postgres      -> PostgreSQL, with CRM_DB_NAME, CRM_DB_USER, CRM_DB_PASSWORD, CRM_DB_HOST, CRM_DB_PORT
-if os.environ.get('CRM_DB_ENGINE', 'sqlite').lower() in ('postgres', 'postgresql'):
-    DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.postgresql',
-            'NAME': os.environ.get('CRM_DB_NAME', 'crm'), 'USER': os.environ.get('CRM_DB_USER', ''), 'PASSWORD': os.environ.get('CRM_DB_PASSWORD', ''),
-            'HOST': os.environ.get('CRM_DB_HOST', 'localhost'), 'PORT': os.environ.get('CRM_DB_PORT', '5432'),
-            'CONN_MAX_AGE': 60, 'OPTIONS': {'sslmode': os.environ.get('CRM_DB_SSLMODE', 'prefer')},
-        }
-    }
+#   CRM_DB_ENGINE=postgres      -> PostgreSQL, either from one link:  CRM_DB_URL=postgresql://USER:PASSWORD@HOST:PORT/NAME
+#                                  or from separate lines: CRM_DB_NAME, CRM_DB_USER, CRM_DB_PASSWORD, CRM_DB_HOST, CRM_DB_PORT
+#                                  (CRM_DB_SSLMODE sets the SSL mode; a password with special characters must be percent-encoded inside the link)
+# A CRM_DB_URL that still says PASTE_... or [YOUR-...] is a placeholder: it is ignored and SQLite stays in use.
+from urllib.parse import parse_qs, unquote, urlsplit
+import sys as _sys
+from django.core.exceptions import ImproperlyConfigured
+
+_db_url = os.environ.get('CRM_DB_URL', '').strip()
+_db_placeholder = 'PASTE_' in _db_url or '[YOUR-' in _db_url        # Supabase writes [YOUR-DATABASE-PASSWORD] where the password goes
+# the automatic tests always use a throw-away SQLite database, never the database named in .env
+_running_tests = _sys.argv[1:2] == ['test']
+if os.environ.get('CRM_DB_ENGINE', 'sqlite').lower() in ('postgres', 'postgresql') and not _db_placeholder and not _running_tests:
+    _pg = {'NAME': os.environ.get('CRM_DB_NAME', 'crm'), 'USER': os.environ.get('CRM_DB_USER', ''), 'PASSWORD': os.environ.get('CRM_DB_PASSWORD', ''),
+           'HOST': os.environ.get('CRM_DB_HOST', 'localhost'), 'PORT': os.environ.get('CRM_DB_PORT', '5432')}
+    _ssl = os.environ.get('CRM_DB_SSLMODE', 'prefer')
+    if _db_url:
+        _u = urlsplit(_db_url)
+        if _u.scheme not in ('postgres', 'postgresql') or not _u.hostname:
+            raise ImproperlyConfigured("CRM_DB_URL must look like postgresql://USER:PASSWORD@HOST:PORT/NAME")
+        _pg = {'NAME': unquote(_u.path.lstrip('/')) or 'postgres', 'USER': unquote(_u.username or ''), 'PASSWORD': unquote(_u.password or ''),
+               'HOST': _u.hostname, 'PORT': str(_u.port or 5432)}
+        _ssl = os.environ.get('CRM_DB_SSLMODE') or parse_qs(_u.query).get('sslmode', ['require'])[0]
+    DATABASES = {'default': {'ENGINE': 'django.db.backends.postgresql', **_pg, 'CONN_MAX_AGE': 60, 'OPTIONS': {'sslmode': _ssl}}}
 else:
     DATABASES = {
         'default': {
@@ -151,6 +177,7 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 STATICFILES_DIRS = [BASE_DIR / 'static']
+STATIC_ROOT = BASE_DIR / 'staticfiles'          # `python manage.py collectstatic` copies the CSS and scripts here for the live server
 
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'post_login'
@@ -190,16 +217,19 @@ if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SECURE_SSL_REDIRECT = os.environ.get('CRM_SSL_REDIRECT', '1') == '1'
+    SECURE_HSTS_SECONDS = int(os.environ.get('CRM_HSTS_SECONDS', '0'))     # after https works, set 31536000 so browsers always use https
 
 # Email (SMTP). Without CRM_SMTP_HOST, mails are written to the console.
 if os.environ.get('CRM_SMTP_HOST'):
-    MAILERS = {'default': {'BACKEND': 'django.core.mail.backends.smtp.EmailBackend', 'OPTIONS': {
+    MAILERS = {'default': {'BACKEND': 'core.mailer.ReplyToSMTPBackend', 'OPTIONS': {
         'host': os.environ['CRM_SMTP_HOST'], 'port': int(os.environ.get('CRM_SMTP_PORT', '587')),
         'username': os.environ.get('CRM_SMTP_USER', ''), 'password': os.environ.get('CRM_SMTP_PASSWORD', ''),
         'use_tls': os.environ.get('CRM_SMTP_TLS', '1') == '1'}}}
 else:
     MAILERS = {'default': {'BACKEND': 'django.core.mail.backends.console.EmailBackend'}}
 DEFAULT_FROM_EMAIL = os.environ.get('CRM_FROM_EMAIL', 'crm@localhost')
+REPLY_TO_EMAIL = os.environ.get('CRM_REPLY_TO_EMAIL', '')      # clients' replies go here
+PUBLIC_URL = os.environ.get('CRM_PUBLIC_URL', '')              # the web address of the CRM, for pictures inside emails
 
 # Two-factor: set to 0 only in automated tests
 import sys

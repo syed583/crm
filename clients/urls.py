@@ -7,6 +7,7 @@ from . import views_staff as s
 
 urlpatterns = [
     path("after-login/", c.post_login, name="post_login"),
+    path("accept-terms/", c.accept_terms, name="accept_terms"),
     path("register/", c.register, name="register"),
     path("client/", c.home, name="client_home"),
     path("client/kyc/", c.kyc, name="client_kyc"),

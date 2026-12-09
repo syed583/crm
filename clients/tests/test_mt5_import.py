@@ -57,6 +57,13 @@ class Mt5ImportTests(TestCase):
         self.assertEqual(dict(plan.skipped), {"no_email": 1, "bad_email": 1, "not_real": 1, "staff": 1, "unmapped": 1, "linked": 1})
         self.assertEqual(Client.objects.count(), 2)                                  # a plan writes nothing
 
+    def test_logins_named_in_the_exclude_list_are_left_out_with_a_reason(self):
+        plan = imp.build_plan(exclude={800001})
+        self.assertEqual(plan.skipped["excluded"], 1)
+        ann = next(r for r in plan.rows if r.email == "ann@x.io")
+        self.assertEqual([u.login for u in ann.logins], [800002])
+        self.assertIn((800001, self.live, imp.SKIP_REASONS["excluded"]), plan.skipped_accounts)
+
     def test_apply_creates_clients_links_accounts_and_can_run_twice(self):
         done = imp.apply_plan(self.owner)
         self.assertEqual((done["created"], done["matched"], done["attached"], done["errors"]), (1, 1, 3, []))
@@ -177,7 +184,7 @@ class DatabaseChoiceTests(TestCase):
         import subprocess
         import sys
         from django.conf import settings
-        base = {k: v for k, v in os.environ.items() if not k.startswith("CRM_DB_")}
+        base = {**{k: v for k, v in os.environ.items() if not k.startswith("CRM_DB_")}, **{k: "" for k in ("CRM_DB_ENGINE", "CRM_DB_URL", "CRM_DB_PATH", "CRM_DB_NAME", "CRM_DB_USER", "CRM_DB_PASSWORD", "CRM_DB_HOST", "CRM_DB_PORT", "CRM_DB_SSLMODE")}}   # empty, so the real .env cannot leak into the test
         out = subprocess.run([sys.executable, "-c", "import crm.settings as s; d=s.DATABASES['default']; print(d['ENGINE'], d['NAME'])"],
                              cwd=settings.BASE_DIR, env={**base, "CRM_DEBUG": "1", **env}, capture_output=True, text=True, timeout=60)
         return out.stdout.strip()
@@ -186,3 +193,57 @@ class DatabaseChoiceTests(TestCase):
         self.assertTrue(self.engine().startswith("django.db.backends.sqlite3"))
         self.assertTrue(self.engine(CRM_DB_PATH="other.db").endswith("other.db"))
         self.assertEqual(self.engine(CRM_DB_ENGINE="postgres", CRM_DB_NAME="stg"), "django.db.backends.postgresql stg")
+
+    def test_one_link_is_split_into_the_database_settings_and_a_placeholder_is_ignored(self):
+        import os
+        import subprocess
+        import sys
+        from django.conf import settings
+        base = {**{k: v for k, v in os.environ.items() if not k.startswith("CRM_DB_")}, **{k: "" for k in ("CRM_DB_ENGINE", "CRM_DB_URL", "CRM_DB_PATH", "CRM_DB_NAME", "CRM_DB_USER", "CRM_DB_PASSWORD", "CRM_DB_HOST", "CRM_DB_PORT", "CRM_DB_SSLMODE")}}   # empty, so the real .env cannot leak into the test
+
+        def read(**env):
+            code = "import crm.settings as s; d=s.DATABASES['default']; print(d['ENGINE'], d.get('USER'), d.get('PASSWORD'), d.get('HOST'), d.get('PORT'), d['NAME'], d.get('OPTIONS', {}).get('sslmode', ''))"
+            return subprocess.run([sys.executable, "-c", code], cwd=settings.BASE_DIR, env={**base, "CRM_DEBUG": "1", **env}, capture_output=True, text=True, timeout=60).stdout.strip()
+        link = "postgresql://postgres.abc:p%40ss%23w@aws.pooler.example.com:5432/postgres"
+        self.assertEqual(read(CRM_DB_ENGINE="postgres", CRM_DB_URL=link, CRM_DB_SSLMODE="require"),
+                         "django.db.backends.postgresql postgres.abc p@ss#w aws.pooler.example.com 5432 postgres require")
+        self.assertTrue(read(CRM_DB_ENGINE="postgres", CRM_DB_URL="PASTE_SUPABASE_CONNECTION_STRING_HERE", CRM_DB_SSLMODE="require").startswith("django.db.backends.sqlite3"))
+        self.assertTrue(read(CRM_DB_ENGINE="postgres", CRM_DB_URL="postgresql://u.x:[YOUR-DATABASE-PASSWORD]@h.pooler.supabase.com:5432/postgres").startswith("django.db.backends.sqlite3"))
+        self.assertEqual(read(CRM_DB_ENGINE="postgres", CRM_DB_URL="mysql://x:y@h/db"), "")                  # a wrong kind of link is refused, not guessed
+
+
+@override_settings(CRM_MT5_FAKE="1")
+class ImportedClientTermsTests(TestCase):
+    def setUp(self):
+        u = U.objects.create_user("imp@x.io", email="imp@x.io", password="Strong-pass-123", first_name="Imran")
+        self.c = Client.objects.create(user=u, country="AE", imported_from_mt5=True)
+        self.client.force_login(u)
+
+    def test_an_imported_client_must_accept_the_terms_before_anything_else(self):
+        for name in ("client_home", "client_money"):
+            self.assertRedirects(self.client.get(reverse(name)), reverse("accept_terms"), fetch_redirect_response=False)
+        for slug in ("terms", "risk", "privacy"):
+            self.assertEqual(self.client.get(reverse("legal_page", args=[slug])).status_code, 200)     # they can read the documents first
+        page = self.client.get(reverse("accept_terms"))
+        self.assertContains(page, "Client agreement")
+        self.client.post(reverse("accept_terms"), {})
+        self.c.refresh_from_db()
+        self.assertIsNone(self.c.terms_accepted_at)
+        self.client.post(reverse("accept_terms"), {"accept": "on"})
+        self.c.refresh_from_db()
+        self.assertIsNotNone(self.c.terms_accepted_at)
+        self.assertEqual(self.client.get(reverse("client_home")).status_code, 200)
+        self.assertTrue(AuditLog.objects.filter(action="terms_accepted", client=self.c).exists())
+
+    def test_other_clients_and_staff_are_not_stopped(self):
+        other = Client.objects.create(user=U.objects.create_user("o@x.io", password="p" * 12), country="AE")
+        self.client.force_login(other.user)
+        self.assertEqual(self.client.get(reverse("client_home")).status_code, 200)
+        staff = make_owner(U.objects.create_user("st", password="p" * 12, is_staff=True))
+        self.client.force_login(staff)
+        self.assertNotEqual(self.client.get(reverse("dashboard")).status_code, 302)
+
+    def test_the_staff_client_page_says_where_an_imported_client_came_from(self):
+        staff = make_owner(U.objects.create_user("st2", password="p" * 12, is_staff=True))
+        self.client.force_login(staff)
+        self.assertContains(self.client.get(reverse("staff_client_detail", args=[self.c.pk])), "Imported from MT5, not invited yet")

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ t.name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ t.name }} <span class="tag">{{ t.type }}</span></h1><p class="muted">Nothing is sent from this page. The preview fills each value with its own name in square brackets.</p></div>
+<div><a class="btn" href="{% url 'email_templates' %}">All templates</a></div></div>
+<div class="cols">
+  <form method="post" class="card stack">{% csrf_token %}
+    <label>Name <input type="text" name="name" value="{{ t.name }}" maxlength="160"></label>
+    <label>Subject <input type="text" name="subject" value="{{ t.subject }}" maxlength="255"></label>
+    <label>Body (HTML) <textarea name="body" rows="16" style="font-family:monospace;font-size:12px">{{ t.body }}</textarea></label>
+    <label class="check"><input type="checkbox" name="is_active" {% if t.is_active %}checked{% endif %}> On (an email that is off cannot be sent)</label>
+    {% if variables %}<p class="muted small">Values used: {% for v in variables %}<code>{{ v }}</code> {% endfor %}</p>{% endif %}
+    <button class="primary">Save</button></form>
+  <div class="card"><h2>Preview</h2><p class="small"><strong>Subject:</strong> {{ preview_subject }}</p>
+    <iframe sandbox="" srcdoc="{{ preview }}" style="width:100%;height:480px;border:1px solid #d9dfe9;border-radius:8px;background:#fff"></iframe></div>
+</div>
+{% endblock %}

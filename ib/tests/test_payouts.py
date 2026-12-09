@@ -76,3 +76,16 @@ class PayoutPageTests(TestCase):
     def test_only_the_money_roles_see_it(self):
         self.client.force_login(staff("Support"))
         self.assertNotEqual(self.client.get(reverse("staff_ib_payouts")).status_code, 200)
+
+
+class PendingPartnerCannotBePaidTests(TestCase):
+    def test_a_partner_who_is_not_active_cannot_be_paid_and_the_button_is_off(self):
+        owner = make_owner(get_user_model().objects.create_user("boss2", password=PASSWORD, is_staff=True))
+        user = get_user_model().objects.create_user("wait", password=PASSWORD, first_name="Wait", email="w@x.io")
+        ib = IBProfile.objects.create(client=Client.objects.create(user=user, country="AE"), code="WAIT1", status="pending")
+        self.client.force_login(owner)
+        page = self.client.get(reverse("staff_ib_detail", args=[ib.pk]))
+        self.assertContains(page, "Only an active partner can be paid")
+        r = self.client.post(reverse("staff_ib_detail", args=[ib.pk]), {"action": "payout"}, follow=True)
+        self.assertContains(r, "Only an active partner can be paid.")
+        self.assertEqual(IBPayout.objects.count(), 0)

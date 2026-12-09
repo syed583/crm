@@ -173,3 +173,46 @@ def country_access(request):
         return redirect("country_access")
     blocked = blocked_countries()
     return render(request, "core/countries.html", {"countries": [(n, n in blocked) for n in names], "count": len(blocked)})
+
+
+@role_required(ROLE_OWNER)
+def email_templates(request):
+    """The emails the Owner can edit, and a place to add the old CRM's JSON files. Nothing is sent from here."""
+    from . import email_templates as et
+    from .models import EmailTemplate
+    if request.method == "POST":
+        texts, big = [], False
+        for f in request.FILES.getlist("files")[:20]:
+            if f.size > 2_000_000:
+                big = True
+                continue
+            texts.append((f.name, f.read().decode("utf-8-sig", errors="replace")))
+        if not texts:
+            messages.error(request, "Choose one or more .json files (each up to 2 MB)." if not big else "Those files are too big (2 MB at most).")
+            return redirect("email_templates")
+        r = et.import_templates(texts=texts)
+        log("email_templates_imported", actor=request.user, request=request, detail=f"{len(r['added'])} added, {len(r['updated'])} updated")
+        messages.success(request, f"{len(r['added'])} template(s) added, {len(r['updated'])} updated.")
+        for line in r["problems"][:15]:
+            messages.warning(request, "Could not map: " + line)
+        return redirect("email_templates")
+    return render(request, "core/email_templates.html", {"templates": EmailTemplate.objects.all()})
+
+
+@role_required(ROLE_OWNER)
+def email_template_edit(request, pk):
+    from . import email_templates as et
+    from .models import EmailTemplate
+    t = get_object_or_404(EmailTemplate, pk=pk)
+    if request.method == "POST":
+        t.name = request.POST.get("name", t.name).strip()[:160] or t.name
+        t.subject = request.POST.get("subject", t.subject).strip()[:255] or t.subject
+        t.body = request.POST.get("body", t.body)
+        t.is_active = request.POST.get("is_active") == "on"
+        t.save()
+        log("email_template_changed", actor=request.user, request=request, detail=t.type)
+        messages.success(request, "Saved.")
+        return redirect("email_template_edit", pk=t.pk)
+    names = et.variables_in(t)
+    subject, preview = et.render_template(t, {n: f"[{n}]" for n in names})
+    return render(request, "core/email_template_edit.html", {"t": t, "variables": names, "preview_subject": subject, "preview": preview})

@@ -148,7 +148,9 @@ def send_due() -> str:
                     continue          # finished before this report was switched on
                 done = StatementLog.objects.filter(kind=kind, start=start).values_list("client_id", flat=True)
                 due = list(Client.objects.filter(**{f"statement_{kind}": True}, user__is_active=True, accounts__kind="live", accounts__status="active")
-                           .exclude(user__email="").exclude(pk__in=done).select_related("user").distinct()[:MAX_PER_RUN - sent])
+                           .exclude(user__email="").exclude(pk__in=done)
+                           .exclude(imported_from_mt5=True, terms_accepted_at__isnull=True)      # brought in from MT5 and not yet welcomed: no statements yet
+                           .select_related("user").distinct()[:MAX_PER_RUN - sent])
                 if not due:
                     continue
                 data = collect(svc, _accounts(due, svc.backend), start, end)

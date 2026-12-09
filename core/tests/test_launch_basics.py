@@ -151,3 +151,19 @@ class PayoutDetailTests(TestCase):
         self.assertFalse(self.pending().exists())
         self.client.post(reverse("client_money"), {"account": self.acc.pk, "type": "deposit", "amount": "10", "method": "bank", "number": "junk"})
         self.assertEqual(Transaction.objects.get(type="deposit", status="pending").payout_sealed, "")
+
+
+class ReplyToMailerTests(TestCase):
+    def test_every_message_without_a_reply_to_gets_the_company_one(self):
+        from unittest import mock
+        from django.core import mail as django_mail
+        from django.core.mail import EmailMessage
+        from django.test import override_settings
+        seen = []
+        capture = lambda self, msgs: seen.extend(msgs) or len(msgs)
+        mailers = {"default": {"BACKEND": "core.mailer.ReplyToSMTPBackend", "OPTIONS": {"host": "localhost", "port": 25, "username": "", "password": "", "use_tls": False}}}
+        with override_settings(MAILERS=mailers, REPLY_TO_EMAIL="service@example.com"), mock.patch("django.core.mail.backends.smtp.EmailBackend.send_messages", capture):
+            plain = EmailMessage("a", "b", None, ["x@x.io"])
+            own = EmailMessage("a", "b", None, ["x@x.io"], reply_to=["me@x.io"])
+            django_mail.mailers["default"].send_messages([plain, own])
+        self.assertEqual([m.reply_to for m in seen], [["service@example.com"], ["me@x.io"]])

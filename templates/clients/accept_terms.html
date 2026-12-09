@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Accept our terms{% endblock %}
+{% block content %}
+<div class="auth-card" style="max-width:560px;margin:24px auto">
+<h1>Welcome, {{ client.user.first_name|default:"trader" }}</h1>
+<p class="muted">Your trading account is already here. Before you continue, please read and accept our documents.</p>
+<ul class="tips"><li><a href="{% url 'legal_page' 'terms' %}" target="_blank" rel="noopener">Client agreement</a></li><li><a href="{% url 'legal_page' 'risk' %}" target="_blank" rel="noopener">Risk disclosure</a></li><li><a href="{% url 'legal_page' 'privacy' %}" target="_blank" rel="noopener">Privacy policy</a></li></ul>
+<form method="post" class="stack">{% csrf_token %}
+  <label class="check"><input type="checkbox" name="accept"> I have read and accept the client agreement, risk disclosure and privacy policy.</label>
+  <button class="primary">Accept and continue</button></form>
+</div>
+{% endblock %}

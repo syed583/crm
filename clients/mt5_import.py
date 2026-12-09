@@ -45,6 +45,7 @@ SKIP_REASONS = {
     "bad_email": "The email is not a valid address",
     "staff": "The email belongs to a staff member",
     "other_user": "The email belongs to a login that is not a client",
+    "excluded": "Left out on purpose (named in the exclude list)",
 }
 
 
@@ -145,7 +146,7 @@ def load_read(path) -> ServerRead:
     return ServerRead(users=[UserInfo(**u) for u in data["users"]], states={int(k): AccountState(**v) for k, v in data["states"].items()}, backend=data["backend"])
 
 
-def build_plan(read: ServerRead | None = None) -> ImportPlan:
+def build_plan(read: ServerRead | None = None, exclude=()) -> ImportPlan:
     """Decide, per email, what the import would do, from a read of the MT5 server (made now, or a saved one). Nothing is written anywhere."""
     users = (read or read_server()).users
     kinds = {m.group.name: m.kind for m in GroupMapping.objects.select_related("group")}
@@ -159,7 +160,9 @@ def build_plan(read: ServerRead | None = None) -> ImportPlan:
     for u in users:
         email = (u.email or "").strip().lower()
         kind = kinds.get(u.group)
-        if u.login in linked:
+        if u.login in exclude:
+            skip(u, "excluded")
+        elif u.login in linked:
             skip(u, "linked")
         elif kind is None or kind in ("", "unassigned"):
             skip(u, "unmapped")
@@ -192,10 +195,10 @@ def _names(full: str) -> tuple[str, str]:
     return (parts[0][:150] if parts else ""), " ".join(parts[1:])[:150]
 
 
-def apply_plan(actor, request=None, read: ServerRead | None = None) -> dict:
+def apply_plan(actor, request=None, read: ServerRead | None = None, exclude=()) -> dict:
     """Create the clients and attach the logins. Without a saved read, the server is read again now, so the plan is never stale."""
     read = read or read_server()
-    plan = build_plan(read)
+    plan = build_plan(read, exclude=exclude)
     states = read.states
     done = {"created": 0, "matched": 0, "attached": 0, "errors": []}
     for row in plan.rows:

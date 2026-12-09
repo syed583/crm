@@ -15,6 +15,29 @@ EXEMPT_NAMES = {"login", "partner_login", "partner_join", "logout", "register", 
                 "password_reset_done", "password_reset_confirm", "password_reset_complete", "partner_invite"}
 
 
+class TermsMiddleware:
+    """A client brought in by the MT5 import has not accepted our agreement yet: they accept it before anything else."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        return self.get_response(request)
+
+    def process_view(self, request, view_func, view_args, view_kwargs):
+        user = request.user
+        if not user.is_authenticated or user.is_staff:
+            return None
+        client = getattr(user, "client", None)
+        if client is None or not client.imported_from_mt5 or client.terms_accepted_at is not None:
+            return None
+        match = getattr(request, "resolver_match", None)
+        name = match.url_name if match else ""
+        if request.path.startswith(("/static/", "/media/")) or name in EXEMPT_NAMES or name == "accept_terms":
+            return None
+        return redirect("accept_terms")
+
+
 class TwoFactorMiddleware:
     """Staff must set up an authenticator; anyone with one enabled must verify once per session.
 

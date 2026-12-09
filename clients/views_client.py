@@ -508,3 +508,20 @@ def wallet_page(request):
         return redirect("client_wallet")
     return render(request, "clients/wallet.html", {"client": client, "balance": wallet.balance_of(client), "accounts": accounts,
                                                    "entries": client.wallet_entries.all()[:100]})
+
+
+@client_required
+def accept_terms(request):
+    """First login of a client who was brought in from MT5: read and accept the agreement, risk disclosure and privacy policy."""
+    client = request.client
+    if client.terms_accepted_at is not None:
+        return redirect("post_login")
+    if request.method == "POST":
+        if request.POST.get("accept") != "on":
+            messages.error(request, "Tick the box to continue.")
+        else:
+            client.terms_accepted_at = timezone.now()
+            client.save(update_fields=["terms_accepted_at"])
+            log("terms_accepted", actor=request.user, client=client, request=request, detail="accepted on first login after the MT5 import")
+            return redirect("post_login")
+    return render(request, "clients/accept_terms.html", {"client": client})

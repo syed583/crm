@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Email templates{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Email templates</h1>
+<p class="muted">The wording of the emails the CRM can send. Use <code>{% templatetag openvariable %}name{% templatetag closevariable %}</code> where a value goes, for example the client's first name. Nothing is sent from this page.</p></div>
+<div><a class="btn" href="{% url 'settings_general' %}">Settings</a></div></div>
+<div class="card" style="margin-bottom:12px"><h2>Add from JSON files</h2>
+  <p class="small">Choose the JSON files exported from the old CRM. Each template keeps its name, subject and text. A template with the same type is replaced.</p>
+  <form method="post" enctype="multipart/form-data" class="filters" data-confirm="Add these templates?">{% csrf_token %}<input type="file" name="files" accept=".json,application/json" multiple required><button class="primary">Add templates</button></form></div>
+<div class="card"><h2>Templates</h2>
+{% if templates %}<div class="table-wrap"><table class="grid"><thead><tr><th>Name</th><th>Type</th><th>Subject</th><th>Status</th><th>Changed</th><th></th></tr></thead>
+{% for t in templates %}<tr><td>{{ t.name }}</td><td><code>{{ t.type }}</code></td><td>{{ t.subject }}</td><td>{% if t.is_active %}<span class="tag ok-tag">On</span>{% else %}<span class="tag warn">Off</span>{% endif %}</td><td>{{ t.updated_at|date:"j M Y H:i" }}</td><td><a class="btn small-btn" href="{% url 'email_template_edit' t.pk %}">Edit</a></td></tr>{% endfor %}</table></div>
+{% else %}<p class="empty">No templates yet. Add the JSON files above.</p>{% endif %}</div>
+{% endblock %}

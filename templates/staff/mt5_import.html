@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Import MT5 users{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Import existing MT5 users</h1>
+<p class="muted">People who already trade on the MT5 server become CRM clients, matched by the email on their MT5 account. Only real (client) accounts are brought in. <strong>Nothing is changed on the MT5 server.</strong></p></div>
+<div><a class="btn" href="{% url 'staff_mt5_users' %}">All MT5 accounts</a>{% if plan %}<a class="btn" href="{% url 'staff_mt5_import' %}?csv=1">Download the plan (CSV)</a>{% endif %}</div></div>
+{% if error %}<div class="msg error">Could not read the MT5 server: {{ error }}</div>{% endif %}
+{% if plan %}
+<div class="kpi-row">
+  <div class="kpi"><div class="kico"><i class="ic ic-server"></i></div><div><div class="num">{{ plan.total }}</div><div class="lbl">Accounts on the MT5 server</div></div></div>
+  <div class="kpi ok"><div class="kico"><i class="ic ic-users"></i></div><div><div class="num">{{ plan.to_create }}</div><div class="lbl">New clients to create</div></div></div>
+  <div class="kpi"><div class="kico"><i class="ic ic-check"></i></div><div><div class="num">{{ plan.to_attach }}</div><div class="lbl">Existing clients matched by email</div></div></div>
+  <div class="kpi"><div class="kico"><i class="ic ic-share"></i></div><div><div class="num">{{ plan.accounts }}</div><div class="lbl">MT5 accounts to link</div></div></div>
+</div>
+<div class="cols">
+  <div class="card"><h2>Step 1: import</h2>
+    <p class="small">Creates {{ plan.to_create }} client{{ plan.to_create|pluralize }} (no password yet, KYC not started) and links {{ plan.accounts }} MT5 account{{ plan.accounts|pluralize }}. It changes the CRM database only. No email is sent in this step. You can run it again later: accounts already linked are skipped.</p>
+    <form method="post" class="stack" data-confirm="Create the clients and link the accounts in the CRM?">{% csrf_token %}<input type="hidden" name="action" value="import">
+      <label class="check"><input type="checkbox" name="confirm"> I understand this adds {{ plan.to_create }} client{{ plan.to_create|pluralize }} to the CRM database.</label>
+      <button class="primary" {% if not plan.accounts %}disabled{% endif %}>Import now</button></form></div>
+  <div class="card"><h2>Step 2: invite</h2>
+    <p class="small"><strong>{{ waiting }}</strong> imported client{{ waiting|pluralize }} waiting for an invitation, {{ invited }} already invited. Each gets an email with a link (works {{ days }} days) to choose a password. They are sent {{ batch }} at a time.</p>
+    {% if not email_ready %}<div class="msg error">Email is not set up yet (CRM_SMTP_HOST in the .env file), so invitations cannot be sent.</div>{% endif %}
+    <form method="post" class="stack" data-confirm="Send the invitation emails now?">{% csrf_token %}<input type="hidden" name="action" value="invite"><input type="hidden" name="limit" value="{{ batch }}">
+      <label class="check"><input type="checkbox" name="confirm"> I understand this emails up to {{ batch }} people now.</label>
+      <button class="primary" {% if not waiting or not email_ready %}disabled{% endif %}>Send up to {{ batch }} invitations</button></form></div>
+</div>
+<div class="card" style="margin-top:12px"><h2>Left out</h2>
+  {% if plan.skipped_rows %}<table class="plain">{% for reason, n in plan.skipped_rows %}<tr><td>{{ reason }}</td><td class="r"><strong>{{ n }}</strong></td></tr>{% endfor %}</table>
+  <p class="muted small">Accounts with no email cannot be matched: link them by hand from MT5 check, or ask the client for an email.</p>{% else %}<p class="empty">Nothing is left out.</p>{% endif %}</div>
+<div class="card" style="margin-top:12px"><h2>What the import will do{% if plan.rows|length > 100 %} <span class="muted small">(first 100 of {{ plan.rows|length }}, the CSV has all)</span>{% endif %}</h2>
+  {% if preview %}<div class="table-wrap"><table class="grid"><thead><tr><th>Email</th><th>Name</th><th>Country</th><th>MT5 logins</th><th>Action</th></tr></thead>
+  {% for r in preview %}<tr><td>{{ r.email }}</td><td>{{ r.name }}</td><td>{{ r.country }}</td><td>{% for u in r.logins %}{{ u.login }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+    <td>{% if r.client %}Link to <a href="{% url 'staff_client_detail' r.client.pk %}">{{ r.client }}</a>{% else %}Create a new client{% endif %}</td></tr>{% endfor %}</table></div>
+  {% else %}<p class="empty">Nothing to import.</p>{% endif %}</div>
+{% endif %}
+{% endblock %}

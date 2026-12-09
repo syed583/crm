@@ -1,0 +1,150 @@
+"""Bring existing MT5 users into the CRM by email, then invite them to choose a password. MT5 is only read."""
+
+import copy
+from unittest import mock
+
+from django.contrib.auth import get_user_model
+from django.core import mail
+from django.test import TestCase, override_settings
+from django.urls import reverse
+
+from clients import mt5_import as imp
+from clients.models import AuditLog, Client, TradingAccount
+from clients.tests import make_owner
+from mt5.importer import import_groups
+from mt5.manager_service import _FAKE_ACCOUNTS
+from mt5.models import GroupMapping, MT5Group
+from mt5.tests.test_importer import SAMPLE
+
+U = get_user_model()
+LOCMEM = {"default": {"BACKEND": "django.core.mail.backends.locmem.EmailBackend"}}
+CONSOLE = {"default": {"BACKEND": "django.core.mail.backends.console.EmailBackend"}}
+
+
+def acct(group, email, name="Some Trader", balance=100.0):
+    return {"name": name, "email": email, "group": group, "leverage": 100, "balance": balance, "credit": 0.0, "deals": []}
+
+
+@override_settings(CRM_MT5_FAKE="1", MAILERS=LOCMEM)
+class Mt5ImportTests(TestCase):
+    def setUp(self):
+        saved = copy.deepcopy(_FAKE_ACCOUNTS)
+        _FAKE_ACCOUNTS.clear()
+        self.addCleanup(lambda: (_FAKE_ACCOUNTS.clear(), _FAKE_ACCOUNTS.update(saved)))
+        import_groups(SAMPLE, "json")
+        names = [g["name"] for g in SAMPLE["groups"]]
+        self.live, self.demo = names[0], names[1]
+        GroupMapping.objects.filter(group__name=self.live).update(kind="live", open_for_new_accounts=True)
+        GroupMapping.objects.filter(group__name=self.demo).update(kind="demo")
+        self.owner = make_owner(U.objects.create_user("owner", password="s" * 12, is_staff=True, email="boss@x.io"))
+        bob = U.objects.create_user("bob@x.io", email="bob@x.io", password="p" * 12, first_name="Bob")
+        self.bob = Client.objects.create(user=bob, country="AE")
+        _FAKE_ACCOUNTS.update({
+            800001: acct(self.live, "ann@x.io", "Ann Lee"), 800002: acct(self.live, "ANN@x.io", "Ann Lee"),
+            800003: acct(self.live, "bob@x.io", "Bob B"), 800004: acct(self.live, ""), 800005: acct(self.live, "not-an-email"),
+            800006: acct(self.demo, "demo@x.io"), 800007: acct(self.live, "boss@x.io"), 800008: acct("real" + chr(92) + "nowhere", "z@x.io"),
+            800009: acct(self.live, "linked@x.io")})
+        group = MT5Group.objects.get(name=self.live)
+        other = Client.objects.create(user=U.objects.create_user("linked@x.io", email="linked@x.io", password="p" * 12), country="AE")
+        TradingAccount.objects.create(client=other, login=800009, group=group, kind="live", leverage=100)
+
+    def test_the_plan_matches_by_email_and_says_why_others_are_left_out(self):
+        plan = imp.build_plan()
+        self.assertEqual((plan.total, plan.to_create, plan.to_attach, plan.accounts), (9, 1, 1, 3))
+        ann = next(r for r in plan.rows if r.email == "ann@x.io")
+        self.assertEqual(sorted(u.login for u in ann.logins), [800001, 800002])        # two logins, one person, any letter case
+        self.assertEqual(next(r for r in plan.rows if r.email == "bob@x.io").client, self.bob)
+        self.assertEqual(dict(plan.skipped), {"no_email": 1, "bad_email": 1, "not_real": 1, "staff": 1, "unmapped": 1, "linked": 1})
+        self.assertEqual(Client.objects.count(), 2)                                  # a plan writes nothing
+
+    def test_apply_creates_clients_links_accounts_and_can_run_twice(self):
+        done = imp.apply_plan(self.owner)
+        self.assertEqual((done["created"], done["matched"], done["attached"], done["errors"]), (1, 1, 3, []))
+        ann = Client.objects.get(user__email="ann@x.io")
+        self.assertTrue(ann.imported_from_mt5)
+        self.assertFalse(ann.user.has_usable_password())                             # cannot log in until the person chooses one
+        self.assertEqual((ann.user.first_name, ann.user.last_name, ann.kyc_status), ("Ann", "Lee", "not_started"))
+        self.assertEqual(sorted(ann.accounts.values_list("login", flat=True)), [800001, 800002])
+        self.assertEqual(self.bob.accounts.get().login, 800003)
+        self.bob.refresh_from_db()
+        self.assertFalse(self.bob.imported_from_mt5)                                 # an existing client is not re-invited
+        self.assertTrue(self.bob.user.has_usable_password())
+        self.assertEqual(Client.objects.filter(imported_from_mt5=True).count(), 1)
+        self.assertTrue(AuditLog.objects.filter(action="client_imported", client=ann).exists())
+        again = imp.apply_plan(self.owner)
+        self.assertEqual((again["created"], again["matched"], again["attached"]), (0, 0, 0))
+        self.assertEqual(TradingAccount.objects.count(), 4)
+        self.assertEqual(len(mail.outbox), 0)                                        # importing never sends mail
+        self.assertEqual(_FAKE_ACCOUNTS[800001]["balance"], 100.0)                  # and never changes MT5
+
+    def test_only_the_owner_can_open_the_page_and_nothing_happens_without_the_tick(self):
+        self.client.force_login(U.objects.create_user("fin", password="s" * 12, is_staff=True))
+        self.assertNotEqual(self.client.get(reverse("staff_mt5_import")).status_code, 200)
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("staff_mt5_import"))
+        self.assertContains(page, "New clients to create")
+        self.assertContains(page, "No email on the MT5 account")
+        self.assertContains(self.client.post(reverse("staff_mt5_import"), {"action": "import"}, follow=True), "Tick the box")
+        self.assertEqual(Client.objects.count(), 2)
+        r = self.client.post(reverse("staff_mt5_import"), {"action": "import", "confirm": "on"}, follow=True)
+        self.assertContains(r, "Imported: 1 new client(s)")
+        self.assertEqual(Client.objects.count(), 3)
+        csv = self.client.get(reverse("staff_mt5_import") + "?csv=1")
+        self.assertEqual(csv["Content-Type"], "text/csv")
+
+    def test_invitations_go_out_in_batches_and_the_link_lets_the_person_choose_a_password(self):
+        for n in range(3):
+            _FAKE_ACCOUNTS[810000 + n] = acct(self.live, f"new{n}@x.io", f"New {n}")
+        imp.apply_plan(self.owner)
+        self.assertEqual(len(imp.waiting_invitations()), 4)
+        first = imp.send_invitations(self.owner, "https://crm.example.com", limit=3)
+        self.assertEqual((first["sent"], first["left"], len(mail.outbox)), (3, 1, 3))
+        self.assertEqual(imp.send_invitations(self.owner, "https://crm.example.com")["sent"], 1)
+        self.assertEqual(imp.send_invitations(self.owner, "https://crm.example.com")["sent"], 0)      # nobody is invited twice
+        msg = next(m for m in mail.outbox if m.to == ["ann@x.io"])
+        link = next(line for line in msg.body.splitlines() if line.startswith("https://crm.example.com/reset/"))
+        path = link.replace("https://crm.example.com", "")
+        page = self.client.get(path, follow=True)
+        self.assertEqual(page.status_code, 200)
+        ok = self.client.post(page.request["PATH_INFO"], {"new_password1": "A-Strong-pass-77", "new_password2": "A-Strong-pass-77"})
+        self.assertEqual(ok.status_code, 302)
+        self.assertTrue(Client.objects.get(user__email="ann@x.io").user.check_password("A-Strong-pass-77"))
+        self.assertTrue(self.client.login(username="ann@x.io", password="A-Strong-pass-77"))
+
+    @override_settings(MAILERS=CONSOLE)
+    def test_nothing_is_marked_as_invited_while_email_is_not_set_up(self):
+        imp.apply_plan(self.owner)
+        from clients.services import AccountRuleError
+        with self.assertRaises(AccountRuleError):
+            imp.send_invitations(self.owner, "https://crm.example.com")
+        self.assertEqual(Client.objects.filter(invited_at__isnull=False).count(), 0)
+
+    def test_a_failed_send_is_not_marked_and_the_others_still_go(self):
+        imp.apply_plan(self.owner)
+        _FAKE_ACCOUNTS[820000] = acct(self.live, "second@x.io")
+        imp.apply_plan(self.owner)
+        calls = {"n": 0}
+        real = imp.EmailMultiAlternatives.send
+
+        def flaky(self_, *a, **k):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise OSError("mail server said no")
+            return real(self_, *a, **k)
+        with mock.patch.object(imp.EmailMultiAlternatives, "send", flaky):
+            r = imp.send_invitations(self.owner, "https://crm.example.com")
+        self.assertEqual((r["sent"], r["failed"]), (1, 1))
+        self.assertEqual(Client.objects.filter(imported_from_mt5=True, invited_at__isnull=True).count(), 1)     # the failed one can be tried again
+
+    def test_invitation_links_last_two_weeks_but_a_tampered_one_fails(self):
+        imp.apply_plan(self.owner)
+        user = Client.objects.get(user__email="ann@x.io").user
+        token = imp.invite_token_generator.make_token(user)
+        gate = imp.AnyResetToken()
+        self.assertTrue(gate.check_token(user, token))
+        self.assertFalse(gate.check_token(user, token[:-2] + "xx"))
+        self.assertTrue(gate.check_token(user, imp.default_token_generator.make_token(user)))       # normal reset links still work
+        with mock.patch.object(imp.InviteTokenGenerator, "_now", return_value=imp.invite_token_generator._now() + __import__("datetime").timedelta(days=13)):
+            self.assertTrue(gate.check_token(user, token))
+        with mock.patch.object(imp.InviteTokenGenerator, "_now", return_value=imp.invite_token_generator._now() + __import__("datetime").timedelta(days=15)):
+            self.assertFalse(gate.check_token(user, token))

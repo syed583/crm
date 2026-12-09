@@ -223,3 +223,7 @@ Scheduled jobs for a server: `run_ib_commissions` (daily), `run_trading_jobs` (e
 ```
 
 Runs the probe, importer, settings-page and client-flow tests (68 in total, no server needed).
+
+
+### Importing the people who already trade on MT5
+`All MT5 accounts > Import into the CRM` (Owner only), or `python manage.py import_mt5_users`. It reads the MT5 server (never writes to it), keeps only accounts in groups mapped as **live**, and matches them to CRM clients by email (same email, any letter case, is one person). Step 1 creates the missing clients (no password, KYC not started) and links their MT5 accounts; it can be repeated safely. Step 2 emails each imported client a link to choose a password (works 14 days), 50 per click, and a client is marked invited only after the mail server accepted the message. Nothing is sent while email is not set up. Accounts with no email, in unmapped groups, demo accounts and staff emails are left out and listed on the page. The command previews unless `--apply` is given.

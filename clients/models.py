@@ -52,6 +52,8 @@ class Client(models.Model):
     onboarded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
                                      help_text="Staff member who made this application for the client")
     terms_accepted_at = models.DateTimeField(null=True, blank=True)
+    imported_from_mt5 = models.BooleanField(default=False, help_text="Created by the MT5 import, not by the person signing up")
+    invited_at = models.DateTimeField(null=True, blank=True, help_text="When the invitation to choose a password was sent")
     class RewardTo(models.TextChoices):
         WALLET = "wallet", "My CRM wallet"
         MT5 = "mt5", "Straight to my MT5 account"

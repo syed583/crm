@@ -8,7 +8,7 @@ from django.views.decorators.http import require_POST
 from mt5.manager_service import ManagerServiceError, using_fake_backend
 from mt5.models import ImportRun, MT5Group
 
-from core.decorators import money_role_required as staff_required
+from core.decorators import money_role_required as staff_required, role_required
 from .models import Client
 from .mt5info import server_address, server_name
 from .services import AccountRuleError, attach_existing_login, check_login, group_logins, reconcile_all
@@ -66,3 +66,52 @@ def mt5_attach(request):
     except (AccountRuleError, ManagerServiceError) as exc:
         messages.error(request, str(exc))
     return redirect(request.POST.get("next") or "staff_mt5_check")
+
+
+@role_required("Owner")
+def mt5_import(request):
+    """Bring the people already on the MT5 server into the CRM (matched by email), then invite them to choose a password."""
+    import csv
+    from django.http import HttpResponse
+    from core.parsing import spreadsheet_row
+    from . import mt5_import as imp
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if request.POST.get("confirm") != "on":
+            messages.error(request, "Tick the box to confirm. Nothing was done.")
+        elif action == "import":
+            try:
+                r = imp.apply_plan(request.user, request=request)
+            except ManagerServiceError as exc:
+                messages.error(request, f"Could not read the MT5 server: {exc}. Nothing was done.")
+            else:
+                messages.success(request, f"Imported: {r['created']} new client(s), {r['matched']} existing client(s) matched, {r['attached']} MT5 account(s) linked. No email was sent yet.")
+                for line in r["errors"]:
+                    messages.warning(request, line)
+        elif action == "invite":
+            try:
+                r = imp.send_invitations(request.user, request.build_absolute_uri("/"), limit=safe_int(request.POST.get("limit"), imp.INVITE_BATCH, 1), request=request)
+            except AccountRuleError as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(request, f"{r['sent']} invitation(s) sent, {r['failed']} failed, {r['left']} still waiting.")
+                for line in r["errors"]:
+                    messages.warning(request, line)
+        return redirect("staff_mt5_import")
+    plan, error = None, ""
+    try:
+        plan = imp.build_plan()
+    except ManagerServiceError as exc:
+        error = str(exc)
+    if plan is not None and request.GET.get("csv") == "1":
+        out = HttpResponse(content_type="text/csv")
+        out["Content-Disposition"] = 'attachment; filename="mt5-import-plan.csv"'
+        w = csv.writer(out)
+        w.writerow(["email", "name", "country", "action", "existing client", "mt5 logins"])
+        for r in plan.rows:
+            w.writerow(spreadsheet_row([r.email, r.name, r.country, r.action, str(r.client) if r.client else "", " ".join(str(u.login) for u in r.logins)]))
+        return out
+    waiting = imp.waiting_invitations()
+    return render(request, "staff/mt5_import.html", {
+        "plan": plan, "error": error, "preview": plan.rows[:100] if plan else [], "waiting": len(waiting), "email_ready": imp.email_ready(),
+        "batch": imp.INVITE_BATCH, "days": imp.INVITE_DAYS, "invited": Client.objects.filter(imported_from_mt5=True, invited_at__isnull=False).count()})

@@ -1,0 +1,12 @@
+{% autoescape off %}Hello{% if name %} {{ name }}{% endif %},
+
+{{ company }} has a new client portal. Your MT5 trading account is already there waiting for you: you can see your balance and trades, deposit, withdraw and contact support in one place.
+
+To start, choose a password here (the link works for {{ days }} days):
+{{ link }}
+
+Your MT5 login and password for the trading terminal do not change.
+{% if support_email %}Questions? Write to {{ support_email }}.
+{% endif %}
+If you were not expecting this message, you can ignore it. Nothing happens until you choose a password.
+{% endautoescape %}

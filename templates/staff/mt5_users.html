@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head"><div><h1>All MT5 accounts</h1>
   <p class="muted">Every login on the MT5 server, read through the Manager API{% if at %} at {{ at|date:"H:i:s" }} (cached for one minute){% endif %}. Linked accounts belong to a CRM client; the rest were opened outside the CRM.</p></div>
-  <div><a class="btn" href="{% url 'staff_mt5_check' %}">MT5 check</a><a class="btn" href="{% url 'staff_mt5_users' %}?{{ base_query }}">Refresh</a></div></div>
+  <div><a class="btn primary" href="{% url 'staff_mt5_import' %}">Import into the CRM</a><a class="btn" href="{% url 'staff_mt5_check' %}">MT5 check</a><a class="btn" href="{% url 'staff_mt5_users' %}?{{ base_query }}">Refresh</a></div></div>
 <div class="tabs"><a class="tab" href="{% url 'staff_clients' %}">CRM clients <span class="count">{{ crm_total }}</span></a><a class="tab active" href="{% url 'staff_mt5_users' %}">All MT5 accounts on the server <span class="count">{{ all_count }}</span></a></div>
 {% if error %}<div class="msg error">Could not read the server: {{ error }}</div>{% endif %}
 

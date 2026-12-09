@@ -14,13 +14,13 @@ Checked against the real MT5 server (read only) and the real database. No data w
 | Admin shows MT5 data | Working | *All MT5 accounts* shows, for every account: login, name, group, balance, equity, credit, leverage, country, last login, registration date, and whether it is linked to a CRM client. Name and group come back for all 357; email for 62. *Summary & P/L* and *Live P/L* read the same server. |
 | Symbol mapping | Working | 245 MT5 groups imported. *Group mapping* is set for the groups clients can open (4 live, 1 demo, 7 product types). *Symbols by group* reads the live symbol list: group `real\B\Pre\STG` returned 31 symbols (27 forex, 2 gold, 2 silver). |
 | Client setup | Working, nearly empty | Sign-up, KYC with face check, account opening, deposits, withdrawals, wallet, offers, support, Telegram. Real data: 1 client, 4 accounts, 8 transactions. |
-| User data import | **Not built** | Only 4 of the 357 MT5 accounts are linked to a CRM client. The admin can attach one MT5 login to one client by hand. There is no bulk import that turns existing MT5 users into portal clients. |
+| User data import | **Built, not run on live** | *All MT5 accounts > Import into the CRM* (Owner only) matches MT5 accounts to CRM clients by email, creates the clients that do not exist, links their real MT5 accounts, and then sends invitation emails (choose a password) in batches of 50. It only reads MT5. A preview on the real data (nothing written): 47 new clients and 58 accounts could be imported. **284 of the 357 MT5 accounts have no email** and cannot be matched; 10 sit in groups not set up in Group mapping. |
 | IB setup | Built, not configured | Multi-level IB, plans, rebates, spread options, payouts and the partner dashboard are built and tested. The real database has 0 IB plans and 0 spread options, so no partner can be activated until the Owner creates a plan. One IB application exists and should be reviewed. |
 | Staff | Started | 1 staff user (the owner, 2FA on). Other people, roles and limits are added in *Team & access*. See `STAFF_ROLES_GUIDE.md`. |
 | Automatic checks | Passing | 224 automatic tests pass. |
 
 ## Not ready for a public launch
-1. **Existing MT5 traders cannot log in to the portal.** Needs a bulk import (see below).
+1. **Most existing MT5 traders cannot be matched by email**: 284 of 357 accounts have no email on MT5. The import is built and tested, but it has not been run on the live database (it needs your OK), and those accounts need an email added in MT5 or by the client.
 2. **Email is not set up** (`CRM_SMTP_HOST` is empty): sign-up emails, password resets and partner invitations cannot be sent.
 3. **The app is still in developer mode** (`CRM_DEBUG=1` in `.env`). It must be off for a live server.
 4. **No live server yet:** no Windows server, domain, HTTPS, always-on service, scheduled backups or scheduled jobs.
@@ -30,7 +30,7 @@ Checked against the real MT5 server (read only) and the real database. No data w
 8. **IB plans, spread options, staff, blocked countries** are not entered yet.
 
 ## Still needed to finish (my side)
-- Build the bulk import of existing MT5 users (match by email; send an invitation to set a password; accounts without an email stay as "MT5 only" rows).
+- Run the import on the live database after your OK: preview, import, then invitations in batches (needs email set up first).
 - Move the database to PostgreSQL if chosen, and write the server setup steps (service, HTTPS, backups, scheduled jobs).
 - Switch developer mode off, run a final security check on the live setup, and help with the live test.
 

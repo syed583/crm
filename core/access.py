@@ -18,7 +18,7 @@ PERMISSIONS = {
 # parts of the admin the Owner can limit per person: key, name, roles that use it at all, page names in it
 AREAS = (
     ("clients", "Clients", ROLES, ("staff_clients", "staff_client_detail", "staff_new_client", "staff_client_application", "staff_client_files",
-                                   "staff_account_detail", "staff_mt5_users", "client_activity")),
+                                   "staff_account_detail", "staff_mt5_users", "staff_mt5_import", "client_activity")),
     ("kyc", "KYC and identity documents", ROLES, ("staff_kyc_queue", "staff_document")),
     ("money", "Deposits, withdrawals and wallets", ROLES, ("staff_transactions", "staff_transaction_review", "staff_post_transaction",
                                                            "staff_wallets", "account_desk", "money_csv")),

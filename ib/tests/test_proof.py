@@ -45,6 +45,13 @@ class ProofTests(TestCase):
         for text in ("5 years", "March 2021", "120.00 lots"):
             self.assertContains(r, text)
 
+    def test_the_partners_list_shows_each_applicants_years_ib_since_and_turnover(self):
+        self.apply(previous_broker="Old Broker", proof=upload())
+        self.client.force_login(self.staff)
+        r = self.client.get(reverse("staff_ibs"))
+        for text in ("Application", "5 yrs trading", "IB since Mar 2021", "120 lots / month"):
+            self.assertContains(r, text)
+
     def test_proof_is_required(self):
         self.assertContains(self.apply(previous_broker="Old Broker"), "at least one screenshot")
         self.assertContains(self.apply(proof=upload()), "which broker")

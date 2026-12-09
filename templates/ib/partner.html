@@ -10,6 +10,12 @@
     <form method="post" enctype="multipart/form-data" class="stack">{% csrf_token %}
       <label>Broker you worked with as an IB <input type="text" name="previous_broker" maxlength="120" required></label>
       <label>How many clients do you have? <input type="number" name="previous_clients" min="0" value="0"></label>
+      <div class="two-fields">
+        <label>Years of trading <input type="number" name="trading_years" min="0" max="80" required></label>
+        <label>IB since (month) <input type="month" name="ib_since" min="1990-01" max="{% now 'Y-m' %}" required></label>
+      </div>
+      <label>Monthly turnover of your clients, in lots <input type="number" name="monthly_lots" min="0" step="0.01" value="0" required></label>
+      <p class="muted small">Your best estimate is fine. Put 0 if you are new as an IB. Our team compares it with your proof.</p>
       <label>Proof screenshots (JPEG, PNG or PDF, up to 8 files) <input type="file" name="proof" accept="image/jpeg,image/png,application/pdf" multiple required></label>
       <p class="muted small">Hide your clients' names, phone numbers and emails in the screenshots before you upload them. Only our team can see these files.</p>
       <label>Website or channel (optional) <input type="text" name="website"></label>
@@ -23,17 +29,40 @@
 {% if ib.status == 'pending' or ib.status == 'rejected' %}<div class="card" style="margin-bottom:12px"><h2>Your proof</h2>
   {% if ib.proofs.all %}<ul class="tips">{% for pr in ib.proofs.all %}<li>{{ pr.original_name }} <span class="muted small">added {{ pr.uploaded_at|date:"j M Y H:i" }}</span></li>{% endfor %}</ul>{% else %}<p class="muted">No screenshots yet. Add them so we can check your application.</p>{% endif %}
   <form method="post" enctype="multipart/form-data" class="filters" style="margin-bottom:0">{% csrf_token %}<input type="hidden" name="action" value="proof"><input type="file" name="proof" accept="image/jpeg,image/png,application/pdf" multiple required><button class="small-btn">Add files</button></form></div>{% endif %}
-<div class="kpi-row">
-  <div class="kpi {% if ib.status == 'active' %}ok{% else %}warn{% endif %}"><div class="kico"><i class="ic ic-check"></i></div><div><div class="num">{{ ib.get_status_display }}</div><div class="lbl">Status</div></div></div>
-  <div class="kpi"><div class="kico"><i class="ic ic-users"></i></div><div><div class="num">{{ referrals|length }}</div><div class="lbl">Referred clients</div></div></div>
-  <div class="kpi"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ available|floatformat:2 }}</div><div class="lbl">Available to pay out (USD){% if pending != available %}, {{ pending|floatformat:2 }} earned{% endif %}</div></div></div>
-  <div class="kpi ok"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ paid|floatformat:2 }}</div><div class="lbl">Paid out (USD)</div></div></div>
+<div class="ib-hero">
+  <div class="ib-hero-top"><div>
+    <div class="eyebrow">Introducing broker</div>
+    <h2>Welcome back, {{ client.user.first_name|default:client.user.username }}</h2>
+    <p>Track your commissions, referrals and client activity.</p>
+    <span class="hchip">Status: <b>{{ ib.get_status_display }}</b></span>
+    <span class="hchip">IB code <code>{{ ib.code }}</code> <button type="button" class="hchip-btn" title="Copy the code" onclick="navigator.clipboard.writeText('{{ ib.code }}'); this.textContent='Copied';">Copy</button></span>
+  </div>
+  <details class="range"><summary>{% if since or until %}{{ since|date:"j M Y"|default:"Start" }} to {{ until|date:"j M Y"|default:"today" }}{% else %}Select date range{% endif %}</summary>
+    <form method="get"><label>From <input type="date" name="from" value="{{ since|date:'Y-m-d' }}"></label><label>To <input type="date" name="to" value="{{ until|date:'Y-m-d' }}"></label>
+    <button class="primary">Apply</button>{% if since or until %} <a class="btn" href="{% url 'partner_home' %}">All time</a>{% endif %}</form></details></div>
+  {% if ib.status == 'active' %}<div class="ib-hero-link"><input type="text" id="reflink" value="{{ link }}" readonly><button type="button" class="btn" onclick="navigator.clipboard.writeText(document.getElementById('reflink').value); this.textContent='Copied';">Copy link</button></div>
+  {% else %}<p class="ib-hero-note">Your link activates once we approve the application.</p>{% endif %}
+</div>
+<div class="ib-tiles">
+  <div class="ib-tile c1"><span class="ti"><i class="ic ic-money"></i></span><span class="tl">Total earned (USD)</span><b>{{ dash.earned|floatformat:2 }}</b></div>
+  <div class="ib-tile c2"><span class="ti"><i class="ic ic-money"></i></span><span class="tl">Available to pay out</span><b>{{ available|floatformat:2 }}</b>{% if pending != available %}<small>{{ pending|floatformat:2 }} earned, on hold</small>{% endif %}</div>
+  <div class="ib-tile c3"><span class="ti"><i class="ic ic-check"></i></span><span class="tl">Paid out (USD)</span><b>{{ paid|floatformat:2 }}</b></div>
+  <div class="ib-tile c4"><span class="ti"><i class="ic ic-layers"></i></span><span class="tl">Total lots traded</span><b>{{ dash.lots|floatformat:2 }}</b></div>
+  <div class="ib-tile c5"><span class="ti"><i class="ic ic-users"></i></span><span class="tl">Total clients</span><b>{{ dash.clients }}</b></div>
+  <div class="ib-tile c6"><span class="ti"><i class="ic ic-share"></i></span><span class="tl">Total sub-partners</span><b>{{ dash.sub_partners }}</b></div>
+  <div class="ib-tile c7"><span class="ti"><i class="ic ic-chart"></i></span><span class="tl">Clients' deposits</span><b>{{ dash.deposits|floatformat:2 }}</b></div>
+  <div class="ib-tile c8"><span class="ti"><i class="ic ic-money"></i></span><span class="tl">Clients' withdrawals</span><b>{{ dash.withdrawals|floatformat:2 }}</b></div>
+</div>
+<div class="cols ib-funnels">
+  <div class="card"><h2><i class="ic ic-users"></i> Client onboarding &amp; stage</h2>
+    <div class="funnel-two"><div><h3>Onboarding</h3>{% for r in dash.onboarding %}<div class="bar-row"><span>{{ r.label }}</span><b>{{ r.count }}</b><i style="--w:{{ r.pct }}%"></i></div>{% endfor %}</div>
+    <div><h3>Stage</h3>{% for r in dash.stage %}<div class="bar-row"><span>{{ r.label }}</span><b>{{ r.count }}</b><i style="--w:{{ r.pct }}%"></i></div>{% endfor %}
+    <p class="muted small">Trading means a trade in the last 30 days. Dormant means funded but no trade in 30 days.</p></div></div></div>
+  <div class="card"><h2><i class="ic ic-share"></i> Sub-partners</h2>{% for r in dash.sub_bars %}<div class="bar-row"><span>{{ r.label }}</span><b>{{ r.count }}</b><i style="--w:{{ r.pct }}%"></i></div>{% endfor %}</div>
 </div>
 <div class="cols">
   <div class="card"><h2>Your link</h2>
-    {% if ib.status == 'active' %}<div class="copy-row"><input type="text" id="reflink" value="{{ link }}" readonly><button type="button" class="btn" onclick="navigator.clipboard.writeText(document.getElementById('reflink').value); this.textContent='Copied';">Copy</button></div>
-    <p class="muted small">Code <strong>{{ ib.code }}</strong>. Anyone who registers through this link, or enters your code at signup, is attributed to you.</p>
-    {% else %}<p class="muted">Your link activates once we approve the application.</p>{% endif %}
+    {% if ib.status == 'active' %}<p class="muted small">Your link is at the top of the page. Code <strong>{{ ib.code }}</strong>. Anyone who registers through the link, or enters your code at signup, is attributed to you.</p>{% else %}<p class="muted">Your link activates once we approve the application.</p>{% endif %}
     <h3>Payout account</h3>
     <form method="post" class="filters">{% csrf_token %}<input type="hidden" name="action" value="payout_account"><select name="account_id">{% for a in live_accounts %}<option value="{{ a.pk }}" {% if ib.payout_account_id == a.pk %}selected{% endif %}>{{ a.login }}</option>{% endfor %}</select><button>Save</button></form>
     {% if not live_accounts %}<p class="muted small">Earnings go to your CRM wallet unless you choose MT5 on the Wallet page. To be paid into MT5 you need a live account.</p>{% endif %}

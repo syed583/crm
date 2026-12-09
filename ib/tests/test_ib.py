@@ -33,7 +33,7 @@ class IBTests(TestCase):
     def test_apply_approve_refer_commission_payout(self):
         self.client.login(username="ibuser", password="p" * 12)
         from django.core.files.uploadedfile import SimpleUploadedFile
-        r = self.client.post(reverse("partner_home"), {"website": "t.me/ivan", "previous_broker": "Old Broker",
+        r = self.client.post(reverse("partner_home"), {"website": "t.me/ivan", "previous_broker": "Old Broker", "trading_years": "3", "ib_since": "2022-05", "monthly_lots": "40",
                              "proof": SimpleUploadedFile("clients.png", b"\x89PNG\r\n\x1a\nproof", content_type="image/png")}, follow=True)
         self.assertContains(r, "Application received")
         ib = IBProfile.objects.get(client=self.ib_client)

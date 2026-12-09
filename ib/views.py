@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django import forms
 from django.contrib import messages
 from django.contrib.auth import login
@@ -42,6 +44,36 @@ def partner_password(request):
     return redirect("password_change")
 
 
+def _whole_number(text, top):
+    try:
+        n = int(str(text or "").strip())
+    except ValueError:
+        return None
+    return n if 0 <= n <= top else None
+
+
+def _month_start(text):
+    """'2021-03' (or a full date) -> first day of that month; None when empty, wrong, or in the future."""
+    from datetime import date, datetime
+    text = (text or "").strip()
+    for fmt in ("%Y-%m", "%Y-%m-%d"):
+        try:
+            d = datetime.strptime(text, fmt).date().replace(day=1)
+        except ValueError:
+            continue
+        return d if date(1990, 1, 1) <= d <= timezone.localdate() else None
+    return None
+
+
+def _lots(text):
+    from decimal import Decimal, InvalidOperation
+    try:
+        n = Decimal(str(text or "").strip()).quantize(Decimal("0.01"))
+    except (InvalidOperation, ValueError):
+        return None
+    return n if n.is_finite() and 0 <= n <= 10_000_000 else None
+
+
 @client_required
 def partner(request):
     client = request.client
@@ -50,15 +82,25 @@ def partner(request):
         from django.db import transaction
         files = request.FILES.getlist("proof")
         broker = request.POST.get("previous_broker", "").strip()
+        years = _whole_number(request.POST.get("trading_years"), 80)
+        since = _month_start(request.POST.get("ib_since"))
+        lots = _lots(request.POST.get("monthly_lots"))
         if not broker:
             messages.error(request, "Tell us which broker you worked with as an IB.")
+        elif years is None:
+            messages.error(request, "Tell us how many years you have been trading (0 to 80).")
+        elif since is None:
+            messages.error(request, "Tell us since which month you have worked as an IB. It cannot be in the future.")
+        elif lots is None:
+            messages.error(request, "Tell us how many lots your clients trade in a month (0 if you are new).")
         elif not files:
             messages.error(request, "Add at least one screenshot as proof of your clients or your IB account.")
         else:
             try:
                 with transaction.atomic():
                     ib = apply_for_ib(client, website=request.POST.get("website", ""), notes=request.POST.get("notes", ""), previous_broker=broker,
-                                      previous_clients=safe_int(request.POST.get("previous_clients"), 0, 0), request=request)
+                                      previous_clients=safe_int(request.POST.get("previous_clients"), 0, 0), trading_years=years, ib_since=since, monthly_lots=lots,
+                                      request=request)
                     add_proofs(ib, files, request=request)
             except AccountRuleError as exc:
                 messages.error(request, str(exc))
@@ -115,7 +157,8 @@ def partner(request):
         return redirect("partner_home")
     ctx = {"client": client, "ib": ib}
     if ib:
-        ctx.update({
+        since, until = _day(request.GET.get("from")), _day(request.GET.get("to"))
+        ctx.update({"dash": _dashboard(ib, since, until), "since": since, "until": until,
             "link": request.build_absolute_uri(f"/register/?ref={ib.code}"),
             "new_invite": request.session.pop("new_invite", None), "invitations": ib.invitations.filter(status="open")[:30],
             "can_invite": ib.status == "active" and ib.can_invite and ib.depth < max_depth(), "depth": ib.depth, "max_depth": max_depth(),
@@ -132,6 +175,49 @@ def partner(request):
             "spread_options": IBSpreadOption.objects.filter(active=True),
         })
     return render(request, "ib/partner.html", ctx)
+
+
+def _day(text):
+    from datetime import datetime
+    try:
+        return datetime.strptime((text or "").strip(), "%Y-%m-%d").date()
+    except ValueError:
+        return None
+
+
+def _bars(rows):
+    """[(label, count)] -> rows with a bar width in percent of the biggest one."""
+    top = max([n for _, n in rows] + [1])
+    return [{"label": label, "count": n, "pct": round(100 * n / top) if n else 0} for label, n in rows]
+
+
+def _dashboard(ib, since, until):
+    """The numbers on the partner's home page. Totals and bars cover the partner's own clients and sub-IBs only; the dates narrow them."""
+    from datetime import timedelta
+    from django.db.models import Q, Sum
+    from clients.models import Client, Transaction
+    zero = Decimal("0")
+    day = lambda qs, field: qs.filter(**({f"{field}__date__gte": since} if since else {}), **({f"{field}__date__lte": until} if until else {}))
+    clients = day(Client.objects.filter(referred_by=ib), "created_at")
+    paid_clients = Client.objects.filter(referred_by=ib)
+    com = day(ib.commissions.all(), "earned_at")
+    lots = lambda qs: qs.filter(kind__in=(IBCommission.Kind.LOT, IBCommission.Kind.OVERRIDE)).aggregate(s=Sum("lots"))["s"] or zero
+    reversed_lots = com.filter(kind=IBCommission.Kind.REVERSAL, reversal_of__kind__in=(IBCommission.Kind.LOT, IBCommission.Kind.OVERRIDE)).aggregate(s=Sum("lots"))["s"] or zero
+    money = lambda t: day(Transaction.objects.filter(client__in=paid_clients, type=t, status=Transaction.Status.COMPLETED), "requested_at").aggregate(s=Sum("amount"))["s"] or zero
+    subs = day(IBProfile.objects.filter(pk__in=[d.pk for d in ib.descendants()]), "created_at")
+    recent = timezone.now() - timedelta(days=30)
+    funded = set(Transaction.objects.filter(client__in=clients, type=Transaction.Type.DEPOSIT, status=Transaction.Status.COMPLETED).values_list("client_id", flat=True))
+    trading = set(ib.commissions.filter(source_client__in=clients, kind=IBCommission.Kind.LOT, earned_at__gte=recent).values_list("source_client_id", flat=True))
+    Status = IBProfile.Status
+    return {
+        "earned": com.aggregate(s=Sum("amount"))["s"] or zero, "lots": lots(com) - reversed_lots,
+        "clients": clients.count(), "sub_partners": subs.count(), "deposits": money(Transaction.Type.DEPOSIT), "withdrawals": money(Transaction.Type.WITHDRAWAL),
+        "onboarding": _bars([("Sign up", clients.count()), ("KYC", clients.filter(kyc_status="pending").count()),
+                             ("Approved", clients.filter(kyc_status="approved").count()), ("Rejected", clients.filter(kyc_status="rejected").count())]),
+        "stage": _bars([("Funded", len(funded)), ("Trading", len(trading & {c.pk for c in clients})), ("Dormant", len(funded - trading))]),
+        "sub_bars": _bars([("Sign up", subs.count()), ("Waiting for approval", subs.filter(status=Status.PENDING).count()),
+                           ("Active", subs.filter(status=Status.ACTIVE).count()), ("Rejected or suspended", subs.filter(status__in=(Status.REJECTED, Status.SUSPENDED)).count())]),
+    }
 
 
 def _network(ib):

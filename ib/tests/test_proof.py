@@ -27,8 +27,23 @@ class ProofTests(TestCase):
         self.staff = make_owner(get_user_model().objects.create_user("staff", password="s" * 12, is_staff=True))
         self.client.force_login(u)
 
+    DETAILS = {"trading_years": "5", "ib_since": "2021-03", "monthly_lots": "120"}
+
     def apply(self, **data):
-        return self.client.post(reverse("partner_home"), data, follow=True)
+        return self.client.post(reverse("partner_home"), {**self.DETAILS, **data}, follow=True)
+
+    def test_the_application_needs_years_ib_since_and_turnover_and_staff_sees_them(self):
+        for bad, text in (({"trading_years": ""}, "how many years"), ({"trading_years": "99"}, "how many years"), ({"ib_since": ""}, "since which month"),
+                          ({"ib_since": "2999-01"}, "since which month"), ({"monthly_lots": ""}, "how many lots"), ({"monthly_lots": "-3"}, "how many lots")):
+            self.assertContains(self.apply(previous_broker="Old Broker", proof=upload(), **bad), text)
+        self.assertFalse(IBProfile.objects.exists())
+        self.apply(previous_broker="Old Broker", proof=upload())
+        ib = IBProfile.objects.get()
+        self.assertEqual((ib.trading_years, str(ib.ib_since), str(ib.monthly_lots)), (5, "2021-03-01", "120.00"))
+        self.client.force_login(self.staff)
+        r = self.client.get(reverse("staff_ib_detail", args=[ib.pk]))
+        for text in ("5 years", "March 2021", "120.00 lots"):
+            self.assertContains(r, text)
 
     def test_proof_is_required(self):
         self.assertContains(self.apply(previous_broker="Old Broker"), "at least one screenshot")

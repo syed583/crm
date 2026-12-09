@@ -77,9 +77,11 @@ def reject_ib(ib: IBProfile, *, reason: str, actor, request=None) -> IBProfile:
     return ib
 
 
-def apply_for_ib(client: Client, *, website: str = "", notes: str = "", previous_broker: str = "", previous_clients: int = 0, request=None) -> IBProfile:
+def apply_for_ib(client: Client, *, website: str = "", notes: str = "", previous_broker: str = "", previous_clients: int = 0,
+                 trading_years: int = 0, ib_since=None, monthly_lots=0, request=None) -> IBProfile:
     ib, created = IBProfile.objects.get_or_create(client=client, defaults={"code": IBProfile.new_code(), "website": website[:200], "notes": notes[:255],
-                                                                          "previous_broker": previous_broker[:120], "previous_clients": previous_clients})
+                                                                          "previous_broker": previous_broker[:120], "previous_clients": previous_clients,
+                                                                          "trading_years": trading_years, "ib_since": ib_since, "monthly_lots": monthly_lots})
     if created:
         log("ib_applied", actor=client.user, client=client, request=request, detail=ib.code)
     return ib

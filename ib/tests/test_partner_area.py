@@ -6,6 +6,7 @@ from django.urls import reverse
 
 from clients.models import Client
 from ib.models import IBProfile
+from mt5.models import MT5Group
 
 PASSWORD = "Very-strong-pass-123"
 
@@ -42,3 +43,42 @@ class PartnerInThePortalTests(TestCase):
                 "date_of_birth": "1990-01-01", "password1": PASSWORD, "password2": PASSWORD, "accept_terms": "on", "referral_code": boss.code}
         self.client.post(reverse("register"), data)
         self.assertEqual(Client.objects.get(user__email="sam@x.io").referred_by, boss)
+
+
+class PartnerDashboardTests(TestCase):
+    def setUp(self):
+        from decimal import Decimal
+        from clients.models import TradingAccount, Transaction
+        from ib.models import IBCommission, IBPlan
+        u = get_user_model().objects.create_user("boss", password=PASSWORD, email="b@x.io", first_name="Boss")
+        self.boss_client = Client.objects.create(user=u, country="AE", kyc_status="approved")
+        self.ib = IBProfile.objects.create(client=self.boss_client, code="BOSS1", status="active", plan=IBPlan.objects.create(name="P", per_lot=Decimal("5")))
+        self.sub = IBProfile.objects.create(client=Client.objects.create(user=get_user_model().objects.create_user("s", password=PASSWORD, first_name="S"), country="AE"),
+                                            code="SUB1", status="pending", parent=self.ib)
+        self.kids = []
+        for n, kyc in enumerate(("approved", "pending", "rejected", "not_started")):
+            c = Client.objects.create(user=get_user_model().objects.create_user(f"k{n}", password=PASSWORD, first_name="K"), country="AE", kyc_status=kyc, referred_by=self.ib)
+            self.kids.append(c)
+        acc = TradingAccount.objects.create(client=self.kids[0], login=910001, kind="live", status="active", group=MT5Group.objects.create(name="real"+chr(92)+"x"), leverage=100)
+        Transaction.objects.create(client=self.kids[0], account=acc, type="deposit", amount=Decimal("500"), status="completed")
+        Transaction.objects.create(client=self.kids[0], account=acc, type="withdrawal", amount=Decimal("120"), status="completed")
+        Transaction.objects.create(client=self.kids[0], account=acc, type="deposit", amount=Decimal("999"), status="pending")      # not completed: not counted
+        lot = IBCommission.objects.create(ib=self.ib, source_client=self.kids[0], kind="lot", lots=Decimal("2"), amount=Decimal("10"), reference="deal:1", symbol="EURUSD")
+        IBCommission.objects.create(ib=self.ib, source_client=self.kids[0], kind="override", lots=Decimal("1"), amount=Decimal("3"), reference="deal:2:D:1", symbol="EURUSD")
+        IBCommission.objects.create(ib=self.ib, source_client=self.kids[0], kind="reversal", lots=Decimal("2"), amount=Decimal("-10"), reference="rev:1", symbol="EURUSD", reversal_of=lot)
+        self.client.force_login(u)
+
+    def test_numbers_and_funnels_cover_only_this_partner(self):
+        d = self.client.get(reverse("partner_home")).context["dash"]
+        self.assertEqual((float(d["earned"]), float(d["lots"]), d["clients"], d["sub_partners"], float(d["deposits"]), float(d["withdrawals"])),
+                         (3.0, 1.0, 4, 1, 500.0, 120.0))
+        self.assertEqual([r["count"] for r in d["onboarding"]], [4, 1, 1, 1])
+        self.assertEqual([r["count"] for r in d["stage"]], [1, 1, 0])          # funded, trading (a trade in the last 30 days), dormant
+        self.assertEqual([r["count"] for r in d["sub_bars"]], [1, 1, 0, 0])
+
+    def test_the_date_range_narrows_the_numbers_and_the_page_shows_the_new_layout(self):
+        page = self.client.get(reverse("partner_home"), {"from": "2999-01-01"})
+        self.assertEqual((page.context["dash"]["clients"], float(page.context["dash"]["earned"])), (0, 0.0))
+        self.assertContains(page, "Welcome back, Boss")
+        self.assertContains(page, "Total sub-partners")
+        self.assertContains(self.client.get(reverse("partner_home"), {"from": "garbage"}), "Select date range")

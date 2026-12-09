@@ -108,6 +108,9 @@ class IBProfile(models.Model):
     notes = models.CharField(max_length=255, blank=True)
     previous_broker = models.CharField(max_length=120, blank=True, help_text="Broker the applicant worked with as an IB")
     previous_clients = models.PositiveIntegerField(default=0, help_text="Clients the applicant says they have")
+    trading_years = models.PositiveSmallIntegerField(default=0, help_text="Years the applicant has been trading")
+    ib_since = models.DateField(null=True, blank=True, help_text="Month the applicant started working as an IB")
+    monthly_lots = models.DecimalField(max_digits=12, decimal_places=2, default=0, help_text="Lots their clients trade in a month, as the applicant says")
     reject_reason = models.CharField(max_length=255, blank=True)
     payout_requested_at = models.DateTimeField(null=True, blank=True, help_text="Set when the partner asks for a payout")
     spread_option = models.ForeignKey(IBSpreadOption, null=True, blank=True, on_delete=models.SET_NULL, related_name="partners",

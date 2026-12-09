@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}IB payouts{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>IB payouts</h1><p class="muted">Partners who asked to be paid, everyone who has money ready, and every payout made. Money moves only when you press Pay.</p></div>
+  <div><a class="btn" href="{% url 'staff_ibs' %}">IB partners</a> <a class="btn" href="{% url 'staff_ib_tree' %}">Network</a></div></div>
+<div class="kpi-row">
+  <div class="kpi"><div><div class="num">{{ waiting|length }}</div><div class="lbl">Asked to be paid</div></div></div>
+  <div class="kpi"><div><div class="num">{{ ready|length }}</div><div class="lbl">Have money ready, not asked</div></div></div>
+  <div class="kpi"><div><div class="num">{{ total_paid|floatformat:2 }}</div><div class="lbl">Paid out, USD</div></div></div>
+  <div class="kpi"><div><div class="num {% if failed_count %}bad{% endif %}">{{ failed_count }}</div><div class="lbl">Failed payouts</div></div></div>
+</div>
+<div class="card" style="margin-top:12px"><h2>Asked to be paid</h2>
+  {% if waiting %}<table class="plain"><thead><tr><th>IB</th><th>Asked</th><th class="r">Available</th><th class="r">Earned in all</th><th>Goes to</th><th></th></tr></thead>
+  {% for r in waiting %}<tr><td><a href="{% url 'staff_ib_detail' r.ib.pk %}">{{ r.ib.code }}</a> {{ r.ib.client }}</td><td class="muted">{{ r.asked|date:"j M H:i" }}</td><td class="r"><strong>{{ r.available|floatformat:2 }}</strong></td><td class="r">{{ r.pending|floatformat:2 }}</td><td>{{ r.to }}</td>
+    <td>{% if r.available > 0 and r.to != "no payout account set" %}<form method="post" class="inline-form" data-confirm="Pay {{ r.available|floatformat:2 }} USD to {{ r.ib.code }} ({{ r.to }}) now?">{% csrf_token %}<input type="hidden" name="action" value="pay"><input type="hidden" name="ib" value="{{ r.ib.pk }}"><button class="primary small-btn">Pay {{ r.available|floatformat:2 }}</button></form>{% else %}<span class="muted small">{% if r.to == "no payout account set" %}needs a payout account{% else %}nothing available yet{% endif %}</span>{% endif %}</td></tr>{% endfor %}</table>
+  {% else %}<p class="empty">Nobody is waiting.</p>{% endif %}</div>
+<div class="card" style="margin-top:12px"><h2>Money ready, nobody asked yet</h2>
+  {% if ready %}<table class="plain"><thead><tr><th>IB</th><th class="r">Available</th><th>Goes to</th><th></th></tr></thead>
+  {% for r in ready %}<tr><td><a href="{% url 'staff_ib_detail' r.ib.pk %}">{{ r.ib.code }}</a> {{ r.ib.client }}</td><td class="r">{{ r.available|floatformat:2 }}</td><td>{{ r.to }}</td>
+    <td>{% if r.to != "no payout account set" %}<form method="post" class="inline-form" data-confirm="Pay {{ r.available|floatformat:2 }} USD to {{ r.ib.code }} ({{ r.to }}) now?">{% csrf_token %}<input type="hidden" name="action" value="pay"><input type="hidden" name="ib" value="{{ r.ib.pk }}"><button class="small-btn">Pay {{ r.available|floatformat:2 }}</button></form>{% else %}<span class="muted small">needs a payout account</span>{% endif %}</td></tr>{% endfor %}</table>
+  {% else %}<p class="empty">Nothing is waiting to be paid.</p>{% endif %}</div>
+<div class="card" style="margin-top:12px"><div class="page-head"><h2>Payouts made</h2>
+  <div><a class="btn small-btn {% if show == 'all' %}primary{% endif %}" href="?show=all">All</a> <a class="btn small-btn {% if show == 'failed' %}primary{% endif %}" href="?show=failed">Failed</a> <a class="btn small-btn" href="?show={{ show }}&amp;csv=1">CSV</a></div></div>
+  {% if history %}<div class="table-wrap"><table class="grid"><thead><tr><th>Date</th><th>IB</th><th class="r">Amount</th><th>Paid to</th><th>Result</th><th>By</th><th></th></tr></thead>
+  {% for p in history %}<tr><td class="muted nowrap">{{ p.created_at|date:"j M Y H:i" }}</td><td><a href="{% url 'staff_ib_detail' p.ib.pk %}">{{ p.ib.code }}</a> {{ p.ib.client }}</td><td class="r">{{ p.amount }}</td><td>{% if p.account %}MT5 {{ p.account.login }}{% if p.transaction.mt5_deal %} <span class="muted small">deal {{ p.transaction.mt5_deal }}</span>{% endif %}{% else %}CRM wallet{% endif %}</td>
+    <td>{% if p.ok %}<span class="tag ok-tag">paid</span>{% else %}<span class="tag bad">failed</span> <span class="small bad">{{ p.error }}</span>{% endif %}</td><td class="muted small">{{ p.created_by|default:"the job" }}</td>
+    <td>{% if not p.ok %}<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="retry"><input type="hidden" name="payout" value="{{ p.pk }}"><button class="small-btn">Make payable again</button></form>{% endif %}</td></tr>{% endfor %}</table></div>
+  {% else %}<p class="empty">No payouts yet.</p>{% endif %}</div>
+{% endblock %}

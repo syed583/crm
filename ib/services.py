@@ -499,6 +499,15 @@ def pay_out(ib: IBProfile, *, actor=None, request=None) -> IBPayout | None:
     return payout
 
 
+def retry_failed_payout(payout: IBPayout, *, actor) -> int:
+    """A payout that failed on MT5 left its earnings marked failed. Make them payable again; nothing is lost or paid twice."""
+    if payout.ok:
+        raise AccountRuleError("That payout went through.")
+    n = IBCommission.objects.filter(payout=payout, status=IBCommission.Status.FAILED).update(status=IBCommission.Status.PENDING, payout=None)
+    log("ib_payout_retry", actor=actor, client=payout.ib.client, detail=f"{payout.ib.code}: {n} earning(s) can be paid again")
+    return n
+
+
 def run_commissions(*, days: int = 2, payout: bool = True, actor=None) -> dict:
     """The daily job: scan lots, then pay every IB whose plan has auto payout on."""
     result = scan_lot_commissions(days=days)

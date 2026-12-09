@@ -15,7 +15,7 @@ from core.parsing import safe_int
 from mt5.instruments import CATEGORIES
 
 from .models import IBCommission, IBPlan, IBPlanRate, IBProfile, IBSpreadOption
-from .services import (accept_invitation, assign_client, categories, invitation_for, invite_sub_ib, reverse_commission, set_parent, subtree_over_cap,
+from .services import (retry_failed_payout, accept_invitation, assign_client, categories, invitation_for, invite_sub_ib, reverse_commission, set_parent, subtree_over_cap,
                        max_depth, add_proofs, apply_for_ib, approve_ib, attribute_referral, pay_out, reject_ib, request_payout, run_commissions, set_spread)
 
 PlanFormSet = forms.modelformset_factory(IBPlan, fields=["name", "description", "per_lot", "deposit_percent", "cpa_amount", "cpa_min_deposit",
@@ -412,3 +412,56 @@ def ib_network_settings(request):
         messages.success(request, "Saved.")
         return redirect("ib_network")
     return render(request, "ib/network_settings.html", {"depth": max_depth(), "hold": Setting.get("ib_hold_days")})
+
+
+def _destination(ib) -> str:
+    from clients import wallet
+    if wallet.wants_wallet(ib.client):
+        return "CRM wallet"
+    return f"MT5 {ib.payout_account.login}" if ib.payout_account else "no payout account set"
+
+
+@money_role_required
+def ib_payouts(request):
+    """Every payout request waiting, everything that could be paid now, and every payout made."""
+    from .models import IBPayout
+    if request.method == "POST":
+        try:
+            if request.POST.get("action") == "pay":
+                ib = get_object_or_404(IBProfile, pk=safe_int(request.POST.get("ib"), 0), status="active")
+                p = pay_out(ib, actor=request.user, request=request)
+                if p is None:
+                    messages.info(request, "Nothing is available to pay for that IB.")
+                elif p.ok:
+                    messages.success(request, f"Paid {p.amount} to {ib.code} ({_destination(ib)}).")
+                else:
+                    messages.error(request, f"The payout failed: {p.error}")
+            elif request.POST.get("action") == "retry":
+                payout = get_object_or_404(IBPayout, pk=safe_int(request.POST.get("payout"), 0))
+                n = retry_failed_payout(payout, actor=request.user)
+                messages.success(request, f"{n} earning(s) can be paid again from the list above.")
+        except AccountRuleError as exc:
+            messages.error(request, str(exc))
+        return redirect("staff_ib_payouts")
+    show = request.GET.get("show") if request.GET.get("show") in ("all", "failed") else "all"
+    history = IBPayout.objects.select_related("ib__client__user", "account", "created_by", "transaction")
+    if show == "failed":
+        history = history.filter(ok=False)
+    if request.GET.get("csv") == "1":
+        import csv
+        from django.http import HttpResponse
+        from core.parsing import spreadsheet_row
+        out = HttpResponse(content_type="text/csv")
+        out["Content-Disposition"] = 'attachment; filename="ib-payouts.csv"'
+        w = csv.writer(out)
+        w.writerow(["date", "IB", "name", "amount USD", "paid to", "result", "error", "MT5 deal", "made by"])
+        for p in history:
+            w.writerow(spreadsheet_row([f"{p.created_at:%Y-%m-%d %H:%M}", p.ib.code, str(p.ib.client), p.amount, f"MT5 {p.account.login}" if p.account else "CRM wallet",
+                                        "paid" if p.ok else "failed", p.error, getattr(p.transaction, "mt5_deal", "") or "", str(p.created_by or "")]))
+        return out
+    active = list(IBProfile.objects.filter(status="active").select_related("client__user", "payout_account", "plan"))
+    rows = [{"ib": ib, "available": ib.available_total(), "pending": ib.pending_total(), "to": _destination(ib), "asked": ib.payout_requested_at} for ib in active]
+    waiting = sorted((r for r in rows if r["asked"]), key=lambda r: r["asked"])
+    ready = sorted((r for r in rows if not r["asked"] and r["available"] > 0), key=lambda r: -r["available"])
+    return render(request, "ib/payouts.html", {"waiting": waiting, "ready": ready, "history": history[:300], "show": show,
+                                               "total_paid": sum(p.amount for p in history if p.ok), "failed_count": IBPayout.objects.filter(ok=False).count()})

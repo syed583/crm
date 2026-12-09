@@ -25,10 +25,10 @@
     <div class="fg fg-wide"><label>MT5 group</label>
       <label class="check"><input type="radio" name="how" value="new" checked> Create a new group on MT5 with this extra spread</label>
       <label class="check"><input type="radio" name="how" value="existing"> Use a group whose spread I already set in MT5 Administrator</label></div>
-    <div class="fg"><label>New group name</label><input type="text" name="new_name" placeholder="real\BB\BB-A\IB-Spread-10"><small class="muted">Keep it in the same folder as the group you copy, so trades are routed the same way. A new folder is not sent to your liquidity provider.</small></div>
+    <div class="fg"><label>New group name</label><input type="text" name="new_name" placeholder="real\BB\BB-A\IB-Spread-10"><small class="muted">Keep it in the same folder as the group you copy, so it behaves the same way on the server.</small></div>
     <div class="fg"><label>Copy settings from</label><select name="template"><option value="">choose a group</option>{% for g in groups %}<option value="{{ g.name }}">{{ g.name }}</option>{% endfor %}</select></div>
     <div class="fg"><label>Or existing group</label><select name="group"><option value="">choose a group</option>{% for g in groups %}<option value="{{ g.pk }}">{{ g.name }}</option>{% endfor %}</select></div>
-    <div class="fg fg-wide"><label class="check"><input type="checkbox" name="confirm"> I understand a new group is created on the live server, and its folder name decides where its trades are routed.</label></div>
+    <div class="fg fg-wide"><label class="check"><input type="checkbox" name="confirm"> I understand a new group is created on the live MT5 server.</label></div>
   </div>
   <button class="primary" style="margin-top:12px">Add spread option</button>
 </form>

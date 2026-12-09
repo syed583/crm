@@ -27,11 +27,6 @@
   <label class="small"><input type="radio" name="kind" value="real"> Real only</label>
   <label class="small"><input type="radio" name="kind" value="demo"> Demo only</label>
   <label class="small"><input type="radio" name="kind" value="internal"> Internal / test</label>
-  <span style="margin-left:14px"><strong>Book:</strong>
-  <label class="small"><input type="radio" name="book" value="all" checked> All</label>
-  <label class="small"><input type="radio" name="book" value="A"> A-book (to LP)</label>
-  <label class="small"><input type="radio" name="book" value="B"> B-book (broker)</label>
-  <label class="small"><input type="radio" name="book" value="other"> Mixed / not set</label></span>
   <label class="small" style="margin-left:12px"><input type="checkbox" id="inmarket"> In the market only</label>
   <input type="text" id="search" placeholder="login or name" size="16">
   <span class="muted small" id="shown"></span>
@@ -39,11 +34,8 @@
 <div class="tiles" id="splittiles">
   <div class="tile" id="r_tile"><div class="num" id="r_floating">-</div><div class="lbl">REAL accounts: floating P/L (<span id="r_accounts">-</span> accounts, <span id="r_positions">-</span> positions, equity <span id="r_equity">-</span>)</div></div>
   <div class="tile" id="d_tile"><div class="num" id="d_floating">-</div><div class="lbl">DEMO accounts: floating P/L (<span id="d_accounts">-</span> accounts, <span id="d_positions">-</span> positions, equity <span id="d_equity">-</span>)</div></div>
-  <div class="tile" id="A_tile" style="background:#eef5ff"><div class="num" id="A_floating">-</div><div class="lbl">A-BOOK (passed to LP): clients' floating (<span id="A_accounts">-</span> accounts, <span id="A_positions">-</span> positions).<br><strong>Balance <span id="A_balance">-</span></strong>, credit <span id="A_credit">-</span>, equity <span id="A_equity">-</span></div></div>
-  <div class="tile" id="B_tile" style="background:#fff5ee"><div class="num" id="B_broker">-</div><div class="lbl"><strong>B-BOOK broker live P/L</strong> (clients' floating <span id="B_floating">-</span>, <span id="B_accounts">-</span> accounts, <span id="B_positions">-</span> positions).<br><strong>Balance <span id="B_balance">-</span></strong>, credit <span id="B_credit">-</span>, equity <span id="B_equity">-</span></div></div>
-  <div class="tile" id="O_tile" style="display:none"><div class="num" id="O_balance">-</div><div class="lbl">Groups with no book set (<span id="O_accounts">-</span> accounts): balance. Set their book on the Groups page.</div></div>
 </div>
-<div class="card" id="groupcard" style="display:none;margin-bottom:12px"><h2>Per group <span class="muted small">(balance, equity and floating per group with its book; filter by book above to compare a book's balance with your risk system)</span></h2><table class="grid"><thead><tr><th>Group</th><th>Book</th><th class="r">Accounts</th><th class="r">Balance</th><th class="r">Equity</th><th class="r">Open positions</th><th class="r">Floating P/L</th></tr></thead><tbody id="grows"></tbody></table></div>
+<div class="card" id="groupcard" style="display:none;margin-bottom:12px"><h2>Per group <span class="muted small">(balance, equity and floating per group)</span></h2><table class="grid"><thead><tr><th>Group</th><th class="r">Accounts</th><th class="r">Balance</th><th class="r">Equity</th><th class="r">Open positions</th><th class="r">Floating P/L</th></tr></thead><tbody id="grows"></tbody></table></div>
 <div id="err" class="msg error" style="display:none"></div>
 <div class="tiles">
   <div class="tile"><div class="num" id="t_accounts">-</div><div class="lbl">Accounts (<span id="t_in_market">-</span> in the market, <span id="t_positions">-</span> positions)</div></div>
@@ -53,8 +45,8 @@
   <div class="tile" id="tile_float"><div class="num" id="t_floating">-</div><div class="lbl">Clients' floating P/L (<span id="t_lots">-</span> lots open). Incl. swap: <strong id="t_full">-</strong> (swap <span id="t_swap">-</span>). MT5 Manager's Summary shows "Profit" and "Profit full" the same way.</div></div>
 </div>
 <div class="card"><h2>Per account <span class="muted small">(sorted by floating P/L size)</span></h2>
-<div class="table-wrap"><table class="grid"><thead><tr><th>Client</th><th>Login</th><th>Group</th><th>Book</th><th>Product</th><th class="r">Balance</th><th class="r">Credit</th><th class="r">Equity</th><th class="r">Margin</th><th class="r">Free margin</th><th class="r">Margin level</th><th class="r">Open pos.</th><th class="r">Lots</th><th class="r">Floating P/L</th></tr></thead>
-<tbody id="rows"><tr><td colspan="14" class="empty-row">Loading from MT5...</td></tr></tbody></table></div></div>
+<div class="table-wrap"><table class="grid"><thead><tr><th>Client</th><th>Login</th><th>Group</th><th>Product</th><th class="r">Balance</th><th class="r">Credit</th><th class="r">Equity</th><th class="r">Margin</th><th class="r">Free margin</th><th class="r">Margin level</th><th class="r">Open pos.</th><th class="r">Lots</th><th class="r">Floating P/L</th></tr></thead>
+<tbody id="rows"><tr><td colspan="13" class="empty-row">Loading from MT5...</td></tr></tbody></table></div></div>
 <div class="card" style="margin-top:12px"><h2>Open positions <span class="muted small">(largest first)</span></h2>
 <div class="table-wrap"><table class="grid"><thead><tr><th>Client</th><th>Login</th><th>Ticket</th><th>Symbol</th><th>Side</th><th class="r">Lots</th><th class="r">Open</th><th class="r">Current</th><th class="r">Swap</th><th class="r">Profit</th></tr></thead>
 <tbody id="pos"><tr><td colspan="10" class="empty-row">Loading...</td></tr></tbody></table></div></div>
@@ -68,11 +60,8 @@
   function esc(s){ return String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
   var lastData = null;
   function kindSel(){ var r = document.querySelector('input[name=kind]:checked'); return r ? r.value : 'all'; }
-  function bookSel(){ var r = document.querySelector('input[name=book]:checked'); return r ? r.value : 'all'; }
-  function bookOf(r){ return (r.book === 'A' || r.book === 'B') ? r.book : 'other'; }
   function passes(r){
     var k = kindSel(); if (k !== 'all' && r.kind !== k) return false;
-    var b = bookSel(); if (b !== 'all' && bookOf(r) !== b) return false;
     if (document.getElementById('inmarket').checked && !r.positions) return false;
     var q = document.getElementById('search').value.trim().toLowerCase();
     if (q && String(r.login).indexOf(q) < 0 && String(r.client || '').toLowerCase().indexOf(q) < 0 && String(r.group || '').toLowerCase().indexOf(q) < 0) return false;
@@ -85,27 +74,16 @@
       document.getElementById(p + 'accounts').textContent = rs.length;
       document.getElementById(p + 'positions').textContent = sum(rs, 'positions');
       document.getElementById(p + 'equity').textContent = f(sum(rs, 'equity')); });
-    var usdAll = rows.filter(function(r){ return !r.error && r.kind !== 'demo' && (r.currency || 'USD') === 'USD'; });
-    var A = usdAll.filter(function(r){ return bookOf(r) === 'A'; }), B = usdAll.filter(function(r){ return bookOf(r) === 'B'; }), O = usdAll.filter(function(r){ return bookOf(r) === 'other'; });
-    document.getElementById('A_floating').textContent = f(sum(A, 'floating')); document.getElementById('A_accounts').textContent = A.length; document.getElementById('A_positions').textContent = sum(A, 'positions');
-    document.getElementById('A_balance').textContent = f(sum(A, 'balance')); document.getElementById('A_credit').textContent = f(sum(A, 'credit')); document.getElementById('A_equity').textContent = f(sum(A, 'equity'));
-    var bf = sum(B, 'floating'); document.getElementById('B_floating').textContent = f(bf); document.getElementById('B_broker').textContent = f(-bf);
-    document.getElementById('B_broker').className = 'num ' + (bf > 0 ? 'bad' : (bf < 0 ? 'ok' : ''));
-    document.getElementById('B_accounts').textContent = B.length; document.getElementById('B_positions').textContent = sum(B, 'positions');
-    document.getElementById('B_balance').textContent = f(sum(B, 'balance')); document.getElementById('B_credit').textContent = f(sum(B, 'credit')); document.getElementById('B_equity').textContent = f(sum(B, 'equity'));
-    var ot = document.getElementById('O_tile'); if (O.length) { ot.style.display = ''; document.getElementById('O_balance').textContent = f(sum(O, 'balance')); document.getElementById('O_accounts').textContent = O.length; } else { ot.style.display = 'none'; }
   }
   function showTiles(){
-    var k = kindSel(), b = bookSel();
+    var k = kindSel();
     function vis(id, on){ var el = document.getElementById(id); if (el) el.style.display = on ? '' : 'none'; }
     vis('r_tile', k === 'all' || k === 'real'); vis('d_tile', k === 'all' || k === 'demo');
-    vis('A_tile', b === 'all' || b === 'A'); vis('B_tile', b === 'all' || b === 'B');
-    var ot = document.getElementById('O_tile'); if (b !== 'all' && b !== 'other') ot.style.display = 'none';
   }
   var FKEY = 'livepnl.filters';
-  try { var saved = JSON.parse(localStorage.getItem(FKEY) || '{}'); ['kind', 'book'].forEach(function(n){ if (saved[n]) { var r = document.querySelector('#filters input[name=' + n + '][value="' + saved[n] + '"]'); if (r) r.checked = true; } }); } catch (e) {}
-  function saveFilters(){ try { localStorage.setItem(FKEY, JSON.stringify({kind: kindSel(), book: bookSel()})); } catch (e) {} }
-  function resetFilters(){ document.querySelector('#filters input[name=kind][value=all]').checked = true; document.querySelector('#filters input[name=book][value=all]').checked = true; var q = document.getElementById('search'); if (q) q.value = ''; saveFilters(); applyFilters(); }
+  try { var saved = JSON.parse(localStorage.getItem(FKEY) || '{}'); ['kind'].forEach(function(n){ if (saved[n]) { var r = document.querySelector('#filters input[name=' + n + '][value="' + saved[n] + '"]'); if (r) r.checked = true; } }); } catch (e) {}
+  function saveFilters(){ try { localStorage.setItem(FKEY, JSON.stringify({kind: kindSel()})); } catch (e) {} }
+  function resetFilters(){ document.querySelector('#filters input[name=kind][value=all]').checked = true; var q = document.getElementById('search'); if (q) q.value = ''; saveFilters(); applyFilters(); }
   function applyFilters(){ saveFilters(); if (lastData) render(lastData, true); }
   ['change', 'keyup'].forEach(function(ev){ document.getElementById('filters').addEventListener(ev, applyFilters); });
   function render(d, fromFilter){
@@ -120,9 +98,9 @@
                 accounts: d.rows.length, usd_accounts: usdRows.length, in_market: okRows.filter(function(r){ return r.positions; }).length, positions: sum(okRows, 'positions')};
     var shownEl = document.getElementById('shown');
     if (all.length && !d.rows.length) { shownEl.innerHTML = '<span class="bad">Your filter hides all ' + all.length + ' accounts.</span> <a href="#" id="resetf">Reset filters</a>'; document.getElementById('resetf').onclick = function(e){ e.preventDefault(); resetFilters(); }; }
-    else { shownEl.textContent = 'showing ' + d.rows.length + ' of ' + all.length + ' accounts' + ((kindSel() !== 'all' || bookSel() !== 'all') ? ' (filtered)' : ''); }
+    else { shownEl.textContent = 'showing ' + d.rows.length + ' of ' + all.length + ' accounts' + (kindSel() !== 'all' ? ' (filtered)' : ''); }
     var allPositions = d.positions; d.positions = allPositions.filter(function(p){ return shownLogins[p.login]; });
-    var allGroups = d.groups || []; var k = kindSel(), bsel = bookSel(); d.groups = allGroups.filter(function(g){ return (k === 'all' || g.kind === k) && (bsel === 'all' || ((g.book === 'A' || g.book === 'B') ? g.book : 'other') === bsel); });
+    var allGroups = d.groups || []; var k = kindSel(); d.groups = allGroups.filter(function(g){ return k === 'all' || g.kind === k; });
     renderTables(d);
     d.rows = all; d.positions = allPositions; d.groups = allGroups;  // keep the full data for the next filter change
   }
@@ -140,16 +118,16 @@
       var client = r.in_crm ? '<a href="/clients/' + r.client_id + '/">' + esc(r.client) + '</a>' : '<span class="muted">not in CRM</span>';
       var login = r.account_id ? '<a href="/accounts/' + r.account_id + '/">' + r.login + '</a>' : r.login;
       var ml = r.margin_level === null ? '-' : f(r.margin_level) + '%';
-      return '<tr class="' + (r.positions ? '' : 'muted') + '"><td>' + client + '</td><td>' + login + '</td><td class="small">' + esc(r.group) + '</td><td>' + (r.book === 'A' ? '<span class="tag" style="background:#eef5ff">A</span>' : (r.book === 'B' ? '<span class="tag" style="background:#fff5ee">B</span>' : (r.book === 'mixed' ? 'Mixed' : '-'))) + '</td><td>' + esc(r.product) + '</td>' +
+      return '<tr class="' + (r.positions ? '' : 'muted') + '"><td>' + client + '</td><td>' + login + '</td><td class="small">' + esc(r.group) + '</td><td>' + esc(r.product) + '</td>' +
         '<td class="r">' + f(r.balance) + ((r.currency && r.currency !== 'USD') ? ' <span class="tag warn">' + esc(r.currency) + '</span>' : '') + '</td><td class="r">' + f(r.credit) + '</td><td class="r">' + f(r.equity) + '</td><td class="r">' + f(r.margin) + '</td><td class="r">' + f(r.margin_free) + '</td>' +
         '<td class="r ' + (r.margin_level !== null && r.margin_level < 100 ? 'bad' : '') + '">' + ml + '</td><td class="r">' + r.positions + '</td><td class="r">' + f(r.lots) + '</td>' +
         '<td class="r ' + cls(r.floating) + '"><strong>' + f(r.floating) + '</strong></td></tr>';
     });
-    document.getElementById('rows').innerHTML = rows.length ? rows.join('') : '<tr><td colspan="14" class="empty-row">No accounts.</td></tr>';
+    document.getElementById('rows').innerHTML = rows.length ? rows.join('') : '<tr><td colspan="13" class="empty-row">No accounts.</td></tr>';
     var pos = d.positions.map(function(p){ return '<tr><td>' + esc(p.client) + '</td><td>' + p.login + '</td><td>' + p.ticket + '</td><td>' + esc(p.symbol) + '</td><td>' + p.side + '</td><td class="r">' + f(p.lots) + '</td><td class="r">' + p.open + '</td><td class="r">' + p.current + '</td><td class="r">' + f(p.swap) + '</td><td class="r ' + cls(p.profit) + '"><strong>' + f(p.profit) + '</strong></td></tr>'; });
     document.getElementById('pos').innerHTML = pos.length ? pos.join('') : '<tr><td colspan="10" class="empty-row">No open positions right now.</td></tr>';
     var gc = document.getElementById('groupcard');
-    if (d.groups && d.groups.length) { gc.style.display = ''; document.getElementById('grows').innerHTML = d.groups.map(function(g){ return '<tr><td class="small">' + esc(g.group) + '</td><td>' + (g.book === 'A' ? 'A-book' : (g.book === 'B' ? 'B-book' : (g.book === 'mixed' ? 'Mixed' : 'not set'))) + '</td><td class="r">' + g.accounts + '</td><td class="r">' + f(g.balance) + '</td><td class="r">' + f(g.equity) + '</td><td class="r">' + g.positions + '</td><td class="r ' + cls(g.floating) + '"><strong>' + f(g.floating) + '</strong></td></tr>'; }).join(''); } else { gc.style.display = 'none'; }
+    if (d.groups && d.groups.length) { gc.style.display = ''; document.getElementById('grows').innerHTML = d.groups.map(function(g){ return '<tr><td class="small">' + esc(g.group) + '</td><td class="r">' + g.accounts + '</td><td class="r">' + f(g.balance) + '</td><td class="r">' + f(g.equity) + '</td><td class="r">' + g.positions + '</td><td class="r ' + cls(g.floating) + '"><strong>' + f(g.floating) + '</strong></td></tr>'; }).join(''); } else { gc.style.display = 'none'; }
   }
   function schedule(){ clearTimeout(timer); timer = setTimeout(tick, every); }
   function tick(){

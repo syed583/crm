@@ -42,7 +42,6 @@ def compute(scope: str, group: str = "") -> dict:
            "error": "", "truncated": False, "seconds": 0.0}
     crm = {a.login: a for a in TradingAccount.objects.filter(status="active").select_related("client__user", "group", "product")}
     kind_of_group = {m.group.name: m.kind for m in GroupMapping.objects.select_related("group")}
-    book_of_group = {m.group.name: (m.book or "none") for m in GroupMapping.objects.select_related("group")}
     currency_of_group = {g.name: (g.currency or "USD").upper() for g in MT5Group.objects.all()}
     coverage = {g for g, k in kind_of_group.items() if k == "coverage"}
 
@@ -62,7 +61,7 @@ def compute(scope: str, group: str = "") -> dict:
     def meta_for(login: int, group_name: str, name: str = "") -> dict:
         a = crm.get(login)
         return {"client": str(a.client) if a else (name or ""), "client_id": a.client_id if a else None, "account_id": a.pk if a else None,
-                "group": _short(group_name), "group_full": group_name, "kind": kind_for(group_name), "book": book_of_group.get(group_name, "none"),
+                "group": _short(group_name), "group_full": group_name, "kind": kind_for(group_name),
                 "currency": currency_of_group.get(group_name, "USD"),
                 "product": str(a.product) if a and a.product else "", "in_crm": bool(a)}
 
@@ -140,7 +139,7 @@ def compute(scope: str, group: str = "") -> dict:
                 continue
             g = per[group_of.get(r["login"], "")]
             g["accounts"] += 1; g["positions"] += r["positions"]; g["floating"] += r["floating"]; g["balance"] += r["balance"]; g["equity"] += r["equity"]
-        out["groups"] = [{"group": k, "kind": kind_for(k), "book": book_of_group.get(k, "none"), "currency": currency_of_group.get(k, "USD"),
+        out["groups"] = [{"group": k, "kind": kind_for(k), "currency": currency_of_group.get(k, "USD"),
                           **{kk: round(vv, 2) if isinstance(vv, float) else vv for kk, vv in v.items()}} for k, v in sorted(per.items())]
     rows = [r for r in out["rows"] if "error" not in r]
     usd = [r for r in rows if r.get("currency", "USD") == "USD" and r.get("kind") != "demo"]   # practice money stays out of totals
@@ -153,11 +152,6 @@ def compute(scope: str, group: str = "") -> dict:
         c = by_ccy[r["currency"]]
         c["accounts"] += 1; c["balance"] += r["balance"]; c["equity"] += r["equity"]; c["floating"] += r["floating"]
     out["other_currencies"] = [{"currency": k, **{kk: round(vv, 2) if isinstance(vv, float) else vv for kk, vv in v.items()}} for k, v in sorted(by_ccy.items())]
-    books = defaultdict(lambda: {"accounts": 0, "balance": 0.0, "credit": 0.0, "equity": 0.0, "floating": 0.0, "positions": 0})
-    for r in usd:
-        b = books[r.get("book") if r.get("book") in ("A", "B") else "other"]
-        b["accounts"] += 1; b["balance"] += r["balance"]; b["credit"] += r["credit"]; b["equity"] += r["equity"]; b["floating"] += r["floating"]; b["positions"] += r["positions"]
-    out["books"] = {k: {kk: round(vv, 2) if isinstance(vv, float) else vv for kk, vv in v.items()} for k, v in books.items()}
     out["rows"].sort(key=lambda r: -abs(r.get("floating", 0) or 0))
     out["seconds"] = round(time.time() - t0, 1)
     return out

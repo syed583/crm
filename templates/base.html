@@ -6,7 +6,7 @@
 <title>{% block title %}{{ brand.company_name }}{% endblock %}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'css/app.css' %}?v=5">
+<link rel="stylesheet" href="{% static 'css/app.css' %}?v=6">
 <style>:root { --brand: {{ brand.brand_colour|default:"#2563eb" }}; }</style>
 </head>
 <body class="{% if user.is_authenticated %}with-sidebar{% else %}public{% endif %}">
@@ -18,12 +18,12 @@
   <nav>
     <div class="nav-group">Overview</div>
     <a href="{% url 'dashboard' %}" class="{% if n == 'dashboard' %}active{% endif %}"><i class="ic ic-home"></i>Dashboard</a>
-    {% if can_see.reports %}<a href="{% url 'reports' %}" class="{% if n == 'reports' or n == 'volume_by_book' or n == 'client_accounts' %}active{% endif %}"><i class="ic ic-chart"></i>Reports</a>{% endif %}
+    {% if can_see.reports %}<a href="{% url 'reports' %}" class="{% if n == 'reports' or n == 'client_accounts' %}active{% endif %}"><i class="ic ic-chart"></i>Reports</a>{% endif %}
     {% if can_see.reports %}<a href="{% url 'team_report' %}" class="{% if n == 'team_report' %}active{% endif %}"><i class="ic ic-chart"></i>Team report</a>{% endif %}
     {% if can_money %}{% if can_see.books %}<a href="{% url 'live_pnl' %}" class="{% if n == 'live_pnl' %}active{% endif %}"><i class="ic ic-pulse"></i>Live P/L</a>{% endif %}
-    {% if can_see.books %}<a href="{% url 'books_live' %}" class="{% if n == 'books_live' or n == 'summary' or n == 'book_check' %}active{% endif %}"><i class="ic ic-book"></i>Books &amp; LP</a>{% endif %}
-    {% if can_see.books %}<a href="{% url 'lp_tally' %}" class="{% if n == 'lp_tally' %}active{% endif %}"><i class="ic ic-chart"></i>LP tally</a>{% endif %}
-    {% if can_see.books %}<a href="{% url 'symbol_mapping' %}" class="{% if n == 'symbol_mapping' %}active{% endif %}"><i class="ic ic-layers"></i>Symbol mapping</a><a href="{% url 'symbol_groups' %}" class="{% if n == 'symbol_groups' %}active{% endif %}"><i class="ic ic-layers"></i>Symbols by group</a>{% endif %}{% endif %}
+    
+    
+    {% if can_see.books %}<a href="{% url 'symbol_groups' %}" class="{% if n == 'symbol_groups' %}active{% endif %}"><i class="ic ic-layers"></i>Symbols by group</a>{% endif %}{% endif %}
     <div class="nav-group">Sales</div>
     {% if can_see.sales %}<a href="{% url 'leads' %}" class="{% if n == 'leads' or n == 'kanban' or n == 'lead_detail' or n == 'lead_new' or n == 'lead_import' %}active{% endif %}"><i class="ic ic-funnel"></i>Leads &amp; pipeline</a>{% endif %}
     {% if can_see.sales %}<a href="{% url 'tasks' %}" class="{% if n == 'tasks' %}active{% endif %}"><i class="ic ic-check"></i>Tasks</a>{% endif %}

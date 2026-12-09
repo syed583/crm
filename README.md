@@ -182,11 +182,11 @@ Every account row on the client and account pages has a **Check on MT5** link to
 
 **Support** (`/support/` for clients, `/support/staff/` for staff): tickets and live chat in one thread per conversation, polling every 5 seconds; internal staff notes hidden from the client; priorities, assignment, close and reopen; staff replies are emailed to the client when SMTP is configured (`CRM_SMTP_HOST`, `CRM_SMTP_PORT`, `CRM_SMTP_USER`, `CRM_SMTP_PASSWORD`, `CRM_FROM_EMAIL`).
 
-**Roles** (Settings, Staff users): Owner, Finance, Sales, Support. Owner and Finance approve money, see the MT5 pages, group mapping and the books/coverage reports. Sales and Support see clients, leads, tasks, support and the general reports only. Owner edits settings and staff.
+**Roles** (Settings, Staff users): Owner, Finance, Sales, Support. Owner and Finance approve money, see the MT5 pages, group mapping and the live reports. Sales and Support see clients, leads, tasks, support and the general reports only. Owner edits settings and staff.
 
 **Security**: staff logins require an authenticator app (TOTP, works with Google/Microsoft Authenticator, Authy, 1Password); clients need one before any MT5 password is shown or reset; one code cannot be replayed. Sessions expire after `CRM_SESSION_HOURS` (default 8) and on browser close. Optional staff IP allow-list with `CRM_STAFF_IP_ALLOWLIST=1.2.3.4,10.0.0.0/24`. Audit log of logins to MT5 data, money, KYC, settings and role changes. An Owner can reset a user's 2FA from the Staff users page. Set `CRM_REQUIRE_2FA=0` only for local experiments.
 
-**Reports** (`/reports/`): leads by source, conversion by stage, agent performance, funded clients per month, money in the period with CSV export, churn signals; for Owner/Finance also balances by book, coverage groups, largest groups, and closed volume per book read live from MT5 deal history.
+**Reports** (`/reports/`): leads by source, conversion by stage, agent performance, funded clients per month, money in the period with CSV export, churn signals.
 
 **Settings** (`/settings/general/`): company name, brand colour and logo (applied to every page), support email, lead API key, retention years and KYC expiry alert days; links to pipeline stages, templates, scoring, assignment, products, leverage and group mapping.
 
@@ -200,7 +200,9 @@ Every account row on the client and account pages has a **Check on MT5** link to
 - **Competitions** (`/client/competitions/`): the Owner creates contests (period, live/demo, minimum equity, prizes). Clients join with an account; the leaderboard ranks return on equity since joining, net of deposits and withdrawals, refreshed from MT5. Names are shown as nickname or first name only.
 - **Copy trading** (`/client/copy-trading/`): a client offers a live account as a strategy (approved by Finance); followers copy it proportionally to equity or by a fixed ratio with a lot cap. The engine `python manage.py run_copier` mirrors new and closed master deals onto followers. It is **off** until the owner presses *Turn copying on* on the staff Copy trading page; then the CRM server copies by itself every few seconds. While off, nothing new is copied but trades already copied still close with the master. Test on demo or small test accounts before offering it to clients. Performance fees are settled per period from followers' net closed profit to the strategy account (`run_trading_jobs --settle-fees`).
 - **PAMM** (`/client/pamm/`): balance-based pooled funds. Investing moves money from the investor's account into the manager's master account and issues units at the current value per unit; redeeming returns units times the current value, minus the manager's fee on profit. Works on a plain MT5 server because trades are not split; the manager trades the pooled balance.
-- **Books live** (`/books/live/`, Owner/Finance): LP accounts, open positions per group, net lots per symbol, clients' floating P/L and the broker's live P/L on B-book groups. The client page has "Match all with MT5 now" to compare each account with the server.
+- **Live P/L and Summary** (Owner/Finance): open positions per group and symbol, clients' floating P/L, read from the MT5 Manager. The client page has "Match all with MT5 now" to compare each account with the server.
+- **Symbols by group** (`/books/symbols/groups/`, Owner/Finance): every symbol one MT5 group can trade and which instrument it is.
+- **Not in the CRM on purpose:** liquidity-provider and coverage accounts, the Tools for Brokers bridge and LP tallies were removed; the CRM talks only to the MT5 Manager API. A copy of the old LP data is in `backups/` on the PC that ran it.
 
 Scheduled jobs for a server: `run_ib_commissions` (daily), `run_trading_jobs` (every few minutes; add `--settle-fees` monthly), `run_copier` (continuously, as a service).
 

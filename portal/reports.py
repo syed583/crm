@@ -1,5 +1,5 @@
-"""Reports (PRD 6.6, 6.8, 5C books): leads by source, conversion by stage, agent performance, funded per month,
-deposits/withdrawals, group totals, volume per book, coverage check. CSV export for the money table."""
+"""Reports (PRD 6.6, 6.8): leads by source, conversion by stage, agent performance, funded per month,
+deposits/withdrawals, group totals. CSV export for the money table."""
 
 from __future__ import annotations
 
@@ -59,20 +59,7 @@ def reports(request):
     }
     ctx["can_money"] = has_role(request.user, *MONEY_ROLES)
     if ctx["can_money"]:
-        groups = MT5Group.objects.filter(present_in_last_import=True).select_related("mapping")
-        book_tot = defaultdict(lambda: {"groups": 0, "accounts": 0, "balance": 0.0, "equity": 0.0})
-        for g in groups:
-            m = getattr(g, "mapping", None)
-            key = (m.get_book_display() if m and m.book else "Book not set")
-            if m and m.kind == "coverage":
-                key = "Coverage / LP"
-            book_tot[key]["groups"] += 1
-            book_tot[key]["accounts"] += g.account_count
-            book_tot[key]["balance"] += g.balance_total
-            book_tot[key]["equity"] += g.equity_total
-        ctx["books"] = sorted(book_tot.items())
-        ctx["coverage_groups"] = [g for g in groups if getattr(g, "mapping", None) and g.mapping.kind == "coverage"]
-        ctx["top_groups"] = sorted(groups, key=lambda g: -g.equity_total)[:15]
+        ctx["top_groups"] = sorted(MT5Group.objects.filter(present_in_last_import=True, mapping__kind="live"), key=lambda g: -g.equity_total)[:15]
     return render(request, "portal/reports.html", ctx)
 
 
@@ -87,45 +74,6 @@ def money_csv(request):
         w.writerow(spreadsheet_row([t.requested_at.isoformat(), str(t.client), t.client.email, t.account.login, t.type, t.amount, t.currency, t.method,
                                     t.reference, t.status, t.mt5_deal or "", str(t.reviewed_by or ""), t.reviewed_at.isoformat() if t.reviewed_at else ""]))
     return resp
-
-
-@money_role_required
-def volume_by_book(request):
-    """Closed trade volume per book over the period, read live from MT5 deal history per mapped group. Can take a while."""
-    days, since = _period(request)
-    now = int(time.time())
-    frm = now - days * 86400
-    rows, error = [], ""
-    mappings = GroupMapping.objects.filter(group__present_in_last_import=True).exclude(kind="coverage").select_related("group")
-    try:
-        with get_manager_service() as svc:
-            if svc.backend != "live":
-                error = "Volume by book needs the real MT5 backend."
-            else:
-                for m in mappings:
-                    if m.group.account_count == 0:
-                        continue
-                    deals = svc.manager.DealRequestByGroup(m.group.name, frm, now) if hasattr(svc, "manager") else []
-                    if deals in (False, None):
-                        continue
-                    lots = profit = 0.0
-                    n = 0
-                    for d in deals:
-                        if int(getattr(d, "Action", 9)) in (0, 1) and int(getattr(d, "Entry", 0) or 0) in (1, 2, 3):
-                            vol = float(getattr(d, "VolumeClosedExt", 0) or getattr(d, "VolumeClosed", 0) or getattr(d, "Volume", 0) or 0)
-                            lots += vol / 100000000.0 if getattr(d, "VolumeClosedExt", None) else vol / 10000.0
-                            profit += float(getattr(d, "Profit", 0) or 0)
-                            n += 1
-                    if n:
-                        rows.append({"group": m.group.name, "book": m.get_book_display() or "not set", "trades": n, "lots": round(lots, 2), "client_pnl": round(profit, 2)})
-    except ManagerServiceError as exc:
-        error = str(exc)
-    per_book = defaultdict(lambda: {"trades": 0, "lots": 0.0, "client_pnl": 0.0})
-    for r in rows:
-        per_book[r["book"]]["trades"] += r["trades"]
-        per_book[r["book"]]["lots"] += r["lots"]
-        per_book[r["book"]]["client_pnl"] += r["client_pnl"]
-    return render(request, "portal/volume.html", {"days": days, "rows": rows, "per_book": sorted(per_book.items()), "error": error})
 
 
 @staff_required

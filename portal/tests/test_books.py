@@ -30,16 +30,6 @@ class BooksTests(TestCase):
     def tearDown(self):
         _FAKE_POSITIONS.clear()
 
-    def test_books_page_b_book_pnl(self):
-        r = self.client.get(reverse("books_live"))
-        self.assertEqual(r.status_code, 200)
-        b = r.context["b"]
-        self.assertEqual((b["floating"], b["broker_pnl"], b["positions"]), (150.0, -150.0, 1))
-        self.assertEqual(b["symbol_rows"][0][0], "EURUSD")
-        self.assertEqual(b["symbol_rows"][0][1]["broker"], -150.0)
-        self.assertEqual(r.context["a"]["positions"], 0)
-        self.assertContains(r, "Held by the broker (B-book)")
-
     def test_non_usd_accounts_excluded_from_usd_totals(self):
         from mt5.models import MT5Group
         cnt_group = MT5Group.objects.get(name=SAMPLE["groups"][3]["name"])  # currency CNT in the sample
@@ -95,26 +85,6 @@ class BooksTests(TestCase):
         self.assertEqual(d["totals"]["floating"], 150.0)
         self.assertEqual(self.client.get(reverse("live_pnl"), {"scope": "group", "group": self.m.group.name}).status_code, 200)
 
-    def test_book_check_suggests_from_gateway(self):
-        import time as _t
-        from mt5.manager_service import _FAKE_ACCOUNTS, DealInfo
-        now = int(_t.time())
-        deals = _FAKE_ACCOUNTS[self.acc.login]["deals"]
-        for a in _FAKE_ACCOUNTS.values():  # other test modules leave fake trades in this group; the check reads the whole group
-            if a.get("group") == self.m.group.name:
-                a["deals"].clear()
-        for i in range(9):
-            deals.append(DealInfo(ticket=100 + i, time=now, action=0, entry=1, symbol="EURUSD", volume_lots=1, price=1, profit=1, swap=0, commission=0, comment="", gateway="PrimeXM GW"))
-        deals.append(DealInfo(ticket=200, time=now, action=1, entry=1, symbol="EURUSD", volume_lots=1, price=1, profit=1, swap=0, commission=0, comment="", gateway=""))
-        r = self.client.get(reverse("book_check"), {"run": "1", "days": 30})
-        row = [x for x in r.context["result"]["rows"] if x["group"] == self.m.group.name][0]
-        self.assertEqual((row["trades"], row["hedged"], row["pct"], row["suggest"]), (10, 9, 90.0, "A"))
-        self.assertTrue(row["differs"])  # mapped as B in setUp
-        r = self.client.post(reverse("book_apply"), {"mapping_id": [f"{self.m.pk}:A"]}, follow=True)
-        self.assertContains(r, "Book set on 1 group")
-        self.m.refresh_from_db()
-        self.assertEqual(self.m.book, "A")
-
     def test_summary_page(self):
         r = self.client.get(reverse("summary"))
         self.assertEqual(r.status_code, 200)
@@ -131,4 +101,4 @@ class BooksTests(TestCase):
         # sales role cannot see books
         sales = get_user_model().objects.create_user("sales", password="s" * 12, is_staff=True)
         self.client.force_login(sales)
-        self.assertEqual(self.client.get(reverse("books_live")).status_code, 302)
+        self.assertEqual(self.client.get(reverse("live_pnl")).status_code, 302)

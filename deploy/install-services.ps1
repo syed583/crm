@@ -8,12 +8,19 @@ $caddy  = "C:\caddy\caddy.exe"                       # where caddy.exe was put
 $nssm   = "nssm"                                     # nssm.exe must be on the PATH
 
 # 1. The CRM web server (waitress). It listens only on this computer; Caddy is the public door.
-& $nssm install STG-CRM "$python\waitress-serve.exe" "--listen=127.0.0.1:8000 --threads=8 --trusted-proxy=127.0.0.1 --trusted-proxy-headers=`"x-forwarded-for x-forwarded-proto x-forwarded-host`" --clear-untrusted-proxy-headers crm.wsgi:application"
+& $nssm install STG-CRM "$python\waitress-serve.exe"
+# The start line is written straight into the service settings: passed through "nssm install", the quotes around the
+# list of proxy headers get lost, waitress then reads them as separate words, prints its help and stops (SERVICE_PAUSED).
+Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\STG-CRM\Parameters" -Name AppParameters -Value '--listen=127.0.0.1:8000 --threads=8 --trusted-proxy=127.0.0.1 --trusted-proxy-headers="x-forwarded-for x-forwarded-proto x-forwarded-host" --clear-untrusted-proxy-headers crm.wsgi:application'
 & $nssm set STG-CRM AppDirectory $app
 & $nssm set STG-CRM Start SERVICE_AUTO_START
 & $nssm set STG-CRM AppStdout "$app\logs\web.log"
 & $nssm set STG-CRM AppStderr "$app\logs\web-error.log"
 & $nssm set STG-CRM AppRotateFiles 1
+# run the CRM as its own normal Windows user (the password is asked in a hidden window, never written down)
+$c = Get-Credential -UserName ".\crmsvc" -Message "Password of the CRM user crmsvc"
+& $nssm set STG-CRM ObjectName ".\crmsvc" $c.GetNetworkCredential().Password
+Remove-Variable c
 
 # 2. The background jobs (run_jobs every 5 minutes) and the daily backup are Windows scheduled tasks: see deploy\install-tasks.ps1.
 #    Do not also make a jobs service here, or the jobs would run twice.

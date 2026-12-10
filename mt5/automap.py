@@ -1,0 +1,142 @@
+"""Set up an MT5 group from its name: live or demo, A/B book, product and leverage.
+
+How it decides, in plain words:
+- live or demo: the first part of the path ("real\\..." is live, "demo\\..." is demo; "coverage" and "test" are not for clients);
+- A or B book: the end of the name ("-A", "-B", "-10A90B" ...);
+- product: the parts of the last name (MX-STD-USD-70A30B -> STD). The CRM learns which part means which product from the groups
+  the Owner has already set up (a group named ...-STD-... set to "Standard" teaches STD = Standard), and also matches common
+  short forms of the product names (STD = Standard, PRM = Prime/Premium ...). If the name does not point clearly to ONE
+  product, the group is left for the Owner instead of guessing;
+- leverage: the leverage most used by already set-up groups of the same product, else the product's highest leverage.
+
+A group set up this way stays CLOSED for new accounts: only the Owner opens it. Groups already set up are never changed.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+
+from .models import BACKSLASH, GroupMapping, LeverageOption, MT5Group, ProductTier
+
+CURRENCIES = {"USD", "EUR", "GBP", "USC", "USDC", "USDT", "INR", "AED", "CNT", "JPY"}
+SHORT_FORMS = {"STD": ("STANDARD",), "PRM": ("PRIME", "PREMIUM"), "PRE": ("PREMIUM", "PRIME"), "PRO": ("PRO", "PROFESSIONAL"),
+               "ECN": ("ECN",), "RAW": ("RAW",), "CLS": ("CLASSIC",), "CLASSIC": ("CLASSIC",), "CENT": ("CENT",), "VIP": ("VIP",),
+               "ZERO": ("ZERO",), "CRYPTO": ("CRYPTO",), "INDICES": ("INDICES", "INDEX"), "SPOT": ("SPOT",), "FUTURE": ("FUTURE",),
+               "FUTURES": ("FUTURE",), "SYN": ("SYNTHETIC",), "GOLD": ("GOLD",)}
+
+
+def tokens(group_name: str) -> list[str]:
+    """The meaningful parts of a group's own name, without the broker prefix, currency and book."""
+    parts = group_name.split(BACKSLASH)
+    folders = {p.upper() for p in parts[:-1]}
+    out = []
+    for t in re.split(r"[-_\s&+.]+", parts[-1].upper()):
+        if not t or t in CURRENCIES or t in ("A", "B") or re.fullmatch(r"\d+A\d+B", t) or t in folders or t.isdigit():
+            continue
+        out.append(t)
+    return out
+
+
+@dataclass
+class Choice:
+    group: str
+    kind: str
+    book: str
+    product: ProductTier | None
+    leverage: LeverageOption | None
+    why: str
+
+    def line(self) -> str:
+        kind = dict(GroupMapping.Kind.choices).get(self.kind, self.kind)
+        book = dict(GroupMapping.Book.choices).get(self.book, self.book) or "-"
+        lev = f"1:{self.leverage.value}" if self.leverage else "-"
+        return f"{self.group} | {kind} | book {book} | product {self.product or '-'} | leverage {lev} | {self.why}"
+
+
+def _learned() -> tuple[dict[str, Counter], dict[int, Counter]]:
+    """From the groups already set up: which name part points to which product, and which leverage each product uses."""
+    votes: dict[str, Counter] = defaultdict(Counter)
+    lev: dict[int, Counter] = defaultdict(Counter)
+    for m in GroupMapping.objects.filter(product__isnull=False).exclude(kind=GroupMapping.Kind.UNASSIGNED).select_related("group", "product", "default_leverage"):
+        for t in set(tokens(m.group.name)):
+            votes[t][m.product_id] += 1
+        if m.default_leverage_id:
+            lev[m.product_id][m.default_leverage_id] += 1
+    return votes, lev
+
+
+def choose(group_name: str, votes=None, lev=None) -> Choice:
+    if votes is None or lev is None:
+        votes, lev = _learned()
+    kind, book = GroupMapping.suggest_kind(group_name), GroupMapping.suggest_book(group_name)
+    if kind not in (GroupMapping.Kind.LIVE, GroupMapping.Kind.DEMO):
+        return Choice(group_name, kind, book, None, None, "not a client group (coverage or test): no product")
+    products = list(ProductTier.objects.filter(active=True))
+    score: Counter = Counter()
+    reasons: dict[int, str] = {}
+    for t in tokens(group_name):
+        learned = votes.get(t)
+        if learned:
+            top, n = learned.most_common(1)[0]
+            if n >= 1 and (len(learned) == 1 or n > learned.most_common(2)[1][1]):
+                score[top] += 2
+                reasons.setdefault(top, f"'{t}' is used by your {n} set-up group(s) of this product")
+        for p in products:
+            name = p.name.upper()
+            if t in name.split() or name.startswith(t) or any(full in name for full in SHORT_FORMS.get(t, ())):
+                score[p.pk] += 1
+                reasons.setdefault(p.pk, f"'{t}' matches the product name")
+    if not score:
+        return Choice(group_name, kind, book, None, None, "the name does not say which product: left for the Owner")
+    ranked = score.most_common()
+    if len(ranked) > 1 and ranked[0][1] == ranked[1][1]:
+        return Choice(group_name, kind, book, None, None, "the name fits more than one product: left for the Owner")
+    product = next(p for p in products if p.pk == ranked[0][0])
+    leverage = None
+    if lev.get(product.pk):
+        leverage = LeverageOption.objects.filter(pk=lev[product.pk].most_common(1)[0][0]).first()
+        lev_why = "leverage most used by this product's groups"
+    elif product.max_leverage:
+        leverage = LeverageOption.objects.filter(value=product.max_leverage, active=True).first()
+        lev_why = "the product's highest leverage" if leverage else "no leverage option matches the product's highest leverage"
+    else:
+        lev_why = "no leverage known for this product"
+    return Choice(group_name, kind, book, product, leverage, f"{reasons[product.pk]}; {lev_why}")
+
+
+def apply(choice: Choice, user=None) -> bool:
+    """Save the choice on a group that is not set up yet. Never touches a set-up group, never opens a group for clients."""
+    m = GroupMapping.objects.select_related("group").get(group__name=choice.group)
+    if m.is_mapped:
+        return False
+    m.kind, m.book = choice.kind, choice.book or m.book
+    if choice.product:
+        m.product = choice.product
+    if choice.leverage:
+        m.default_leverage = choice.leverage
+    m.open_for_new_accounts = False
+    m.notes = ("Set up automatically from the name: " + choice.why)[:255]
+    m.updated_by = user
+    m.save()
+    return True
+
+
+def auto_map_new(names) -> list[Choice]:
+    """Used by the daily check for groups it has just found."""
+    votes, lev = _learned()
+    out = []
+    for name in names:
+        c = choose(name, votes, lev)
+        apply(c)
+        out.append(c)
+    return out
+
+
+def unmapped_present() -> list[str]:
+    return list(GroupMapping.objects.filter(group__present_in_last_import=True).select_related("group")
+                .exclude(product__isnull=False, kind__in=[GroupMapping.Kind.LIVE, GroupMapping.Kind.DEMO]).values_list("group__name", flat=True))
+
+
+__all__ = ["tokens", "choose", "apply", "auto_map_new", "Choice", "MT5Group"]

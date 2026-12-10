@@ -57,11 +57,17 @@ def sync_groups(force: bool = False, fetch=None) -> str:
     before = set(MT5Group.objects.values_list("name", flat=True))
     run = import_groups(data, "live")
     found = sorted({g["name"] for g in data.get("groups", [])} - before)
+    note = ""
     if found:
+        from .automap import auto_map_new
+        chosen = auto_map_new(found)              # live/demo, product and leverage from the name; they stay closed
+        left = [c.group for c in chosen if not c.product and c.kind in ("live", "demo")]
         waiting = new_groups_waiting()
         Setting.set(NEW_GROUPS_KEY, json.dumps(sorted(set(waiting) | set(found))))
+        note = (f" New, closed until the Owner opens them: {', '.join(found)}."
+                + (f" Product not clear from the name: {', '.join(left)}." if left else ""))
     Setting.set(GROUPS_KEY, str(int(time.time())))
-    return run.message + (f" New, closed until set up: {', '.join(found)}." if found else "")
+    return run.message + note
 
 
 def sync_accounts(force: bool = False) -> str:

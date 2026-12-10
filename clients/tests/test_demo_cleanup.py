@@ -37,8 +37,16 @@ class DemoCleanupTests(TestCase):
     def live(self, client=None):
         return open_account(client or self.c, self.live_map, self.lev, "live", actor=None)[0]
 
-    def test_the_default_removes_the_demo_account_at_once_when_the_live_account_opens(self):
-        self.assertEqual(demo_cleanup.mode(), "live_opened")
+    def test_the_default_keeps_the_demo_account_next_to_the_live_one(self):
+        self.assertEqual(demo_cleanup.mode(), "off")
+        live = self.live()
+        self.assertIn(self.demo.login, _FAKE_ACCOUNTS)
+        self.demo.refresh_from_db()
+        self.assertEqual(self.demo.status, "active")
+        self.assertEqual(live.removed_demos, [])
+
+    def test_live_opened_removes_the_demo_account_at_once_when_the_live_account_opens(self):
+        Setting.set("demo_cleanup", "live_opened")
         self.assertIn(self.demo.login, _FAKE_ACCOUNTS)
         live = self.live()
         self.assertNotIn(self.demo.login, _FAKE_ACCOUNTS)                      # deleted on the (fake) MT5 server
@@ -65,6 +73,7 @@ class DemoCleanupTests(TestCase):
         self.assertEqual(self.demo.status, "disabled")
 
     def test_it_only_touches_this_clients_own_demo_accounts_never_a_live_one(self):
+        Setting.set("demo_cleanup", "live_opened")          # the Owner chose to delete demo accounts
         other = Client.objects.create(user=get_user_model().objects.create_user("oz", password="p" * 12, email="oz@x.io"), country="AE", kyc_status="approved")
         their_demo, _ = open_account(other, self.demo_map, self.lev, "demo", actor=None)
         live = self.live()
@@ -73,6 +82,7 @@ class DemoCleanupTests(TestCase):
         self.assertEqual(TradingAccount.objects.get(pk=live.pk).status, "active")
 
     def test_safety_checks_keep_the_account_when_anything_is_unclear(self):
+        Setting.set("demo_cleanup", "live_opened")          # the Owner chose to delete demo accounts
         # 1. MT5 now holds it in another group
         _FAKE_ACCOUNTS[self.demo.login]["group"] = self.live_map.group.name
         live = self.live()
@@ -100,6 +110,7 @@ class DemoCleanupTests(TestCase):
         self.assertEqual(demo_cleanup.remove_demo_accounts(self.c), [self.demo.login])
 
     def test_a_server_problem_never_stops_the_live_account_from_opening(self):
+        Setting.set("demo_cleanup", "live_opened")          # the Owner chose to delete demo accounts
         with mock.patch.object(FakeManagerService, "delete_account", side_effect=ManagerServiceError("busy")):
             live = self.live()
         self.assertIn(live.login, _FAKE_ACCOUNTS)
@@ -107,6 +118,7 @@ class DemoCleanupTests(TestCase):
         self.assertTrue(AuditLog.objects.filter(action="demo_account_kept", detail__contains="busy").exists())
 
     def test_the_client_is_told_and_the_owner_can_set_it_in_settings(self):
+        Setting.set("demo_cleanup", "live_opened")          # the Owner chose to delete demo accounts
         self.client.force_login(self.c.user)
         r = self.client.post(reverse("client_open_account", args=["live"]), {"mapping": self.live_map.pk, "leverage": self.lev.pk}, follow=True)
         self.assertContains(r, f"Your demo account {self.demo.login} was removed")

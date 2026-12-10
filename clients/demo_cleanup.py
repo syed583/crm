@@ -1,9 +1,9 @@
 """A client who has moved on to a real account no longer needs the practice (demo) account: remove it, if the Owner wants that.
 
 Owner's setting "demo_cleanup" (Settings > General):
-    live_opened    remove the client's demo accounts when they get a live account (the default)
+    off            never remove them (the default: a client keeps practising on demo next to the real account)
+    live_opened    remove the client's demo accounts when they get a live account
     first_deposit  remove them only after the client's first real deposit
-    off            never remove them
 Only the client's own demo accounts are ever touched, and only after four checks: it is a demo account on this server, MT5
 still holds it in the demo group we recorded, it is not in a competition, and MT5 agrees to delete it. If anything is
 unclear the account is kept. A removed account is marked disabled here (its history stays) and the login is deleted on MT5.
@@ -18,12 +18,12 @@ from mt5.models import GroupMapping
 from .models import Client, TradingAccount, log
 
 LIVE_OPENED, FIRST_DEPOSIT, OFF = "live_opened", "first_deposit", "off"
-MODES = ((LIVE_OPENED, "Delete the demo account when the client gets a live account"), (FIRST_DEPOSIT, "Delete it after the client's first deposit"), (OFF, "Keep demo accounts"))
+MODES = ((OFF, "Keep demo accounts"), (LIVE_OPENED, "Delete the demo account when the client gets a live account"), (FIRST_DEPOSIT, "Delete it after the client's first deposit"))
 
 
 def mode() -> str:
     value = Setting.get("demo_cleanup")
-    return value if value in (LIVE_OPENED, FIRST_DEPOSIT, OFF) else LIVE_OPENED
+    return value if value in (LIVE_OPENED, FIRST_DEPOSIT, OFF) else OFF
 
 
 def _why_not(account: TradingAccount, svc) -> str:

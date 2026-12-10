@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}IB guide{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>IB guide: every partner page in plain words</h1>
+<p class="muted">A partner (IB) brings traders to you with a personal link and earns from their trading. These are the pages that run it, in the order you usually need them.</p></div>
+<div><a class="btn" href="{% url 'staff_ibs' %}">IB partners</a></div></div>
+<div class="card"><h2>The usual order</h2><ol>
+  <li>Make a plan (how much partners earn): <a href="{% url 'ib_plans' %}">Partner plans</a>, then the dollars per lot in <a href="{% url 'ib_rebates' %}">IB rebate</a>.</li>
+  <li>Optional: offer wider spreads partners can earn from: <a href="{% url 'ib_spreads' %}">IB spread options</a>.</li>
+  <li>Approve partners who applied: <a href="{% url 'staff_ibs' %}">IB partners</a>, open one, choose the plan, Approve.</li>
+  <li>Commissions are worked out by themselves. Pay them on <a href="{% url 'staff_ib_payouts' %}">IB payouts</a>.</li>
+</ol></div>
+{% for p in pages %}<div class="card" style="margin-top:12px"><h2>{{ p.title }}</h2><p class="muted">{{ p.purpose }}</p>
+<ol class="small">{% for s in p.steps %}<li>{{ s }}</li>{% endfor %}</ol>{% if p.url %}<p><a class="btn small-btn" href="{{ p.url }}">Open this page</a></p>{% endif %}</div>{% endfor %}
+{% endblock %}

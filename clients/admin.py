@@ -42,3 +42,6 @@ class AuditLogAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False          # the audit trail can never be deleted from the admin, not even by a superuser

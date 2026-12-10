@@ -1,5 +1,6 @@
 """Staff tools to match the CRM against the MT5 server: look up a login, list a group, reconcile everything."""
 
+from core.parsing import safe_next
 from core.parsing import safe_int
 from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect, render
@@ -65,7 +66,7 @@ def mt5_attach(request):
         messages.success(request, f"Login {account.login} attached to {client}.")
     except (AccountRuleError, ManagerServiceError) as exc:
         messages.error(request, str(exc))
-    return redirect(request.POST.get("next") or "staff_mt5_check")
+    return redirect(safe_next(request, "staff_mt5_check"))
 
 
 @role_required("Owner")

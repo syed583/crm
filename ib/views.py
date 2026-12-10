@@ -172,9 +172,19 @@ def partner(request):
             "live_accounts": client.accounts.filter(kind="live", status="active"),
             "rates": ib.plan.rates.all() if ib.plan else [],
             "network": _network(ib),
-            "spread_options": IBSpreadOption.objects.filter(active=True),
+            "spread_options": _options_with_symbols(),
         })
     return render(request, "ib/partner.html", ctx)
+
+
+def _options_with_symbols():
+    """Each spread choice with the symbols of its MT5 group. The partner picks a group, never single symbols.
+    Symbols come from the copy kept for 6 hours (clients.symbols), so a slow or down MT5 server does not slow this page."""
+    from clients.symbols import symbols_of
+    options = list(IBSpreadOption.objects.filter(active=True).select_related("group"))
+    for o in options:
+        o.symbols = {"error": "", "families": [], "count": 0, **_families(symbols_of(o.group))}
+    return options
 
 
 def _day(text):
@@ -400,14 +410,20 @@ def spreads_settings(request):
 
 def _group_symbols(group_name: str) -> dict:
     """The symbols one MT5 group can trade, by family, for the spread options page. Never raises: a down server shows a note."""
-    from mt5 import instruments
     from mt5.manager_service import ManagerServiceError, get_manager_service
-    labels = dict(instruments.CATEGORIES)
     try:
         with get_manager_service() as svc:
             names = sorted(svc.group_symbols(group_name))
     except ManagerServiceError as exc:
         return {"error": str(exc), "families": [], "count": 0}
+    return _families(names)
+
+
+def _families(names) -> dict:
+    """Symbol names sorted into families (Forex, Gold, Indices...) for showing, never for choosing."""
+    from mt5 import instruments
+    labels = dict(instruments.CATEGORIES)
+    names = sorted(names)
     by_family: dict[str, list[str]] = {}
     for name in names:
         by_family.setdefault(instruments.category(instruments.instrument(name)), []).append(name)
@@ -573,3 +589,14 @@ def ib_payouts(request):
     ready = sorted((r for r in rows if not r["asked"] and r["available"] > 0), key=lambda r: -r["available"])
     return render(request, "ib/payouts.html", {"waiting": waiting, "ready": ready, "history": history[:300], "show": show,
                                                "total_paid": sum(p.amount for p in history if p.ok), "failed_count": IBPayout.objects.filter(ok=False).count()})
+
+
+@money_role_required
+def ib_guide(request):
+    """Every IB page explained in plain words, with a link to each."""
+    from django.urls import reverse
+    from .howto import PAGES
+    links = {"staff_ib_detail": "", "partner_home": ""}
+    pages = [{"title": title, "purpose": purpose, "steps": steps, "url": links.get(key, None) if key in links else reverse(key)}
+             for key, title, purpose, steps in PAGES]
+    return render(request, "ib/guide.html", {"pages": pages})

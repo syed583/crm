@@ -210,6 +210,27 @@ class DatabaseChoiceTests(TestCase):
         self.assertTrue(read(CRM_DB_ENGINE="postgres", CRM_DB_URL="PASTE_SUPABASE_CONNECTION_STRING_HERE", CRM_DB_SSLMODE="require").startswith("django.db.backends.sqlite3"))
         self.assertTrue(read(CRM_DB_ENGINE="postgres", CRM_DB_URL="postgresql://u.x:[YOUR-DATABASE-PASSWORD]@h.pooler.supabase.com:5432/postgres").startswith("django.db.backends.sqlite3"))
         self.assertEqual(read(CRM_DB_ENGINE="postgres", CRM_DB_URL="mysql://x:y@h/db"), "")                  # a wrong kind of link is refused, not guessed
+        # a database on another machine is reached encrypted unless told otherwise; one on this computer may skip it
+        self.assertTrue(read(CRM_DB_ENGINE="postgres", CRM_DB_NAME="stg", CRM_DB_HOST="db.example.com").endswith("require"))
+        self.assertTrue(read(CRM_DB_ENGINE="postgres", CRM_DB_NAME="stg", CRM_DB_HOST="localhost").endswith("prefer"))
+        self.assertTrue(read(CRM_DB_ENGINE="postgres", CRM_DB_URL="postgresql://u:p@db.example.com:5432/x").endswith("require"))
+
+    def test_live_settings_work_behind_the_https_proxy(self):
+        import os
+        import subprocess
+        import sys
+        from django.conf import settings
+        base = {**{k: v for k, v in os.environ.items() if not k.startswith("CRM_")}, "CRM_DB_ENGINE": "", "CRM_DB_URL": "", "CRM_DB_PATH": ""}
+        code = ("import crm.settings as s; print(getattr(s, 'SECURE_PROXY_SSL_HEADER', None), s.SECURE_SSL_REDIRECT, s.SESSION_COOKIE_SECURE, "
+                "s.CSRF_COOKIE_SECURE, s.X_FRAME_OPTIONS)")
+        out = subprocess.run([sys.executable, "-c", code], cwd=settings.BASE_DIR, env={**base, "CRM_DEBUG": "0", "CRM_SECRET_KEY": "k" * 50, "CRM_FIELD_KEY": "0" * 43 + "="},
+                             capture_output=True, text=True, timeout=60).stdout.strip()
+        self.assertEqual(out, "('HTTP_X_FORWARDED_PROTO', 'https') True True True DENY")
+        # with debug off, a weak secret key or a missing field key stops the server from starting at all
+        for weak in ({"CRM_SECRET_KEY": "change-me", "CRM_FIELD_KEY": "0" * 43 + "="}, {"CRM_SECRET_KEY": "k" * 50, "CRM_FIELD_KEY": ""}, {"CRM_SECRET_KEY": "", "CRM_FIELD_KEY": ""}):
+            done = subprocess.run([sys.executable, "-c", code], cwd=settings.BASE_DIR, env={**base, "CRM_DEBUG": "0", **weak}, capture_output=True, text=True, timeout=60)
+            self.assertNotEqual(done.returncode, 0)
+            self.assertIn("ImproperlyConfigured", done.stderr)
 
 
 @override_settings(CRM_MT5_FAKE="1")

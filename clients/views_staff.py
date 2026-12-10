@@ -1,5 +1,6 @@
 """Staff pages: client list, client detail with KYC review and account opening, KYC queue, document download."""
 
+from core.parsing import safe_next
 from core.parsing import safe_int
 from datetime import datetime, timezone as dt_timezone
 
@@ -26,6 +27,7 @@ from . import onboarding
 from .symbols import symbols_of, symbol_sets
 
 STAFF_ONE_TIME_KEY = "staff_one_time_credentials"
+from core.crypto import from_session, sealed_for_session  # noqa: E402
 
 
 @staff_required
@@ -150,8 +152,12 @@ def client_detail(request, pk):
                     if client.onboarded_by_id == request.user.pk and not request.user.is_superuser:
                         messages.error(request, "You made this application, so a colleague must approve it.")
                         return redirect("staff_client_detail", pk=pk)
-                review_kyc(client, approve=approve, reviewer=request.user,
-                           reason=review_form.cleaned_data.get("reason", ""), request=request)
+                try:
+                    review_kyc(client, approve=approve, reviewer=request.user,
+                               reason=review_form.cleaned_data.get("reason", ""), request=request)
+                except AccountRuleError as exc:
+                    messages.error(request, str(exc))
+                    return redirect("staff_client_detail", pk=pk)
                 messages.success(request, "KYC approved." if approve else "KYC rejected.")
                 if approve:
                     opened = onboarding.auto_open_account(client, actor=request.user, request=request)
@@ -191,9 +197,9 @@ def client_detail(request, pk):
                 except (AccountRuleError, ManagerServiceError) as exc:
                     messages.error(request, f"Account not opened: {exc}")
                 else:
-                    request.session[STAFF_ONE_TIME_KEY] = {"account_id": account.pk, "login": created.login,
+                    request.session[STAFF_ONE_TIME_KEY] = sealed_for_session({"account_id": account.pk, "login": created.login,
                                                            "master": created.master_password,
-                                                           "investor": created.investor_password}
+                                                           "investor": created.investor_password})
                     messages.success(request, f"Account {created.login} opened.")
                     return redirect("staff_client_detail", pk=pk)
             if kind == TradingAccount.Kind.LIVE:
@@ -208,9 +214,9 @@ def client_detail(request, pk):
             except ManagerServiceError as exc:
                 messages.error(request, f"Password reset failed: {exc}")
             else:
-                request.session[STAFF_ONE_TIME_KEY] = {"account_id": account.pk, "login": account.login,
+                request.session[STAFF_ONE_TIME_KEY] = sealed_for_session({"account_id": account.pk, "login": account.login,
                                                        "master": None if request.POST.get("which") == "investor" else new,
-                                                       "investor": new if request.POST.get("which") == "investor" else None}
+                                                       "investor": new if request.POST.get("which") == "investor" else None})
                 return redirect("staff_client_detail", pk=pk)
         elif action == "reconcile":
             from .services import compare_account
@@ -233,6 +239,24 @@ def client_detail(request, pk):
             except ManagerServiceError as exc:
                 messages.error(request, f"Could not reach MT5: {exc}")
             return redirect("staff_client_detail", pk=pk)
+        elif action in ("sumsub_start", "sumsub_refresh"):
+            from . import kyc_sumsub
+            if not allowed(request.user, "kyc"):
+                messages.error(request, refusal("kyc"))
+            elif not kyc_sumsub.enabled():
+                messages.error(request, "Sumsub is off. The Owner switches it on in Settings > Sumsub identity check.")
+            elif action == "sumsub_start":
+                if kyc_sumsub.start(client, actor=request.user, request=request):
+                    messages.success(request, "Sent to Sumsub. Its answer will update the KYC status.")
+                else:
+                    messages.error(request, client.sumsub_note or "Not sent to Sumsub.")
+            else:
+                outcome = kyc_sumsub.refresh(client, request=request)
+                if outcome == "error":
+                    messages.error(request, client.sumsub_note)
+                else:
+                    messages.info(request, f"Sumsub status: {outcome or 'no applicant yet'}.")
+            return redirect("staff_client_detail", pk=pk)
         elif action == "refresh":
             account = get_object_or_404(TradingAccount, pk=safe_int(request.POST.get("account_id"), 0), client=client)
             try:
@@ -242,7 +266,12 @@ def client_detail(request, pk):
                 messages.error(request, f"Could not read the account: {exc}")
             return redirect("staff_client_detail", pk=pk)
 
-    creds = request.session.pop(STAFF_ONE_TIME_KEY, None)
+    from . import kyc_sumsub
+    if request.method == "GET" and kyc_sumsub.needs_refresh(client):     # until the webhook can reach the server, ask Sumsub when the page opens
+        kyc_sumsub.refresh(client, request=request)
+        client.refresh_from_db()
+    sumsub_box = {"on": kyc_sumsub.enabled(), "problem": kyc_sumsub.problem(), "switched": kyc_sumsub.is_on()}
+    creds = from_session(request.session.pop(STAFF_ONE_TIME_KEY, None))
     if creds:
         log("credentials_shown", actor=request.user, client=client,
             account=TradingAccount.objects.filter(pk=creds.get("account_id")).first(), request=request,
@@ -263,6 +292,7 @@ def client_detail(request, pk):
         "client": client,
         "ib_chain": _ib_chain(client), "active_ibs": _active_ibs(),
         "may": permissions_of(request.user),
+        "sumsub": sumsub_box,
         "blocked_country": is_blocked(client.country),
         "timeline": timeline(client=client),
         "activity_form": ActivityForm(initial={"type": "call", "direction": "out"}),
@@ -334,7 +364,7 @@ def transaction_review(request, pk):
     form = ReviewTransactionForm(request.POST)
     if not form.is_valid():
         messages.error(request, "Invalid decision.")
-        return redirect(request.POST.get("next") or "staff_transactions")
+        return redirect(safe_next(request, "staff_transactions"))
     try:
         if form.cleaned_data["decision"] == "approve":
             execute_transaction(tx, actor=request.user, note=form.cleaned_data["note"], request=request)
@@ -347,7 +377,7 @@ def transaction_review(request, pk):
         messages.error(request, str(exc))
     except ManagerServiceError as exc:
         messages.error(request, f"MT5 refused it, transaction marked failed: {exc}")
-    return redirect(request.POST.get("next") or "staff_transactions")
+    return redirect(safe_next(request, "staff_transactions"))
 
 
 @money_role_required

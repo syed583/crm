@@ -195,6 +195,25 @@ def analyse(lines: list[str], *, first_name: str, last_name: str, date_of_birth:
     }
 
 
+def _read_private(fieldfile) -> list[str]:
+    """The stored file is encrypted, and the Windows scanner needs a plain file. Unlock it for a few seconds inside the
+    same private upload folder (never a temp folder elsewhere), scan, and delete it again whatever happens."""
+    import secrets
+    from pathlib import Path
+    with fieldfile.open("rb") as f:
+        data = f.read()
+    suffix = Path(fieldfile.name).suffix.lower()[:5] or ".bin"
+    folder = Path(settings.MEDIA_ROOT) / "kyc" / ".scan"
+    folder.mkdir(parents=True, exist_ok=True)
+    plain = folder / (secrets.token_hex(16) + suffix)
+    try:
+        plain.write_bytes(data)
+        del data
+        return read_lines(str(plain))
+    finally:
+        plain.unlink(missing_ok=True)
+
+
 def scan_document(doc) -> dict:
     """Read an uploaded document and store what was found. Never raises: a failed scan must not lose an upload."""
     from .kyc import FACE_TYPES
@@ -202,13 +221,14 @@ def scan_document(doc) -> dict:
         return {}
     client = doc.client
     try:
-        lines = read_lines(doc.file.path)
+        lines = _read_private(doc.file)
         data = analyse(lines, first_name=client.user.first_name, last_name=client.user.last_name, date_of_birth=client.date_of_birth)
     except OCRUnavailable as exc:
         lines, data = [], {"error": str(exc)}
     except Exception as exc:  # pragma: no cover - an unexpected file must not break the upload
         lines, data = [], {"error": f"The scan failed ({type(exc).__name__})."}
-    doc.ocr_data, doc.ocr_text, doc.ocr_at = data, "\n".join(lines)[:5000], timezone.now()
+    doc.set_scan(data, "\n".join(lines)[:5000])          # kept encrypted in the database: it holds passport numbers
+    doc.ocr_at = timezone.now()
     fields = ["ocr_data", "ocr_text", "ocr_at"]
     if data.get("expiry") and not doc.expires_on and doc.doc_type not in (doc.Type.PROOF_OF_ADDRESS, doc.Type.BANK_STATEMENT):
         doc.expires_on = date.fromisoformat(data["expiry"])

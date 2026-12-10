@@ -24,6 +24,7 @@ from .onboarding import missing as application_missing
 from .services import AccountRuleError, open_account, refresh_account, reset_password, submit_kyc
 
 ONE_TIME_KEY = "one_time_credentials"
+from core.crypto import from_session, sealed_for_session  # noqa: E402
 MOST_ACCOUNTS = {"live": 10, "demo": 5}     # a client opening by themselves; staff can open more
 UPLOADS_PER_DAY = 40
 
@@ -157,7 +158,14 @@ def kyc(request):
         "client": client, "form": form, "documents": client.documents.all(), "parts": parts, "total": 5,
         "details_done": not application_missing(client), "face_steps": verification.FACE_STEPS,
         "needs_consent": client.biometric_consent_at is None,
+        "sumsub_face": _sumsub_face(client),
     })
+
+
+def _sumsub_face(client) -> bool:
+    """Show the button to Sumsub's live face check while Sumsub has the application and has not answered yet."""
+    from . import kyc_sumsub
+    return client.kyc_status == Client.KYC.PENDING and bool(client.sumsub_applicant_id) and not client.sumsub_answer and kyc_sumsub.enabled()
 
 
 def _consented(request, client, ticked) -> bool:
@@ -223,10 +231,10 @@ def open_account_view(request, kind):
         else:
             if getattr(account, "removed_demos", None):
                 messages.info(request, "Your demo account " + ", ".join(str(n) for n in account.removed_demos) + " was removed because you now have a live account.")
-            request.session[ONE_TIME_KEY] = {
+            request.session[ONE_TIME_KEY] = sealed_for_session({
                 "account_id": account.pk, "login": created.login,
                 "master": created.master_password, "investor": created.investor_password,
-            }
+            })
             return redirect("client_account_created", pk=account.pk)
     return render(request, "clients/open_account.html", {
         "client": client, "form": form, "kind": kind, "kind_label": dict(TradingAccount.Kind.choices)[kind],
@@ -253,7 +261,7 @@ def account_created(request, pk):
     account = get_object_or_404(TradingAccount, pk=pk, client=request.client)
     if _needs_2fa(request):
         return redirect("twofactor_setup")
-    creds = request.session.pop(ONE_TIME_KEY, None)
+    creds = from_session(request.session.pop(ONE_TIME_KEY, None))
     if not creds or creds.get("account_id") != account.pk:
         messages.info(request, "The passwords were shown once already. Use Reset password if you need new ones.")
         return redirect("client_home")
@@ -314,19 +322,23 @@ def money(request):
         except (AccountRuleError, ManagerServiceError) as exc:
             messages.error(request, str(exc))
         else:
-            if tx.method == "rameepay" and tx.type == "deposit":
-                from . import rameepay, rameepay_deposit
+            if tx.method in ("rameepay", "xlink_vnd", "xlink_idr", "xlink_myr") and tx.type == "deposit":
+                from . import rameepay_deposit, xlink_deposit
+                back = request.build_absolute_uri(reverse("client_money"))
                 try:
-                    if not rameepay.configured():
-                        raise AccountRuleError("This payment method is not available yet.")
-                    order = rameepay_deposit.start_order(tx, return_url=request.build_absolute_uri(reverse("client_money")), actor=request.user, request=request)
+                    if tx.method == "rameepay":
+                        order = rameepay_deposit.start_order(tx, return_url=back, actor=request.user, request=request)
+                        amount_text = f"{order.inr_amount:,.2f} INR (rate {order.rate:.2f} INR for 1 USD)"
+                    else:
+                        order = xlink_deposit.start_order(tx, d.get("payin") or {}, return_url=back, actor=request.user, request=request)
+                        amount_text = f"{order.local_amount:,.2f} {order.currency} (rate {order.rate:,.2f} {order.currency} for 1 USD)"
                 except AccountRuleError as exc:
-                    if tx.status == "pending":      # the method is switched off: do not leave a request waiting
-                        tx.status, tx.staff_note = "rejected", "RameePay is not set up"
+                    if tx.status == "pending":      # the method could not be used: do not leave a request waiting
+                        tx.status, tx.staff_note = "rejected", "The payment gateway could not be used"
                         tx.save(update_fields=["status", "staff_note"])
                     messages.error(request, str(exc))
                     return redirect("client_money")
-                messages.success(request, f"Your deposit of {tx.amount:.2f} USD is an order of {order.inr_amount:,.2f} INR (rate {order.rate:.2f} INR for 1 USD). Complete the payment on the page that opens.")
+                messages.success(request, f"Your deposit of {tx.amount:.2f} USD is an order of {amount_text}. Complete the payment on the page that opens.")
                 return redirect(order.payment_url)
             messages.success(request, f"{tx.get_type_display()} request of {tx.amount:.2f} {tx.currency} received. "
                              "Our team will process it and you will see the status here.")
@@ -347,8 +359,9 @@ def money(request):
         "has_live": client.accounts.filter(kind="live").exists(),
         "live_accounts": live_accounts, "totals": totals,
         "initial_type": "withdrawal" if initial_type == "withdrawal" else "deposit",
-        "rameepay_ready": __import__("clients.rameepay", fromlist=["configured"]).configured(),
-        "usd_inr_rate": __import__("core.rates", fromlist=["usd_inr_rate"]).usd_inr_rate(),
+        "gateway_methods": sorted(__import__("core.gateways", fromlist=["METHODS"]).METHODS),
+        "on_methods": sorted(__import__("core.gateways", fromlist=["available_methods"]).available_methods()),
+        "gateway_rates": __import__("json").dumps(_gateway_rates()),
         "selected_account": next((a.pk for a in live_accounts if str(a.pk) == (request.POST.get("account") if request.method == "POST" else request.GET.get("account"))), 0),
         "method_selected": (request.POST.get("method") if request.method == "POST" else None) or "bank",
     })
@@ -549,6 +562,17 @@ def wallet_page(request):
     moves = client.transactions.filter(method="internal").exclude(type__in=("credit_in", "credit_out", "bonus", "adjustment", "ib_commission")).select_related("account")
     return render(request, "clients/wallet.html", {"client": client, "balance": wallet.balance_of(client), "accounts": accounts,
                                                    "entries": client.wallet_entries.all()[:100], "moves": moves.filter(reference__regex=r"^(to |from |wallet|TF-)")[:20]})
+
+
+def _gateway_rates() -> dict:
+    """{method: {rate, currency}} for the live preview of what the client will pay."""
+    from core import gateways, rates
+    out = {}
+    for g in gateways.GATEWAYS:
+        r = rates.rate_for(g.currency)
+        if r is not None:
+            out[g.method] = {"rate": float(r), "currency": g.currency}
+    return out
 
 
 @client_required

@@ -11,6 +11,9 @@ def staff_required(view):
     def inner(request, *args, **kwargs):
         if not request.user.is_staff:
             return redirect("client_home")
+        from core.models import user_roles
+        if not user_roles(request.user):              # a staff login whose roles were all taken away gets nothing
+            raise PermissionDenied("This login has no role. Ask the Owner to give you one in Team & access.")
         return view(request, *args, **kwargs)
     return inner
 

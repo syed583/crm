@@ -28,7 +28,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.environ.get('CRM_SECRET_KEY', 'dev-only-change-me-in-production')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ.get('CRM_DEBUG', '1') == '1'
+DEBUG = os.environ.get('CRM_DEBUG', '0') == '1'      # off unless .env switches it on (only on a developer's computer)
 
 ALLOWED_HOSTS = [h for h in os.environ.get('CRM_ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',') if h]
 
@@ -118,10 +118,14 @@ _db_url = os.environ.get('CRM_DB_URL', '').strip()
 _db_placeholder = 'PASTE_' in _db_url or '[YOUR-' in _db_url        # Supabase writes [YOUR-DATABASE-PASSWORD] where the password goes
 # the automatic tests always use a throw-away SQLite database, never the database named in .env
 _running_tests = _sys.argv[1:2] == ['test']
+if _running_tests:     # the automatic tests never reach the real Sumsub account
+    for _k in ('SUMSUB_APP_TOKEN', 'SUMSUB_SECRET_KEY', 'SUMSUB_LEVEL_NAME', 'SUMSUB_WEBHOOK_SECRET'):
+        os.environ[_k] = ''
 if os.environ.get('CRM_DB_ENGINE', 'sqlite').lower() in ('postgres', 'postgresql') and not _db_placeholder and not _running_tests:
     _pg = {'NAME': os.environ.get('CRM_DB_NAME', 'crm'), 'USER': os.environ.get('CRM_DB_USER', ''), 'PASSWORD': os.environ.get('CRM_DB_PASSWORD', ''),
            'HOST': os.environ.get('CRM_DB_HOST', 'localhost'), 'PORT': os.environ.get('CRM_DB_PORT', '5432')}
-    _ssl = os.environ.get('CRM_DB_SSLMODE', 'prefer')
+    # a database on another machine is always reached encrypted; only one on this same computer may skip it
+    _ssl = os.environ.get('CRM_DB_SSLMODE') or ('prefer' if _pg['HOST'] in ('localhost', '127.0.0.1', '::1') else 'require')
     if _db_url:
         _u = urlsplit(_db_url)
         if _u.scheme not in ('postgres', 'postgresql') or not _u.hostname:
@@ -218,6 +222,13 @@ if not DEBUG:
     CSRF_COOKIE_SECURE = True
     SECURE_SSL_REDIRECT = os.environ.get('CRM_SSL_REDIRECT', '1') == '1'
     SECURE_HSTS_SECONDS = int(os.environ.get('CRM_HSTS_SECONDS', '0'))     # after https works, set 31536000 so browsers always use https
+    # Caddy (deploy/Caddyfile.example) ends https and passes requests to the CRM on 127.0.0.1, saying so in X-Forwarded-Proto.
+    # Without this the CRM would think every request is plain http and redirect forever. The CRM only listens on 127.0.0.1,
+    # so nobody can reach it without going through Caddy, which sets this header itself.
+    if os.environ.get('CRM_BEHIND_PROXY', '1') == '1':
+        SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SECURE_REFERRER_POLICY = 'same-origin'
+    SECURE_CROSS_ORIGIN_OPENER_POLICY = 'same-origin'
 
 # Email (SMTP). Without CRM_SMTP_HOST, mails are written to the console.
 if os.environ.get('CRM_SMTP_HOST'):
@@ -225,8 +236,10 @@ if os.environ.get('CRM_SMTP_HOST'):
         'host': os.environ['CRM_SMTP_HOST'], 'port': int(os.environ.get('CRM_SMTP_PORT', '587')),
         'username': os.environ.get('CRM_SMTP_USER', ''), 'password': os.environ.get('CRM_SMTP_PASSWORD', ''),
         'use_tls': os.environ.get('CRM_SMTP_TLS', '1') == '1'}}}
-else:
+elif DEBUG:
     MAILERS = {'default': {'BACKEND': 'django.core.mail.backends.console.EmailBackend'}}
+else:   # live server without email set up: never print mails (they hold password-reset links) into the logs
+    MAILERS = {'default': {'BACKEND': 'core.mailer.NotConfiguredBackend'}}
 DEFAULT_FROM_EMAIL = os.environ.get('CRM_FROM_EMAIL', 'crm@localhost')
 REPLY_TO_EMAIL = os.environ.get('CRM_REPLY_TO_EMAIL', '')      # clients' replies go here
 PUBLIC_URL = os.environ.get('CRM_PUBLIC_URL', '')              # the web address of the CRM, for pictures inside emails
@@ -247,6 +260,10 @@ COPIER_LOCK = Path(tempfile.gettempdir()) / f"crm-copier-test-{os.getpid()}.lock
 # lock files that stop the same money action running twice at once
 LOCK_DIR = Path(tempfile.gettempdir()) / f"crm-locks-test-{os.getpid()}" if sys.argv[1:2] == ["test"] else BASE_DIR / ".locks"
 
-if not DEBUG and SECRET_KEY == 'dev-only-change-me-in-production':
+if not DEBUG and sys.argv[1:2] != ['test']:
+    # the live server refuses to start with a guessable key: it signs logins and, through CRM_FIELD_KEY, locks bank details and documents
     from django.core.exceptions import ImproperlyConfigured
-    raise ImproperlyConfigured("Set CRM_SECRET_KEY before running with debug off.")
+    if len(SECRET_KEY) < 40 or SECRET_KEY in ('dev-only-change-me-in-production', 'change-me') or 'change' in SECRET_KEY.lower():
+        raise ImproperlyConfigured("Set CRM_SECRET_KEY to a long random value (at least 40 characters) before running with debug off.")
+    if not os.environ.get('CRM_FIELD_KEY', '').strip():
+        raise ImproperlyConfigured("Set CRM_FIELD_KEY (it locks bank details and uploaded documents) before running with debug off.")

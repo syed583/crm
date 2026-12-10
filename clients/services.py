@@ -129,9 +129,15 @@ def submit_kyc(client: Client, *, request=None) -> None:
     client.save(update_fields=["kyc_status", "kyc_submitted_at", "kyc_reject_reason"])
     log("kyc_submitted", actor=client.user, client=client, request=request)
     _sync_stage(client)
+    from . import kyc_sumsub
+    if kyc_sumsub.enabled():                       # Sumsub is the main check: send it the documents now
+        kyc_sumsub.start(client, actor=client.user, request=request)
 
 
 def review_kyc(client: Client, *, approve: bool, reviewer, reason: str = "", request=None) -> None:
+    from . import kyc_sumsub
+    if approve and kyc_sumsub.enabled() and client.sumsub_answer != "GREEN":
+        raise AccountRuleError("Not approved: Sumsub has not given a green result for this client yet.")
     client.kyc_status = Client.KYC.APPROVED if approve else Client.KYC.REJECTED
     client.kyc_reviewed_at = timezone.now()
     client.kyc_reviewed_by = reviewer

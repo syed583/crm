@@ -1,9 +1,10 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load ib_howto %}
 {% block title %}Partner plans{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Partner plans</h1>
 <p class="muted">A plan is the deal you offer a partner (an introducing broker, or IB): what they earn when the clients they bring trade or deposit. Make a plan here, then choose it when you approve a partner.</p></div>
 <div><a class="btn" href="{% url 'staff_ibs' %}">IB partners</a><a class="btn" href="{% url 'ib_rebates' %}">Rates by instrument</a><a class="btn" href="{% url 'ib_spreads' %}">Spread options</a></div></div>
+{% ib_howto "ib_plans" %}
 <div class="card plan-help">
   <strong>How a partner earns</strong>
   <ul>

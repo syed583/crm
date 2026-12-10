@@ -33,3 +33,18 @@ def unseal(token: str) -> dict:
         return json.loads(_fernet().decrypt(token.encode()))
     except (InvalidToken, ValueError):
         return {"unreadable": "Cannot be read: the encryption key has changed."}
+
+
+def sealed_for_session(data: dict) -> dict:
+    """One-time passwords waiting to be shown are kept encrypted in the session table, not in plain text."""
+    return {"sealed": seal(data)}
+
+
+def from_session(value) -> dict | None:
+    """The other half of sealed_for_session. Plain values (from before) are returned as they are."""
+    if not value:
+        return None
+    if isinstance(value, dict) and "sealed" in value:
+        data = unseal(value["sealed"])
+        return None if "unreadable" in data else data
+    return value

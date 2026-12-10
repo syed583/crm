@@ -108,3 +108,34 @@ class SecurityFixTests(TestCase):
         self.assertEqual(self.client.post(reverse("partner_home"), {"action": "payout_account", "account_id": self.amy.acc.pk}).status_code, 302)
         ib.refresh_from_db()
         self.assertEqual(ib.payout_account, self.amy.acc)
+
+
+class SecurityRetestTests(TestCase):
+    """The weak spots found in the December security check stay closed."""
+
+    def test_a_staff_login_with_no_role_reaches_no_staff_page(self):
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+        nobody = get_user_model().objects.create_user("norole", password="n" * 12, is_staff=True)
+        self.client.force_login(nobody)
+        for name in ("staff_clients", "staff_transactions", "staff_kyc_queue"):
+            self.assertEqual(self.client.get(reverse(name)).status_code, 403, name)
+
+    def test_next_links_to_other_websites_are_ignored(self):
+        from django.test import RequestFactory
+        from core.parsing import safe_next
+        rf = RequestFactory()
+        self.assertEqual(safe_next(rf.post("/x", {"next": "https://evil.example/"}), "home"), "home")
+        self.assertEqual(safe_next(rf.post("/x", {"next": "//evil.example/"}), "home"), "home")
+        self.assertEqual(safe_next(rf.post("/x", {"next": "/clients/5/"}), "home"), "/clients/5/")
+
+    def test_one_time_passwords_are_not_readable_in_the_session_table(self):
+        from core.crypto import from_session, sealed_for_session
+        stored = sealed_for_session({"login": 5, "master": "Pw-Secret-123"})
+        self.assertNotIn("Pw-Secret-123", str(stored))
+        self.assertEqual(from_session(stored)["master"], "Pw-Secret-123")
+
+    def test_the_audit_trail_cannot_be_deleted_in_the_admin(self):
+        from django.contrib import admin
+        from clients.models import AuditLog
+        self.assertFalse(admin.site._registry[AuditLog].has_delete_permission(None))

@@ -167,3 +167,15 @@ class ReplyToMailerTests(TestCase):
             own = EmailMessage("a", "b", None, ["x@x.io"], reply_to=["me@x.io"])
             django_mail.mailers["default"].send_messages([plain, own])
         self.assertEqual([m.reply_to for m in seen], [["service@example.com"], ["me@x.io"]])
+
+
+class UnsetEmailTests(TestCase):
+    def test_without_email_set_up_the_live_server_drops_mails_and_never_logs_their_links(self):
+        from django.core import mail as django_mail
+        from django.core.mail import EmailMessage
+        mailers = {"default": {"BACKEND": "core.mailer.NotConfiguredBackend"}}
+        with override_settings(MAILERS=mailers), self.assertLogs("crm.mail", level="WARNING") as logs:
+            sent = django_mail.mailers["default"].send_messages([EmailMessage("Reset", "https://crm/reset/SECRET-LINK/", None, ["x@x.io"])])
+        self.assertEqual(sent, 0)
+        self.assertNotIn("SECRET-LINK", " ".join(logs.output))
+        self.assertIn("CRM_SMTP_HOST is not set", " ".join(logs.output))

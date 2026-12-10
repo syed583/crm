@@ -206,3 +206,17 @@ class LivePnlMappingTests(SymbolsByGroupTests):
                 "plans-0-min_payout": "0", "plans-0-active": "on", "rates-TOTAL_FORMS": "0", "rates-INITIAL_FORMS": "0", "rates-MIN_NUM_FORMS": "0", "rates-MAX_NUM_FORMS": "1000"}
         self.client.post(reverse("ib_plans"), post)
         self.assertEqual(IBPlan.objects.get().per_lot, Decimal("9.50"))
+
+
+class SearchableDropdownTests(TestCase):
+    def test_every_page_loads_the_script_that_turns_long_lists_into_a_small_searchable_box(self):
+        staff = make_owner(U.objects.create_user("owner", password="s" * 12, is_staff=True))
+        self.client.force_login(staff)
+        page = self.client.get(reverse("dashboard"))
+        self.assertContains(page, "js/searchselect.js")
+        from django.contrib.staticfiles import finders
+        path = finders.find("js/searchselect.js")
+        self.assertTrue(path)
+        text = open(path, encoding="utf-8").read()
+        for needle in ("ss-list", "dispatchEvent(new Event('change'", "data-plain", "ArrowDown"):
+            self.assertIn(needle, text)

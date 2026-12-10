@@ -1,5 +1,7 @@
 """Two-factor setup and verification, tenant settings, staff users and roles."""
 
+import os
+
 from core.parsing import safe_int
 from django.contrib import messages
 from django.contrib.auth import get_user_model
@@ -110,7 +112,8 @@ def staff_users(request):
                                              first_name=request.POST.get("first_name", ""), last_name=request.POST.get("last_name", ""))
                 u.groups.add(Group.objects.get(name=request.POST.get("role", "Sales")))
                 log("staff_created", actor=request.user, request=request, detail=f"{username} as {request.POST.get('role')}")
-                request.session["new_staff_password"] = {"username": username, "password": temp}
+                from .crypto import sealed_for_session
+                request.session["new_staff_password"] = sealed_for_session({"username": username, "password": temp})
                 messages.success(request, f"Staff user {username} created. The temporary password is shown once below.")
         elif action == "roles":
             u = get_object_or_404(User, pk=safe_int(request.POST.get("user_id"), 0), is_staff=True)
@@ -142,7 +145,7 @@ def staff_users(request):
         areas = [] if owner else [{"key": key, "name": name, "level": have[key]} for key, name, may, _ in AREAS if roles & set(may)]
         rows.append({"user": u, "roles": roles, "tf": getattr(u, "twofactor", None), "owner": owner, "areas": areas,
                      "limited": sum(1 for a in areas if a["level"] != "full")})
-    return render(request, "core/users.html", {"rows": rows, "all_roles": ROLES, "levels": LEVELS, "new_pw": request.session.pop("new_staff_password", None)})
+    return render(request, "core/users.html", {"rows": rows, "all_roles": ROLES, "levels": LEVELS, "new_pw": _from_session(request.session.pop("new_staff_password", None))})
 
 
 @role_required(ROLE_OWNER, ROLE_COMPLIANCE)
@@ -219,6 +222,11 @@ def email_template_edit(request, pk):
     return render(request, "core/email_template_edit.html", {"t": t, "variables": names, "preview_subject": subject, "preview": preview})
 
 
+def _from_session(value):
+    from .crypto import from_session
+    return from_session(value)
+
+
 @role_required(ROLE_OWNER)
 def usd_inr_rate_page(request):
     """The fixed dollar to rupee rate for RameePay deposits. Only the Owner can change it, and every change is written down."""
@@ -241,3 +249,87 @@ def usd_inr_rate_page(request):
         messages.success(request, f"Saved. New RameePay deposits use {new} rupees for 1 dollar. Orders already made keep the rate they were made with.")
         return redirect("usd_inr_rate")
     return render(request, "core/usd_inr_rate.html", {"rate": current, "example": rates.inr_for(50, current), "changes": SettingChange.objects.filter(key=rates.KEY).select_related("changed_by")[:50]})
+
+
+@role_required(ROLE_OWNER)
+def gateways_page(request):
+    """Switch each payment gateway on or off for clients, and set the fixed rate it collects at. Off, or not fully set up, means clients do not see it."""
+    from . import gateways, rates
+    from .models import SettingChange
+    if request.method == "POST":
+        gw = gateways.BY_KEY.get(request.POST.get("gateway", ""))
+        if gw is None:
+            messages.error(request, "Unknown gateway.")
+            return redirect("gateways")
+        action = request.POST.get("action")
+        if action == "rate" and gw.currency != "INR":
+            try:
+                new = rates.parse_currency_rate(request.POST.get("rate", ""), gw.currency)
+            except ValueError as exc:
+                messages.error(request, str(exc))
+                return redirect("gateways")
+            if new == rates.rate_for(gw.currency):
+                messages.info(request, "That is the rate already in use. Nothing changed.")
+            else:
+                old = rates.set_rate(gw.currency, new, request.user, request.POST.get("note", ""))
+                log("settings_changed", actor=request.user, request=request, detail=f"USD to {gw.currency} rate {old} -> {new}")
+                messages.success(request, f"Saved. New {gw.name} deposits in {gw.currency} use {new:,.4f} for 1 dollar.")
+        elif action in ("on", "off"):
+            if action == "on" and gateways.problem(gw):
+                messages.error(request, f"{gw.name} {gw.country} cannot be switched on yet. {gateways.problem(gw)}")
+            else:
+                gateways.set_on(gw.key, action == "on")
+                log("gateway_switched", actor=request.user, request=request, detail=f"{gw.name} {gw.country} {action}")
+                messages.success(request, f"{gw.name} {gw.country} is now {'ON: clients can choose it' if action == 'on' else 'OFF: clients no longer see it'}.")
+        return redirect("gateways")
+    rows = []
+    for gw in gateways.GATEWAYS:
+        rows.append({"gw": gw, "on": gateways.is_on(gw.key), "problem": gateways.problem(gw), "live": gateways.available(gw), "rate": rates.rate_for(gw.currency),
+                     "editable": gw.currency != "INR", "cfg": rates.CURRENCIES[gw.currency]})
+    changes = SettingChange.objects.filter(key__in=[c["key"] for c in rates.CURRENCIES.values()]).select_related("changed_by")[:30]
+    return render(request, "core/gateways.html", {"rows": rows, "changes": changes})
+
+
+@role_required(ROLE_OWNER)
+def sumsub_page(request):
+    """Sumsub on or off for the KYC flow, and whether it is set up. Off means the team decides on documents as before."""
+    from clients import kyc_sumsub, sumsub
+    from clients.models import Client
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action in ("on", "off"):
+            refusal = kyc_sumsub.problem() if action == "on" else ""
+            if action == "on" and not refusal:
+                try:                                             # read-only: the level in .env must really exist in the Sumsub account
+                    if sumsub.level_name() not in sumsub.levels():
+                        refusal = f"The level '{sumsub.level_name()}' in .env is not one of your Sumsub levels. Put a real level name in SUMSUB_LEVEL_NAME."
+                except sumsub.SumsubError as exc:
+                    refusal = f"Could not confirm the level with Sumsub: {exc}"
+            if refusal:
+                messages.error(request, "Sumsub cannot be switched on yet. " + refusal)
+            else:
+                kyc_sumsub.set_on(action == "on")
+                log("settings_changed", actor=request.user, request=request, detail=f"Sumsub identity check {action}")
+                messages.success(request, "Sumsub is now ON: new KYC submissions go to Sumsub, and approval needs its GREEN result."
+                                 if action == "on" else "Sumsub is now OFF: the team decides on documents as before.")
+        elif action == "check":
+            try:
+                ok, text = sumsub.check_connection()
+                names = sumsub.levels() if ok else []
+            except sumsub.SumsubError as exc:
+                ok, text, names = False, str(exc), []
+            level = sumsub.level_name()
+            (messages.success if ok else messages.error)(request, text)
+            if ok and level and level not in names:
+                messages.error(request, f"The level in .env is not in your Sumsub account. Levels there: {', '.join(names) or 'none'}.")
+            elif ok and level:
+                messages.success(request, f"Level '{level}' found in Sumsub.")
+        return redirect("sumsub_settings")
+    from django.conf import settings as dj
+    return render(request, "core/sumsub.html", {
+        "on": kyc_sumsub.is_on(), "problem": kyc_sumsub.problem(), "level": sumsub.level_name(),
+        "keys": sumsub.configured(), "webhook_secret": bool(os.environ.get("SUMSUB_WEBHOOK_SECRET", "").strip()),
+        "public_url": getattr(dj, "PUBLIC_URL", ""),
+        "sent": Client.objects.exclude(sumsub_applicant_id="").count(),
+        "green": Client.objects.filter(sumsub_answer="GREEN").count(), "red": Client.objects.filter(sumsub_answer="RED").count(),
+    })

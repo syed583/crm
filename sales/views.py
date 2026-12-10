@@ -1,5 +1,6 @@
 """Leads list and kanban, lead detail, conversion, CSV import, web-form API, tasks, activities, pipeline settings."""
 
+from core.parsing import safe_next
 from core.parsing import safe_int
 import json
 
@@ -143,7 +144,7 @@ def lead_move(request, pk):
         move_stage(lead, stage, actor=request.user, request=request)
     except LeadRuleError as exc:
         messages.error(request, str(exc))
-    return redirect(request.POST.get("next") or "kanban")
+    return redirect(safe_next(request, "kanban"))
 
 
 @staff_required
@@ -169,8 +170,14 @@ def lead_capture_api(request):
     """POST /api/leads/ with JSON or form fields and header X-API-Key. Web forms and Zapier use this."""
     if request.method != "POST":
         return JsonResponse({"error": "POST only"}, status=405)
+    import hmac
+    from core import lockout
     key = Setting.get("lead_api_key")
-    if not key or request.headers.get("X-API-Key") != key:
+    address = lockout.address_of(request)
+    if lockout.count("leadky", address=address) >= 20:                 # stop guessing the key
+        return JsonResponse({"error": "too many wrong keys, try later"}, status=429)
+    if len(key) < 24 or not hmac.compare_digest(request.headers.get("X-API-Key", "").encode(), key.encode()):
+        lockout.record("leadky", "lead-api", address[:45])
         return JsonResponse({"error": "invalid API key"}, status=403)
     if request.content_type and "json" in request.content_type:
         try:
@@ -217,7 +224,7 @@ def task_done(request, pk):
     t = get_object_or_404(Task, pk=pk)
     t.done, t.done_at = not t.done, timezone.now() if not t.done else None
     t.save(update_fields=["done", "done_at"])
-    return redirect(request.POST.get("next") or "tasks")
+    return redirect(safe_next(request, "tasks"))
 
 
 @staff_required

@@ -18,6 +18,9 @@ class LeadTests(TestCase):
         self.owner = make_owner(User.objects.create_user("owner", password="o" * 12, is_staff=True))
         self.sales1 = User.objects.create_user("sales1", password="s" * 12, is_staff=True)
         self.sales2 = User.objects.create_user("sales2", password="s" * 12, is_staff=True)
+        from django.contrib.auth.models import Group
+        for u in (self.sales1, self.sales2):                    # staff need a role to use staff pages
+            u.groups.add(Group.objects.get(name="Sales"))
         self.client.force_login(self.owner)
 
     def test_create_dedupe_assign_score(self):
@@ -90,12 +93,20 @@ class LeadTests(TestCase):
     def test_capture_api(self):
         r = self.client.post(reverse("lead_capture_api"), data='{"email": "api@x.io"}', content_type="application/json")
         self.assertEqual(r.status_code, 403)
-        Setting.set("lead_api_key", "k123")
+        Setting.set("lead_api_key", "k123")                          # a short key is refused even when it is typed right
+        r = self.client.post(reverse("lead_capture_api"), data='{"email": "api@x.io"}', content_type="application/json", headers={"X-API-Key": "k123"})
+        self.assertEqual(r.status_code, 403)
+        key = "k" * 30
+        Setting.set("lead_api_key", key)
         r = self.client.post(reverse("lead_capture_api"), data='{"first_name": "Api", "email": "api@x.io", "utm_campaign": "dec", "consent_email": true}',
-                             content_type="application/json", headers={"X-API-Key": "k123"})
+                             content_type="application/json", headers={"X-API-Key": key})
         self.assertEqual(r.status_code, 201)
         lead = Lead.objects.get(email="api@x.io")
         self.assertEqual((lead.source, lead.utm_campaign, lead.consent_email), ("web form", "dec", True))
+        for _ in range(20):                                                # guessing the key is stopped after 20 wrong tries
+            self.client.post(reverse("lead_capture_api"), data="{}", content_type="application/json", headers={"X-API-Key": "guess"})
+        r = self.client.post(reverse("lead_capture_api"), data="{}", content_type="application/json", headers={"X-API-Key": key})
+        self.assertEqual(r.status_code, 429)
 
     def test_registration_creates_pipeline_card(self):
         self.client.logout()

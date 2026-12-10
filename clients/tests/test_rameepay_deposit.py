@@ -89,6 +89,7 @@ class DepositTests(TestCase):
         self.acc, _ = open_account(self.c, self.m, self.lev, "live", actor=self.staff)
         self.client.force_login(self.c.user)
         self.sent = []
+        Setting.set("gateway_rameepay_on", "1")          # the Owner has switched RameePay on
 
     def fake_post(self, url="https://pay.example/page/1", fail=None):
         def post(endpoint, body):
@@ -143,12 +144,21 @@ class DepositTests(TestCase):
         with mock.patch.dict(os.environ, {"RAMEEPAY_AGENT_CODE": "", "RAMEEPAY_ACCESS_KEY": ""}):
             self.assertNotContains(self.client.get(reverse("client_money")), 'value="rameepay"')
             r = self.deposit("50")
-            self.assertContains(self.client.get(r["Location"]), "not available yet")
-        self.assertEqual((RameePayOrder.objects.count(), Transaction.objects.get().status), (0, "rejected"))
+            self.assertContains(r, "This payment method is not available")
+        self.assertEqual((RameePayOrder.objects.count(), Transaction.objects.count()), (0, 0))
         with mock.patch.dict(os.environ, ENV):
             page = self.client.get(reverse("client_money"))
             self.assertContains(page, 'value="rameepay"')
-            self.assertContains(page, 'data-rate="100')
+            self.assertContains(page, "data-rates=")
+            self.assertContains(page, "100.0")
+
+    def test_switched_off_it_is_hidden_and_refused_even_when_it_is_set_up(self):
+        Setting.set("gateway_rameepay_on", "0")
+        with mock.patch.dict(os.environ, ENV), mock.patch("clients.rameepay._post_json", self.fake_post()):
+            self.assertNotContains(self.client.get(reverse("client_money")), 'value="rameepay"')
+            r = self.deposit("50")
+        self.assertContains(r, "This payment method is not available")
+        self.assertEqual((self.sent, Transaction.objects.count()), ([], 0))
 
     def test_rameepay_is_for_deposits_only_and_staff_cannot_pick_it(self):
         with mock.patch.dict(os.environ, ENV), mock.patch("clients.rameepay._post_json", self.fake_post()):

@@ -183,13 +183,37 @@ class RequestTransactionForm(forms.Form):
     network = forms.CharField(max_length=30, required=False, label="Network, e.g. TRC20")
     address = forms.CharField(max_length=120, required=False, label="Wallet address")
     details = forms.CharField(max_length=200, required=False, label="How should we pay you?")
+    # what X-Link asks for when paying in (only some currencies need them)
+    pay_bank_code = forms.CharField(max_length=40, required=False, label="Bank code, for example ACB")
+    pay_account_number = forms.CharField(max_length=60, required=False, label="Your bank account number")
+    pay_account_name = forms.CharField(max_length=120, required=False, label="Account holder name")
+    pay_email = forms.EmailField(required=False, label="Your email")
+    pay_phone = forms.CharField(max_length=30, required=False, label="Your phone number")
 
     PAYOUT_FIELDS = {"bank": (("holder", "bank", "number"), ("code",)), "crypto": (("asset", "network", "address"), ()),
                      "card": ((), ()), "other": (("details",), ())}
 
+    PAYIN_NEEDS = {"xlink_vnd": ("pay_bank_code", "pay_account_number", "pay_account_name"),
+                   "xlink_idr": ("pay_bank_code", "pay_email", "pay_account_name", "pay_phone"), "xlink_myr": ()}
+
+    def clean_method(self):
+        from core import gateways
+        method = self.cleaned_data["method"]
+        if method in gateways.METHODS and method not in gateways.available_methods():
+            raise forms.ValidationError("This payment method is not available.")
+        return method
+
     def clean(self):
         data = super().clean()
         data["payout"] = {}
+        if data.get("method") in self.PAYIN_NEEDS:
+            if data.get("type") == "withdrawal":
+                self.add_error("method", "This payment method is for deposits only.")
+                return data
+            for name in self.PAYIN_NEEDS[data["method"]]:
+                if not (data.get(name) or "").strip():
+                    self.add_error(name, "Needed to open the payment page.")
+            data["payin"] = {n: (data.get(n) or "").strip() for n in ("pay_bank_code", "pay_account_number", "pay_account_name", "pay_email", "pay_phone")}
         if data.get("type") != "withdrawal":
             return data
         if data.get("method") == "rameepay":
@@ -217,7 +241,7 @@ class StaffTransactionForm(forms.Form):
     account = forms.ModelChoiceField(queryset=TradingAccount.objects.none(), empty_label=None)
     type = forms.ChoiceField(choices=[c for c in __import__("clients.models", fromlist=["Transaction"]).Transaction.Type.choices if c[0] != "wallet_in"])
     amount = forms.DecimalField(min_value=Decimal("0.01"), max_digits=14, decimal_places=2)
-    method = forms.ChoiceField(choices=[c for c in __import__("clients.models", fromlist=["Transaction"]).Transaction.Method.choices if c[0] != "rameepay"], initial="bank",
+    method = forms.ChoiceField(choices=[c for c in __import__("clients.models", fromlist=["Transaction"]).Transaction.Method.choices if c[0] not in ("rameepay", "xlink_vnd", "xlink_idr", "xlink_myr")], initial="bank",
                                help_text="Internal / manual is for corrections and transfers: it triggers no offers or IB commission")
     reference = forms.CharField(max_length=120, required=False)
     note = forms.CharField(max_length=255, required=False)

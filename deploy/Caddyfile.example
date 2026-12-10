@@ -2,5 +2,13 @@
 # Replace crm.example.com with your real address. Ports 80 and 443 must be open and the address must point to this server.
 crm.example.com {
 	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+		-Server
+	}
+	# the private upload folder is never served directly; files go only through the CRM's permission checks
+	respond /media/* 404
 	reverse_proxy 127.0.0.1:8000
 }

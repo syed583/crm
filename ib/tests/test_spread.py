@@ -69,6 +69,35 @@ class IBSpreadTests(TestCase):
         for text in ("<code", "EURUSD", "XAUUSD", "US30", "Forex", "Gold", "Indices"):
             self.assertContains(r, text)
 
+    def test_partner_picks_a_group_and_sees_only_that_groups_symbols(self):
+        from mt5.manager_service import _FAKE_SYMBOLS
+        self._add_option()
+        self._add_option(name="Wide +20", markup_points="20", usd_per_lot="12", new_name=BS.join(["real", "IB", "Spread-20"]))
+        first, second = IBSpreadOption.objects.order_by("pk")
+        _FAKE_SYMBOLS[first.group.name] = {"EURUSD": (100000.0, "USD"), "XAUUSD": (100.0, "USD")}
+        _FAKE_SYMBOLS[second.group.name] = {"US30": (1.0, "USD"), "BTCUSD": (1.0, "USD"), "GBPJPY": (100000.0, "JPY")}
+        MT5Group.objects.filter(pk__in=[first.group.pk, second.group.pk]).update(symbols_at=None)     # read fresh from the server
+        try:
+            self.client.force_login(self.partner.user)
+            self.client.post(reverse("partner_home"), {"action": "spread", "spread": second.pk})
+            r = self.client.get(reverse("partner_home"))
+        finally:
+            _FAKE_SYMBOLS.pop(first.group.name, None)
+            _FAKE_SYMBOLS.pop(second.group.name, None)
+        page = r.content.decode()
+        self.assertContains(r, "What your clients can trade")
+        first_part = page[page.index("<strong>Standard +10</strong>"):page.index("<strong>Wide +20</strong>")]
+        second_part = page[page.index("<strong>Wide +20</strong>"):page.index("</details>", page.index("<strong>Wide +20</strong>"))]
+        self.assertIn("(2 symbols)", first_part)
+        for name in ("EURUSD", "XAUUSD"):
+            self.assertIn(name, first_part)
+            self.assertNotIn(name, second_part)
+        self.assertIn("(3 symbols, your choice)", second_part)
+        for name in ("US30", "BTCUSD", "GBPJPY"):
+            self.assertIn(name, second_part)
+            self.assertNotIn(name, first_part)
+        self.assertNotIn('name="symbol', page)                           # nothing to tick: the group decides the symbols
+
     def test_invite_link_then_spread_group_then_earnings(self):
         self._add_option()
         option = IBSpreadOption.objects.get()

@@ -1,8 +1,9 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load ib_howto %}
 {% block title %}IB payouts{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>IB payouts</h1><p class="muted">Partners who asked to be paid, everyone who has money ready, and every payout made. Money moves only when you press Pay.</p></div>
   <div><a class="btn" href="{% url 'staff_ibs' %}">IB partners</a> <a class="btn" href="{% url 'staff_ib_tree' %}">Network</a></div></div>
+{% ib_howto "staff_ib_payouts" %}
 <div class="kpi-row">
   <div class="kpi"><div><div class="num">{{ waiting|length }}</div><div class="lbl">Asked to be paid</div></div></div>
   <div class="kpi"><div><div class="num">{{ ready|length }}</div><div class="lbl">Have money ready, not asked</div></div></div>

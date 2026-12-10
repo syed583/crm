@@ -9,6 +9,7 @@ from django.db import models
 from django.utils import timezone
 
 from clients.models import Client, TradingAccount, Transaction
+from core.private_storage import get_private_storage
 
 
 def plan_rate(plan, symbol: str) -> Decimal:
@@ -296,7 +297,7 @@ class IBPayout(models.Model):
 class IBProof(models.Model):
     """A screenshot or PDF an applicant gave to show their work as an IB. Seen by staff only."""
     ib = models.ForeignKey(IBProfile, on_delete=models.CASCADE, related_name="proofs")
-    file = models.FileField(upload_to="ib_proof/%Y/%m/")
+    file = models.FileField(upload_to="ib_proof/%Y/%m/", storage=get_private_storage)      # encrypted on disk
     original_name = models.CharField(max_length=255, blank=True)
     uploaded_at = models.DateTimeField(auto_now_add=True)
 

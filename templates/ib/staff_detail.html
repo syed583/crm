@@ -1,9 +1,10 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load ib_howto %}
 {% block title %}IB {{ ib.code }}{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>IB {{ ib.code }} <span class="tag {% if ib.status == 'active' %}ok-tag{% elif ib.status == 'pending' %}warn{% else %}bad{% endif %}">{{ ib.get_status_display }}</span>{% if ib.payout_requested_at %} <span class="tag warn">payout requested {{ ib.payout_requested_at|date:"j M H:i" }}</span>{% endif %}{% if ib.parent %} <span class="tag">sub-IB of <a href="{% url 'staff_ib_detail' ib.parent.pk %}">{{ ib.parent.code }}</a>, level {{ ib.depth }}</span>{% endif %}{% if ib.can_invite %} <span class="tag">may invite sub-IBs</span>{% endif %}</h1>
 <p class="muted"><a href="{% url 'staff_client_detail' ib.client.pk %}">{{ ib.client }}</a> &middot; {{ ib.client.email }} &middot; applied {{ ib.created_at|date:"j M Y" }}{% if ib.website %} &middot; {{ ib.website }}{% endif %}{% if ib.notes %} &middot; {{ ib.notes }}{% endif %}</p></div>
 <div><a class="btn" href="{% url 'staff_ibs' %}">All partners</a> <a class="btn" href="{% url 'staff_ib_tree' %}">Network</a> <a class="btn" href="{% url 'staff_ib_payouts' %}">All payouts</a></div></div>
+{% ib_howto "staff_ib_detail" %}
 <div class="tiles"><div class="tile"><div class="num">{{ referrals|length }}</div><div class="lbl">Referred clients</div></div><div class="tile"><div class="num">{{ pending|floatformat:2 }}</div><div class="lbl">Pending</div></div><div class="tile"><div class="num">{{ paid|floatformat:2 }}</div><div class="lbl">Paid</div></div></div>
 <div class="card" style="margin-bottom:12px"><h2>Proof from the applicant</h2>
   <p class="muted small">Worked with: <strong>{{ ib.previous_broker|default:"not given" }}</strong> &middot; says they have <strong>{{ ib.previous_clients }}</strong> client{{ ib.previous_clients|pluralize }}.</p>

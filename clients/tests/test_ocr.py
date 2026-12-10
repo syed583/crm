@@ -58,8 +58,10 @@ class UploadScanTests(TestCase):
         with mock.patch.object(ocr, "read_lines", return_value=LINES):
             r = self.upload()
         doc = KYCDocument.objects.get()
-        self.assertEqual((doc.ocr_data["name_match"], doc.ocr_data["dob_match"], doc.expires_on), ("yes", True, datetime.date(2031, 11, 20)))
+        self.assertEqual((doc.scan["name_match"], doc.scan["dob_match"], doc.expires_on), ("yes", True, datetime.date(2031, 11, 20)))
         self.assertContains(r, "text read")
+        self.assertEqual(list(doc.ocr_data), ["sealed"])                                   # stored encrypted, not readable in the database
+        self.assertNotIn("1990", str(doc.ocr_data) + doc.ocr_text)
         self.assertContains(r, "Take a photo")
         self.assertEqual(self.c.__class__.objects.get(pk=self.c.pk).kyc_status, "not_started")     # a scan never approves anyone
         staff = make_owner(get_user_model().objects.create_user("staff", password="s" * 12, is_staff=True))
@@ -70,11 +72,21 @@ class UploadScanTests(TestCase):
         with mock.patch.object(ocr, "read_lines", return_value=["Valid until 01/02/2020 Someone Else entirely"]):
             r = self.client.post(reverse("staff_client_detail", args=[self.c.pk]), {"action": "scan_document", "doc_id": doc.pk}, follow=True)
         self.assertContains(r, "name not found")
+        # a sales person sees the client's page but not what was read from the passport
+        from django.contrib.auth.models import Group
+        sales = get_user_model().objects.create_user("seller", password="s" * 12, is_staff=True)
+        sales.groups.add(Group.objects.get(name="Sales"))
+        self.client.force_login(sales)
+        r = self.client.get(reverse("staff_client_detail", args=[self.c.pk]))
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "shown only to staff who may open documents")
+        self.assertNotContains(r, "Text read from the document")
+        self.assertNotContains(r, "Someone Else")
 
     def test_failed_scan_keeps_the_upload_and_selfies_are_skipped(self):
         with mock.patch.object(ocr, "read_lines", side_effect=ocr.OCRUnavailable("scanner off")):
             self.upload()
-        self.assertEqual(KYCDocument.objects.get().ocr_data, {"error": "scanner off"})
+        self.assertEqual(KYCDocument.objects.get().scan, {"error": "scanner off"})
         with mock.patch.object(ocr, "read_lines") as reader:
             self.upload("selfie")
         reader.assert_not_called()

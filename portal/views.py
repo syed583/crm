@@ -1,3 +1,4 @@
+from core.parsing import safe_next
 from pathlib import Path
 
 from django.conf import settings
@@ -189,7 +190,7 @@ def product_settings(request):
     return render(request, "portal/products.html", {"formset": formset})
 
 
-@staff_required
+@money_role_required
 @require_POST
 def run_import(request):
     source = request.POST.get("source", "json")
@@ -200,4 +201,4 @@ def run_import(request):
     except ImportError_ as exc:
         record_failure(source, str(exc), user=request.user)
         messages.error(request, f"Import failed: {exc}")
-    return redirect(request.POST.get("next") or "group_mapping")
+    return redirect(safe_next(request, "group_mapping"))

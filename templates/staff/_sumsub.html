@@ -1,0 +1,27 @@
+<div class="sumsub-box">
+  <h3>Sumsub identity check</h3>
+  {% if sumsub.on %}
+    {% if client.sumsub_applicant_id %}
+      <p>
+        {% if client.sumsub_answer == "GREEN" %}<span class="tag ok-tag">GREEN: passed</span>
+        {% elif client.sumsub_answer == "RED" %}<span class="tag bad">RED{% if client.sumsub_reject_type %} ({{ client.sumsub_reject_type }}){% endif %}</span>
+        {% else %}<span class="tag warn">Waiting: {{ client.sumsub_review_status|default:"sent" }}</span>{% endif %}
+        <span class="muted small">Applicant {{ client.sumsub_applicant_id }}{% if client.sumsub_checked_at %} &middot; checked {{ client.sumsub_checked_at|date:"j M Y H:i" }}{% endif %}</span>
+      </p>
+    {% else %}
+      <p class="muted small">Not sent to Sumsub yet. It is sent by itself when the client's KYC is submitted.</p>
+    {% endif %}
+    {% if client.sumsub_note %}<p class="small {% if client.sumsub_answer == 'RED' %}{% else %}warn-text{% endif %}">{{ client.sumsub_note }}</p>{% endif %}
+    {% if client.sumsub_answer != "GREEN" %}<p class="muted small">The client cannot be approved until Sumsub gives GREEN. Rejecting is still possible.</p>{% endif %}
+    {% if may.kyc %}
+    <form method="post" class="inline-form">{% csrf_token %}
+      {% if client.sumsub_applicant_id %}<button class="small-btn" name="action" value="sumsub_refresh">Check Sumsub now</button>{% endif %}
+      {% if client.kyc_status == "pending" and client.sumsub_answer != "GREEN" %}<button class="small-btn" name="action" value="sumsub_start">{% if client.sumsub_applicant_id %}Send documents again{% else %}Send to Sumsub now{% endif %}</button>{% endif %}
+    </form>
+    {% endif %}
+  {% elif sumsub.switched %}
+    <p class="muted small">Switched on but cannot run: {{ sumsub.problem }}</p>
+  {% else %}
+    <p class="muted small">Off. The team decides on the documents below; the Owner can switch Sumsub on in Settings.</p>
+  {% endif %}
+</div>

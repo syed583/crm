@@ -82,3 +82,21 @@ class PartnerDashboardTests(TestCase):
         self.assertContains(page, "Welcome back, Boss")
         self.assertContains(page, "Total sub-partners")
         self.assertContains(self.client.get(reverse("partner_home"), {"from": "garbage"}), "All time")
+
+
+class IBHowToTests(TestCase):
+    """Every IB page says in plain words what it is for, and the guide lists them all."""
+
+    def test_each_staff_page_has_the_help_box_and_the_guide_lists_every_page(self):
+        from django.contrib.auth import get_user_model
+        from clients.tests import make_owner
+        from ib.howto import PAGES
+        owner = make_owner(get_user_model().objects.create_user("owner-howto", password="p" * 12, is_staff=True))
+        self.client.force_login(owner)
+        for name in ("staff_ibs", "staff_ib_tree", "staff_ib_payouts", "ib_network", "ib_plans", "ib_rebates", "ib_spreads"):
+            r = self.client.get(reverse(name))
+            self.assertContains(r, "How this page works", msg_prefix=name)
+        guide = self.client.get(reverse("ib_guide"))
+        for _, title, _, _ in PAGES:
+            self.assertContains(guide, title)
+        self.assertNotContains(self.client.get(reverse("staff_ibs")), "manage.py")          # no command lines for the owner

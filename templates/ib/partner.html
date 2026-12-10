@@ -1,8 +1,9 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load ib_howto %}
 {% block title %}Partner (IB){% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Partner (IB) programme</h1><p class="muted">Refer traders with your personal link and earn on their trading and deposits.</p></div>
 {% if ib and ib.status == 'active' %}<div><form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="request_payout"><button class="btn primary" {% if pending <= 0 or ib.payout_requested_at %}disabled{% endif %}>{% if ib.payout_requested_at %}Payout requested{% else %}Request payout{% endif %}</button></form></div>{% endif %}</div>
+{% ib_howto "partner_home" %}
 {% if not ib %}
 <div class="cols">
   <div class="card"><h2>Apply to become a partner</h2>
@@ -85,8 +86,14 @@
   {% if spread_options %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="spread">
     <div class="spread-grid">
       <label class="spread {% if not ib.spread_option %}selected{% endif %}"><input type="radio" name="spread" value="" {% if not ib.spread_option %}checked{% endif %}><b>Normal spread</b><span>No extra</span><em>0 USD per lot</em></label>
-      {% for o in spread_options %}<label class="spread {% if ib.spread_option_id == o.pk %}selected{% endif %}"><input type="radio" name="spread" value="{{ o.pk }}" {% if ib.spread_option_id == o.pk %}checked{% endif %}><b>{{ o.name }}</b><span>+{{ o.markup_points }} points on the spread</span><em>You earn {{ o.usd_per_lot }} USD per lot</em></label>{% endfor %}
+      {% for o in spread_options %}<label class="spread {% if ib.spread_option_id == o.pk %}selected{% endif %}"><input type="radio" name="spread" value="{{ o.pk }}" {% if ib.spread_option_id == o.pk %}checked{% endif %}><b>{{ o.name }}</b><span>+{{ o.markup_points }} points on the spread</span><em>You earn {{ o.usd_per_lot }} USD per lot</em><small class="muted">{{ o.symbols.count }} symbols</small></label>{% endfor %}
     </div><button class="primary" style="margin-top:10px">Save my spread</button></form>
+  <h3 style="margin-top:16px">What your clients can trade</h3>
+  <p class="muted small">Each spread is one group on the trading server. The group decides the symbols; you do not pick them one by one. Open a spread to see its symbols.</p>
+  {% for o in spread_options %}<details class="group-symbols" {% if ib.spread_option_id == o.pk %}open{% endif %}><summary><strong>{{ o.name }}</strong> <span class="muted small">({{ o.symbols.count }} symbols{% if ib.spread_option_id == o.pk %}, your choice{% endif %})</span></summary>
+    {% for label, names in o.symbols.families %}<p class="small" style="margin:8px 0 2px"><strong>{{ label }}</strong> <span class="muted">({{ names|length }})</span></p>
+    <p class="small" style="margin:0;line-height:1.7">{% for n in names %}<code style="margin-right:6px">{{ n }}</code>{% endfor %}</p>{% empty %}<p class="muted small">The symbol list for this group could not be read yet. It appears once the trading server answers.</p>{% endfor %}
+  </details>{% endfor %}
   <script>document.querySelectorAll('.spread input').forEach(function(r){ r.addEventListener('change', function(){ document.querySelectorAll('.spread').forEach(function(l){ l.classList.toggle('selected', l.contains(r)); }); }); });</script>
   {% else %}<p class="empty">Spread choices are not available yet.</p>{% endif %}</div>{% endif %}
 <div class="card" style="margin-top:12px"><h2>Your sub-IBs</h2>

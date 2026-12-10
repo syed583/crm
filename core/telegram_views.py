@@ -26,10 +26,8 @@ def telegram_page(request):
                 log("telegram_disconnected", actor=user, client=getattr(user, "client", None), request=request)
                 messages.success(request, "Telegram alerts are switched off.")
                 return redirect("telegram_page")
-            elif action == "claim" and ready:
-                if telegram.claim(user, request.POST.get("chat", "")):
-                    log("telegram_connected", actor=user, request=request)
-                    messages.success(request, "Telegram connected.")
+            elif action == "claim":
+                messages.error(request, "Connect with the Connect button: it gives you a link that only works for you.")
                 return redirect("telegram_page")
             elif action == "check" and ready:
                 telegram.tick()
@@ -48,7 +46,7 @@ def telegram_page(request):
     return render(request, "core/telegram.html", {
         "ready": ready, "link": link, "url": url, "app_url": telegram.app_link(url) if url else "", "code": url.rpartition("start=")[2], "gets_admin": gets_admin, "gets_credit": gets_credit,
         "events": [title for title, roles in telegram.STAFF_EVENTS.values() if user.is_staff and has_role(user, *roles)],
-        "waiting": telegram.waiting() if gets_admin and not link else [],
+        "waiting": [],          # claiming a chat by its name is off: staff connect with their own one-time link
         "client_bot_ready": telegram.ready(telegram.CLIENT) if user.is_staff else False,
         "client_bot_connected": TelegramLink.objects.filter(user__is_staff=False).exclude(chat_id="").count() if user.is_staff else 0,
     })

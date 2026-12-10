@@ -6,7 +6,7 @@
 <title>{% block title %}{{ brand.company_name }}{% endblock %}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'css/app.css' %}?v=15">
+<link rel="stylesheet" href="{% static 'css/app.css' %}?v=17">
 <style>:root { --brand: {{ brand.brand_colour|default:"#2563eb" }}; }</style>
 </head>
 <body class="{% if user.is_authenticated %}with-sidebar{% else %}public{% endif %}">
@@ -179,5 +179,6 @@ document.addEventListener('input', function (e) {
   nav.addEventListener('scroll', function () { try { sessionStorage.setItem('nav-scroll', nav.scrollTop); } catch (e) {} });
 })();
 </script>
+<script src="{% static 'js/searchselect.js' %}?v=1"></script>
 </body>
 </html>

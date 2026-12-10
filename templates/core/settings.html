@@ -32,7 +32,7 @@
   <h2>Copy trading</h2>
   <label>Collect copy fees every (days) <input type="text" name="copy_settle_days" value="{{ vals.copy_settle_days }}"></label>
   <h2>Leads</h2>
-  <label>Lead capture API key <input type="text" name="lead_api_key" value="{{ vals.lead_api_key }}" placeholder="leave empty to disable the web-form API"></label>
+  <label>Lead capture API key <input type="text" name="lead_api_key" value="{{ vals.lead_api_key }}" placeholder="leave empty to disable the web-form API"> <span class="muted small">At least 24 characters, or the API refuses it. Example: a password generator's long random string.</span></label>
   <p class="muted small">Web forms post JSON to <code>/api/leads/</code> with header <code>X-API-Key</code>. Fields: first_name, last_name, email, phone, country, language, source, utm_source, utm_medium, utm_campaign, landing_page.</p>
   <h2>Compliance</h2>
   <label>KYC and transaction retention (years) <input type="text" name="kyc_retention_years" value="{{ vals.kyc_retention_years }}"></label>
@@ -45,6 +45,8 @@
     <li><a href="{% url 'staff_users' %}">Team and access</a></li>
     <li><a href="{% url 'legal_edit' %}">Agreement, risk and privacy text</a></li>
     <li><a href="{% url 'email_templates' %}">Email templates</a></li>
+    <li><a href="{% url 'gateways' %}">Payment gateways: switch on or off, and the rates</a></li>
+    <li><a href="{% url 'sumsub_settings' %}">Sumsub identity check: switch on or off</a></li>
     <li><a href="{% url 'usd_inr_rate' %}">Dollar rate for RameePay (USD to INR)</a></li>
     <li><a href="{% url 'pipeline_settings' %}">Pipeline stages</a></li>
     <li><a href="{% url 'templates_settings' %}">Email and WhatsApp templates</a></li>

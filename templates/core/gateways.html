@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Payment gateways{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Payment gateways</h1>
+<p class="muted">Switch a gateway <strong>on</strong> and clients can choose it when they deposit. Switch it <strong>off</strong> and it disappears for clients at once. A gateway can only be switched on when its keys are in the .env file and its rate is set. Only the Owner can change this page.</p></div>
+<div><a class="btn" href="{% url 'settings_general' %}">Settings</a></div></div>
+<div class="gw-list">
+{% for r in rows %}
+<div class="card gw-card {% if r.live %}gw-on{% endif %}">
+  <div class="gw-head">
+    <div><h2>{{ r.gw.name }} <span class="muted">&middot; {{ r.gw.country }} ({{ r.gw.currency }})</span></h2><p class="muted small" style="margin:0">{{ r.gw.note }}</p></div>
+    <div class="gw-state">{% if r.live %}<span class="tag ok-tag">ON: clients see it</span>{% elif r.on %}<span class="tag warn">On, but not ready</span>{% else %}<span class="tag">OFF</span>{% endif %}</div>
+  </div>
+  {% if r.problem %}<p class="msg" style="margin:10px 0 0">{{ r.problem }}</p>{% endif %}
+  <div class="gw-body">
+    <form method="post" class="gw-switch">{% csrf_token %}<input type="hidden" name="gateway" value="{{ r.gw.key }}">
+      {% if r.on %}<input type="hidden" name="action" value="off"><button class="btn">Switch OFF</button>{% else %}<input type="hidden" name="action" value="on"><button class="primary" {% if r.problem %}disabled{% endif %}>Switch ON</button>{% endif %}</form>
+    <div class="gw-rate"><span class="muted small">Rate: {{ r.cfg.name }} for 1 US dollar</span><br>
+      {% if r.editable %}<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="gateway" value="{{ r.gw.key }}"><input type="hidden" name="action" value="rate">
+        <input type="text" name="rate" value="{{ r.rate|default_if_none:'' }}" inputmode="decimal" placeholder="for example {{ r.cfg.low }}" size="12"> <input type="text" name="note" placeholder="why (optional)" size="16"> <button class="btn small-btn">Save rate</button></form>
+      {% else %}<strong>{{ r.rate }}</strong> <a class="small" href="{% url 'usd_inr_rate' %}">change it on the rate page</a>{% endif %}</div>
+  </div>
+</div>
+{% endfor %}
+</div>
+<div class="card" style="margin-top:12px"><h2>Who changed a rate</h2>
+  {% if changes %}<div class="table-wrap"><table class="grid"><thead><tr><th>When</th><th>Who</th><th>Rate</th><th>From</th><th>To</th><th>Why</th></tr></thead>
+  {% for c in changes %}<tr><td class="nowrap small">{{ c.changed_at|date:"j M Y H:i" }}</td><td>{{ c.changed_by.get_full_name|default:c.changed_by.username|default:"-" }}</td><td class="small">{{ c.key }}</td><td>{{ c.old_value|default:"-" }}</td><td><strong>{{ c.new_value }}</strong></td><td class="small">{{ c.note }}</td></tr>{% endfor %}</table></div>
+  {% else %}<p class="empty">No rate has been changed yet.</p>{% endif %}</div>
+{% endblock %}

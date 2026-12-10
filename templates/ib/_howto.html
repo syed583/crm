@@ -1,0 +1,3 @@
+{% if steps %}<details class="howto card" {% if open_box %}open{% endif %}><summary><strong>How this page works</strong> <span class="muted small">{{ purpose }}</span></summary>
+<ol class="small">{% for s in steps %}<li>{{ s }}</li>{% endfor %}</ol>
+{% if staff_page %}<p class="small" style="margin:0"><a href="{% url 'ib_guide' %}">All IB pages explained</a></p>{% endif %}</details>{% endif %}

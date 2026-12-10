@@ -1,8 +1,9 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load ib_howto %}
 {% block title %}IB spread options{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>IB spread options</h1><p class="muted">The spread levels a partner can choose for the clients who join through their link. Each level is an MT5 group with a wider spread. The partner earns the USD per lot you set here on every closed trade in that group.</p></div>
 <div><a class="btn" href="{% url 'ib_plans' %}">Commission plans</a><a class="btn" href="{% url 'staff_ibs' %}">IB partners</a></div></div>
+{% ib_howto "ib_spreads" %}
 
 {% for o in options %}
 <form method="post" class="card form-card">{% csrf_token %}<input type="hidden" name="action" value="update"><input type="hidden" name="option" value="{{ o.pk }}">

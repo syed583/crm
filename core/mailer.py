@@ -11,3 +11,16 @@ class ReplyToSMTPBackend(EmailBackend):
             if reply_to and not message.reply_to:
                 message.reply_to = [reply_to]
         return super().send_messages(email_messages)
+
+
+from django.core.mail.backends.base import BaseEmailBackend  # noqa: E402
+
+
+class NotConfiguredBackend(BaseEmailBackend):
+    """Used on the live server when no email service is set. Sends nothing and writes only a warning, never the message,
+    because messages carry password-reset and invitation links."""
+
+    def send_messages(self, messages):
+        import logging
+        logging.getLogger("crm.mail").warning("Email not sent: CRM_SMTP_HOST is not set (%d message(s) dropped).", len(messages or []))
+        return 0

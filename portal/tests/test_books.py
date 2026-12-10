@@ -99,5 +99,7 @@ class BooksTests(TestCase):
         self.assertContains(r, "match")
         # sales role cannot see books
         sales = get_user_model().objects.create_user("sales", password="s" * 12, is_staff=True)
+        from django.contrib.auth.models import Group
+        sales.groups.add(Group.objects.get(name="Sales"))
         self.client.force_login(sales)
         self.assertEqual(self.client.get(reverse("live_pnl")).status_code, 302)

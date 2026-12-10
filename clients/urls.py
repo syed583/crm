@@ -4,6 +4,7 @@ from . import views_client as c
 from . import desk, documents, onboarding, payments, statement_views
 from . import views_mt5check as m
 from . import views_staff as s
+from . import views_sumsub
 
 urlpatterns = [
     path("after-login/", c.post_login, name="post_login"),
@@ -32,6 +33,8 @@ urlpatterns = [
     path("clients/<int:pk>/application/", onboarding.client_application_staff, name="staff_client_application"),
     path("mt5/account/<int:login>/", desk.account_desk, name="account_desk"),
     path("api/payments/notify/", payments.gateway_notify, name="gateway_notify"),
+    path("api/sumsub/webhook/", views_sumsub.webhook, name="sumsub_webhook"),
+    path("client/kyc/face-check/", views_sumsub.face_check, name="client_sumsub_face_check"),
     path("settings/statements/", statement_views.statement_settings, name="statement_settings"),
     path("account/password/", __import__("django.contrib.auth.views", fromlist=["PasswordChangeView"]).PasswordChangeView.as_view(
         template_name="registration/password_change.html", success_url="/after-login/"), name="password_change"),

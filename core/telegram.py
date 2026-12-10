@@ -165,7 +165,13 @@ def _remember(chat_id: str, sender: dict) -> None:
 
 
 def claim(user, chat_id: str) -> bool:
-    """An admin says a waiting chat is theirs."""
+    """Taking over a chat that pressed Start without a code is switched off: anyone can press Start under any name, so a
+    staff member could connect a stranger's chat by mistake and send staff alerts to it. Staff connect with their own
+    one-time link (connect_link), which proves the chat is theirs."""
+    return False
+
+
+def _old_claim(user, chat_id: str) -> bool:  # pragma: no cover - kept for reference, not used
     if not (user.is_staff and has_role(user, *ROLES)) or chat_id not in [r["chat"] for r in waiting()]:
         return False
     links_of(chat_id, ADMIN).exclude(user=user).delete()

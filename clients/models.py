@@ -12,6 +12,7 @@ from django.db import models
 from django.dispatch import receiver
 from django.utils import timezone
 
+from core.private_storage import get_private_storage
 from mt5.models import GroupMapping, LeverageOption, MT5Group, ProductTier
 
 
@@ -54,6 +55,13 @@ class Client(models.Model):
     terms_accepted_at = models.DateTimeField(null=True, blank=True)
     imported_from_mt5 = models.BooleanField(default=False, help_text="Created by the MT5 import, not by the person signing up")
     invited_at = models.DateTimeField(null=True, blank=True, help_text="When the invitation to choose a password was sent")
+    # Sumsub identity check (clients/kyc_sumsub.py). Only Sumsub's ids and answers are kept here, never documents or keys.
+    sumsub_applicant_id = models.CharField(max_length=64, blank=True, db_index=True)
+    sumsub_review_status = models.CharField(max_length=20, blank=True, help_text="Sumsub: init, pending, queued, onHold, completed")
+    sumsub_answer = models.CharField(max_length=8, blank=True, help_text="Sumsub's result: GREEN or RED")
+    sumsub_reject_type = models.CharField(max_length=8, blank=True, help_text="RETRY (client may fix it) or FINAL")
+    sumsub_note = models.CharField(max_length=255, blank=True, help_text="Sumsub's reason or labels, or why sending failed")
+    sumsub_checked_at = models.DateTimeField(null=True, blank=True)
     class RewardTo(models.TextChoices):
         WALLET = "wallet", "My CRM wallet"
         MT5 = "mt5", "Straight to my MT5 account"
@@ -118,7 +126,7 @@ class KYCDocument(models.Model):
     client = models.ForeignKey(Client, on_delete=models.CASCADE, related_name="documents")
     doc_type = models.CharField(max_length=32, choices=Type.choices)
     # stored under MEDIA_ROOT/kyc/<client id>/ and served only through a staff/owner-checked view
-    file = models.FileField(upload_to="kyc/%Y/%m/")
+    file = models.FileField(upload_to="kyc/%Y/%m/", storage=get_private_storage)      # encrypted on disk
     original_name = models.CharField(max_length=255, blank=True)
     uploaded_at = models.DateTimeField(auto_now_add=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
@@ -133,6 +141,28 @@ class KYCDocument(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_doc_type_display()} for {self.client}"
+
+    # The scan result holds the document number, birth date and the coded lines, so it is stored encrypted
+    # (core.crypto, key CRM_FIELD_KEY): ocr_data = {"sealed": "..."} and ocr_text = the sealed text.
+    def set_scan(self, data: dict, text: str) -> None:
+        from core.crypto import seal
+        self.ocr_data = {"sealed": seal({"data": data or {}})}
+        self.ocr_text = seal({"text": text}) if text else ""
+
+    @property
+    def scan(self) -> dict:
+        from core.crypto import unseal
+        raw = self.ocr_data or {}
+        if "sealed" not in raw:
+            return raw                                       # written before encryption
+        return unseal(raw["sealed"]).get("data", {})
+
+    @property
+    def scan_text(self) -> str:
+        from core.crypto import unseal
+        if not self.ocr_text or not self.ocr_text.startswith("gAAAA"):
+            return self.ocr_text
+        return unseal(self.ocr_text).get("text", "")
 
 
 class TradingAccount(models.Model):
@@ -262,6 +292,9 @@ class Transaction(models.Model):
         CARD = "card", "Card"
         CRYPTO = "crypto", "Crypto"
         RAMEEPAY = "rameepay", "UPI / bank in INR (RameePay)"
+        XLINK_VND = "xlink_vnd", "QR code in Vietnam (VND)"
+        XLINK_IDR = "xlink_idr", "QRIS in Indonesia (IDR)"
+        XLINK_MYR = "xlink_myr", "Online banking in Malaysia (MYR)"
         INTERNAL = "internal", "Internal / manual"
         OTHER = "other", "Other"
 
@@ -470,7 +503,7 @@ class CompanyPerson(models.Model):
     date_of_birth = models.DateField(null=True, blank=True)
     nationality = models.CharField(max_length=80, blank=True)
     ownership_pct = models.DecimalField("Ownership %", max_digits=5, decimal_places=2, null=True, blank=True)
-    id_document = models.FileField("Identity document", upload_to="kyc/company/%Y/%m/", blank=True)
+    id_document = models.FileField("Identity document", upload_to="kyc/company/%Y/%m/", blank=True, storage=get_private_storage)
     added_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -493,7 +526,7 @@ class ClientFile(models.Model):
     client = models.ForeignKey(Client, null=True, blank=True, on_delete=models.CASCADE, related_name="files")
     title = models.CharField(max_length=160)
     kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.OTHER)
-    file = models.FileField(upload_to="documents/%Y/%m/")
+    file = models.FileField(upload_to="documents/%Y/%m/", storage=get_private_storage)
     original_name = models.CharField(max_length=255, blank=True)
     visible_to_client = models.BooleanField(default=False)
     uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
@@ -521,3 +554,21 @@ class RameePayOrder(models.Model):
 
     def __str__(self) -> str:
         return f"{self.orderid}: {self.inr_amount} INR for {self.usd_amount} USD"
+
+
+class XLinkOrder(models.Model):
+    """The payment link made for one X-Link deposit, with the rate it was made at."""
+
+    transaction = models.OneToOneField(Transaction, on_delete=models.PROTECT, related_name="xlink_order")
+    currency = models.CharField(max_length=3)
+    operation_number = models.CharField(max_length=40, unique=True, help_text="The id sent to X-Link")
+    usd_amount = models.DecimalField(max_digits=14, decimal_places=2)
+    rate = models.DecimalField(max_digits=14, decimal_places=4, help_text="Units of the currency for 1 dollar, as it was when the link was made")
+    local_amount = models.DecimalField(max_digits=18, decimal_places=2)
+    payment_url = models.CharField(max_length=800)
+    system_id = models.CharField(max_length=60, blank=True)
+    status = models.CharField(max_length=12, default="PENDING")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return f"{self.operation_number}: {self.local_amount} {self.currency} for {self.usd_amount} USD"

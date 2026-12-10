@@ -154,10 +154,10 @@ class TelegramTests(TestCase):
         telegram.read_replies("admin")
         self.client.post(reverse("telegram_page"), {"action": "claim", "chat": "44"})
         self.assertFalse(TelegramLink.objects.filter(chat_id="44").exists())     # a client cannot take a staff chat
-        self.client.force_login(self.owner)
-        self.assertContains(self.client.get(reverse("telegram_page")), "This is me")
+        self.client.force_login(self.owner)                     # a stranger's chat that pressed Start can never be taken over
+        self.assertNotContains(self.client.get(reverse("telegram_page")), "This is me")
         self.client.post(reverse("telegram_page"), {"action": "claim", "chat": "44"})
-        self.assertEqual(TelegramLink.objects.get(user=self.owner).chat_id, "44")
+        self.assertFalse(TelegramLink.objects.filter(chat_id="44").exists())
 
     def test_connect_page_notices_start_by_itself(self):
         self.client.force_login(self.amy)

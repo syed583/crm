@@ -9,3 +9,4 @@ cryptography>=42          # encrypts bank and wallet details
 psycopg[binary]>=3.2      # only needed when CRM_DB_ENGINE=postgres
 waitress>=3.0             # the web server that runs the CRM on Windows
 whitenoise>=6.7           # serves the CSS and scripts when debug is off
+qrcode>=8.0               # the QR picture on the two-factor (2FA) setup page

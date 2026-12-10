@@ -1,5 +1,5 @@
 # NOT RUN BY ANYONE YET. Read it, then run it once, as Administrator, on the live Windows server.
-# It makes three always-on Windows services with NSSM (https://nssm.cc): the CRM web server, the background jobs, and Caddy (https).
+# It makes two always-on Windows services with NSSM (https://nssm.cc): the CRM web server and Caddy (https). Jobs and backups: install-tasks.ps1.
 # Adjust the three paths below first. No password or key is written here: the CRM reads them from C:\crm\.env.
 $ErrorActionPreference = "Stop"
 $app    = "C:\crm"                                   # the CRM folder
@@ -15,12 +15,8 @@ $nssm   = "nssm"                                     # nssm.exe must be on the P
 & $nssm set STG-CRM AppStderr "$app\logs\web-error.log"
 & $nssm set STG-CRM AppRotateFiles 1
 
-# 2. The background jobs: partner commissions, bonuses, copy-trading fees, competitions, statements, Telegram alerts.
-& $nssm install STG-CRM-Jobs "$python\python.exe" "manage.py run_jobs --every 300"
-& $nssm set STG-CRM-Jobs AppDirectory $app
-& $nssm set STG-CRM-Jobs Start SERVICE_AUTO_START
-& $nssm set STG-CRM-Jobs AppStdout "$app\logs\jobs.log"
-& $nssm set STG-CRM-Jobs AppStderr "$app\logs\jobs-error.log"
+# 2. The background jobs (run_jobs every 5 minutes) and the daily backup are Windows scheduled tasks: see deploy\install-tasks.ps1.
+#    Do not also make a jobs service here, or the jobs would run twice.
 
 # 3. Caddy (https). Copy deploy\Caddyfile.example to C:\caddy\Caddyfile and put your address in it first.
 & $nssm install STG-Caddy $caddy "run --config C:\caddy\Caddyfile"
@@ -30,4 +26,4 @@ $nssm   = "nssm"                                     # nssm.exe must be on the P
 #   nssm install STG-CRM-Copier "$python\python.exe" "manage.py run_copier --execute"
 
 New-Item -ItemType Directory -Force "$app\logs" | Out-Null
-Write-Host "Services made. Start them with: nssm start STG-CRM ; nssm start STG-CRM-Jobs ; nssm start STG-Caddy"
+Write-Host "Services made. Start them with: nssm start STG-CRM ; nssm start STG-Caddy"

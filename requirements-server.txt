@@ -1,0 +1,17 @@
+# Exact versions tested on the development PC (341 tests passed). The live server installs these:
+#   .venv\Scripts\pip install -r requirements-server.txt
+mt5manager==5.0.6180
+numpy==2.4.4
+python-dotenv==1.2.4
+Django==6.1.4
+asgiref==3.13.0
+sqlparse==0.6.1
+tzdata==2026.2
+cryptography==50.0.2
+cffi==2.0.0
+pycparser==3.0
+psycopg[binary]==3.3.10
+waitress==3.0.2
+whitenoise==6.12.0
+qrcode==8.2
+colorama==0.4.6

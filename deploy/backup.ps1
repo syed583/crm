@@ -4,7 +4,7 @@
 # nothing secret is written in this file, in the log, or in the backup folder name.
 $ErrorActionPreference = "Stop"
 $app    = "C:\crm"
-$target = "D:\crm-backups"          # CHANGE: a drive or share that is NOT the same disk as the server's system drive; also copy it off the server
+$target = "D:\crm-backups"          # OUTSIDE C:\crm. Best on another disk; if the server has only C:, use C:\crm-backups and copy it off the server
 $keep   = 30                        # days to keep
 
 $stamp = Get-Date -Format "yyyy-MM-dd_HHmm"

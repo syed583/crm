@@ -1,0 +1,32 @@
+# HTTPS for the CRM at stox50.ai. Copy this file to C:\caddy\Caddyfile on the server.
+# Caddy gets and renews the certificate by itself (Let's Encrypt) once the DNS records point here and ports 80 and 443 are open.
+# Plain http:// is sent to https:// automatically. The CRM itself listens only on 127.0.0.1:8000, never on the internet.
+{
+	# Caddy's own admin port stays on this computer only
+	admin localhost:2019
+}
+
+stox50.ai {
+	encode gzip
+	header {
+		# browsers use https only for a year (HSTS)
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+		-Server
+	}
+	# the private upload folder is never served directly; files go only through the CRM's permission checks
+	respond /media/* 404
+	reverse_proxy 127.0.0.1:8000
+	log {
+		output file C:/caddy/logs/access.log {
+			roll_size 20MiB
+			roll_keep 10
+		}
+	}
+}
+
+# www goes to the main address
+www.stox50.ai {
+	redir https://stox50.ai{uri} permanent
+}

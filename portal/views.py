@@ -65,6 +65,7 @@ def dashboard(request):
         "by_product": by_product,
         "last_import": ImportRun.objects.first(),
         "recent_imports": ImportRun.objects.all()[:5],
+        "new_groups": __import__("mt5.sync", fromlist=["new_groups_waiting"]).new_groups_waiting(),
     })
 
 

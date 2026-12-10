@@ -68,10 +68,11 @@
       <td>{% if r.ok %}<span class="ok">match</span>{% else %}<span class="bad">mismatch{% if r.mismatch %}: {{ r.mismatch|join:", " }}{% endif %}</span>{% endif %}</td></tr>{% endfor %}</table>{% endif %}
     {% if accounts %}
     <div class="table-wrap"><table class="grid">
-      <thead><tr><th>Login</th><th>Type</th><th>Group</th><th>Product</th><th>Leverage</th><th class="r">Balance</th><th class="r">Equity</th><th>Synced</th><th>Backend</th><th>Opened</th><th></th></tr></thead>
+      <thead><tr><th>Login</th><th>Type</th><th>Group</th><th>Product</th><th>Leverage</th><th class="r">Balance</th><th class="r">Equity</th><th class="r">Floating P/L</th><th>Synced</th><th>Backend</th><th>Opened</th><th></th></tr></thead>
       {% for a in accounts %}<tr>
         <td><a href="{% url 'staff_account_detail' a.pk %}"><strong>{{ a.login }}</strong></a></td><td><span class="tag {% if a.kind == 'live' %}ok-tag{% endif %}">{{ a.get_kind_display }}</span></td><td class="small">{{ a.group.name }}</td><td>{{ a.product|default:"-" }}</td><td>1:{{ a.leverage }}</td>
         <td class="r">{{ a.last_balance|floatformat:2|default:"-" }}</td><td class="r">{{ a.last_equity|floatformat:2|default:"-" }}</td>
+        <td class="r {% if a.last_profit < 0 %}bad{% elif a.last_profit > 0 %}ok{% endif %}">{{ a.last_profit|floatformat:2|default:"-" }}</td>
         <td class="muted small">{{ a.last_synced_at|date:"j M H:i"|default:"never" }}</td><td>{{ a.backend }}</td>
         <td class="muted small">{{ a.created_at|date:"j M Y" }} {% if a.created_by %}by {{ a.created_by }}{% else %}by client{% endif %}</td>
         <td class="nowrap">

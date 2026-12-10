@@ -435,8 +435,8 @@ def accounts_live_json(request):
                     continue
                 pos = svc.positions(a.login)
                 floating = round(sum(p.profit for p in pos), 2)
-                a.last_balance, a.last_equity, a.last_credit, a.last_synced_at = st.balance, st.equity, st.credit, timezone.now()
-                a.save(update_fields=["last_balance", "last_equity", "last_credit", "last_synced_at"])
+                a.last_balance, a.last_equity, a.last_credit, a.last_profit, a.last_synced_at = st.balance, st.equity, st.credit, floating, timezone.now()
+                a.save(update_fields=["last_balance", "last_equity", "last_credit", "last_profit", "last_synced_at"])
                 out["accounts"].append({
                     "id": a.pk, "login": a.login, "kind": a.get_kind_display(), "demo": a.kind == "demo", "balance": round(st.balance, 2), "credit": round(st.credit, 2),
                     "equity": round(st.equity, 2), "margin": round(st.margin, 2), "margin_free": round(st.margin_free, 2),
@@ -486,8 +486,8 @@ def my_summary(request):
                 for p in pos:
                     s = per_symbol[p.symbol]
                     s["positions"] += 1; s["buy" if p.side == "buy" else "sell"] += p.volume_lots; s["profit"] += p.profit; s["swap"] += p.swap
-                a.last_balance, a.last_equity, a.last_credit, a.last_synced_at = st.balance, st.equity, st.credit, timezone.now()
-                a.save(update_fields=["last_balance", "last_equity", "last_credit", "last_synced_at"])
+                a.last_balance, a.last_equity, a.last_credit, a.last_profit, a.last_synced_at = st.balance, st.equity, st.credit, r["floating"], timezone.now()
+                a.save(update_fields=["last_balance", "last_equity", "last_credit", "last_profit", "last_synced_at"])
     except ManagerServiceError as exc:
         error = str(exc)
     symbols = sorted(({"symbol": k, **v, "net": round(v["buy"] - v["sell"], 2)} for k, v in per_symbol.items()), key=lambda s: -abs(s["profit"]))

@@ -36,8 +36,8 @@ def load_verified_json(path: Path) -> dict[str, Any]:
     return data
 
 
-def fetch_live() -> dict[str, Any]:
-    """Run the read-only probe against the live server using env credentials."""
+def fetch_live(write_docs: bool = True) -> dict[str, Any]:
+    """Run the read-only probe against the live server using env credentials. write_docs=False leaves the docs folder alone."""
     from mt5_probe.config import load_config
     from mt5_probe.probe import ProbeError, run_probe
     from mt5_probe.report import write_outputs
@@ -56,8 +56,9 @@ def fetch_live() -> dict[str, Any]:
     except ProbeError as exc:
         raise ImportError_(str(exc)) from exc
     # keep the docs in step with what the CRM imported
-    out_dir = Path(settings.MT5_GROUPS_JSON).parent
-    write_outputs(out_dir, sdk, result, None, [], timezone.now().strftime("%Y-%m-%dT%H:%M:%SZ"))
+    if write_docs:
+        out_dir = Path(settings.MT5_GROUPS_JSON).parent
+        write_outputs(out_dir, sdk, result, None, [], timezone.now().strftime("%Y-%m-%dT%H:%M:%SZ"))
     return {
         "verified": True,
         "groups": [asdict(g) for g in result.groups],

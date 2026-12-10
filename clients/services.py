@@ -114,9 +114,9 @@ def refresh_account(account: TradingAccount) -> TradingAccount:
             raise ManagerServiceError(
                 f"Account {account.login} was created on the {account.backend} backend but the CRM is using {svc.backend}.")
         state = svc.account_state(account.login)
-    account.last_balance, account.last_equity, account.last_credit = state.balance, state.equity, state.credit
+    account.last_balance, account.last_equity, account.last_credit, account.last_profit = state.balance, state.equity, state.credit, state.profit
     account.last_synced_at = timezone.now()
-    account.save(update_fields=["last_balance", "last_equity", "last_credit", "last_synced_at"])
+    account.save(update_fields=["last_balance", "last_equity", "last_credit", "last_profit", "last_synced_at"])
     return account
 
 

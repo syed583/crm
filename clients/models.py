@@ -191,6 +191,7 @@ class TradingAccount(models.Model):
     last_balance = models.FloatField(null=True, blank=True)
     last_equity = models.FloatField(null=True, blank=True)
     last_credit = models.FloatField(null=True, blank=True)
+    last_profit = models.FloatField(null=True, blank=True, help_text="Floating profit or loss of open trades at the last refresh")
     last_synced_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:

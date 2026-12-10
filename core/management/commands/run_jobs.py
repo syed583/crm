@@ -1,6 +1,7 @@
 """python manage.py run_jobs [--every SECONDS]
 
-Does the automatic work: record partner earnings and pay them, release or expire bonus credit, collect copy-trading
+Does the automatic work: read the MT5 group list once a day and every account's balance and P/L every 15 minutes
+(read only), record partner earnings and pay them, release or expire bonus credit, collect copy-trading
 fees when due, and update
 competitions (paying prizes when they finish). With --every it repeats until stopped.
 The development server does this by itself (core/scheduler.py).
@@ -29,7 +30,7 @@ class Command(BaseCommand):
         stamp = timezone.localtime().strftime("%d %b %H:%M:%S")
         Setting.set("jobs_started_at", str(int(time.time())))
         report = []
-        for name, job in (("partners", self.partners), ("bonuses", self.bonuses), ("copy fees", self.copy_fees), ("competitions", self.competitions), ("email statements", self.email_statements), ("team report", self.team_report), ("Telegram", self.telegram_alerts)):
+        for name, job in (("MT5 groups", self.mt5_groups), ("MT5 balances", self.mt5_balances), ("partners", self.partners), ("bonuses", self.bonuses), ("copy fees", self.copy_fees), ("competitions", self.competitions), ("email statements", self.email_statements), ("team report", self.team_report), ("Telegram", self.telegram_alerts)):
             try:
                 report.append(f"{stamp} {name}: {job()}")
                 self.stdout.write(report[-1])
@@ -37,6 +38,14 @@ class Command(BaseCommand):
                 report.append(f"{stamp} {name} failed: {type(exc).__name__}: {exc}")
                 self.stderr.write(report[-1])
         Setting.set("jobs_report", "\n".join(report)[:2000])
+
+    def mt5_groups(self):
+        from mt5.sync import sync_groups
+        return sync_groups()          # once a day: new MT5 groups are added closed; existing settings are kept
+
+    def mt5_balances(self):
+        from mt5.sync import sync_accounts
+        return sync_accounts()        # every 15 minutes: balance, equity, credit and floating P/L, read only
 
     def partners(self):
         r = run_commissions(days=2, payout=True)

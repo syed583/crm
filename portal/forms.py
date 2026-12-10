@@ -42,6 +42,7 @@ ProductFormSet = modelformset_factory(ProductTier, form=ProductTierForm, extra=1
 
 class GroupFilterForm(forms.Form):
     q = forms.CharField(required=False, label="Search", widget=forms.TextInput(attrs={"placeholder": "part of the group name"}))
+    user = forms.CharField(required=False, label="User", widget=forms.TextInput(attrs={"placeholder": "user: name, login or email"}))
     kind = forms.ChoiceField(required=False, choices=[("", "All kinds")] + list(GroupMapping.Kind.choices))
     status = forms.ChoiceField(
         required=False,

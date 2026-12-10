@@ -2,10 +2,7 @@
 {% block title %}Dashboard - {{ brand.company_name }}{% endblock %}
 {% block content %}
 <h1>Dashboard</h1>
-<p class="muted">What the MT5 server reported at the last check{% if last_import %}, {{ last_import.ran_at|date:"j M Y H:i" }} UTC{% endif %}. The CRM checks the group list by itself once a day and every account's balance and P/L every 15 minutes.</p>
-{% if new_groups %}<div class="msg info" style="margin:10px 0"><strong>{{ new_groups|length }} new MT5 group{{ new_groups|length|pluralize }} found, waiting to be set up.</strong>
-  They are closed for new accounts until you choose live or demo, the product and leverage. <a href="{% url 'group_mapping' %}?status=unmapped">Set them up</a>
-  <div class="small muted" style="margin-top:4px">{% for g in new_groups %}<code style="margin-right:8px">{{ g }}</code>{% endfor %}</div></div>{% endif %}
+<p class="muted">What the MT5 server reported at the last check{% if last_import %}, {{ last_import.ran_at|date:"j M Y H:i" }} UTC{% endif %}. The CRM checks the group list by itself once a day, sets up new groups from their name, accounts and symbols, and refreshes every account's balance and P/L every 15 minutes.</p>
 
 <div class="kpi-row">
   <div class="kpi"><div class="kico"><i class="ic ic-layers"></i></div><div><div class="num">{{ stats.groups }}</div><div class="lbl">MT5 groups</div></div></div>

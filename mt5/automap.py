@@ -7,7 +7,11 @@ How it decides, in plain words:
   the Owner has already set up (a group named ...-STD-... set to "Standard" teaches STD = Standard), and also matches common
   short forms of the product names (STD = Standard, PRM = Prime/Premium ...). If the name does not point clearly to ONE
   product, the group is left for the Owner instead of guessing;
-- leverage: the leverage most used by already set-up groups of the same product, else the product's highest leverage.
+- when the name does not say it, the group's MEMBERS decide (read from MT5, read only):
+  1. its accounts: the product those accounts already have in the CRM (most of them wins);
+  2. its symbols: the product of the set-up groups whose symbol list is most alike (shared symbols / all symbols);
+- leverage: the leverage most of the group's MT5 accounts use, else the leverage most used by set-up groups of that product,
+  else the product's highest leverage.
 
 A group set up this way stays CLOSED for new accounts: only the Owner opens it. Groups already set up are never changed.
 """
@@ -131,6 +135,112 @@ def auto_map_new(names) -> list[Choice]:
         c = choose(name, votes, lev)
         apply(c)
         out.append(c)
+    return out
+
+
+def _leverage_option(value):
+    return LeverageOption.objects.filter(value=value, active=True).first() if value else None
+
+
+class Members:
+    """What MT5 says about the groups: their accounts and their symbols. One connection, read only."""
+
+    def __init__(self, svc):
+        from collections import defaultdict as dd
+        self.svc = svc
+        self.accounts = dd(list)
+        for u in svc.users_in_group("*"):
+            self.accounts[u.group].append(u)
+        self._symbols: dict[str, set] = {}
+
+    def symbols(self, group_name: str) -> set:
+        if group_name not in self._symbols:
+            from datetime import timedelta
+            from django.utils import timezone
+            g = MT5Group.objects.filter(name=group_name).first()
+            if g and g.symbols and g.symbols_at and timezone.now() - g.symbols_at < timedelta(hours=6):
+                names = g.symbols
+            else:
+                try:
+                    names = list(self.svc.symbol_names(group_name))
+                except Exception:
+                    names = []
+                if g is not None and names:
+                    MT5Group.objects.filter(pk=g.pk).update(symbols=names, symbols_at=timezone.now())
+            self._symbols[group_name] = set(names)
+        return self._symbols[group_name]
+
+    def product_profiles(self) -> dict[int, set]:
+        """For each product: every symbol its set-up groups trade."""
+        if not hasattr(self, "_profiles"):
+            self._profiles = defaultdict(set)
+            for m in GroupMapping.objects.filter(product__isnull=False, group__present_in_last_import=True).exclude(kind=GroupMapping.Kind.UNASSIGNED).select_related("group"):
+                self._profiles[m.product_id] |= self.symbols(m.group.name)
+        return self._profiles
+
+
+def choose_with_members(group_name: str, members: "Members", votes=None, lev=None) -> Choice:
+    """The name first; if it is not clear, the group's accounts, then its symbols."""
+    from clients.models import TradingAccount
+    if votes is None or lev is None:
+        votes, lev = _learned()
+    c = choose(group_name, votes, lev)
+    if c.kind not in (GroupMapping.Kind.LIVE, GroupMapping.Kind.DEMO):
+        return c
+    accounts = members.accounts.get(group_name, [])
+    common_lev = Counter(u.leverage for u in accounts if u.leverage).most_common(1)
+    if c.product is None:
+        products = {p.pk: p for p in ProductTier.objects.filter(active=True)}
+        held = Counter(TradingAccount.objects.filter(login__in=[u.login for u in accounts], product__isnull=False)
+                       .values_list("product_id", flat=True))
+        if held:
+            pid, n = held.most_common(1)[0]
+            c.product, c.why = products.get(pid), f"{n} of its {len(accounts)} MT5 account(s) are on this product in the CRM"
+        else:
+            mine = members.symbols(group_name)
+            best, best_score = None, 0.0
+            for pid, theirs in members.product_profiles().items():
+                if mine and theirs:
+                    score = len(mine & theirs) / len(mine | theirs)
+                    if score > best_score:
+                        best, best_score = pid, score
+            if best and best in products:
+                c.product = products[best]
+                c.why = f"its {len(mine)} symbols are {best_score:.0%} alike the symbols of this product's groups"
+            else:
+                c.why = "MT5 gave no accounts or symbols to compare yet: tried again at the next daily check"
+                return c
+    if common_lev and _leverage_option(common_lev[0][0]):
+        c.leverage = _leverage_option(common_lev[0][0])
+        c.why += f"; leverage 1:{common_lev[0][0]} used by most of its accounts"
+    elif c.leverage is None and c.product is not None:
+        if lev.get(c.product.pk):
+            c.leverage = LeverageOption.objects.filter(pk=lev[c.product.pk].most_common(1)[0][0]).first()
+        elif c.product.max_leverage:
+            c.leverage = _leverage_option(c.product.max_leverage)
+    return c
+
+
+def auto_map_all(svc=None, names=None) -> list[Choice]:
+    """Set up every group that is not set up yet (or only `names`), reading MT5. Used by the daily check and the command."""
+    from .manager_service import get_manager_service
+    targets = names if names is not None else unmapped_present()
+    if not targets:
+        return []
+    votes, lev = _learned()
+    out = []
+
+    def run(s):
+        members = Members(s)
+        for name in targets:
+            c = choose_with_members(name, members, votes, lev)
+            apply(c)
+            out.append(c)
+    if svc is not None:
+        run(svc)
+    else:
+        with get_manager_service() as s:
+            run(s)
     return out
 
 

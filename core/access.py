@@ -29,7 +29,7 @@ AREAS = (
     ("ib", "IB partners", MONEY_ROLES, ("staff_ibs", "staff_ib_detail", "staff_ib_proof", "staff_ib_tree", "staff_ib_payouts", "ib_guide")),
     ("trading", "Copy trading and PAMM", MONEY_ROLES, ("staff_strategies", "staff_pamm", "staff_pamm_fund")),
     ("offers", "Bonuses and competitions", ROLES, ("offer_awards", "staff_contests", "staff_leaderboard")),
-    ("mt5", "MT5 check and group mapping", ROLES, ("staff_mt5_check", "staff_mt5_reconcile", "staff_mt5_attach", "group_mapping", "run_import")),
+    ("mt5", "MT5 check and group mapping", ROLES, ("staff_mt5_check", "staff_mt5_reconcile", "staff_mt5_attach", "group_mapping", "group_detail", "run_import")),
     ("security", "Login history and countries", (ROLE_OWNER, ROLE_COMPLIANCE), ("login_history", "country_access")),
 )
 AREA_OF_PAGE = {page: key for key, _, _, pages in AREAS for page in pages}

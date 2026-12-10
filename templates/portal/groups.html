@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load dict_extras %}
 {% block title %}Group mapping - {{ brand.company_name }}{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -14,10 +14,18 @@
 </div>
 
 <form method="get" class="filters">
-  {{ filter_form.q }} {{ filter_form.kind }} {{ filter_form.status }}
-  <button>Filter</button> <a href="{% url 'group_mapping' %}" class="muted">clear</a>
+  {{ filter_form.q }} {{ filter_form.user }} {{ filter_form.kind }} {{ filter_form.status }}
+  <button>Search</button> <a href="{% url 'group_mapping' %}" class="muted">clear</a>
   <span class="muted count">{{ total }} group{{ total|pluralize }}</span>
 </form>
+{% if user_search %}<div class="card" style="margin-bottom:12px"><h3 style="margin-top:0">Users matching "{{ user_search }}" on MT5</h3>
+  {% if user_error %}<p class="muted">Could not read MT5 now: {{ user_error }}</p>
+  {% elif user_matches %}<table class="plain small"><tr><th>Login</th><th>Name</th><th>Email</th><th>Group</th><th class="r">Balance</th></tr>
+  {% for r in user_matches %}<tr><td>{{ r.login }}</td><td>{{ r.name }}</td><td>{{ r.email }}</td>
+    <td>{% with pk=group_pk|get_item:r.group %}{% if pk %}<a href="{% url 'group_detail' pk %}">{{ r.group }}</a>{% else %}{{ r.group }}{% endif %}{% endwith %}</td>
+    <td class="r">{{ r.balance|floatformat:2 }}</td></tr>{% endfor %}</table>
+  {% if user_matches|length == 50 %}<p class="muted small">Showing the first 50. Type more to narrow it down.</p>{% endif %}
+  {% else %}<p class="muted">No MT5 user matches.</p>{% endif %}</div>{% endif %}
 
 {% if rows %}
 <details class="card" style="margin-bottom:12px" {% if request.GET.q or request.GET.kind %}open{% endif %}>
@@ -43,7 +51,7 @@
     {% for form, group in rows %}
       <tr class="{% if not form.instance.is_mapped %}unmapped{% endif %}{% if form.errors %} has-error{% endif %}">
         <td class="name">{{ form.id }}
-          <span class="path">{% for part in group.path_parts %}{% if not forloop.last %}{{ part }} &rsaquo; {% endif %}{% endfor %}</span><strong>{{ group.short_name }}</strong>
+          <span class="path">{% for part in group.path_parts %}{% if not forloop.last %}{{ part }} &rsaquo; {% endif %}{% endfor %}</span><strong><a href="{% url 'group_detail' form.instance.pk %}" title="Symbols and accounts of this group">{{ group.short_name }}</a></strong>
           {% if not group.present_in_last_import %}<span class="tag bad">gone</span>{% endif %}{% if group.connection_enabled is False %}<span class="tag bad" title="Group permission Enable connection is off on the MT5 server: accounts here cannot log in">no login</span>{% endif %}
         </td>
         <td class="r">{{ group.account_count }}</td>

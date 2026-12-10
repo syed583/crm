@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ group.short_name }} - group{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ group.short_name }}</h1>
+<p class="muted">{{ group.name }} &middot; read from MT5 just now (read only)</p></div>
+<div><a class="btn" href="{% url 'group_mapping' %}">All groups</a></div></div>
+
+<div class="kpi-row">
+  <div class="kpi"><div><div class="num">{{ m.get_kind_display }}</div><div class="lbl">Live or demo</div></div></div>
+  <div class="kpi"><div><div class="num">{{ m.product|default:"-" }}</div><div class="lbl">Product</div></div></div>
+  <div class="kpi"><div><div class="num">{% if m.default_leverage %}1:{{ m.default_leverage.value }}{% else %}-{% endif %}</div><div class="lbl">Leverage</div></div></div>
+  <div class="kpi {% if m.open_for_new_accounts %}ok{% endif %}"><div><div class="num">{% if m.open_for_new_accounts %}Open{% else %}Closed{% endif %}</div><div class="lbl">For new accounts</div></div></div>
+  <div class="kpi"><div><div class="num">{{ m.get_book_display|default:"-" }}</div><div class="lbl">Book</div></div></div>
+</div>
+{% if m.notes %}<p class="muted small">{{ m.notes }}</p>{% endif %}
+{% if error %}<div class="msg error">Could not read MT5 now: {{ error }}</div>{% endif %}
+
+<div class="card" style="margin-top:12px">
+  <div class="page-head"><h2 style="margin:0">Accounts in this group <span class="muted small">({{ total_accounts }})</span></h2>
+  <form method="get" class="inline-form"><input type="text" name="q" value="{{ q }}" placeholder="name, login or email"> <button>Search</button>{% if q %} <a class="muted small" href="?">clear</a>{% endif %}</form></div>
+  {% if accounts %}<div class="table-wrap"><table class="grid">
+    <thead><tr><th>Login</th><th>Name</th><th>Email</th><th>Country</th><th>Leverage</th><th class="r">Balance</th><th class="r">Credit</th><th class="r">Equity</th><th class="r">Floating P/L</th><th>In the CRM</th></tr></thead>
+    {% for a in accounts %}<tr><td>{{ a.login }}</td><td>{{ a.name }}</td><td class="small">{{ a.email }}</td><td>{{ a.country }}</td><td>{% if a.leverage %}1:{{ a.leverage }}{% endif %}</td>
+      <td class="r">{{ a.balance|floatformat:2 }}</td><td class="r">{{ a.credit|floatformat:2 }}</td><td class="r">{{ a.equity|floatformat:2 }}</td>
+      <td class="r {% if a.profit < 0 %}bad{% elif a.profit > 0 %}ok{% endif %}">{{ a.profit|floatformat:2|default:"-" }}</td>
+      <td>{% if a.crm %}<a href="{% url 'staff_client_detail' a.crm.client_id %}">{{ a.crm.client }}</a>{% else %}<span class="muted">not linked</span>{% endif %}</td></tr>{% endfor %}
+  </table></div>
+  {% else %}<p class="muted">{% if q %}No account matches "{{ q }}".{% else %}No accounts in this group.{% endif %}</p>{% endif %}
+</div>
+
+<div class="card" style="margin-top:12px">
+  <h2 style="margin-top:0">Symbols this group trades <span class="muted small">({{ symbols.count }})</span></h2>
+  {% for label, names in symbols.families %}<p class="small" style="margin:8px 0 2px"><strong>{{ label }}</strong> <span class="muted">({{ names|length }})</span></p>
+  <p class="small" style="margin:0;line-height:1.7">{% for n in names %}<code style="margin-right:6px">{{ n }}</code>{% endfor %}</p>{% empty %}<p class="muted">No symbols read.</p>{% endfor %}
+</div>
+{% endblock %}

@@ -57,15 +57,15 @@ def sync_groups(force: bool = False, fetch=None) -> str:
     before = set(MT5Group.objects.values_list("name", flat=True))
     run = import_groups(data, "live")
     found = sorted({g["name"] for g in data.get("groups", [])} - before)
-    note = ""
-    if found:
-        from .automap import auto_map_new
-        chosen = auto_map_new(found)              # live/demo, product and leverage from the name; they stay closed
-        left = [c.group for c in chosen if not c.product and c.kind in ("live", "demo")]
-        waiting = new_groups_waiting()
-        Setting.set(NEW_GROUPS_KEY, json.dumps(sorted(set(waiting) | set(found))))
-        note = (f" New, closed until the Owner opens them: {', '.join(found)}."
-                + (f" Product not clear from the name: {', '.join(left)}." if left else ""))
+    note = f" New: {', '.join(found)}." if found else ""
+    try:
+        from .automap import auto_map_all
+        chosen = auto_map_all()                   # every group not set up yet: name, then its accounts, then its symbols
+        done = [c for c in chosen if c.product]
+        if done:
+            note += f" Set up automatically (closed for new accounts): {len(done)} group(s)."
+    except Exception as exc:                      # MT5 not reachable: tried again at the next daily check
+        note += f" Automatic set-up waits for MT5 ({type(exc).__name__})."
     Setting.set(GROUPS_KEY, str(int(time.time())))
     return run.message + note
 

@@ -3,7 +3,7 @@
 from io import StringIO
 
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from mt5 import automap
 from mt5.importer import import_groups
@@ -55,19 +55,67 @@ class AutoMapTests(TestCase):
 
     def test_the_command_previews_first_and_saves_only_with_apply(self):
         out = StringIO()
-        call_command("auto_map_groups", self.names[2], self.names[3], stdout=out)
-        self.assertIn("PREVIEW: nothing saved. 1 group(s) need the Owner", out.getvalue())
-        self.assertFalse(GroupMapping.objects.get(group__name=self.names[2]).is_mapped)
-        call_command("auto_map_groups", self.names[2], self.names[3], "--apply", stdout=StringIO())
+        with override_settings(CRM_MT5_FAKE="1"):
+            call_command("auto_map_groups", self.names[2], stdout=out)
+            self.assertIn("PREVIEW: nothing saved", out.getvalue())
+            self.assertFalse(GroupMapping.objects.get(group__name=self.names[2]).is_mapped)
+            call_command("auto_map_groups", self.names[2], "--apply", stdout=StringIO())
         self.assertTrue(GroupMapping.objects.get(group__name=self.names[2]).is_mapped)
-        self.assertFalse(GroupMapping.objects.get(group__name=self.names[3]).is_mapped)
 
     def test_the_daily_check_sets_up_new_groups_by_itself(self):
         from mt5 import sync
         new = g("real", "MX", "MX-B", "MX-STD-USD-B")
         groups = [{"name": n, "currency": "USD"} for n in self.names + [new]]
-        msg = sync.sync_groups(force=True, fetch=lambda: {"groups": groups, "total_accounts": 0})
-        self.assertIn("closed until the Owner opens them", msg)
+        with override_settings(CRM_MT5_FAKE="1"):
+            msg = sync.sync_groups(force=True, fetch=lambda: {"groups": groups, "total_accounts": 0})
+        self.assertIn("Set up automatically (closed for new accounts)", msg)
         m = GroupMapping.objects.get(group__name=new)
         self.assertEqual((m.product, m.kind, m.open_for_new_accounts), (self.std, "live", False))
-        self.assertEqual(sync.new_groups_waiting(), [])                    # set up, so no notice
+
+
+@override_settings(CRM_MT5_FAKE="1")
+class MemberMapTests(TestCase):
+    """When the name says nothing, the group's accounts and symbols decide."""
+
+    def setUp(self):
+        from mt5.manager_service import _FAKE_ACCOUNTS, _FAKE_SYMBOLS
+        self.accounts, self.symbols = _FAKE_ACCOUNTS, _FAKE_SYMBOLS
+        self.gold = ProductTier.objects.create(name="Gold", sort_order=1)
+        self.crypto = ProductTier.objects.create(name="Silver", sort_order=2)
+        self.l200 = LeverageOption.objects.create(value=200)
+        self.l100 = LeverageOption.objects.create(value=100)
+        self.forex_group, self.coin_group = g("real", "BB", "BB-A", "BB-50-USD-A"), g("real", "SC", "SC-A", "SC-10-USD-A")
+        self.unclear_fx, self.unclear_coin = g("real", "MX", "MX-A", "MX-NOONPATEL-USD-A"), g("real", "MX", "MX-A", "MX-CRYPTO-DNL-USD-A")
+        import_groups({"groups": [{"name": n, "currency": "USD"} for n in (self.forex_group, self.coin_group, self.unclear_fx, self.unclear_coin)]}, "json")
+        for name, product in ((self.forex_group, self.gold), (self.coin_group, self.crypto)):
+            m = GroupMapping.objects.get(group__name=name)
+            m.kind, m.product = "live", product
+            m.save()
+        fx = {s: (100000.0, "USD") for s in ("EURUSD", "GBPUSD", "USDJPY", "XAUUSD")}
+        coins = {s: (1.0, "USD") for s in ("BTCUSD", "ETHUSD", "SOLUSD")}
+        self.symbols.update({self.forex_group: fx, self.unclear_fx: dict(fx), self.coin_group: coins, self.unclear_coin: {**coins, "XRPUSD": (1.0, "USD")}})
+        for login, group, lev in ((881001, self.unclear_fx, 200), (881002, self.unclear_fx, 200), (881003, self.unclear_fx, 100)):
+            self.accounts[login] = {"name": "T", "email": "", "group": group, "leverage": lev, "balance": 0.0, "credit": 0.0, "deals": []}
+        self.addCleanup(lambda: [self.symbols.pop(n, None) for n in (self.forex_group, self.unclear_fx, self.coin_group, self.unclear_coin)])
+        self.addCleanup(lambda: [self.accounts.pop(n, None) for n in (881001, 881002, 881003)])
+
+    def test_symbols_decide_the_product_and_accounts_decide_the_leverage(self):
+        chosen = {c.group: c for c in automap.auto_map_all()}
+        fx, coin = chosen[self.unclear_fx], chosen[self.unclear_coin]
+        self.assertEqual((fx.product, fx.leverage), (self.gold, self.l200))          # 2 of its 3 accounts use 1:200
+        self.assertIn("alike", fx.why)
+        self.assertEqual(coin.product, self.crypto)                                  # its coins match the coin group
+        for name in (self.unclear_fx, self.unclear_coin):
+            m = GroupMapping.objects.get(group__name=name)
+            self.assertTrue(m.is_mapped)
+            self.assertFalse(m.open_for_new_accounts)                                # never opened by itself
+
+    def test_the_product_its_accounts_already_have_wins(self):
+        from django.contrib.auth import get_user_model
+        from clients.models import Client, TradingAccount
+        c = Client.objects.create(user=get_user_model().objects.create_user("x", password="p" * 12), country="AE")
+        grp = MT5Group.objects.get(name=self.unclear_fx)
+        TradingAccount.objects.create(client=c, login=881001, kind="live", group=grp, leverage=200, backend="fake", product=self.crypto)
+        choice = {c.group: c for c in automap.auto_map_all()}[self.unclear_fx]
+        self.assertEqual(choice.product, self.crypto)
+        self.assertIn("on this product in the CRM", choice.why)

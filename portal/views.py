@@ -7,7 +7,7 @@ from core.parsing import safe_int
 from clients.decorators import staff_required
 from core.decorators import money_role_required, role_required
 from django.db.models import Count, Q, Sum
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from mt5.importer import ImportError_, fetch_live, import_groups, load_verified_json, record_failure
@@ -65,7 +65,6 @@ def dashboard(request):
         "by_product": by_product,
         "last_import": ImportRun.objects.first(),
         "recent_imports": ImportRun.objects.all()[:5],
-        "new_groups": __import__("mt5.sync", fromlist=["new_groups_waiting"]).new_groups_waiting(),
     })
 
 
@@ -97,6 +96,18 @@ def _filtered_mappings(form):
 def group_mapping(request):
     filter_form = GroupFilterForm(request.GET or None)
     qs = _filtered_mappings(filter_form)
+    user_matches, user_error = [], ""
+    who = (request.GET.get("user") or "").strip().lower()
+    if who:
+        # find the user on MT5 (read only, cached for a minute) and show only the groups they are in
+        from clients.views_staff import _mt5_users_rows
+        from mt5.manager_service import ManagerServiceError
+        try:
+            rows_all = _mt5_users_rows()["rows"]
+        except ManagerServiceError as exc:
+            rows_all, user_error = [], str(exc)
+        user_matches = [r for r in rows_all if who in str(r["login"]) or who in (r["name"] or "").lower() or who in (r["email"] or "").lower()][:50]
+        qs = qs.filter(group__name__in={r["group"] for r in user_matches})
     total = qs.count()
     page = safe_int(request.GET.get("page"), 1, 1)
     pages = max((total + PAGE_SIZE - 1) // PAGE_SIZE, 1)
@@ -148,6 +159,8 @@ def group_mapping(request):
     query = request.GET.copy()
     query.pop("page", None)
     return render(request, "portal/groups.html", {
+        "user_matches": user_matches, "user_search": who, "user_error": user_error,
+        "group_pk": {m.group.name: m.pk for m in GroupMapping.objects.filter(group__name__in={r["group"] for r in user_matches}).select_related("group")},
         "filter_form": filter_form,
         "formset": formset,
         "rows": rows,
@@ -203,3 +216,32 @@ def run_import(request):
         record_failure(source, str(exc), user=request.user)
         messages.error(request, f"Import failed: {exc}")
     return redirect(safe_next(request, "group_mapping"))
+
+
+@money_role_required
+def group_detail(request, pk):
+    """One group: how it is set up in the CRM, the symbols it trades and the accounts in it, read from MT5 (read only)."""
+    from clients.models import TradingAccount
+    from ib.views import _families
+    from mt5.manager_service import ManagerServiceError, get_manager_service
+    m = get_object_or_404(GroupMapping.objects.select_related("group", "product", "default_leverage"), pk=pk)
+    q = (request.GET.get("q") or "").strip().lower()
+    accounts, symbols, error = [], {"families": [], "count": 0}, ""
+    try:
+        with get_manager_service() as svc:
+            users = svc.users_in_group(m.group.name)
+            states = svc.account_states([u.login for u in users])
+            symbols = _families(svc.symbol_names(m.group.name))
+    except ManagerServiceError as exc:
+        error, users, states = str(exc), [], {}
+    linked = {a.login: a for a in TradingAccount.objects.filter(login__in=[u.login for u in users]).select_related("client__user")}
+    for u in users:
+        st = states.get(u.login)
+        row = {"login": u.login, "name": u.name, "email": u.email, "leverage": u.leverage, "country": u.country,
+               "balance": st.balance if st else u.balance, "equity": st.equity if st else u.equity,
+               "credit": st.credit if st else u.credit, "profit": st.profit if st else None, "crm": linked.get(u.login)}
+        if not q or q in str(u.login) or q in (u.name or "").lower() or q in (u.email or "").lower():
+            accounts.append(row)
+    accounts.sort(key=lambda r: -(r["balance"] or 0))
+    return render(request, "portal/group_detail.html", {"m": m, "group": m.group, "accounts": accounts, "total_accounts": len(users),
+                                                        "symbols": symbols, "error": error, "q": request.GET.get("q", "")})

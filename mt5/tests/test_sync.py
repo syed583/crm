@@ -39,14 +39,11 @@ class GroupSyncTests(TestCase):
         self.assertIn(NEW, msg)
         new = GroupMapping.objects.get(group__name=NEW)
         self.assertFalse(new.open_for_new_accounts)                       # nobody can open an account there yet
+        self.assertEqual(new.product.name, "Standard")                    # set up from its symbols, like the Standard group
         self.first.refresh_from_db()
         self.assertTrue(self.first.open_for_new_accounts)                 # the owner's settings are untouched
         self.assertEqual(self.first.product.name, "Standard")
         self.assertEqual(MT5Group.objects.get(name=SAMPLE["groups"][0]["name"]).account_count, 4)    # counts refreshed
-        self.assertEqual(sync.new_groups_waiting(), [NEW])
-        new.product = self.first.product
-        new.save()
-        self.assertEqual(sync.new_groups_waiting(), [])                   # set up: the notice goes away
 
     def test_once_a_day_and_a_failed_read_retries_in_an_hour(self):
         sync.sync_groups(force=True, fetch=self.server())
@@ -62,13 +59,13 @@ class GroupSyncTests(TestCase):
         self.assertEqual(sync.sync_groups(fetch=self.server(NEW)), "checked today already")   # not hammering MT5
         self.assertIn("skipped", sync.sync_groups(force=True))           # test mode never reads a real server
 
-    def test_the_dashboard_shows_groups_waiting_to_be_set_up(self):
+    def test_the_dashboard_has_no_new_group_warning(self):
         sync.sync_groups(force=True, fetch=self.server(NEW))
         owner = make_owner(get_user_model().objects.create_user("boss", password="p" * 12, is_staff=True))
         self.client.force_login(owner)
         r = self.client.get(reverse("dashboard"))
-        self.assertContains(r, "1 new MT5 group found, waiting to be set up")
-        self.assertContains(r, "MX-NEW-USD-A")
+        self.assertNotContains(r, "waiting to be set up")
+        self.assertContains(r, "sets up new groups from their name, accounts and symbols")
 
 
 @override_settings(CRM_MT5_FAKE="1")

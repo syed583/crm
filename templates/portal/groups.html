@@ -13,7 +13,7 @@
   </form>
 </div>
 
-<div class="kpi-row">
+<div class="kpi-row tight">
   <div class="kpi"><div><div class="num">{{ group_counts.shown }}</div><div class="lbl">Groups shown</div></div></div>
   <div class="kpi ok"><div><div class="num">{{ group_counts.mapped }}</div><div class="lbl">Mapped to a product</div></div></div>
   <div class="kpi"><div><div class="num">{{ group_counts.no_product }}</div><div class="lbl">No product &middot; {{ group_counts.no_product_accounts }} account{{ group_counts.no_product_accounts|pluralize }}</div></div></div>
@@ -49,7 +49,7 @@
 <form method="post">{% csrf_token %}
   {{ formset.management_form }}
   <div class="table-wrap">
-  <table class="grid">
+  <table class="grid stack-mobile">
     <thead><tr>
       <th>MT5 group</th><th class="r">Accounts</th><th class="r">Positions</th><th>Ccy</th>
       <th>Product</th><th>Kind</th><th>Book</th><th>Default leverage</th><th>New accounts</th><th>Note</th>
@@ -57,20 +57,20 @@
     <tbody>
     {% for form, group in rows %}
       <tr class="{% if not form.instance.is_mapped %}unmapped{% endif %}{% if form.errors %} has-error{% endif %}">
-        <td class="name">{{ form.id }}
+        <td class="name full" data-label="MT5 group">{{ form.id }}
           <span class="path">{% for part in group.path_parts %}{% if not forloop.last %}{{ part }} &rsaquo; {% endif %}{% endfor %}</span><strong><a href="{% url 'group_detail' form.instance.pk %}" title="Symbols and accounts of this group">{{ group.short_name }}</a></strong>
           {% if not form.instance.product_id %}<span class="tag warn" title="No product is set for this group">No product &middot; {{ group.account_count }} account{{ group.account_count|pluralize }}</span>{% endif %}
           {% if not group.present_in_last_import %}<span class="tag bad">gone</span>{% endif %}{% if group.connection_enabled is False %}<span class="tag bad" title="Group permission Enable connection is off on the MT5 server: accounts here cannot log in">no login</span>{% endif %}
         </td>
-        <td class="r">{{ group.account_count }}</td>
-        <td class="r">{{ group.open_positions }}</td>
-        <td>{% if group.currency != "USD" %}<span class="tag warn">{{ group.currency }}</span>{% else %}{{ group.currency }}{% endif %}</td>
-        <td>{{ form.product }}</td>
-        <td>{{ form.kind }}</td>
-        <td>{{ form.book }}</td>
-        <td>{{ form.default_leverage }}</td>
-        <td class="c">{{ form.open_for_new_accounts }}</td>
-        <td>{{ form.notes }}{% for e in form.non_field_errors %}<div class="err">{{ e }}</div>{% endfor %}</td>
+        <td class="r" data-label="Accounts">{{ group.account_count }}</td>
+        <td class="r" data-label="Positions">{{ group.open_positions }}</td>
+        <td data-label="Currency">{% if group.currency != "USD" %}<span class="tag warn">{{ group.currency }}</span>{% else %}{{ group.currency }}{% endif %}</td>
+        <td data-label="Product">{{ form.product }}</td>
+        <td data-label="Kind">{{ form.kind }}</td>
+        <td data-label="Book">{{ form.book }}</td>
+        <td data-label="Default leverage">{{ form.default_leverage }}</td>
+        <td class="c" data-label="New accounts">{{ form.open_for_new_accounts }}</td>
+        <td data-label="Note">{{ form.notes }}{% for e in form.non_field_errors %}<div class="err">{{ e }}</div>{% endfor %}</td>
       </tr>
     {% endfor %}
     </tbody>

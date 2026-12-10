@@ -768,3 +768,22 @@ input[type=month] { padding:8px 10px; border:1px solid #d9dfe9; border-radius:10
 
 /* IB 'How this page works' box */
 .howto{margin:0 0 12px;padding:10px 14px}.howto summary{cursor:pointer}.howto ol{margin:8px 0 6px;padding-left:20px;line-height:1.6}
+
+/* Wide tables become one card per row on a phone: each cell shows its column name on the left and its value on the right.
+   Add class "stack-mobile" to the table and data-label="Column name" to each cell; a cell with class "full" puts its value under the name. */
+@media (max-width:700px) {
+  table.stack-mobile, table.stack-mobile tbody, table.stack-mobile tr, table.stack-mobile td { display:block; width:100%; }
+  table.stack-mobile thead { display:none; }
+  .table-wrap:has(> table.stack-mobile) { overflow:visible; border:0; box-shadow:none; background:transparent; }
+  table.stack-mobile tr { background:#fff; border:1px solid var(--line); border-radius:12px; margin:0 0 10px; padding:8px 12px; box-shadow:var(--shadow); }
+  table.stack-mobile tr.unmapped { border-left:3px solid var(--warn); }
+  table.stack-mobile td { border:0; padding:5px 0; text-align:right; min-height:0; overflow-wrap:anywhere; }
+  table.stack-mobile td + td { border-top:1px dashed var(--line); }
+  table.stack-mobile td::before { content:attr(data-label); float:left; margin-right:12px; color:var(--muted); font-size:12px; font-weight:600; text-align:left; }
+  table.stack-mobile td:not([data-label])::before, table.stack-mobile td[data-label=""]::before { content:none; }
+  table.stack-mobile td.full { text-align:left; }
+  table.stack-mobile td.full::before { float:none; display:block; margin:0 0 2px; }
+  table.stack-mobile td select, table.stack-mobile td input[type=text] { max-width:62%; }
+  table.stack-mobile td.empty-row { text-align:center; }
+  .kpi-row.tight .kico { display:none; } .kpi-row.tight .kpi { padding:10px 12px; }
+}

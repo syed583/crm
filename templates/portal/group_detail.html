@@ -5,7 +5,7 @@
 <p class="muted">{{ group.name }} &middot; read from MT5 just now (read only)</p></div>
 <div><a class="btn" href="{% url 'group_mapping' %}">All groups</a></div></div>
 
-<div class="kpi-row">
+<div class="kpi-row tight">
   <div class="kpi"><div><div class="num">{{ m.get_kind_display }}</div><div class="lbl">Live or demo</div></div></div>
   <div class="kpi"><div><div class="num">{{ m.product|default:"-" }}</div><div class="lbl">Product</div></div></div>
   <div class="kpi"><div><div class="num">{% if m.default_leverage %}1:{{ m.default_leverage.value }}{% else %}-{% endif %}</div><div class="lbl">Leverage</div></div></div>
@@ -18,12 +18,12 @@
 <div class="card" style="margin-top:12px">
   <div class="page-head"><h2 style="margin:0">Accounts in this group <span class="muted small">({{ total_accounts }})</span></h2>
   <form method="get" class="inline-form"><input type="text" name="q" value="{{ q }}" placeholder="name, login or email"> <button>Search</button>{% if q %} <a class="muted small" href="?">clear</a>{% endif %}</form></div>
-  {% if accounts %}<div class="table-wrap"><table class="grid">
+  {% if accounts %}<div class="table-wrap"><table class="grid stack-mobile">
     <thead><tr><th>Login</th><th>Name</th><th>Email</th><th>Country</th><th>Leverage</th><th class="r">Balance</th><th class="r">Credit</th><th class="r">Equity</th><th class="r">Floating P/L</th><th>In the CRM</th></tr></thead>
-    {% for a in accounts %}<tr><td>{{ a.login }}</td><td>{{ a.name }}</td><td class="small">{{ a.email }}</td><td>{{ a.country }}</td><td>{% if a.leverage %}1:{{ a.leverage }}{% endif %}</td>
-      <td class="r">{{ a.balance|floatformat:2 }}</td><td class="r">{{ a.credit|floatformat:2 }}</td><td class="r">{{ a.equity|floatformat:2 }}</td>
-      <td class="r {% if a.profit < 0 %}bad{% elif a.profit > 0 %}ok{% endif %}">{{ a.profit|floatformat:2|default:"-" }}</td>
-      <td>{% if a.crm %}<a href="{% url 'staff_client_detail' a.crm.client_id %}">{{ a.crm.client }}</a>{% else %}<span class="muted">not linked</span>{% endif %}</td></tr>{% endfor %}
+    {% for a in accounts %}<tr><td data-label="Login">{{ a.login }}</td><td data-label="Name">{{ a.name }}</td><td class="small" data-label="Email">{{ a.email }}</td><td data-label="Country">{{ a.country }}</td><td data-label="Leverage">{% if a.leverage %}1:{{ a.leverage }}{% endif %}</td>
+      <td class="r" data-label="Balance">{{ a.balance|floatformat:2 }}</td><td class="r" data-label="Credit">{{ a.credit|floatformat:2 }}</td><td class="r" data-label="Equity">{{ a.equity|floatformat:2 }}</td>
+      <td data-label="Floating P/L" class="r {% if a.profit < 0 %}bad{% elif a.profit > 0 %}ok{% endif %}">{{ a.profit|floatformat:2|default:"-" }}</td>
+      <td data-label="In the CRM">{% if a.crm %}<a href="{% url 'staff_client_detail' a.crm.client_id %}">{{ a.crm.client }}</a>{% else %}<span class="muted">not linked</span>{% endif %}</td></tr>{% endfor %}
   </table></div>
   {% else %}<p class="muted">{% if q %}No account matches "{{ q }}".{% else %}No accounts in this group.{% endif %}</p>{% endif %}
 </div>

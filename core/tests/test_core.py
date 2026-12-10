@@ -46,6 +46,36 @@ class TwoFactorFlowTests(TestCase):
         r = self.client.post(reverse("twofactor_verify"), {"code": code2}, follow=True)
         self.assertEqual(self.client.get(reverse("dashboard")).status_code, 200)
 
+    def test_background_badge_check_never_becomes_the_page_after_the_code(self):
+        staff = make_owner(User.objects.create_user("staff2", password="s" * 12, is_staff=True))
+        tf = TwoFactor.objects.create(user=staff, secret=totp.new_secret())
+        from django.utils import timezone
+        tf.confirmed_at = timezone.now(); tf.save()
+        self.client.force_login(staff)
+        target = reverse("staff_clients")
+        self.assertRedirects(self.client.get(target), reverse("twofactor_verify"), fetch_redirect_response=False)
+        # the support badge asks every 20 seconds while the code page is open
+        r = self.client.get(reverse("support_waiting"), headers={"Sec-Fetch-Dest": "empty"})
+        self.assertEqual(r.status_code, 401)
+        r = self.client.get(reverse("support_waiting"))           # .json address, even without the browser header
+        self.assertEqual(r.status_code, 401)
+        code = totp._code(tf.secret, totp.current_counter())
+        r = self.client.post(reverse("twofactor_verify"), {"code": code})
+        self.assertRedirects(r, target, fetch_redirect_response=False)  # the page the person opened, not waiting.json
+
+    def test_a_saved_json_address_is_ignored_after_the_code(self):
+        staff = make_owner(User.objects.create_user("staff3", password="s" * 12, is_staff=True))
+        tf = TwoFactor.objects.create(user=staff, secret=totp.new_secret())
+        from django.utils import timezone
+        tf.confirmed_at = timezone.now(); tf.save()
+        self.client.force_login(staff)
+        session = self.client.session
+        session["otp_next"] = "/support/staff/waiting.json"     # left by the old code in a session that is still open
+        session.save()
+        code = totp._code(tf.secret, totp.current_counter())
+        r = self.client.post(reverse("twofactor_verify"), {"code": code})
+        self.assertRedirects(r, reverse("post_login"), fetch_redirect_response=False)
+
     def test_client_free_until_password_reveal(self):
         u = User.objects.create_user("alice", password="p" * 12)
         from clients.models import Client

@@ -8,6 +8,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import Group
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -42,12 +43,22 @@ def twofactor_setup(request):
             request.session["otp_verified"] = True
             log("twofactor_enabled", actor=request.user, client=getattr(request.user, "client", None), request=request)
             messages.success(request, "Two-factor authentication is on.")
-            return redirect(request.session.pop("otp_next", None) or "post_login")
+            return redirect(_after_code(request))
     issuer = Setting.get("company_name") or "Forex CRM"
     url = totp.otpauth_url(tf.secret, request.user.username, issuer)
     return render(request, "core/twofactor_setup.html", {
         "tf": tf, "secret": tf.secret, "qr": totp.qr_svg(url), "required": request.GET.get("required") or request.user.is_staff,
     })
+
+
+def _after_code(request) -> str:
+    """Where to go after a correct code: the page the person was opening, never a background .json address."""
+    from django.utils.http import url_has_allowed_host_and_scheme
+    target = request.session.pop("otp_next", None) or ""
+    if (not target or target.split("?")[0].endswith(".json")
+            or not url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()}, require_https=request.is_secure())):
+        return reverse("post_login")
+    return target
 
 
 @login_required
@@ -71,7 +82,7 @@ def twofactor_verify(request):
             tf.save(update_fields=["last_used_counter"])
             lockout.clear(who, kinds=("otp",))
             request.session["otp_verified"] = True
-            return redirect(request.session.pop("otp_next", None) or "post_login")
+            return redirect(_after_code(request))
     return render(request, "core/twofactor_verify.html")
 
 

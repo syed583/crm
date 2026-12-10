@@ -38,6 +38,17 @@ class TermsMiddleware:
         return redirect("accept_terms")
 
 
+def is_background(request) -> bool:
+    """A request the page makes by itself (a badge or a live number every few seconds), not a page the person opened."""
+    return (request.path.endswith(".json") or request.headers.get("Sec-Fetch-Dest") == "empty"
+            or request.headers.get("X-Requested-With") == "XMLHttpRequest")
+
+
+def _needs_verify_json():
+    from django.http import JsonResponse
+    return JsonResponse({"error": "two-factor verification needed"}, status=401)
+
+
 class TwoFactorMiddleware:
     """Staff must set up an authenticator; anyone with one enabled must verify once per session.
 
@@ -62,10 +73,15 @@ class TwoFactorMiddleware:
         tf = getattr(user, "twofactor", None)
         if user.is_staff and (tf is None or not tf.enabled):
             if name != "twofactor_setup":
+                if is_background(request):
+                    return _needs_verify_json()
                 return redirect(reverse("twofactor_setup") + "?required=1")
             return None
         if tf is not None and tf.enabled and not request.session.get("otp_verified"):
             if name != "twofactor_verify":
+                if is_background(request):
+                    # a background check must not become the page the person is sent to after the code
+                    return _needs_verify_json()
                 request.session["otp_next"] = request.get_full_path()
                 return redirect("twofactor_verify")
         return None

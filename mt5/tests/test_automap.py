@@ -119,3 +119,30 @@ class MemberMapTests(TestCase):
         choice = {c.group: c for c in automap.auto_map_all()}[self.unclear_fx]
         self.assertEqual(choice.product, self.crypto)
         self.assertIn("on this product in the CRM", choice.why)
+
+    def test_a_weak_symbol_likeness_sets_no_product_and_old_weak_matches_can_be_cleared(self):
+        from mt5.manager_service import _FAKE_SYMBOLS
+        odd = g("real", "SN", "SN-A", "SN-GIFNIFTY-DNL-NETT-USD-A")
+        import_groups({"groups": [{"name": n, "currency": "USD"} for n in (self.forex_group, self.coin_group, self.unclear_fx, self.unclear_coin, odd)]}, "json")
+        _FAKE_SYMBOLS[odd] = {"GIFNIFTY": (1.0, "USD")}
+        self.addCleanup(_FAKE_SYMBOLS.pop, odd, None)
+        choice = {c.group: c for c in automap.auto_map_all()}[odd]
+        self.assertIsNone(choice.product)                                            # 0% alike: no guess
+        self.assertIn("trades only 1 symbol(s), too few to match a product", choice.why)
+        self.assertFalse(GroupMapping.objects.get(group__name=odd).is_mapped)
+        # a match saved before the 30% rule is taken back; a strong one and an open one are kept
+        weak = GroupMapping.objects.get(group__name=self.unclear_coin)
+        weak.product, weak.notes = self.gold, "Set up automatically from the name: its 2 symbols are 1% alike the symbols of this product's groups"
+        weak.save()
+        strong = GroupMapping.objects.get(group__name=self.unclear_fx)
+        self.assertIn("100% alike", strong.notes)
+        out = StringIO()
+        call_command("auto_map_groups", "--clear-weak", stdout=out)
+        self.assertIn("PREVIEW: 1 group(s) would lose their product", out.getvalue())
+        call_command("auto_map_groups", "--clear-weak", "--apply", stdout=StringIO())
+        weak.refresh_from_db()
+        strong.refresh_from_db()
+        self.assertIsNone(weak.product)
+        self.assertIn("only 1% alike (30% needed)", weak.notes)
+        self.assertFalse(weak.open_for_new_accounts)
+        self.assertEqual(strong.product, self.gold)

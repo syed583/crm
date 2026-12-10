@@ -9,7 +9,8 @@ How it decides, in plain words:
   product, the group is left for the Owner instead of guessing;
 - when the name does not say it, the group's MEMBERS decide (read from MT5, read only):
   1. its accounts: the product those accounts already have in the CRM (most of them wins);
-  2. its symbols: the product of the set-up groups whose symbol list is most alike (shared symbols / all symbols);
+  2. its symbols: the product of the set-up groups whose symbol list is most alike (shared symbols / all symbols), and only
+     when they are at least 30% alike; a weaker likeness is not evidence, so the group then gets no product;
 - leverage: the leverage most of the group's MT5 accounts use, else the leverage most used by set-up groups of that product,
   else the product's highest leverage.
 
@@ -24,6 +25,7 @@ from dataclasses import dataclass
 
 from .models import BACKSLASH, GroupMapping, LeverageOption, MT5Group, ProductTier
 
+MIN_SIMILARITY = 0.30          # below this, two symbol lists are not alike enough to decide a product
 CURRENCIES = {"USD", "EUR", "GBP", "USC", "USDC", "USDT", "INR", "AED", "CNT", "JPY"}
 SHORT_FORMS = {"STD": ("STANDARD",), "PRM": ("PRIME", "PREMIUM"), "PRE": ("PREMIUM", "PRIME"), "PRO": ("PRO", "PROFESSIONAL"),
                "ECN": ("ECN",), "RAW": ("RAW",), "CLS": ("CLASSIC",), "CLASSIC": ("CLASSIC",), "CENT": ("CENT",), "VIP": ("VIP",),
@@ -89,7 +91,7 @@ def choose(group_name: str, votes=None, lev=None) -> Choice:
                 reasons.setdefault(top, f"'{t}' is used by your {n} set-up group(s) of this product")
         for p in products:
             name = p.name.upper()
-            if t in name.split() or name.startswith(t) or any(full in name for full in SHORT_FORMS.get(t, ())):
+            if t in name.split() or (len(t) >= 3 and name.startswith(t)) or any(full in name for full in SHORT_FORMS.get(t, ())):
                 score[p.pk] += 1
                 reasons.setdefault(p.pk, f"'{t}' matches the product name")
     if not score:
@@ -204,11 +206,15 @@ def choose_with_members(group_name: str, members: "Members", votes=None, lev=Non
                     score = len(mine & theirs) / len(mine | theirs)
                     if score > best_score:
                         best, best_score = pid, score
-            if best and best in products:
+            if best and best in products and best_score >= MIN_SIMILARITY:
                 c.product = products[best]
                 c.why = f"its {len(mine)} symbols are {best_score:.0%} alike the symbols of this product's groups"
+            elif not mine:
+                c.why = "MT5 gave no symbols for it yet: tried again at the next daily check"
+                return c
             else:
-                c.why = "MT5 gave no accounts or symbols to compare yet: tried again at the next daily check"
+                c.why = (f"trades only {len(mine)} symbol(s), too few to match a product" if len(mine) <= 5 else
+                         f"its {len(mine)} symbols are only {best_score:.0%} alike any product's groups (30% needed)") + ": no product"
                 return c
     if common_lev and _leverage_option(common_lev[0][0]):
         c.leverage = _leverage_option(common_lev[0][0])
@@ -242,6 +248,29 @@ def auto_map_all(svc=None, names=None) -> list[Choice]:
         with get_manager_service() as s:
             run(s)
     return out
+
+
+def weak_matches() -> list[GroupMapping]:
+    """Groups the automatic set-up gave a product on a symbol likeness under 30% (from before the 30% rule). Never an open group."""
+    out = []
+    for m in GroupMapping.objects.filter(notes__startswith="Set up automatically", product__isnull=False, open_for_new_accounts=False).select_related("group", "product"):
+        found = re.search(r"are (\d+)% alike", m.notes)
+        if found and int(found.group(1)) < MIN_SIMILARITY * 100:
+            out.append(m)
+    return out
+
+
+def clear_weak(user=None) -> int:
+    """Take the product (and leverage) back from the weak matches; they stay live/demo and closed."""
+    n = 0
+    for m in weak_matches():
+        pct = re.search(r"are (\d+)% alike", m.notes).group(1)
+        m.product, m.default_leverage = None, None
+        m.notes = f"Product cleared: its symbols were only {pct}% alike (30% needed)."[:255]
+        m.updated_by = user
+        m.save(update_fields=["product", "default_leverage", "notes", "updated_by", "updated_at"])
+        n += 1
+    return n
 
 
 def unmapped_present() -> list[str]:

@@ -109,7 +109,7 @@ button.wide { width:100%; padding:11px; font-size:15px; justify-content:center; 
 .stack label { display:block; margin:10px 0; font-weight:500; font-size:13px; color:var(--ink-2); }
 .stack input[type=text], .stack input[type=email], .stack input[type=password], .stack input[type=date], .stack input[type=datetime-local], .stack input[type=number], .stack select, .stack input[type=file], .stack textarea { display:block; width:100%; margin-top:5px; font-weight:400; color:var(--ink); }
 .stack label.check { display:flex; gap:8px; align-items:flex-start; font-weight:400; } .stack label.check input { width:auto; margin:3px 0 0; }
-.two { display:grid; grid-template-columns:1fr 1fr; gap:12px; } .two.phone { grid-template-columns:1fr 2fr; } .two[hidden] { display:none; }
+.two { display:grid; grid-template-columns:1fr 1fr; gap:12px; } .two.phone { grid-template-columns:1fr 1fr; } .two[hidden] { display:none; }
 .errorlist { color:var(--bad); font-size:12px; margin:4px 0 0; padding-left:16px; } .helptext { display:block; color:var(--muted); font-size:12px; font-weight:400; } .err { color:var(--bad); font-size:12px; }
 .actions { display:flex; align-items:center; gap:16px; margin:14px 0; flex-wrap:wrap; } .pager a, .pager strong { margin-right:6px; }
 
@@ -368,7 +368,7 @@ ol.auth-points { counter-reset:a; } ol.auth-points li::before { counter-incremen
 .auth-card button.wide { margin-top:8px; padding:12px; font-size:15px; }
 .auth-foot { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-top:16px; font-size:13px; color:var(--muted); }
 .secure-note { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); }
-@media (max-width:1000px) { .auth-brand { padding:26px; } .auth-stats { display:none; } }
+@media (max-width:1000px) { .auth { grid-template-columns:1fr; } .auth-brand { padding:26px; } .auth-stats { display:none; } }
 
 .empty-state h3 { text-transform:none; letter-spacing:-.01em; font-weight:700; }
 
@@ -764,7 +764,7 @@ input[type=month] { padding:8px 10px; border:1px solid #d9dfe9; border-radius:10
 .ss-item { padding:7px 10px; border-radius:7px; font-size:13.5px; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .ss-item:hover, .ss-item.act { background:#eef4ff; } .ss-item.sel { font-weight:600; color:#1d4ed8; } .ss-item.off { color:#94a3b8; cursor:default; } .ss-item[hidden] { display:none; }
 .ss-empty { padding:10px; color:#64748b; font-size:13px; text-align:center; } .ss-empty[hidden] { display:none; }
-.stack .ss, .form-grid .ss, .fg .ss { display:block; width:100%; margin-top:5px; }
+.stack .ss, .form-grid .ss, .fg .ss, .two .ss { display:block; width:100%; min-width:0; margin-top:5px; }   /* in a form column the search box fits the column, never wider */
 
 /* IB 'How this page works' box */
 .howto{margin:0 0 12px;padding:10px 14px}.howto summary{cursor:pointer}.howto ol{margin:8px 0 6px;padding-left:20px;line-height:1.6}

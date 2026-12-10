@@ -15,7 +15,7 @@ from mt5.models import GroupMapping, ImportRun, LeverageOption, MT5Group, Produc
 
 from .forms import GroupFilterForm, GroupMappingFormSet, LeverageFormSet, ProductFormSet
 
-PAGE_SIZE = 60
+PAGE_SIZE = 500     # every group on one page (the server has about 250); DATA_UPLOAD_MAX_NUMBER_FIELDS is raised to match
 
 
 @staff_required
@@ -81,6 +81,8 @@ def _filtered_mappings(form):
         qs = qs.filter(kind=kind)
     if status == "unmapped":
         qs = qs.filter(Q(product__isnull=True) | Q(kind=GroupMapping.Kind.UNASSIGNED))
+    elif status == "no_product":
+        qs = qs.filter(product__isnull=True)
     elif status == "mapped":
         qs = qs.filter(product__isnull=False).exclude(kind=GroupMapping.Kind.UNASSIGNED)
     elif status == "with_accounts":
@@ -106,8 +108,10 @@ def group_mapping(request):
             rows_all = _mt5_users_rows()["rows"]
         except ManagerServiceError as exc:
             rows_all, user_error = [], str(exc)
-        user_matches = [r for r in rows_all if who in str(r["login"]) or who in (r["name"] or "").lower() or who in (r["email"] or "").lower()][:50]
-        qs = qs.filter(group__name__in={r["group"] for r in user_matches})
+        found = [r for r in rows_all if who in str(r["login"]) or who in (r["name"] or "").lower() or who in (r["email"] or "").lower()
+                 or (r["client"] and (who in (r["client"].full_name or "").lower() or who in (r["client"].user.email or "").lower()))]
+        qs = qs.filter(group__name__in={r["group"] for r in found})     # every group a match is in, not only the first 50 shown
+        user_matches = found[:50]
     total = qs.count()
     page = safe_int(request.GET.get("page"), 1, 1)
     pages = max((total + PAGE_SIZE - 1) // PAGE_SIZE, 1)
@@ -175,7 +179,20 @@ def group_mapping(request):
         "leverages": LeverageOption.objects.filter(active=True),
         "kinds": GroupMapping.Kind.choices,
         "filtered_accounts": sum(m.group.account_count for m in qs),
+        "group_counts": _group_counts(qs),
     })
+
+
+def _group_counts(qs):
+    """Counts for the groups in the current filter: shown, mapped to a product, no product, live, demo."""
+    return {
+        "shown": qs.count(),
+        "mapped": qs.filter(product__isnull=False).count(),
+        "no_product": qs.filter(product__isnull=True).count(),
+        "no_product_accounts": sum(qs.filter(product__isnull=True).values_list("group__account_count", flat=True)),
+        "live": qs.filter(kind=GroupMapping.Kind.LIVE).count(),
+        "demo": qs.filter(kind=GroupMapping.Kind.DEMO).count(),
+    }
 
 
 @role_required('Owner')

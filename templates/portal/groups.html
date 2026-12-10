@@ -13,10 +13,17 @@
   </form>
 </div>
 
+<div class="kpi-row">
+  <div class="kpi"><div><div class="num">{{ group_counts.shown }}</div><div class="lbl">Groups shown</div></div></div>
+  <div class="kpi ok"><div><div class="num">{{ group_counts.mapped }}</div><div class="lbl">Mapped to a product</div></div></div>
+  <div class="kpi"><div><div class="num">{{ group_counts.no_product }}</div><div class="lbl">No product &middot; {{ group_counts.no_product_accounts }} account{{ group_counts.no_product_accounts|pluralize }}</div></div></div>
+  <div class="kpi"><div><div class="num">{{ group_counts.live }} / {{ group_counts.demo }}</div><div class="lbl">Live / demo</div></div></div>
+</div>
+
 <form method="get" class="filters">
   {{ filter_form.q }} {{ filter_form.user }} {{ filter_form.kind }} {{ filter_form.status }}
   <button>Search</button> <a href="{% url 'group_mapping' %}" class="muted">clear</a>
-  <span class="muted count">{{ total }} group{{ total|pluralize }}</span>
+  <span class="muted count">{{ total }} group{{ total|pluralize }}{% if pages == 1 %}, all on this page{% endif %}</span>
 </form>
 {% if user_search %}<div class="card" style="margin-bottom:12px"><h3 style="margin-top:0">Users matching "{{ user_search }}" on MT5</h3>
   {% if user_error %}<p class="muted">Could not read MT5 now: {{ user_error }}</p>
@@ -52,6 +59,7 @@
       <tr class="{% if not form.instance.is_mapped %}unmapped{% endif %}{% if form.errors %} has-error{% endif %}">
         <td class="name">{{ form.id }}
           <span class="path">{% for part in group.path_parts %}{% if not forloop.last %}{{ part }} &rsaquo; {% endif %}{% endfor %}</span><strong><a href="{% url 'group_detail' form.instance.pk %}" title="Symbols and accounts of this group">{{ group.short_name }}</a></strong>
+          {% if not form.instance.product_id %}<span class="tag warn" title="No product is set for this group">No product &middot; {{ group.account_count }} account{{ group.account_count|pluralize }}</span>{% endif %}
           {% if not group.present_in_last_import %}<span class="tag bad">gone</span>{% endif %}{% if group.connection_enabled is False %}<span class="tag bad" title="Group permission Enable connection is off on the MT5 server: accounts here cannot log in">no login</span>{% endif %}
         </td>
         <td class="r">{{ group.account_count }}</td>

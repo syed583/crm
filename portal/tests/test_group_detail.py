@@ -14,6 +14,8 @@ from mt5.tests.test_importer import SAMPLE
 @override_settings(CRM_MT5_FAKE="1")
 class GroupDetailTests(TestCase):
     def setUp(self):
+        from django.core.cache import cache
+        cache.clear()                 # the MT5 user list is cached for a minute; another test's list must not be reused
         import_groups(SAMPLE, "json")
         self.name = SAMPLE["groups"][0]["name"]
         self.m = GroupMapping.objects.get(group__name=self.name)

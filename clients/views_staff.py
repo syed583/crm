@@ -440,22 +440,33 @@ def _mt5_users_rows():
                 "login": u.login, "name": u.name, "email": u.email, "group": u.group, "country": u.country, "phone": u.phone,
                 "leverage": u.leverage, "enabled": u.enabled,
                 "balance": st.balance if st else u.balance, "equity": st.equity if st else u.equity, "credit": st.credit if st else u.credit,
+                "profit": st.profit if st else None,
                 "registration": datetime.fromtimestamp(u.registration, tz=dt_timezone.utc) if u.registration else None,
                 "last_access": datetime.fromtimestamp(u.last_access, tz=dt_timezone.utc) if u.last_access else None,
             })
         cache.set(MT5_USERS_CACHE_KEY, data, MT5_USERS_CACHE_SECONDS)
-    meta = {m.group.name: m for m in GroupMapping.objects.select_related("group")}
+    meta = {m.group.name: m for m in GroupMapping.objects.select_related("group", "product")}
     linked = {a.login: a for a in TradingAccount.objects.select_related("client__user")}
     for r in data["rows"]:
         m = meta.get(r["group"])
         r["kind"] = m.kind if m else ""
         r["book"] = m.book if m else ""
+        r["product"] = m.product if m else None          # None: the group has no product (or is not in Group mapping)
+        r["group_pk"] = m.pk if m else None
+        r["status"] = "active" if r["enabled"] else "disabled"
         r["currency"] = m.group.currency if m else "USD"
         acc = linked.get(r["login"])
         r["account"] = acc
         r["client"] = acc.client if acc else None
         r["folder"] = r["group"].split("\\")[0] if "\\" in r["group"] else r["group"]
     return data
+
+
+def _without(params, *names):
+    q = params.copy()
+    for n in names:
+        q.pop(n, None)
+    return q.urlencode()
 
 
 @staff_required
@@ -470,8 +481,14 @@ def mt5_users(request):
     folders = sorted({r["folder"] for r in rows})
     q = (request.GET.get("q") or "").strip().lower()
     folder, kind, linked, sort = request.GET.get("folder", ""), request.GET.get("kind", ""), request.GET.get("linked", ""), request.GET.get("sort", "balance")
+    view, mapped, status = request.GET.get("view", ""), request.GET.get("mapped", ""), request.GET.get("status", "")
+    if view == "crm":           # the two views: accounts of a CRM client (with an email on file) and accounts only on MT5
+        linked = "yes"
+    elif view == "mt5only":
+        linked = "no"
     if q:
-        rows = [r for r in rows if q in str(r["login"]) or q in (r["name"] or "").lower() or q in (r["email"] or "").lower() or q in r["group"].lower()]
+        rows = [r for r in rows if q in str(r["login"]) or q in (r["name"] or "").lower() or q in (r["email"] or "").lower() or q in r["group"].lower()
+                or (r["client"] and (q in (r["client"].full_name or "").lower() or q in (r["client"].user.email or "").lower()))]
     if folder:
         rows = [r for r in rows if r["folder"] == folder]
     if kind:
@@ -480,19 +497,30 @@ def mt5_users(request):
         rows = [r for r in rows if r["client"]]
     elif linked == "no":
         rows = [r for r in rows if not r["client"]]
+    if mapped == "yes":
+        rows = [r for r in rows if r["product"]]
+    elif mapped == "no":
+        rows = [r for r in rows if not r["product"]]
+    if status in ("active", "disabled"):
+        rows = [r for r in rows if r["status"] == status]
     keys = {"balance": lambda r: -(r["balance"] or 0), "equity": lambda r: -(r["equity"] or 0), "login": lambda r: r["login"],
             "name": lambda r: (r["name"] or "").lower(), "group": lambda r: r["group"], "last": lambda r: -(r["last_access"].timestamp() if r["last_access"] else 0),
             "registered": lambda r: -(r["registration"].timestamp() if r["registration"] else 0)}
     rows.sort(key=keys.get(sort, keys["balance"]))
     usd = [r for r in rows if r["currency"] == "USD" and (kind == "demo" or r["kind"] != "demo")]
     totals = {"accounts": len(rows), "linked": sum(1 for r in rows if r["client"]), "balance": sum(r["balance"] or 0 for r in usd),
-              "equity": sum(r["equity"] or 0 for r in usd), "credit": sum(r["credit"] or 0 for r in usd), "non_usd": sum(1 for r in rows if r["currency"] != "USD")}
+              "equity": sum(r["equity"] or 0 for r in usd), "credit": sum(r["credit"] or 0 for r in usd), "non_usd": sum(1 for r in rows if r["currency"] != "USD"),
+              "profit": sum(r.get("profit") or 0 for r in usd), "mt5only": sum(1 for r in rows if not r["client"])}
+    every = data["rows"]
+    views = {"all": len(every), "crm": sum(1 for r in every if r["client"]), "mt5only": sum(1 for r in every if not r["client"])}
+    per = 100_000 if request.GET.get("per") == "all" else MT5_USERS_PAGE
     page = safe_int(request.GET.get("page"), 1, 1)
-    pages = max((len(rows) + MT5_USERS_PAGE - 1) // MT5_USERS_PAGE, 1)
+    pages = max((len(rows) + per - 1) // per, 1)
     page = min(page, pages)
     query = request.GET.copy(); query.pop("page", None)
     return render(request, "staff/mt5_users.html", {
-        "rows": rows[(page - 1) * MT5_USERS_PAGE: page * MT5_USERS_PAGE], "totals": totals, "all_count": len(data["rows"]), "at": data["at"], "error": error,
+        "rows": rows[(page - 1) * per: page * per], "totals": totals, "views": views, "view": view, "mapped": mapped, "status": status,
+        "per_all": per != MT5_USERS_PAGE, "view_query": _without(request.GET, "view", "linked", "page"), "all_count": len(data["rows"]), "at": data["at"], "error": error,
         "folders": folders, "q": request.GET.get("q", ""), "folder": folder, "kind": kind, "linked": linked, "sort": sort,
         "page": page, "pages": pages, "page_range": range(1, pages + 1), "base_query": query.urlencode(),
         "crm_total": Client.objects.count(),

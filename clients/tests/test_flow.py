@@ -154,6 +154,16 @@ class ClientFlowTests(TestCase):
         with self.assertRaises(AccountRuleError):
             open_account(client, self.demo, self.lev100, "demo")
 
+    def test_a_client_can_open_only_one_demo_account(self):
+        client = self.register()
+        self.client.post(reverse("client_open_account", args=["demo"]), {"mapping": self.demo.pk, "leverage": self.lev500.pk})
+        first = TradingAccount.objects.get(client=client, kind="demo")
+        self.assertNotContains(self.client.get(reverse("client_home")), "Open demo account")      # the button is gone
+        r = self.client.get(reverse("client_open_account", args=["demo"]), follow=True)
+        self.assertContains(r, f"You already have a demo account ({first.login})")
+        self.client.post(reverse("client_open_account", args=["demo"]), {"mapping": self.demo.pk, "leverage": self.lev500.pk})
+        self.assertEqual(TradingAccount.objects.filter(client=client, kind="demo").count(), 1)
+
     def test_other_clients_accounts_are_hidden(self):
         self.register("alice")
         self.client.logout()

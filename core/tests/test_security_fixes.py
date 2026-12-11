@@ -99,7 +99,7 @@ class SecurityFixTests(TestCase):
         self.client.force_login(self.amy.user)
         for _ in range(8):
             self.client.post(reverse("client_open_account", args=["demo"]), {"mapping": demo.pk, "leverage": self.lev.pk})
-        self.assertEqual(self.amy.accounts.filter(kind="demo").count(), 5)
+        self.assertEqual(self.amy.accounts.filter(kind="demo").count(), 1)          # one demo account per client
 
     def test_partner_can_set_a_payout_account(self):
         from ib.models import IBProfile

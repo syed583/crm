@@ -23,7 +23,7 @@
   <div class="h-item"><div class="lbl">Floating P/L</div><div class="val" id="h-floating">-</div><div class="sub"><span id="h-positions">-</span> open positions, live</div></div>
   <div class="h-side">
     {% if client.can_open_live %}<a class="btn" href="{% url 'client_open_account' 'live' %}">Open real account</a>{% else %}<a class="btn" href="{% url 'client_kyc' %}">Verify to open a real account</a>{% endif %}
-    <a class="btn ghost" href="{% url 'client_open_account' 'demo' %}">Open demo account</a>
+    {% if not has_demo %}<a class="btn ghost" href="{% url 'client_open_account' 'demo' %}">Open demo account</a>{% endif %}
   </div>
 </div>
 
@@ -41,7 +41,7 @@
     <div class="card">
       <div class="page-head" style="margin-bottom:8px"><h2>My MT5 accounts</h2>
         <div>{% if client.can_open_live %}<a class="btn primary small-btn" href="{% url 'client_open_account' 'live' %}">+ Real account</a>{% else %}<span class="btn disabled small-btn" title="Complete KYC first">Real account (after KYC)</span>{% endif %}
-        <a class="btn small-btn" href="{% url 'client_open_account' 'demo' %}">+ Demo account</a></div></div>
+        {% if not has_demo %}<a class="btn small-btn" href="{% url 'client_open_account' 'demo' %}">+ Demo account</a>{% endif %}</div></div>
       {% if accounts %}
       <div class="acct-grid">
         {% for a in accounts %}

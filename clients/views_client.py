@@ -25,7 +25,7 @@ from .services import AccountRuleError, open_account, refresh_account, reset_pas
 
 ONE_TIME_KEY = "one_time_credentials"
 from core.crypto import from_session, sealed_for_session  # noqa: E402
-MOST_ACCOUNTS = {"live": 10, "demo": 5}     # a client opening by themselves; staff can open more
+MOST_ACCOUNTS = {"live": 10, "demo": 1}     # a client opening by themselves (one demo account each); staff can open more
 UPLOADS_PER_DAY = 40
 
 
@@ -86,6 +86,7 @@ def home(request):
     return render(request, "clients/home.html", {
         "client": client,
         "accounts": accounts,
+        "has_demo": client.accounts.filter(kind=TradingAccount.Kind.DEMO, status="active").exists(),
         "cards": cards,
         "rules": rules,
         "claimable": client.bonus_awards.filter(status=BonusAward.Status.CLAIMABLE).count(),
@@ -219,8 +220,12 @@ def open_account_view(request, kind):
         messages.error(request, "A live account needs approved KYC first.")
         return redirect("client_kyc")
     form = OpenAccountForm(request.POST or None, kind=kind)
-    if request.method == "POST" and client.accounts.filter(kind=kind, status="active").count() >= MOST_ACCOUNTS[kind]:
-        messages.error(request, f"You already have {MOST_ACCOUNTS[kind]} accounts of this kind. Contact support if you need another.")
+    have = list(client.accounts.filter(kind=kind, status="active").values_list("login", flat=True))
+    if len(have) >= MOST_ACCOUNTS[kind]:
+        if kind == TradingAccount.Kind.DEMO:
+            messages.error(request, f"You already have a demo account ({', '.join(str(n) for n in have)}). Each client can have one demo account.")
+        else:
+            messages.error(request, f"You already have {MOST_ACCOUNTS[kind]} accounts of this kind. Contact support if you need another.")
         return redirect("client_home")
     if request.method == "POST" and form.is_valid():
         try:

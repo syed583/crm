@@ -176,3 +176,98 @@ class BookProfitTests(TestCase):
         self.assertEqual([x["login"] for x in r.context["rows"]], [60001, 60002])
         self.assertContains(r, "deposits &minus; withdrawals + trading + floating now")
         self.assertContains(r, "-150.00")
+
+    def test_open_positions_box_per_symbol_and_list(self):
+        from mt5.manager_service import _FAKE_POSITIONS, PositionInfo
+        _FAKE_POSITIONS[60001] = [PositionInfo(1, "EURUSD", "buy", 1.0, 1.1, 1.2, -12.5, -0.5, 0, 60001),
+                                  PositionInfo(2, "XAUUSD", "sell", 0.3, 2300.0, 2290.0, 30.0, 0.0, 0, 60001)]
+        _FAKE_POSITIONS[60002] = [PositionInfo(3, "EURUSD", "sell", 0.4, 1.1, 1.09, 4.0, 0.0, 0, 60002)]
+        _FAKE_POSITIONS[60003] = [PositionInfo(4, "EURUSD", "buy", 9.0, 1.1, 1.2, 900.0, 0.0, 0, 60003)]   # demo, filtered out below
+        self.addCleanup(_FAKE_POSITIONS.clear)
+        cache.clear()
+        r = self.client.get(reverse("staff_mt5_users"), {"type": "real"})
+        sym = {v["symbol"]: v for v in r.context["open_symbols"]}
+        self.assertEqual((sym["EURUSD"]["positions"], sym["EURUSD"]["accounts"], sym["EURUSD"]["buy"], sym["EURUSD"]["sell"], sym["EURUSD"]["net"], sym["EURUSD"]["profit"]),
+                         (2, 2, 1.0, 0.4, 0.6, -9.0))
+        self.assertEqual((sym["XAUUSD"]["sell"], sym["XAUUSD"]["net"]), (0.3, -0.3))
+        self.assertEqual(r.context["open_total"], 3)                                   # the demo position is not in this view
+        self.assertEqual([p["ticket"] for p in r.context["open_list"]], [2, 1, 3])     # largest profit or loss first
+        self.assertContains(r, "Open positions now")
+        self.assertContains(r, 'href="#openpos"')
+        self.assertContains(r, "0.30 sell")
+        r = self.client.get(reverse("staff_mt5_users"), {"type": "demo"})
+        self.assertEqual(r.context["open_total"], 1)
+
+    def test_opening_balance_counts_deals_stamped_ahead_of_utc(self):
+        """MT5 stamps deals on its own clock, often hours ahead of UTC: a deal made just now must still come off today's balance."""
+        from unittest import mock
+        from mt5.manager_service import FakeManagerService
+        ahead = int(time.time()) + 3 * 3600                                   # the server clock runs 3 hours ahead
+        _FAKE_ACCOUNTS[60002]["deals"].append(DealInfo(ticket=94, time=ahead - 600, action=2, entry=0, symbol="", volume_lots=0.0, price=0.0,
+                                                       profit=500.0, swap=0.0, commission=0.0, comment=""))
+        _FAKE_ACCOUNTS[60002]["balance"] = 800.0                              # the deposit is already in today's balance
+        cache.clear()
+        with mock.patch.object(FakeManagerService, "server_time", return_value=ahead):
+            end = timezone.localdate() - timedelta(days=10)
+            r = self.client.get(reverse("staff_mt5_users"), {"type": "real", "from": str(end - timedelta(days=5)), "to": str(end)})
+        rows = {x["login"]: x["close"] for x in r.context["rows"]}
+        self.assertEqual(rows[60002]["open"], 450.0)                         # 800 - 500 - (-150): the same as before the deposit
+        self.assertEqual(rows[60002]["balance"], 450.0)
+
+    def test_a_refused_deal_read_shows_an_error_not_wrong_balances(self):
+        from mt5.manager_service import _FAKE_DEALS_FAIL
+        _FAKE_DEALS_FAIL.append(1)
+        self.addCleanup(_FAKE_DEALS_FAIL.clear)
+        cache.clear()
+        r = self.client.get(reverse("staff_mt5_users"), {"type": "real", **self.dates()})
+        self.assertIn("Could not read the deals", r.context["period_error"])
+        self.assertContains(r, "Could not read MT5")
+
+    def test_check_command_compares_with_mt5_daily_reports(self):
+        from io import StringIO
+        from django.core.management import call_command
+        from mt5.manager_service import _FAKE_DAILY, DailyInfo
+        day = timezone.localdate() - timedelta(days=10)
+        prev = day - timedelta(days=1)
+        import calendar
+        stamp = calendar.timegm(prev.timetuple()) + 23 * 3600                 # 23:00 on the day before, server clock
+        _FAKE_DAILY.extend([DailyInfo(60001, stamp, -617.0, 0.0, 0.0, -617.0), DailyInfo(60002, stamp, 460.0, 0.0, 0.0, 460.0),
+                            DailyInfo(70000, stamp, 55.0, 0.0, 0.0, 55.0)])
+        self.addCleanup(_FAKE_DAILY.clear)
+        out = StringIO()
+        call_command("check_opening_balance", "--date", str(day), stdout=out)
+        text = out.getvalue()
+        self.assertIn(f"reports stamped {prev:%d %b}: 3 accounts, 1 agree with the page", text)
+        self.assertIn("Balance by the page (balance now minus deals since): -167.00", text)
+        self.assertIn("difference 10.00", text)
+        self.assertIn("60002 | page 450.00 | MT5 report 460.00 | difference 10.00", text)
+        self.assertIn("no longer on the server (archived or deleted; the page cannot see them): 1, balance 55.00", text)
+        self.assertIn("Nothing was changed.", text)
+        self.assertNotIn("Bee", text)                                         # no names
+
+    def test_the_start_balance_is_the_same_whatever_the_last_day(self):
+        """Picking a later To date must not move 'Balance on <From>', even when trades happen between the two looks."""
+        import calendar
+        from unittest import mock
+        from mt5.manager_service import FakeManagerService
+        start = timezone.localdate() - timedelta(days=60)
+        t1 = int(time.time())
+
+        def opening(to, at):
+            with mock.patch.object(FakeManagerService, "server_time", return_value=at):
+                r = self.client.get(reverse("staff_mt5_users"), {"type": "real", "from": str(start), "to": str(to)})
+            return r.context["totals"]["close_open"], r.context["totals"]
+
+        first, _ = opening(start + timedelta(days=29), t1)                       # 1 Sep to 30 Sep
+        # a minute later the client deposits 250 and closes a trade for -40: today's balance moves, the start balance must not
+        _FAKE_ACCOUNTS[60002]["deals"] += [DealInfo(ticket=95, time=t1 + 30, action=2, entry=0, symbol="", volume_lots=0.0, price=0.0, profit=250.0,
+                                                    swap=0.0, commission=0.0, comment=""),
+                                           DealInfo(ticket=96, time=t1 + 40, action=1, entry=1, symbol="EURUSD", volume_lots=1.0, price=1.1, profit=-40.0,
+                                                    swap=0.0, commission=0.0, comment="")]
+        _FAKE_ACCOUNTS[60002]["balance"] += 210.0
+        cache.clear()                                                            # the page reads MT5 again
+        later, t = opening(timezone.localdate() - timedelta(days=1), t1 + 60)    # 1 Sep to yesterday
+        self.assertEqual(first, later)
+        self.assertEqual(round(t["close_open"] + t["close_deposits"] - t["close_withdrawals"] + t["close_pl"] + t["close_other"], 2), t["close_balance"])
+        same, _ = opening(start + timedelta(days=29), t1 + 60)                   # back to 30 Sep: still the same
+        self.assertEqual(first, same)

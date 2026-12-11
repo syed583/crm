@@ -468,19 +468,25 @@ def _mt5_users_rows():
     if data is None:
         from collections import defaultdict
         open_pos = defaultdict(lambda: [0, 0.0])            # login: [open positions, lots]
+        positions = []                                       # every open position, for the open positions box
+
+        def keep(p):
+            open_pos[p.login][0] += 1
+            open_pos[p.login][1] += p.volume_lots
+            positions.append({"login": p.login, "ticket": p.ticket, "symbol": p.symbol, "side": p.side, "lots": round(p.volume_lots, 2),
+                              "open": p.price_open, "current": p.price_current, "profit": round(p.profit, 2), "swap": round(p.swap, 2)})
         with get_manager_service() as svc:
+            server_now = svc.server_time()           # the moment the balances are read, on MT5's clock (deal times use it)
             users = svc.users_in_group("*")
             states = svc.account_states([u.login for u in users])
             for p in svc.positions_in_group("*"):
-                open_pos[p.login][0] += 1
-                open_pos[p.login][1] += p.volume_lots
+                keep(p)
             for u in users:      # open trades show in the equity but their positions did not come with the request: ask for this account alone
                 st = states.get(u.login)
                 if st is not None and abs(st.equity - st.balance - st.credit) > 0.005 and u.login not in open_pos:
                     for p in svc.positions(u.login):
-                        open_pos[u.login][0] += 1
-                        open_pos[u.login][1] += p.volume_lots
-        data = {"at": timezone.now(), "rows": []}
+                        keep(p)
+        data = {"at": timezone.now(), "rows": [], "positions": positions, "server_now": server_now}
         for u in users:
             st = states.get(u.login)
             count, lots = open_pos.get(u.login, (0, 0.0))
@@ -580,8 +586,9 @@ def mt5_users(request):
         # Opening and closing come from today's figures minus everything MT5 booked after that moment.
         from datetime import datetime as _dt, time as _time, timedelta as _td
         from mt5.period import changes_after
-        after_end, err1 = changes_after(period[1])
-        after_open, err2 = changes_after(period[0] - _td(days=1))
+        until = data.get("server_now")                    # deals up to the moment these balances were read, no later
+        after_end, err1 = changes_after(period[1], until)
+        after_open, err2 = changes_after(period[0] - _td(days=1), until)
         period_error = period_error or err1 or err2
         day_start = _dt.combine(period[0], _time.min, tzinfo=dt_timezone.utc)
         day_end = _dt.combine(period[1], _time.max, tzinfo=dt_timezone.utc)
@@ -610,6 +617,21 @@ def mt5_users(request):
               "profit": sum(r.get("profit") or 0 for r in usd), "mt5only": sum(1 for r in rows if not r["client"]),
               "positions": sum(r.get("positions") or 0 for r in rows), "in_market": sum(1 for r in rows if r.get("positions")),
               "lots": round(sum(r.get("lots") or 0 for r in rows), 2)}
+    # the open positions of the accounts in this view: per symbol, and the list (largest profit or loss first)
+    shown = {r["login"]: r for r in rows}
+    open_list = [dict(p, name=(shown[p["login"]]["client"].full_name if shown[p["login"]]["client"] else shown[p["login"]]["name"]) or "",
+                      group=shown[p["login"]]["group"], currency=shown[p["login"]]["currency"])
+                 for p in data.get("positions", []) if p["login"] in shown]
+    by_symbol = {}
+    for p in open_list:
+        s_ = by_symbol.setdefault(p["symbol"], {"symbol": p["symbol"], "positions": 0, "accounts": set(), "buy": 0.0, "sell": 0.0, "profit": 0.0})
+        s_["positions"] += 1
+        s_["accounts"].add(p["login"])
+        s_[p["side"] if p["side"] in ("buy", "sell") else "buy"] += p["lots"]
+        s_["profit"] += p["profit"] + p["swap"]
+    open_symbols = sorted(({**v, "accounts": len(v["accounts"]), "buy": round(v["buy"], 2), "sell": round(v["sell"], 2), "net": round(v["buy"] - v["sell"], 2),
+                            "profit": round(v["profit"], 2)} for v in by_symbol.values()), key=lambda v: -(v["buy"] + v["sell"]))
+    open_list.sort(key=lambda p: -abs(p["profit"] + p["swap"]))
     # the open trades behind the floating P/L total (same accounts: USD, demo left out unless ticked)
     totals.update({"usd_positions": sum(r.get("positions") or 0 for r in usd), "usd_in_market": sum(1 for r in usd if r.get("positions")),
                    "usd_lots": round(sum(r.get("lots") or 0 for r in usd), 2)})
@@ -654,7 +676,10 @@ def mt5_users(request):
         "acct_types": acct_types, "group": group, "groups": groups, "group_books": {r["group"]: r["book"] for r in data["rows"]},
         "account_types": [(k, label, sum(1 for r in data["rows"] if test(r))) for k, (label, test) in ACCOUNT_TYPES.items()],
         "period": period, "period_error": period_error, "date_from": request.GET.get("from", ""), "date_to": request.GET.get("to", ""),
-        "type_query": _without(request.GET, "type", "page"), "boxes": boxes, "with_demo": with_demo,
+        "type_query": _without(request.GET, "type", "page"), "boxes": boxes,
+        "open_symbols": open_symbols, "open_list": open_list[:300], "open_total": len(open_list),
+        "open_buy": round(sum(v["buy"] for v in open_symbols), 2), "open_sell": round(sum(v["sell"] for v in open_symbols), 2),
+        "open_profit": round(sum(v["profit"] for v in open_symbols), 2), "with_demo": with_demo,
     })
 
 

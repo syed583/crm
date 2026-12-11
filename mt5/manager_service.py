@@ -131,6 +131,18 @@ class DealInfo:
 
 
 @dataclass
+class DailyInfo:
+    """One account at one day's close, from MT5's daily report."""
+    login: int
+    time: int          # report time, server clock
+    balance: float
+    credit: float
+    floating: float
+    equity: float
+    group: str = ""
+
+
+@dataclass
 class UserInfo:
     """What the MT5 server holds for one login (no passwords)."""
     login: int
@@ -288,6 +300,8 @@ _FAKE_NEXT_LOGIN = [900001]
 def _blank_fake(login: int) -> dict:
     return {"name": f"Test account {login}", "email": "", "group": "", "leverage": 100, "balance": 0.0, "credit": 0.0, "deals": []}
 _FAKE_NEXT_DEAL = [5000000]
+_FAKE_DEALS_FAIL: list = []       # tests: a non-empty list makes the deal request fail
+_FAKE_DAILY: list = []            # tests: DailyInfo rows the fake server returns as its daily reports
 _FAKE_POSITIONS: dict[int, list] = {}  # tests may seed open positions here
 
 
@@ -421,11 +435,18 @@ class FakeManagerService(ManagerService):
                 return True
         return False
 
+    def daily_reports(self, group: str, from_ts: int, to_ts: int) -> list["DailyInfo"]:
+        return [d for d in _FAKE_DAILY if from_ts <= d.time <= to_ts and self._mask_match(group, d.group or "*")]
+
     def deals(self, login: int, from_ts: int, to_ts: int) -> list[DealInfo]:
         acc = _FAKE_ACCOUNTS.get(login, {"deals": []})
         return [d for d in acc.get("deals", []) if from_ts <= d.time <= to_ts]
 
-    def deals_in_group(self, group: str, from_ts: int, to_ts: int) -> list[DealInfo]:
+    def deals_in_group(self, group: str, from_ts: int, to_ts: int, strict: bool = False) -> list[DealInfo]:
+        if _FAKE_DEALS_FAIL:
+            if strict:
+                raise ManagerServiceError("Could not read the deals: test failure")
+            return []
         out = []
         for login, acc in _FAKE_ACCOUNTS.items():
             if self._mask_match(group, acc["group"]):
@@ -759,8 +780,28 @@ class LiveManagerService(ManagerService):
     def deals(self, login: int, from_ts: int, to_ts: int) -> list[DealInfo]:
         return self._deals_from(self.manager.DealRequest(int(login), int(from_ts), int(to_ts)))
 
-    def deals_in_group(self, group: str, from_ts: int, to_ts: int) -> list[DealInfo]:
-        return self._deals_from(self.manager.DealRequestByGroup(group, int(from_ts), int(to_ts)))
+    def deals_in_group(self, group: str, from_ts: int, to_ts: int, strict: bool = False) -> list[DealInfo]:
+        """strict: a refused request raises instead of reading as "no deals", for figures that would silently be wrong."""
+        rows = self.manager.DealRequestByGroup(group, int(from_ts), int(to_ts))
+        if strict:
+            rows = self._strict_rows(rows, "the deals")
+        return self._deals_from(rows)
+
+    def daily_reports(self, group: str, from_ts: int, to_ts: int) -> list["DailyInfo"]:
+        """MT5's own end-of-day reports (balance, credit, floating P/L and equity of each account at each day's close), read only."""
+        rows = None
+        for name in ("DailyRequestLightByGroup", "DailyRequestByGroup"):
+            fn = getattr(self.manager, name, None)
+            if fn is None:
+                continue
+            rows = fn(group, int(from_ts), int(to_ts))
+            if rows not in (False, None):
+                break
+        rows = self._strict_rows(rows, "MT5's daily reports")
+        g = lambda d, n: getattr(d, n, 0) or 0          # noqa: E731
+        return [DailyInfo(login=int(g(d, "Login")), time=int(g(d, "Datetime")), balance=float(g(d, "Balance")), credit=float(g(d, "Credit")),
+                          floating=float(g(d, "Profit")), equity=float(g(d, "ProfitEquity")), group=str(getattr(d, "Group", "") or ""))
+                for d in rows]
 
     def _deals_from(self, rows) -> list[DealInfo]:
         if rows is False or rows is None:

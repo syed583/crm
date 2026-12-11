@@ -32,7 +32,7 @@
 
 <div class="kpi-row tight">
   <div class="kpi"><div class="kico"><i class="ic ic-users"></i></div><div><div class="num">{{ totals.accounts }}</div><div class="lbl">Accounts in this view</div></div></div>
-  <div class="kpi {% if totals.positions %}warn{% endif %}"><div class="kico"><i class="ic ic-pulse"></i></div><div><div class="num">{{ totals.positions }}</div><div class="lbl">Open positions &middot; {{ totals.in_market }} account{{ totals.in_market|pluralize }} in the market &middot; {{ totals.lots|floatformat:2 }} lots</div></div></div>
+  <a href="#openpos" style="text-decoration:none;color:inherit" title="See the open positions" class="kpi {% if totals.positions %}warn{% endif %}"><div class="kico"><i class="ic ic-pulse"></i></div><div><div class="num">{{ totals.positions }}</div><div class="lbl">Open positions &middot; {{ totals.in_market }} account{{ totals.in_market|pluralize }} in the market &middot; {{ totals.lots|floatformat:2 }} lots</div></div></a>
   <div class="kpi ok"><div class="kico"><i class="ic ic-check"></i></div><div><div class="num">{{ totals.linked }}</div><div class="lbl">CRM clients' accounts</div></div></div>
   <div class="kpi"><div class="kico"><i class="ic ic-users"></i></div><div><div class="num">{{ totals.mt5only }}</div><div class="lbl">MT5-only (no CRM email on file)</div></div></div>
   <div class="kpi"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ totals.balance|floatformat:2|intcomma }}</div><div class="lbl">Balance (USD accounts)</div></div></div>
@@ -41,6 +41,22 @@
   <div class="kpi"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ totals.credit|floatformat:2|intcomma }}</div><div class="lbl">Credit (USD accounts){% if totals.non_usd %} &middot; {{ totals.non_usd }} non-USD excluded{% endif %}</div></div></div>
 </div>
 
+{% if open_total %}<div class="card" id="openpos" style="margin-bottom:12px">
+  <h2 style="margin-top:0">Open positions now <span class="muted small">{{ open_total|intcomma }} position{{ open_total|pluralize }} &middot; buy {{ open_buy|floatformat:2 }} lots &middot; sell {{ open_sell|floatformat:2 }} lots &middot; floating <span class="{% if open_profit < 0 %}bad{% elif open_profit > 0 %}ok{% endif %}">{{ open_profit|floatformat:2|intcomma }}</span> (profit + swap) &middot; accounts in this view, read from MT5 this minute</span></h2>
+  <div class="table-wrap"><table class="grid">
+    <thead><tr><th>Symbol</th><th class="r">Positions</th><th class="r">Accounts</th><th class="r">Buy lots</th><th class="r">Sell lots</th><th class="r">Net lots</th><th class="r">Floating P/L</th></tr></thead>
+    {% for v in open_symbols %}<tr><td><strong>{{ v.symbol }}</strong></td><td class="r">{{ v.positions }}</td><td class="r">{{ v.accounts }}</td><td class="r">{{ v.buy|floatformat:2 }}</td><td class="r">{{ v.sell|floatformat:2 }}</td>
+      <td class="r">{% if v.net > 0 %}<span class="ok">{{ v.net|floatformat:2 }} buy</span>{% elif v.net < 0 %}<span class="bad">{{ v.net|floatformat:2|cut:"-" }} sell</span>{% else %}0{% endif %}</td>
+      <td class="r {% if v.profit < 0 %}bad{% elif v.profit > 0 %}ok{% endif %}"><strong>{{ v.profit|floatformat:2|intcomma }}</strong></td></tr>{% endfor %}
+  </table></div>
+  <details style="margin-top:10px"><summary><strong>Every open position</strong> <span class="muted small">(largest profit or loss first{% if open_total > 300 %}, first 300 of {{ open_total }}{% endif %})</span></summary>
+  <div class="table-wrap"><table class="grid">
+    <thead><tr><th>Login</th><th>Name</th><th>Group</th><th>Ticket</th><th>Symbol</th><th>Side</th><th class="r">Lots</th><th class="r">Open price</th><th class="r">Current</th><th class="r">Swap</th><th class="r">Profit</th></tr></thead>
+    {% for p in open_list %}<tr><td>{% if can_money %}<a href="{% url 'account_desk' p.login %}">{{ p.login }}</a>{% else %}{{ p.login }}{% endif %}</td><td class="small">{{ p.name }}</td><td class="small">{{ p.group }}</td><td>{{ p.ticket }}</td><td><strong>{{ p.symbol }}</strong></td>
+      <td>{% if p.side == "buy" %}<span class="ok">Buy</span>{% else %}<span class="bad">Sell</span>{% endif %}</td><td class="r">{{ p.lots|floatformat:2 }}</td><td class="r">{{ p.open }}</td><td class="r">{{ p.current }}</td><td class="r">{{ p.swap|floatformat:2 }}</td>
+      <td class="r {% if p.profit < 0 %}bad{% elif p.profit > 0 %}ok{% endif %}"><strong>{{ p.profit|floatformat:2|intcomma }}</strong>{% if p.currency != "USD" %} <span class="muted small">{{ p.currency }}</span>{% endif %}</td></tr>{% endfor %}
+  </table></div></details>
+</div>{% endif %}
 <div class="tabs">
   <a class="tab {% if not view %}active{% endif %}" href="?{{ view_query }}">Every MT5 account <span class="count">{{ views.all }}</span></a>
   <a class="tab {% if view == 'crm' %}active{% endif %}" href="?{{ view_query }}{% if view_query %}&{% endif %}view=crm">CRM clients <span class="count">{{ views.crm }}</span></a>
@@ -69,7 +85,7 @@
     <div class="step"><div class="lbl">Credit (bonus) in the dates</div><div class="val" title="given {{ totals.period_credit_in|floatformat:2|intcomma }}, removed {{ totals.period_credit_out|floatformat:2|intcomma }}">{{ totals.period_credit_in|usd0 }} given</div><div class="sub">{{ totals.period_credit_out|usd0 }} removed &middot; {{ totals.close_credit|usd0 }} held on {{ period.1|date:"j M" }}</div></div>
     <div class="step"><div class="lbl">Client money</div><div class="val {% if totals.money < 0 %}bad{% endif %}" title="{{ totals.money|floatformat:2|intcomma }}">{{ totals.money|usd0 }}</div><div class="sub">deposits &minus; withdrawals + trading + floating now</div></div>
   </div>
-  <div class="muted small" style="margin-top:8px">Days end at midnight UTC. Credit is not part of the balance.{% if totals.close_later %} {{ totals.close_later }} account{{ totals.close_later|pluralize }} opened after {{ period.1|date:"j M" }} {% if totals.close_later == 1 %}is{% else %}are{% endif %} left out of the balance.{% endif %} Point at a number for the cents.</div>
+  <div class="muted small" style="margin-top:8px">Days end at midnight on the MT5 server's clock, as in MT5's own reports. Credit is not part of the balance.{% if totals.close_later %} {{ totals.close_later }} account{{ totals.close_later|pluralize }} opened after {{ period.1|date:"j M" }} {% if totals.close_later == 1 %}is{% else %}are{% endif %} left out of the balance.{% endif %} Point at a number for the cents.</div>
   {% endif %}</div>
 <style>
 .flow-h { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:600; margin:14px 0 6px; }

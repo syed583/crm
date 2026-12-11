@@ -33,7 +33,7 @@ def figures(start: date, end: date) -> tuple[dict[int, dict], str]:
     to = calendar.timegm(datetime.combine(end, time.max, tzinfo=timezone.utc).utctimetuple())
     try:
         with get_manager_service() as svc:
-            deals = svc.deals_in_group("*", frm, to)
+            deals = svc.deals_in_group("*", frm, to, strict=True)
     except ManagerServiceError as exc:
         return {}, str(exc)
     out: dict[int, dict] = defaultdict(blank)
@@ -61,29 +61,36 @@ def figures(start: date, end: date) -> tuple[dict[int, dict], str]:
 CREDIT_ACTIONS = (3, 20)       # credit given or taken back, and stop-out compensation paid as credit
 
 
-def changes_after(end: date) -> tuple[dict[int, dict], str]:
-    """({login: {"balance": change, "credit": change}}, error text) for everything MT5 booked after the end of `end` (UTC) until
-    now. A balance on that day is today's balance minus this change. Every deal moves the balance (trades with their swap,
-    commission and fees, deposits, withdrawals, charges, corrections, ...) except the credit ones, which move the credit."""
-    if end >= datetime.now(timezone.utc).date():
-        return {}, ""
-    key = f"mt5.after.{end.isoformat()}"
-    cached = cache.get(key)
+def changes_after(end: date, until: int | None = None) -> tuple[dict[int, dict], str]:
+    """({login: {"balance": change, "credit": change}}, error text) for everything MT5 booked after the close of `end` up to
+    `until` (a time on the MT5 server's clock: the moment the balances were read). A balance on that day is the balance read at
+    `until` minus this change. Every deal moves the balance (trades with their swap, commission and fees, deposits,
+    withdrawals, charges, corrections, ...) except the credit ones, which move the credit.
+
+    Days, like deal times, are on the MT5 server's clock (its midnight, the same day as MT5's own reports)."""
+    frm = calendar.timegm(datetime.combine(end, time.max, tzinfo=timezone.utc).utctimetuple()) + 1
+    key = f"mt5.after.{end.isoformat()}.{until}"
+    cached = cache.get(key) if until is not None else None    # cached only for a fixed moment, never for "now"
     if cached is not None:
         return cached, ""
-    frm = calendar.timegm(datetime.combine(end, time.max, tzinfo=timezone.utc).utctimetuple()) + 1
-    to = calendar.timegm(datetime.now(timezone.utc).utctimetuple()) + 3600
     try:
         with get_manager_service() as svc:
-            deals = svc.deals_in_group("*", frm, to)
+            if until is None:
+                until = svc.server_time()
+            if until < frm:                                  # that day has not closed yet: nothing after it
+                return {}, ""
+            deals = svc.deals_in_group("*", frm, until + 1, strict=True)
     except ManagerServiceError as exc:
         return {}, str(exc)
     out: dict[int, dict] = defaultdict(lambda: {"balance": 0.0, "credit": 0.0})
     for d in deals:
+        if d.time > until:
+            continue
         if d.action in CREDIT_ACTIONS:
             out[d.login]["credit"] += d.profit
         else:
             out[d.login]["balance"] += d.profit + d.swap + d.commission + d.fee
     out = {login: {k: round(v, 2) for k, v in row.items()} for login, row in out.items()}
-    cache.set(key, out, CACHE_SECONDS)
+    if key.endswith(".None") is False:
+        cache.set(key, out, CACHE_SECONDS)
     return out, ""

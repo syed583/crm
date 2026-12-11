@@ -601,7 +601,7 @@ def mt5_users(request):
             "name": lambda r: (r["name"] or "").lower(), "group": lambda r: r["group"], "last": lambda r: -(r["last_access"].timestamp() if r["last_access"] else 0),
             "registered": lambda r: -(r["registration"].timestamp() if r["registration"] else 0),
             "positions": lambda r: (-(r.get("positions") or 0), -(r.get("lots") or 0)), "credit": lambda r: -(r["credit"] or 0),
-            "close": lambda r: (r.get("close") is None, -((r.get("close") or {}).get("balance") or 0)), "pl": lambda r: -(r.get("period", {}).get("pl") or 0), "pl_low": lambda r: (r.get("period", {}).get("pl") or 0)}
+            "money": lambda r: -(r.get("money") or 0), "close": lambda r: (r.get("close") is None, -((r.get("close") or {}).get("balance") or 0)), "pl": lambda r: -(r.get("period", {}).get("pl") or 0), "pl_low": lambda r: (r.get("period", {}).get("pl") or 0)}
     rows.sort(key=keys.get(sort, keys["balance"]))
     with_demo = kind == "demo" or "demo" in acct_types         # demo money is only added up when demo accounts were asked for
     usd = [r for r in rows if r["currency"] == "USD" and (with_demo or r["kind"] != "demo")]
@@ -610,10 +610,18 @@ def mt5_users(request):
               "profit": sum(r.get("profit") or 0 for r in usd), "mt5only": sum(1 for r in rows if not r["client"]),
               "positions": sum(r.get("positions") or 0 for r in rows), "in_market": sum(1 for r in rows if r.get("positions")),
               "lots": round(sum(r.get("lots") or 0 for r in rows), 2)}
+    # the open trades behind the floating P/L total (same accounts: USD, demo left out unless ticked)
+    totals.update({"usd_positions": sum(r.get("positions") or 0 for r in usd), "usd_in_market": sum(1 for r in usd if r.get("positions")),
+                   "usd_lots": round(sum(r.get("lots") or 0 for r in usd), 2)})
     if period:
         for k in ("pl", "deposits", "withdrawals", "credit_in", "credit_out", "trades"):
             totals["period_" + k] = round(sum((r.get("period") or {}).get(k) or 0 for r in usd), 2)
         totals["period_net"] = round(totals["period_deposits"] - totals["period_withdrawals"], 2)
+        # client money: deposits - withdrawals + closed P/L + live floating P/L of the open trades now
+        totals["money"] = round(totals["period_net"] + totals["period_pl"] + totals["profit"], 2)
+        for r in rows:
+            f = r["period"]
+            r["money"] = round(f["deposits"] - f["withdrawals"] + f["pl"] + (r.get("profit") or 0), 2)
         totals["period_pl_abs"] = abs(totals["period_pl"])
         totals["period_net_abs"] = abs(totals["period_net"])
         totals["period_credit_net"] = round(totals["period_credit_in"] - totals["period_credit_out"], 2)
@@ -627,6 +635,7 @@ def mt5_users(request):
         for k in ("deposits", "withdrawals", "pl"):
             totals["close_" + k] = round(sum(r["period"][k] for r in closed_rows), 2)
         totals["close_accounts"] = len(closed_rows)
+        totals["close_is_now"] = period[1] >= timezone.localdate()          # the last day is today: the closing balance is the balance now
         totals["close_later"] = sum(1 for r in usd if "close" in r and r["close"] is None)
     every = data["rows"]
     views = {"all": len(every), "crm": sum(1 for r in every if r["client"]), "mt5only": sum(1 for r in every if not r["client"])}

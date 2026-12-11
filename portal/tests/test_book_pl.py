@@ -141,3 +141,39 @@ class BookProfitTests(TestCase):
     def test_whole_dollars_put_the_minus_before_the_dollar(self):
         from trading.templatetags.dict_extras import usd0
         self.assertEqual([usd0(x) for x in (-118.5, 14332.5, 0, -0.4, 1234567.49)], ["−$119", "$14,333", "$0", "$0", "$1,234,567"])
+
+    def test_live_floating_pl_in_the_dates_summary(self):
+        from mt5.manager_service import _FAKE_POSITIONS, PositionInfo
+        _FAKE_POSITIONS[60001] = [PositionInfo(1, "EURUSD", "buy", 1.0, 1.1, 1.2, -12.5, 0.0, 0, 60001)]
+        _FAKE_POSITIONS[60003] = [PositionInfo(2, "EURUSD", "buy", 1.0, 1.1, 1.2, 99.0, 0.0, 0, 60003)]     # demo: left out
+        self.addCleanup(_FAKE_POSITIONS.clear)
+        cache.clear()
+        r = self.client.get(reverse("staff_mt5_users"), {"type": "real", **self.dates()})
+        t = r.context["totals"]
+        self.assertEqual((t["usd_positions"], t["usd_in_market"], t["profit"]), (1, 1, -12.5))        # the demo's open trade is left out
+        self.assertEqual(t["equity"], round(t["balance"] + t["credit"] + t["profit"], 2))               # balance + credit + floating = equity
+        self.assertContains(r, "Live now")
+        self.assertContains(r, "Floating P/L ")
+        self.assertTrue(t["close_is_now"])                                           # the last day is today
+        self.assertContains(r, "= Equity now")
+        self.assertContains(r, "+ Live floating P/L (open trades)")
+        self.assertEqual(t["close_balance"], t["balance"])                           # today: the closing balance is the balance now
+        past = timezone.localdate() - timedelta(days=3)
+        r = self.client.get(reverse("staff_mt5_users"), {"type": "real", "from": str(past - timedelta(days=5)), "to": str(past)})
+        self.assertContains(r, "Live now")
+        self.assertNotContains(r, "= Equity now")
+        self.assertContains(r, "not added to a past day")
+
+    def test_client_money_is_deposits_less_withdrawals_plus_pl_and_live_floating(self):
+        from mt5.manager_service import _FAKE_POSITIONS, PositionInfo
+        _FAKE_POSITIONS[60001] = [PositionInfo(1, "EURUSD", "buy", 1.0, 1.1, 1.2, -12.5, 0.0, 0, 60001)]
+        self.addCleanup(_FAKE_POSITIONS.clear)
+        cache.clear()
+        r = self.client.get(reverse("staff_mt5_users"), {"type": "real", "sort": "money", **self.dates()})
+        rows = {x["login"]: x["money"] for x in r.context["rows"]}
+        self.assertEqual(rows[60001], 1104.5)            # deposit 1000 - 0 + closed 117 + floating -12.5
+        self.assertEqual(rows[60002], -150.0)            # 0 - 100 + closed -50 + no open trades
+        self.assertEqual(r.context["totals"]["money"], 954.5)
+        self.assertEqual([x["login"] for x in r.context["rows"]], [60001, 60002])
+        self.assertContains(r, "= Client money")
+        self.assertContains(r, "-150.00")

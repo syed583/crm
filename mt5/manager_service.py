@@ -352,7 +352,7 @@ class FakeManagerService(ManagerService):
         if not acc:
             return None
         return UserInfo(login=login, name=acc["name"], email=acc["email"], group=acc["group"], leverage=acc["leverage"],
-                        country="", phone="", comment="", rights=355, registration=0, last_access=0,
+                        country="", phone="", comment="", rights=355, registration=acc.get("registration", 0), last_access=0,
                         balance=acc["balance"], equity=acc["balance"] + acc["credit"], credit=acc["credit"])
 
     @staticmethod

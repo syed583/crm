@@ -107,3 +107,37 @@ class BookProfitTests(TestCase):
         self.assertEqual((t["period_pl_abs"], t["period_net_abs"], t["period_credit_net"], t["period_days"]), (67.0, 900.0, 40.0, 8))
         for text in ("Clients won $67", "Net in $900", "+$1,000", "&minus;$100", "Net given $40", "Trades closed", "demo left out"):
             self.assertContains(r, text)
+
+    def test_closing_balance_on_the_last_day(self):
+        today = timezone.localdate()
+        end = today - timedelta(days=10)
+        _FAKE_ACCOUNTS[60002]["deals"].append(_credit_deal(92, 40.0))          # credit given after that day
+        _FAKE_ACCOUNTS[60002]["credit"] = 40.0
+        _FAKE_ACCOUNTS[60002]["deals"].append(DealInfo(ticket=93, time=int(time.time()) - 15 * 86400, action=4, entry=0, symbol="", volume_lots=0.0,
+                                                       price=0.0, profit=-5.0, swap=0.0, commission=0.0, comment=""))   # a charge inside the dates
+        _FAKE_ACCOUNTS[60004] = {"name": "New", "email": "", "group": r"real\X\AA-A", "leverage": 100, "balance": 75.0, "credit": 0.0, "deals": [],
+                                 "registration": int(time.time()) - 86400}            # opened after that day
+        cache.clear()
+        r = self.client.get(reverse("staff_mt5_users"), {"type": "real", "from": str(end - timedelta(days=30)), "to": str(end), "sort": "close"})
+        rows = {x["login"]: x["close"] for x in r.context["rows"]}
+        # 60001 today 500; after the last day: deposit 1000, commission -3, closed +120 -> 500 - 1117; in the dates: closed +999
+        self.assertEqual(rows[60001], {"balance": -617.0, "credit": 0.0, "open": -1616.0, "other": 0.0})
+        # 60002 today 300 and credit 40; after the last day: -50 closed, -100 withdrawn, +40 credit; in the dates: a -5 charge
+        self.assertEqual(rows[60002], {"balance": 450.0, "credit": 0.0, "open": 455.0, "other": -5.0})
+        self.assertIsNone(rows[60004])
+        t = r.context["totals"]
+        self.assertEqual((t["close_balance"], t["close_credit"], t["close_accounts"], t["close_later"]), (-167.0, 0.0, 2, 1))
+        # the statement adds up: opening + deposits - withdrawals + P/L + other = closing
+        self.assertEqual(round(t["close_open"] + t["close_deposits"] - t["close_withdrawals"] + t["close_pl"] + t["close_other"], 2), t["close_balance"])
+        self.assertEqual((t["close_open"], t["close_pl"], t["close_other"]), (-1161.0, 999.0, -5.0))
+        self.assertEqual([x["login"] for x in r.context["rows"]][:2], [60002, 60001])  # highest closing balance first
+        self.assertContains(r, "= Closing balance on")
+        self.assertContains(r, "+ Deposits")
+        self.assertContains(r, "opened later")
+        # a last day of today: the closing balance is today's balance, no extra MT5 read
+        r = self.client.get(reverse("staff_mt5_users"), {"type": "real", **self.dates()})
+        self.assertEqual({x["login"]: x["close"]["balance"] for x in r.context["rows"] if x["close"]}[60001], 500.0)
+
+    def test_whole_dollars_put_the_minus_before_the_dollar(self):
+        from trading.templatetags.dict_extras import usd0
+        self.assertEqual([usd0(x) for x in (-118.5, 14332.5, 0, -0.4, 1234567.49)], ["−$119", "$14,333", "$0", "$0", "$1,234,567"])

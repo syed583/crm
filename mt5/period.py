@@ -56,3 +56,34 @@ def figures(start: date, end: date) -> tuple[dict[int, dict], str]:
     out = {login: {k: (round(v, 2) if isinstance(v, float) else v) for k, v in row.items()} for login, row in out.items()}
     cache.set(key, out, CACHE_SECONDS)
     return out, ""
+
+
+CREDIT_ACTIONS = (3, 20)       # credit given or taken back, and stop-out compensation paid as credit
+
+
+def changes_after(end: date) -> tuple[dict[int, dict], str]:
+    """({login: {"balance": change, "credit": change}}, error text) for everything MT5 booked after the end of `end` (UTC) until
+    now. A balance on that day is today's balance minus this change. Every deal moves the balance (trades with their swap,
+    commission and fees, deposits, withdrawals, charges, corrections, ...) except the credit ones, which move the credit."""
+    if end >= datetime.now(timezone.utc).date():
+        return {}, ""
+    key = f"mt5.after.{end.isoformat()}"
+    cached = cache.get(key)
+    if cached is not None:
+        return cached, ""
+    frm = calendar.timegm(datetime.combine(end, time.max, tzinfo=timezone.utc).utctimetuple()) + 1
+    to = calendar.timegm(datetime.now(timezone.utc).utctimetuple()) + 3600
+    try:
+        with get_manager_service() as svc:
+            deals = svc.deals_in_group("*", frm, to)
+    except ManagerServiceError as exc:
+        return {}, str(exc)
+    out: dict[int, dict] = defaultdict(lambda: {"balance": 0.0, "credit": 0.0})
+    for d in deals:
+        if d.action in CREDIT_ACTIONS:
+            out[d.login]["credit"] += d.profit
+        else:
+            out[d.login]["balance"] += d.profit + d.swap + d.commission + d.fee
+    out = {login: {k: round(v, 2) for k, v in row.items()} for login, row in out.items()}
+    cache.set(key, out, CACHE_SECONDS)
+    return out, ""

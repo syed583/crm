@@ -576,11 +576,32 @@ def mt5_users(request):
             r["period"] = found.get(r["login"], blank())
         if boxes["credmove"]:
             rows = [r for r in rows if r["period"]["credit_in"] or r["period"]["credit_out"]]
+        # each account's balance as a statement: opening balance + deposits - withdrawals + closed P/L + other = closing balance.
+        # Opening and closing come from today's figures minus everything MT5 booked after that moment.
+        from datetime import datetime as _dt, time as _time, timedelta as _td
+        from mt5.period import changes_after
+        after_end, err1 = changes_after(period[1])
+        after_open, err2 = changes_after(period[0] - _td(days=1))
+        period_error = period_error or err1 or err2
+        day_start = _dt.combine(period[0], _time.min, tzinfo=dt_timezone.utc)
+        day_end = _dt.combine(period[1], _time.max, tzinfo=dt_timezone.utc)
+        zero = {"balance": 0.0, "credit": 0.0}
+        for r in rows:
+            reg = r["registration"]
+            if reg and reg > day_end:
+                r["close"] = None                                   # the account was opened after the last day
+                continue
+            ch, op = after_end.get(r["login"], zero), after_open.get(r["login"], zero)
+            close = round((r["balance"] or 0) - ch["balance"], 2)
+            opening = 0.0 if (reg and reg >= day_start) else round((r["balance"] or 0) - op["balance"], 2)   # opened during the dates: started at 0
+            f = r["period"]
+            other = round(close - opening - f["deposits"] + f["withdrawals"] - f["pl"], 2)   # charges, corrections, bonus, daily commission ...
+            r["close"] = {"balance": close, "credit": round((r["credit"] or 0) - ch["credit"], 2), "open": opening, "other": other}
     keys = {"balance": lambda r: -(r["balance"] or 0), "equity": lambda r: -(r["equity"] or 0), "login": lambda r: r["login"],
             "name": lambda r: (r["name"] or "").lower(), "group": lambda r: r["group"], "last": lambda r: -(r["last_access"].timestamp() if r["last_access"] else 0),
             "registered": lambda r: -(r["registration"].timestamp() if r["registration"] else 0),
             "positions": lambda r: (-(r.get("positions") or 0), -(r.get("lots") or 0)), "credit": lambda r: -(r["credit"] or 0),
-            "pl": lambda r: -(r.get("period", {}).get("pl") or 0), "pl_low": lambda r: (r.get("period", {}).get("pl") or 0)}
+            "close": lambda r: (r.get("close") is None, -((r.get("close") or {}).get("balance") or 0)), "pl": lambda r: -(r.get("period", {}).get("pl") or 0), "pl_low": lambda r: (r.get("period", {}).get("pl") or 0)}
     rows.sort(key=keys.get(sort, keys["balance"]))
     with_demo = kind == "demo" or "demo" in acct_types         # demo money is only added up when demo accounts were asked for
     usd = [r for r in rows if r["currency"] == "USD" and (with_demo or r["kind"] != "demo")]
@@ -598,6 +619,15 @@ def mt5_users(request):
         totals["period_credit_net"] = round(totals["period_credit_in"] - totals["period_credit_out"], 2)
         totals["period_credit_net_abs"] = abs(totals["period_credit_net"])
         totals["period_days"] = (period[1] - period[0]).days + 1
+        closed_rows = [r for r in usd if r.get("close")]
+        totals["close_balance"] = round(sum(r["close"]["balance"] for r in closed_rows), 2)
+        totals["close_credit"] = round(sum(r["close"]["credit"] for r in closed_rows), 2)
+        for k in ("open", "other"):
+            totals["close_" + k] = round(sum(r["close"][k] for r in closed_rows), 2)
+        for k in ("deposits", "withdrawals", "pl"):
+            totals["close_" + k] = round(sum(r["period"][k] for r in closed_rows), 2)
+        totals["close_accounts"] = len(closed_rows)
+        totals["close_later"] = sum(1 for r in usd if "close" in r and r["close"] is None)
     every = data["rows"]
     views = {"all": len(every), "crm": sum(1 for r in every if r["client"]), "mt5only": sum(1 for r in every if not r["client"])}
     per = 100_000 if request.GET.get("per") == "all" else MT5_USERS_PAGE

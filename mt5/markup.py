@@ -39,14 +39,39 @@ def covers(path: str, symbol_path: str) -> bool:
     return fnmatch.fnmatchcase(symbol_path.lower(), path.lower())
 
 
+# words in a symbol setting's path that say which family it holds; checked before the symbol names, which are less reliable
+# (a broker's coin or futures names are often not recognised). "Metals" alone is not enough: gold and silver often share it.
+_PATH_WORDS = (
+    ("crypto", ("crypto",)),
+    ("forex", ("forex",)),
+    ("indices", ("indic", "index")),
+    ("energy", ("energ", "oil", "crude", "brent")),
+    ("other", ("share", "stock", "equit")),
+    ("gold", ("gold", "bullion")),
+    ("silver", ("silver",)),
+)
+
+
+def families_by_name(path: str) -> set[str]:
+    """The families a setting's path names: a path ending in Cryptocurrencies-m gives crypto. Empty when the name does not say."""
+    words = path.lower().rstrip("*")
+    return {family for family, keys in _PATH_WORDS if any(k in words for k in keys)}
+
+
 def families_of_entries(entries: list[tuple[str, int]], symbol_paths: dict[str, str]) -> dict[str, set[str]]:
-    """{setting path: the families of the symbols it covers}. A symbol counts for the first setting that covers it, as in MT5."""
-    out = {path: set() for path, _ in entries}
+    """{setting path: the families it holds}. The path's name decides when it says (Forex, Crypto, Indices, Gold, Shares ...);
+    otherwise the symbols it covers decide (a symbol counts for the first setting that covers it, as in MT5). A setting that
+    covers no symbol holds no family."""
+    by_symbols = {path: set() for path, _ in entries}
     for symbol, spath in symbol_paths.items():
         for path, _ in entries:
             if covers(path, spath):
-                out[path].add(category(symbol))
+                by_symbols[path].add(category(symbol))
                 break
+    out = {}
+    for path, _ in entries:
+        named = families_by_name(path)
+        out[path] = named if (named and by_symbols[path]) else by_symbols[path]
     return out
 
 

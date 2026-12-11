@@ -8,6 +8,22 @@
 <div class="tabs"><a class="tab" href="{% url 'staff_clients' %}">CRM clients <span class="count">{{ crm_total }}</span></a><a class="tab active" href="{% url 'staff_mt5_users' %}">All MT5 accounts on the server <span class="count">{{ all_count }}</span></a></div>
 {% if error %}<div class="msg error">Could not read the server: {{ error }}</div>{% endif %}
 
+<div class="card quick-bar">
+  <div class="qb-row"><span class="qb-label">Show</span>
+    <div class="seg type-seg">
+      <a class="btn small-btn {% if not acct_type %}primary{% endif %}" href="?{{ type_query }}">All accounts</a>
+      {% for key, label in account_types %}<a class="btn small-btn {% if acct_type == key %}primary{% endif %}" href="?{{ type_query }}{% if type_query %}&{% endif %}type={{ key }}">{{ label }}</a>{% endfor %}
+    </div></div>
+  <form method="get" class="qb-row">
+    {% if view %}<input type="hidden" name="view" value="{{ view }}">{% endif %}{% if acct_type %}<input type="hidden" name="type" value="{{ acct_type }}">{% endif %}{% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}{% if folder %}<input type="hidden" name="folder" value="{{ folder }}">{% endif %}{% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}{% if mapped %}<input type="hidden" name="mapped" value="{{ mapped }}">{% endif %}{% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}{% if per_all %}<input type="hidden" name="per" value="all">{% endif %}
+    <span class="qb-label">Group</span>
+    <select name="group" aria-label="MT5 group"><option value="">All groups</option>{% for g in groups %}<option value="{{ g }}" {% if g == group %}selected{% endif %}>{{ g }}</option>{% endfor %}</select>
+    <span class="qb-label">P/L from</span><input type="date" name="from" value="{{ date_from }}">
+    <span class="qb-label">to</span><input type="date" name="to" value="{{ date_to }}">
+    <button class="primary">Show</button>{% if period or group %} <a class="muted small" href="?{{ type_query|default:'' }}">clear dates and group</a>{% endif %}
+  </form>
+</div>
+
 <div class="kpi-row tight">
   <div class="kpi"><div class="kico"><i class="ic ic-users"></i></div><div><div class="num">{{ totals.accounts }}</div><div class="lbl">Accounts in this view</div></div></div>
   <div class="kpi ok"><div class="kico"><i class="ic ic-check"></i></div><div><div class="num">{{ totals.linked }}</div><div class="lbl">CRM clients' accounts</div></div></div>
@@ -23,10 +39,6 @@
   <a class="tab {% if view == 'crm' %}active{% endif %}" href="?{{ view_query }}{% if view_query %}&{% endif %}view=crm">CRM clients <span class="count">{{ views.crm }}</span></a>
   <a class="tab {% if view == 'mt5only' %}active{% endif %}" href="?{{ view_query }}{% if view_query %}&{% endif %}view=mt5only">MT5 only, no CRM client <span class="count">{{ views.mt5only }}</span></a>
 </div>
-<div class="seg type-seg" style="margin:0 0 10px">
-  <a class="btn small-btn {% if not acct_type %}primary{% endif %}" href="?{{ type_query }}">All</a>
-  {% for key, label in account_types %}<a class="btn small-btn {% if acct_type == key %}primary{% endif %}" href="?{{ type_query }}{% if type_query %}&{% endif %}type={{ key }}">{{ label }}</a>{% endfor %}
-</div>
 {% if period %}<div class="card period-card" style="margin-bottom:10px"><strong>From {{ period.0|date:"j M Y" }} to {{ period.1|date:"j M Y" }}</strong> <span class="muted small">(read from MT5's deal records; USD accounts added up)</span>
   {% if period_error %}<div class="msg error">Could not read MT5's deal records now: {{ period_error }}</div>{% else %}
   <div class="kpi-row tight" style="margin:8px 0 0">
@@ -38,8 +50,7 @@
   </div>{% endif %}</div>{% endif %}
 <form method="get" class="filters">{% if view %}<input type="hidden" name="view" value="{{ view }}">{% endif %}{% if per_all %}<input type="hidden" name="per" value="all">{% endif %}{% if acct_type %}<input type="hidden" name="type" value="{{ acct_type }}">{% endif %}
   <input type="text" name="q" value="{{ q }}" placeholder="user name, login, email or group">
-  <select name="group" aria-label="MT5 group"><option value="">All groups</option>{% for g in groups %}<option value="{{ g }}" {% if g == group %}selected{% endif %}>{{ g }}</option>{% endfor %}</select>
-  <label class="small nowrap">P/L from <input type="date" name="from" value="{{ date_from }}"></label><label class="small nowrap">to <input type="date" name="to" value="{{ date_to }}"></label>
+  {% if group %}<input type="hidden" name="group" value="{{ group }}">{% endif %}{% if date_from %}<input type="hidden" name="from" value="{{ date_from }}">{% endif %}{% if date_to %}<input type="hidden" name="to" value="{{ date_to }}">{% endif %}
   <select name="folder"><option value="">All folders</option>{% for f in folders %}<option value="{{ f }}" {% if f == folder %}selected{% endif %}>{{ f }}</option>{% endfor %}</select>
   <select name="kind"><option value="">Real and demo</option><option value="live" {% if kind == 'live' %}selected{% endif %}>Real only</option><option value="demo" {% if kind == 'demo' %}selected{% endif %}>Demo only</option><option value="internal" {% if kind == 'internal' %}selected{% endif %}>Internal / test</option><option value="coverage" {% if kind == 'coverage' %}selected{% endif %}>Coverage / LP</option></select>
   <select name="mapped"><option value="">Mapped and no product</option><option value="yes" {% if mapped == 'yes' %}selected{% endif %}>Group mapped to a product</option><option value="no" {% if mapped == 'no' %}selected{% endif %}>Group has no product</option></select>

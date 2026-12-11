@@ -830,3 +830,11 @@ h1 .kind-badge { font-size:13px; }
 .more-menu .btn, .more-menu button { width:100%; text-align:left; }
 .acct-actions .more[open] { display:block; }
 @media (max-width:700px) { .acct-actions { white-space:normal; } }
+
+/* All MT5 accounts: account type, group and dates at the top */
+.quick-bar { margin:10px 0 12px; display:grid; gap:10px; }
+.qb-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:0; }
+.qb-label { font-size:12px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+.quick-bar .type-seg { display:flex; flex-wrap:wrap; gap:6px; }
+.quick-bar select { max-width:320px; }
+@media (max-width:700px) { .quick-bar select { max-width:100%; } .quick-bar .type-seg { display:grid; grid-template-columns:1fr 1fr; width:100%; } }

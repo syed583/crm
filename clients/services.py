@@ -54,16 +54,15 @@ def open_account(client: Client, mapping: GroupMapping, leverage: LeverageOption
     """Create the MT5 account, record it, and return the one-time credentials."""
     check_can_open(client, mapping, leverage, kind)
     group = referral_group(client, mapping, kind)
+    from . import login_series
+    details = dict(name=client.full_name or client.user.username, email=client.email, group=group.name, leverage=leverage.value,
+                   country=client.country, phone=client.phone, comment=f"CRM client {client.pk}")
+    series = login_series.live_series()
     with get_manager_service() as svc:
-        created = svc.create_account(
-            name=client.full_name or client.user.username,
-            email=client.email,
-            group=group.name,
-            leverage=leverage.value,
-            country=client.country,
-            phone=client.phone,
-            comment=f"CRM client {client.pk}",
-        )
+        if kind == TradingAccount.Kind.LIVE and series:
+            created = login_series.create_live(svc, series, **details)     # the live series: the number shows it is live
+        else:
+            created = svc.create_account(**details)                         # MT5 numbers it from its automatic range
         backend = svc.backend
     with transaction.atomic():
         account = TradingAccount.objects.create(
@@ -72,6 +71,13 @@ def open_account(client: Client, mapping: GroupMapping, leverage: LeverageOption
         )
         log("account_created", actor=actor, client=client, account=account, request=request,
             detail=f"{kind} account {created.login} in {group.name} at 1:{leverage.value} ({backend})")
+        if series and kind == TradingAccount.Kind.LIVE and not login_series.in_live_series(created.login):
+            log("live_login_not_in_series", client=client, account=account,
+                detail=f"MT5 gave live account {created.login} a number outside the live series {series[0]}-{series[1]}")
+        elif series and kind != TradingAccount.Kind.LIVE and login_series.in_live_series(created.login):
+            log("demo_login_in_live_series", client=client, account=account,
+                detail=f"MT5 gave demo account {created.login} a number inside the live series {series[0]}-{series[1]}: "
+                       "ask the MT5 administrator to keep the automatic range outside it")
     account.removed_demos = []
     if kind == TradingAccount.Kind.LIVE:
         from . import demo_cleanup

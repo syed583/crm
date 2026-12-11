@@ -200,7 +200,8 @@ class ManagerService:
         self.close()
 
     def create_account(self, *, name: str, email: str, group: str, leverage: int,
-                       country: str = "", phone: str = "", comment: str = "") -> AccountCreated:
+                       country: str = "", phone: str = "", comment: str = "", login: int = 0) -> AccountCreated:
+        """Create an account. login=0: MT5 gives the number from its automatic range; otherwise MT5 is asked for this number."""
         raise NotImplementedError
 
     def set_password(self, login: int, investor: bool = False) -> str:
@@ -308,9 +309,13 @@ class FakeManagerService(ManagerService):
             return symbol
         return pick_symbol(symbol, (100000.0, "USD"), _FAKE_SYMBOLS[group])
 
-    def create_account(self, *, name, email, group, leverage, country="", phone="", comment="") -> AccountCreated:
-        login = _FAKE_NEXT_LOGIN[0]
-        _FAKE_NEXT_LOGIN[0] += 1
+    def create_account(self, *, name, email, group, leverage, country="", phone="", comment="", login=0) -> AccountCreated:
+        if login:
+            if login in _FAKE_ACCOUNTS:
+                raise ManagerServiceError(f"MT5 refused to create the account: login {login} already exists")
+        else:
+            login = _FAKE_NEXT_LOGIN[0]
+            _FAKE_NEXT_LOGIN[0] += 1
         master, investor = generate_password(), generate_password()
         _FAKE_ACCOUNTS[login] = {"name": name, "email": email, "group": group, "leverage": leverage,
                                  "balance": 0.0, "credit": 0.0, "deals": []}
@@ -463,9 +468,11 @@ class LiveManagerService(ManagerService):
         except Exception:
             pass
 
-    def create_account(self, *, name, email, group, leverage, country="", phone="", comment="") -> AccountCreated:
+    def create_account(self, *, name, email, group, leverage, country="", phone="", comment="", login=0) -> AccountCreated:
         MTUser = self.sdk.MTUser
         user = MTUser(self.manager)
+        if login:
+            user.Login = int(login)          # a number from the CRM's live series; 0 lets MT5 choose from its automatic range
         user.Group = group
         user.Leverage = int(leverage)
         user.Name = name[:128]

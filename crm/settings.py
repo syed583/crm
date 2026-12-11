@@ -213,6 +213,11 @@ CRM_MT5_SERVER_NAME = os.environ.get('CRM_MT5_SERVER_NAME', '')  # empty = use t
 # The server name shown with DEMO accounts. Fill it in only when the MT5 provider has set up a separate demo server (or a
 # separate demo server name) that demo logins really connect to; empty = demo accounts show the same server as live ones.
 CRM_MT5_DEMO_SERVER_NAME = os.environ.get('CRM_MT5_DEMO_SERVER_NAME', '')
+# Live accounts get their number from their own series (for example 8000000 to 8999999), so the number alone shows whether
+# an account is live or demo. Demo accounts keep the numbers MT5 gives by itself. Both empty = MT5 numbers every account.
+# The MT5 administrator must keep MT5's automatic number range outside this series.
+CRM_MT5_LIVE_LOGIN_FROM = os.environ.get('CRM_MT5_LIVE_LOGIN_FROM', '').strip()
+CRM_MT5_LIVE_LOGIN_TO = os.environ.get('CRM_MT5_LIVE_LOGIN_TO', '').strip()
 CRM_MT5_SERVER_ADDRESS = os.environ.get('CRM_MT5_SERVER_ADDRESS', '')  # optional host:port clients may type into the terminal
 
 # Sessions: expire after CRM_SESSION_HOURS (default 8) and when the browser closes (PRD 7 session timeout).

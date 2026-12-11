@@ -8,7 +8,7 @@ from django.utils import timezone
 from mt5.manager_service import AccountCreated, ManagerServiceError, get_manager_service
 from mt5.models import GroupMapping, LeverageOption
 
-from .models import Client, TradingAccount, log
+from .models import Client, KYCDocument, TradingAccount, log
 
 
 class AccountRuleError(Exception):
@@ -140,6 +140,24 @@ def submit_kyc(client: Client, *, request=None) -> None:
         kyc_sumsub.start(client, actor=client.user, request=request)
 
 
+APPROVAL_NOTE = "Accepted with the KYC approval"
+
+
+def accept_documents_with_approval(client: Client, *, actor=None, request=None) -> int:
+    """The client's KYC is approved: documents still pending from before the approval become accepted.
+    Rejected documents stay rejected, and anything uploaded after the approval still waits for review."""
+    pending = client.documents.filter(status=KYCDocument.Status.PENDING)
+    if client.kyc_reviewed_at:
+        pending = pending.filter(uploaded_at__lte=client.kyc_reviewed_at)
+    ids = list(pending.values_list("pk", flat=True))
+    if not ids:
+        return 0
+    KYCDocument.objects.filter(pk__in=ids, review_note="").update(review_note=APPROVAL_NOTE)
+    KYCDocument.objects.filter(pk__in=ids).update(status=KYCDocument.Status.ACCEPTED)
+    log("kyc_documents_accepted", actor=actor, client=client, request=request, detail=f"{len(ids)} pending document(s) accepted with the KYC approval")
+    return len(ids)
+
+
 def review_kyc(client: Client, *, approve: bool, reviewer, reason: str = "", request=None) -> None:
     from . import kyc_sumsub
     if approve and kyc_sumsub.enabled() and client.sumsub_answer != "GREEN":
@@ -150,6 +168,8 @@ def review_kyc(client: Client, *, approve: bool, reviewer, reason: str = "", req
     client.kyc_reject_reason = "" if approve else reason
     client.save(update_fields=["kyc_status", "kyc_reviewed_at", "kyc_reviewed_by", "kyc_reject_reason"])
     log("kyc_approved" if approve else "kyc_rejected", actor=reviewer, client=client, detail=reason, request=request)
+    if approve:
+        accept_documents_with_approval(client, actor=reviewer, request=request)
     _sync_stage(client)
     if approve:
         try:

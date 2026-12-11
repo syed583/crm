@@ -163,6 +163,15 @@ class AccountTypeGroupAndPeriodTests(TestCase):
         self.assertEqual(self.logins(type="demo"), [60003])
         self.assertContains(self.client.get(reverse("staff_mt5_users")), "Real, B-book")
 
+    def test_several_boxes_at_once(self):
+        r = self.client.get(reverse("staff_mt5_users"), {"type": ["real_a", "demo"]})
+        self.assertEqual(sorted(x["login"] for x in r.context["rows"]), [60002, 60003])
+        self.assertEqual(r.context["totals"]["balance"], 10300.0)                 # demo money counts once Demo is ticked
+        self.assertEqual(self.logins(type=["real_a", "real_b"]), [60001, 60002])
+        r = self.client.get(reverse("staff_mt5_users"), {"type": ["real_b", "real_a"]})
+        self.assertEqual(r.context["totals"]["balance"], 800.0)                   # no demo ticked: demo money left out
+        self.assertContains(r, 'name="type" value="real_a" checked')
+
     def test_one_group(self):
         self.assertEqual(self.logins(group=r"real\X\AA-A"), [60002])
 

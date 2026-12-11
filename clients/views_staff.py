@@ -513,7 +513,8 @@ def mt5_users(request):
     q = (request.GET.get("q") or "").strip().lower()
     folder, kind, linked, sort = request.GET.get("folder", ""), request.GET.get("kind", ""), request.GET.get("linked", ""), request.GET.get("sort", "balance")
     view, mapped, status = request.GET.get("view", ""), request.GET.get("mapped", ""), request.GET.get("status", "")
-    acct_type, group = request.GET.get("type", ""), (request.GET.get("group") or "").strip()
+    acct_types = [t for t in dict.fromkeys(request.GET.getlist("type")) if t in ACCOUNT_TYPES]     # one or more ticked boxes
+    group = (request.GET.get("group") or "").strip()
     groups = sorted({r["group"] for r in rows})
     period = _period_from(request)
     if view == "crm":           # the two views: accounts of a CRM client (with an email on file) and accounts only on MT5
@@ -537,8 +538,8 @@ def mt5_users(request):
         rows = [r for r in rows if not r["product"]]
     if status in ("active", "disabled"):
         rows = [r for r in rows if r["status"] == status]
-    if acct_type in ACCOUNT_TYPES:
-        rows = [r for r in rows if ACCOUNT_TYPES[acct_type][1](r)]
+    if acct_types:          # every account that fits any ticked box (for example A-book and demo together)
+        rows = [r for r in rows if any(ACCOUNT_TYPES[t][1](r) for t in acct_types)]
     if group:
         rows = [r for r in rows if r["group"] == group]
     period_error = ""
@@ -552,7 +553,8 @@ def mt5_users(request):
             "registered": lambda r: -(r["registration"].timestamp() if r["registration"] else 0),
             "pl": lambda r: -(r.get("period", {}).get("pl") or 0), "pl_low": lambda r: (r.get("period", {}).get("pl") or 0)}
     rows.sort(key=keys.get(sort, keys["balance"]))
-    usd = [r for r in rows if r["currency"] == "USD" and (kind == "demo" or r["kind"] != "demo")]
+    with_demo = kind == "demo" or "demo" in acct_types         # demo money is only added up when demo accounts were asked for
+    usd = [r for r in rows if r["currency"] == "USD" and (with_demo or r["kind"] != "demo")]
     totals = {"accounts": len(rows), "linked": sum(1 for r in rows if r["client"]), "balance": sum(r["balance"] or 0 for r in usd),
               "equity": sum(r["equity"] or 0 for r in usd), "credit": sum(r["credit"] or 0 for r in usd), "non_usd": sum(1 for r in rows if r["currency"] != "USD"),
               "profit": sum(r.get("profit") or 0 for r in usd), "mt5only": sum(1 for r in rows if not r["client"])}
@@ -573,7 +575,7 @@ def mt5_users(request):
         "folders": folders, "q": request.GET.get("q", ""), "folder": folder, "kind": kind, "linked": linked, "sort": sort,
         "page": page, "pages": pages, "page_range": range(1, pages + 1), "base_query": query.urlencode(),
         "crm_total": Client.objects.count(),
-        "acct_type": acct_type, "account_types": [(k, label) for k, (label, _) in ACCOUNT_TYPES.items()], "group": group, "groups": groups,
+        "acct_types": acct_types, "account_types": [(k, label) for k, (label, _) in ACCOUNT_TYPES.items()], "group": group, "groups": groups,
         "period": period, "period_error": period_error, "date_from": request.GET.get("from", ""), "date_to": request.GET.get("to", ""),
         "type_query": _without(request.GET, "type", "page"),
     })

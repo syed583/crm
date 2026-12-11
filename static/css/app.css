@@ -838,3 +838,8 @@ h1 .kind-badge { font-size:13px; }
 .quick-bar .type-seg { display:flex; flex-wrap:wrap; gap:6px; }
 .quick-bar select { max-width:320px; }
 @media (max-width:700px) { .quick-bar select { max-width:100%; } .quick-bar .type-seg { display:grid; grid-template-columns:1fr 1fr; width:100%; } }
+.qb-form { display:grid; gap:10px; margin:0; }
+.chip { display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border:1px solid var(--line-2, #d9dfe9); border-radius:999px; background:#fff; font-size:13px; font-weight:600; color:var(--ink); cursor:pointer; text-decoration:none; user-select:none; }
+.chip:hover { border-color:var(--brand); text-decoration:none; }
+.chip input { margin:0; accent-color:var(--brand); }
+.chip.on { background:var(--brand); border-color:var(--brand); color:#fff; }

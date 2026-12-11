@@ -9,18 +9,19 @@
 {% if error %}<div class="msg error">Could not read the server: {{ error }}</div>{% endif %}
 
 <div class="card quick-bar">
-  <div class="qb-row"><span class="qb-label">Show</span>
-    <div class="seg type-seg">
-      <a class="btn small-btn {% if not acct_type %}primary{% endif %}" href="?{{ type_query }}">All accounts</a>
-      {% for key, label in account_types %}<a class="btn small-btn {% if acct_type == key %}primary{% endif %}" href="?{{ type_query }}{% if type_query %}&{% endif %}type={{ key }}">{{ label }}</a>{% endfor %}
-    </div></div>
-  <form method="get" class="qb-row">
-    {% if view %}<input type="hidden" name="view" value="{{ view }}">{% endif %}{% if acct_type %}<input type="hidden" name="type" value="{{ acct_type }}">{% endif %}{% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}{% if folder %}<input type="hidden" name="folder" value="{{ folder }}">{% endif %}{% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}{% if mapped %}<input type="hidden" name="mapped" value="{{ mapped }}">{% endif %}{% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}{% if per_all %}<input type="hidden" name="per" value="all">{% endif %}
-    <span class="qb-label">Group</span>
-    <select name="group" aria-label="MT5 group"><option value="">All groups</option>{% for g in groups %}<option value="{{ g }}" {% if g == group %}selected{% endif %}>{{ g }}</option>{% endfor %}</select>
-    <span class="qb-label">P/L from</span><input type="date" name="from" value="{{ date_from }}">
-    <span class="qb-label">to</span><input type="date" name="to" value="{{ date_to }}">
-    <button class="primary">Show</button>{% if period or group %} <a class="muted small" href="?{{ type_query|default:'' }}">clear dates and group</a>{% endif %}
+  <form method="get" class="qb-form">
+    {% if view %}<input type="hidden" name="view" value="{{ view }}">{% endif %}{% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}{% if folder %}<input type="hidden" name="folder" value="{{ folder }}">{% endif %}{% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}{% if mapped %}<input type="hidden" name="mapped" value="{{ mapped }}">{% endif %}{% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}{% if per_all %}<input type="hidden" name="per" value="all">{% endif %}{% if sort %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+    <div class="qb-row"><span class="qb-label">Show</span>
+      <a class="chip {% if not acct_types %}on{% endif %}" href="?{{ type_query }}">All accounts</a>
+      {% for key, label in account_types %}<label class="chip {% if key in acct_types %}on{% endif %}"><input type="checkbox" name="type" value="{{ key }}" {% if key in acct_types %}checked{% endif %} onchange="this.form.submit()"> {{ label }}</label>{% endfor %}
+      <span class="muted small">tick one or more</span></div>
+    <div class="qb-row">
+      <span class="qb-label">Group</span>
+      <select name="group" aria-label="MT5 group"><option value="">All groups</option>{% for g in groups %}<option value="{{ g }}" {% if g == group %}selected{% endif %}>{{ g }}</option>{% endfor %}</select>
+      <span class="qb-label">P/L from</span><input type="date" name="from" value="{{ date_from }}">
+      <span class="qb-label">to</span><input type="date" name="to" value="{{ date_to }}">
+      <button class="primary">Show</button>{% if period or group %} <a class="muted small" href="?{{ type_query|default:'' }}">clear dates and group</a>{% endif %}
+    </div>
   </form>
 </div>
 
@@ -48,7 +49,7 @@
     <div class="kpi"><div><div class="num">{{ totals.period_net|floatformat:2|intcomma }}</div><div class="lbl">Net money in</div></div></div>
     <div class="kpi"><div><div class="num">{{ totals.period_credit_in|floatformat:2|intcomma }} / {{ totals.period_credit_out|floatformat:2|intcomma }}</div><div class="lbl">Credit given / removed</div></div></div>
   </div>{% endif %}</div>{% endif %}
-<form method="get" class="filters">{% if view %}<input type="hidden" name="view" value="{{ view }}">{% endif %}{% if per_all %}<input type="hidden" name="per" value="all">{% endif %}{% if acct_type %}<input type="hidden" name="type" value="{{ acct_type }}">{% endif %}
+<form method="get" class="filters">{% if view %}<input type="hidden" name="view" value="{{ view }}">{% endif %}{% if per_all %}<input type="hidden" name="per" value="all">{% endif %}{% for t in acct_types %}<input type="hidden" name="type" value="{{ t }}">{% endfor %}
   <input type="text" name="q" value="{{ q }}" placeholder="user name, login, email or group">
   {% if group %}<input type="hidden" name="group" value="{{ group }}">{% endif %}{% if date_from %}<input type="hidden" name="from" value="{{ date_from }}">{% endif %}{% if date_to %}<input type="hidden" name="to" value="{{ date_to }}">{% endif %}
   <select name="folder"><option value="">All folders</option>{% for f in folders %}<option value="{{ f }}" {% if f == folder %}selected{% endif %}>{{ f }}</option>{% endfor %}</select>

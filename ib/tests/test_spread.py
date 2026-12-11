@@ -152,6 +152,8 @@ class IBSpreadTests(TestCase):
         sub_acc, _ = open_account(sub_client, self.mapping, self.lev, "live", actor=self.staff)
         sub = IBProfile.objects.create(client=sub_client, code="SUB1", status="active", parent=self.ib,
                                        plan=IBPlan.objects.create(name="Sub plan", per_lot=Decimal("1.5"), owner_ib=None), payout_account=sub_acc)
+        self.ib.spread_option = option                    # the parent has this markup, so the sub-IB may have it too, not more
+        self.ib.save(update_fields=["spread_option"])
         self.client.force_login(sub_client.user)
         self.assertContains(self.client.post(reverse("partner_home"), {"action": "spread", "spread": option.pk}, follow=True), "Spread saved")
         self.assertContains(self.client.get(reverse("partner_home")), "Your spread")                 # inside the client portal
@@ -169,3 +171,48 @@ class IBSpreadTests(TestCase):
         self.assertEqual(mine, {"spread": Decimal("14.00"), "lot": Decimal("3.00")})                  # 2 lots x 7 spread, 2 x 1.5 own rate
         above = {c.kind: c.amount for c in IBCommission.objects.filter(ib=self.ib, source_client=tom)}
         self.assertEqual(above, {"override": Decimal("1.00")})                                         # 2 x (2.0 - 1.5) difference
+
+
+@override_settings(CRM_MT5_FAKE="1")
+class SpreadChangeMovesAccountsTests(TestCase):
+    setUp = IBSpreadTests.setUp                           # the spread tests' set-up, not their tests (they run once, above)
+    _add_option = IBSpreadTests._add_option
+
+    """When the partner changes spread, all their clients' live accounts move to the new one (open trades wait)."""
+
+    def test_existing_accounts_follow_a_spread_change(self):
+        from ib.services import apply_all_spreads
+        from mt5.manager_service import _FAKE_POSITIONS, PositionInfo
+        self._add_option()
+        self._add_option(name="Wide +20", markup_points="20", usd_per_lot="12", new_name=BS.join(["real", "IB", "Spread-20"]))
+        first, second = IBSpreadOption.objects.order_by("pk")
+        self.client.force_login(self.partner.user)
+        self.client.post(reverse("partner_home"), {"action": "spread", "spread": first.pk})
+        self.ib.refresh_from_db()                         # the clients below must see the partner as saved, with the first spread
+        clients = []
+        for name in ("noah", "omar", "pia"):
+            u = get_user_model().objects.create_user(name, password="p" * 12, email=f"{name}@x.io", first_name=name.title())
+            c = Client.objects.create(user=u, country="AE", kyc_status="approved", referred_by=self.ib)
+            clients.append(c)
+        noah_acc, _ = open_account(clients[0], self.mapping, self.lev, "live", actor=self.staff)            # opens in the first spread
+        omar_acc, _ = open_account(clients[1], self.mapping, self.lev, "live", actor=self.staff)
+        self.assertEqual((noah_acc.group, omar_acc.group), (first.group, first.group))
+        pia_acc = TradingAccount.objects.create(client=clients[2], login=880077, group=self.mapping.group, kind="live", leverage=100, backend="fake")
+        _FAKE_ACCOUNTS[880077] = {"name": "Pia", "email": "", "group": self.mapping.group.name, "leverage": 100, "balance": 0.0, "credit": 0.0, "deals": []}
+        _FAKE_POSITIONS[omar_acc.login] = [PositionInfo(ticket=9, symbol="EURUSD", side="buy", volume_lots=1.0, price_open=1.1, price_current=1.1,
+                                                        profit=0.0, swap=0.0, opened_at=0, login=omar_acc.login)]
+        self.addCleanup(_FAKE_POSITIONS.pop, omar_acc.login, None)
+        self.addCleanup(_FAKE_ACCOUNTS.pop, 880077, None)
+        r = self.client.post(reverse("partner_home"), {"action": "spread", "spread": second.pk}, follow=True)
+        self.assertContains(r, "2 live account(s) of your clients now use it")
+        self.assertContains(r, "1 have open trades and will move to it automatically")
+        for acc in (noah_acc, omar_acc, pia_acc):
+            acc.refresh_from_db()
+        self.assertEqual(noah_acc.group, second.group)                                   # moved, on MT5 too
+        self.assertEqual(_FAKE_ACCOUNTS[noah_acc.login]["group"], second.group.name)
+        self.assertEqual(omar_acc.group, first.group)                                    # open trade: waits
+        self.assertEqual(pia_acc.group, second.group)                                    # every live account of the IB's clients moves
+        _FAKE_POSITIONS.pop(omar_acc.login)                                             # the trade is closed
+        self.assertIn("1 account(s) moved", apply_all_spreads())                        # the five-minute job moves it
+        omar_acc.refresh_from_db()
+        self.assertEqual(omar_acc.group, second.group)

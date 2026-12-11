@@ -81,8 +81,11 @@
     {% else %}<p class="muted">Your plan is set when the application is approved.</p>{% endif %}
   </div>
 </div>
-{% if ib.status == 'active' %}<div class="card" style="margin-top:12px"><h2>Your spread</h2>
-  <p class="muted small">Choose the spread for the clients who join through your link. You earn from it on every trade they close. Live accounts they open from now on use your choice; accounts already open keep their spread.</p>
+{% if ib.status == 'active' and ib.mt5_group %}<div class="card" style="margin-top:12px"><h2>Your spread</h2>
+  <p class="muted small">Your clients trade in your own group, <code>{{ ib.mt5_group.name }}</code>. Their live accounts are placed there. Our team sets the markup.</p>
+  <table class="plain small"><tr><th>Symbols</th><th class="r">Markup, points</th></tr>{% for key, label, points, cap in own_markup %}<tr><td>{{ label }}</td><td class="r">{{ points }}</td></tr>{% endfor %}</table></div>
+{% elif ib.status == 'active' %}<div class="card" style="margin-top:12px"><h2>Your spread</h2>
+  <p class="muted small">Choose the spread for the clients who join through your link. You earn from it on every trade they close. Your choice applies to all their live accounts: new ones open in it and the ones already open move to it (an account with open trades moves once those trades are closed).</p>
   {% if spread_options %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="spread">
     <div class="spread-grid">
       <label class="spread {% if not ib.spread_option %}selected{% endif %}"><input type="radio" name="spread" value="" {% if not ib.spread_option %}checked{% endif %}><b>Normal spread</b><span>No extra</span><em>0 USD per lot</em></label>
@@ -111,6 +114,8 @@
       <div class="two"><label>Base rate, USD per lot <input type="text" name="rate_base" required inputmode="decimal" placeholder="e.g. {{ ib.plan.per_lot }}"></label></div>
       <p class="muted small">Different rate for a family of symbols (leave empty to use the base rate). Your own rate is shown as the limit.</p>
       <div class="access-grid">{% for key, label, cap in cap_fields %}<label class="small">{{ label }} <input type="text" name="rate_{{ key }}" inputmode="decimal" placeholder="up to {{ cap }}"></label>{% endfor %}</div>
+      <p class="muted small">Spread markup, in points, for their clients' group (empty = no markup). It cannot be above yours, shown as the limit.</p>
+      <div class="access-grid">{% for key, label, cap in markup_fields %}<label class="small">{{ label }} <input type="text" name="markup_{{ key }}" inputmode="numeric" placeholder="up to {{ cap }}"></label>{% endfor %}</div>
       <button class="primary">Create invitation</button></form>
     {% else %}<p class="muted small">You cannot invite further: the tree can be at most {{ max_depth }} levels deep.</p>{% endif %}
   {% elif ib.status == 'active' %}<p class="muted small">Inviting sub-IBs is switched on by our team. Ask us if you want it.</p>{% endif %}

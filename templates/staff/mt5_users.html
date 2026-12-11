@@ -27,6 +27,7 @@
 
 <div class="kpi-row tight">
   <div class="kpi"><div class="kico"><i class="ic ic-users"></i></div><div><div class="num">{{ totals.accounts }}</div><div class="lbl">Accounts in this view</div></div></div>
+  <div class="kpi {% if totals.positions %}warn{% endif %}"><div class="kico"><i class="ic ic-pulse"></i></div><div><div class="num">{{ totals.positions }}</div><div class="lbl">Open positions &middot; {{ totals.in_market }} account{{ totals.in_market|pluralize }} in the market &middot; {{ totals.lots|floatformat:2 }} lots</div></div></div>
   <div class="kpi ok"><div class="kico"><i class="ic ic-check"></i></div><div><div class="num">{{ totals.linked }}</div><div class="lbl">CRM clients' accounts</div></div></div>
   <div class="kpi"><div class="kico"><i class="ic ic-users"></i></div><div><div class="num">{{ totals.mt5only }}</div><div class="lbl">MT5-only (no CRM email on file)</div></div></div>
   <div class="kpi"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ totals.balance|floatformat:2|intcomma }}</div><div class="lbl">Balance (USD accounts)</div></div></div>
@@ -56,13 +57,13 @@
   <select name="kind"><option value="">Real and demo</option><option value="live" {% if kind == 'live' %}selected{% endif %}>Real only</option><option value="demo" {% if kind == 'demo' %}selected{% endif %}>Demo only</option><option value="internal" {% if kind == 'internal' %}selected{% endif %}>Internal / test</option><option value="coverage" {% if kind == 'coverage' %}selected{% endif %}>Coverage / LP</option></select>
   <select name="mapped"><option value="">Mapped and no product</option><option value="yes" {% if mapped == 'yes' %}selected{% endif %}>Group mapped to a product</option><option value="no" {% if mapped == 'no' %}selected{% endif %}>Group has no product</option></select>
   <select name="status"><option value="">Active and disabled</option><option value="active" {% if status == 'active' %}selected{% endif %}>Active</option><option value="disabled" {% if status == 'disabled' %}selected{% endif %}>Disabled</option></select>
-  <select name="sort"><option value="balance" {% if sort == 'balance' %}selected{% endif %}>Highest balance</option><option value="equity" {% if sort == 'equity' %}selected{% endif %}>Highest equity</option><option value="last" {% if sort == 'last' %}selected{% endif %}>Last login</option><option value="registered" {% if sort == 'registered' %}selected{% endif %}>Newest</option><option value="login" {% if sort == 'login' %}selected{% endif %}>Login number</option><option value="name" {% if sort == 'name' %}selected{% endif %}>Name</option><option value="group" {% if sort == 'group' %}selected{% endif %}>Group</option>{% if period %}<option value="pl" {% if sort == 'pl' %}selected{% endif %}>Highest P/L in period</option><option value="pl_low" {% if sort == 'pl_low' %}selected{% endif %}>Lowest P/L in period</option>{% endif %}</select>
+  <select name="sort"><option value="balance" {% if sort == 'balance' %}selected{% endif %}>Highest balance</option><option value="equity" {% if sort == 'equity' %}selected{% endif %}>Highest equity</option><option value="last" {% if sort == 'last' %}selected{% endif %}>Last login</option><option value="registered" {% if sort == 'registered' %}selected{% endif %}>Newest</option><option value="login" {% if sort == 'login' %}selected{% endif %}>Login number</option><option value="name" {% if sort == 'name' %}selected{% endif %}>Name</option><option value="group" {% if sort == 'group' %}selected{% endif %}>Group</option><option value="positions" {% if sort == 'positions' %}selected{% endif %}>Most open positions</option>{% if period %}<option value="pl" {% if sort == 'pl' %}selected{% endif %}>Highest P/L in period</option><option value="pl_low" {% if sort == 'pl_low' %}selected{% endif %}>Lowest P/L in period</option>{% endif %}</select>
   <button>Filter</button> <a href="{% url 'staff_mt5_users' %}" class="muted">clear</a>
   <span class="count">{{ totals.accounts }} account{{ totals.accounts|pluralize }}{% if pages > 1 %}, page {{ page }} of {{ pages }} &middot; <a href="?{{ base_query }}&per=all">show all on one page</a>{% elif per_all %}, all on this page{% endif %}</span>
 </form>
 
 <div class="table-wrap"><table class="grid stack-mobile">
-  <thead><tr><th>Login</th><th>{% if view == 'mt5only' %}Name on MT5{% else %}Owner{% endif %}</th><th>Group</th><th>Product / kind</th><th>Lev.</th><th class="r">Balance</th><th class="r">Credit</th><th class="r">Equity</th><th class="r">Floating P/L</th>{% if period %}<th class="r">P/L in period</th><th class="r">Deposits / withdrawals in period</th>{% endif %}<th>Status</th><th>Last login</th><th></th></tr></thead>
+  <thead><tr><th>Login</th><th>{% if view == 'mt5only' %}Name on MT5{% else %}Owner{% endif %}</th><th>Group</th><th>Product / kind</th><th>Lev.</th><th class="r">Balance</th><th class="r">Credit</th><th class="r">Equity</th><th class="r">Floating P/L</th><th class="r">Open positions</th>{% if period %}<th class="r">P/L in period</th><th class="r">Deposits / withdrawals in period</th>{% endif %}<th>Status</th><th>Last login</th><th></th></tr></thead>
   {% for r in rows %}
   <tr class="{% if not r.enabled %}muted{% endif %}">
     <td data-label="Login">{% if can_money %}<a href="{% url 'account_desk' r.login %}"><strong>{{ r.login }}</strong></a>{% else %}<strong>{{ r.login }}</strong>{% endif %}</td>
@@ -80,13 +81,14 @@
     <td class="r" data-label="Credit">{{ r.credit|floatformat:2|intcomma }}</td>
     <td class="r" data-label="Equity">{{ r.equity|floatformat:2|intcomma }}</td>
     <td data-label="Floating P/L" class="r {% if r.profit < 0 %}bad{% elif r.profit > 0 %}ok{% endif %}">{% if r.profit is None %}-{% else %}{{ r.profit|floatformat:2|intcomma }}{% endif %}</td>
+    <td data-label="Open positions" class="r">{% if r.positions %}<strong>{{ r.positions }}</strong> <span class="muted small">({{ r.lots|floatformat:2 }} lots)</span>{% else %}<span class="muted">0</span>{% endif %}</td>
     {% if period %}<td data-label="P/L in period" class="r {% if r.period.pl < 0 %}bad{% elif r.period.pl > 0 %}ok{% endif %}">{{ r.period.pl|floatformat:2|intcomma }}{% if r.period.trades %} <span class="muted small">({{ r.period.trades }})</span>{% endif %}</td>
     <td data-label="Deposits / withdrawals in period" class="r small">{{ r.period.deposits|floatformat:2|intcomma }} / {{ r.period.withdrawals|floatformat:2|intcomma }}</td>{% endif %}
     <td data-label="Status">{% if r.enabled %}<span class="tag ok-tag">active</span>{% else %}<span class="tag bad">disabled</span>{% endif %}</td>
     <td class="muted small nowrap" data-label="Last login">{{ r.last_access|date:"j M Y H:i"|default:"never" }}</td>
     <td class="nowrap">{% if can_money %}<a class="btn small-btn primary" href="{% url 'account_desk' r.login %}">Open</a> {% endif %}<a class="btn small-btn" href="{% url 'staff_mt5_check' %}?login={{ r.login }}">{% if r.client %}Check{% else %}Check / attach{% endif %}</a>{% if is_owner %} <a class="btn small-btn" href="{% url 'mt5_account_move' r.login %}">Move</a>{% endif %}</td>
   </tr>
-  {% empty %}<tr><td colspan="14" class="empty-row">{% if error %}The server could not be read.{% else %}No account matches this filter.{% endif %}</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="15" class="empty-row">{% if error %}The server could not be read.{% else %}No account matches this filter.{% endif %}</td></tr>{% endfor %}
 </table></div>
 {% if pages > 1 %}<div class="pager">{% for n in page_range %}<a class="btn small-btn {% if n == page %}primary{% endif %}" href="?{{ base_query }}&page={{ n }}">{{ n }}</a>{% endfor %}</div>{% endif %}
 {% endblock %}

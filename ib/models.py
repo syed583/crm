@@ -36,7 +36,11 @@ class IBPlan(models.Model):
                                  help_text="Set for the rates a parent IB gave one sub-IB; empty for plans the Owner sets")
 
     def __str__(self) -> str:
-        return f"{self.name} ({self.per_lot}/lot, {self.deposit_percent}% deposits)"
+        """For example 'TEST PLAN - rebate 5.00 USD per lot'; the share of deposits is added only when the plan pays one."""
+        text = f"{self.name} - rebate {self.per_lot} USD per lot"
+        if self.deposit_percent:
+            text += f" + {self.deposit_percent}% of deposits"
+        return text
 
 
 class IBPlanRate(models.Model):
@@ -116,6 +120,10 @@ class IBProfile(models.Model):
     payout_requested_at = models.DateTimeField(null=True, blank=True, help_text="Set when the partner asks for a payout")
     spread_option = models.ForeignKey(IBSpreadOption, null=True, blank=True, on_delete=models.SET_NULL, related_name="partners",
                                       help_text="Spread the IB chose for new clients")
+    mt5_group = models.OneToOneField("mt5.MT5Group", null=True, blank=True, on_delete=models.PROTECT, related_name="ib_owner",
+                                     help_text="The IB's own MT5 group: their clients' live accounts are placed there")
+    markup = models.JSONField(default=dict, blank=True,
+                              help_text="Spread markup in points per symbol family in the IB own group, for example forex 10 and gold 30")
     created_at = models.DateTimeField(auto_now_add=True)
     approved_at = models.DateTimeField(null=True, blank=True)
     approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
@@ -262,6 +270,7 @@ class IBInvitation(models.Model):
     email = models.EmailField(blank=True)
     country = models.CharField(max_length=60, blank=True)
     rates = models.JSONField(default=dict, help_text='{"base": "5", "@gold": "8"}: USD per lot offered')
+    markups = models.JSONField(default=dict, blank=True, help_text='{"forex": 5, "gold": 10}: spread markup in points offered, per family')
     token_hash = models.CharField(max_length=64, unique=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.OPEN)
     expires_at = models.DateTimeField()

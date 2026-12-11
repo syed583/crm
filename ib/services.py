@@ -151,10 +151,175 @@ def _record_spread(ib: IBProfile, acc: TradingAccount, d, spreads: dict, out: di
 def set_spread(ib: IBProfile, option: IBSpreadOption | None, *, actor, request=None) -> IBProfile:
     if option is not None and not option.active:
         raise AccountRuleError("That spread option is not available.")
+    if option is not None and ib.parent_id:              # a sub-IB's markup stays within its parent's, for every family
+        from mt5.markup import FAMILIES
+        check_markup(ib.parent, {f: option.markup_points for f in FAMILIES})
     ib.spread_option = option
     ib.save(update_fields=["spread_option"])
     log("ib_spread_set", actor=actor, client=ib.client, request=request, detail=f"{ib.code}: {option.name if option else 'broker default'}")
     return ib
+
+
+def ib_target_group(ib: IBProfile):
+    """The MT5 group this IB's clients' live accounts belong in: the IB's own group when it has one, else the group of the
+    spread the IB chose. None when there is neither (the clients keep the broker's normal groups)."""
+    own = getattr(ib, "mt5_group", None)
+    if own is not None and own.present_in_last_import:
+        return own
+    option = ib.spread_option
+    if option is not None and option.active:
+        return option.group
+    return None
+
+
+def place_accounts(ib: IBProfile, *, clients=None, actor=None, request=None) -> dict:
+    """Move the live accounts of this IB's clients (or of the given clients) into the IB's group.
+
+    An account with open positions or pending orders cannot be moved (MT5's rule): it is 'waiting', and the five-minute job
+    moves it once its trades are closed. An account in another currency than the group is not moved ('failed', with why).
+    Returns the logins moved, waiting and not moved, and the group."""
+    from mt5.group_admin import GroupRuleError, move_account
+    from mt5.manager_service import ManagerServiceError
+    out = {"moved": [], "waiting": [], "failed": [], "group": None}
+    target = ib_target_group(ib) if ib.status == IBProfile.Status.ACTIVE else None
+    if target is None:
+        return out
+    out["group"] = target
+    live = TradingAccount.objects.filter(kind=TradingAccount.Kind.LIVE, status=TradingAccount.Status.ACTIVE).exclude(group=target)
+    live = live.filter(client__in=clients) if clients is not None else live.filter(client__referred_by=ib)
+    for account in live.select_related("group"):
+        if (account.group.currency or "USD") != (target.currency or "USD"):
+            out["failed"].append((account.login, f"the account is in {account.group.currency}, the group in {target.currency}"))
+            continue
+        try:
+            move_account(account.login, target, actor=actor, request=request)
+        except GroupRuleError as exc:
+            (out["waiting"] if "open position" in str(exc) else out["failed"]).append((account.login, str(exc)))
+        except ManagerServiceError as exc:
+            out["failed"].append((account.login, str(exc)))
+        else:
+            out["moved"].append(account.login)
+    if out["moved"]:
+        log("ib_accounts_placed", actor=actor, client=ib.client, request=request,
+            detail=f"{ib.code}: {len(out['moved'])} account(s) moved to {target.name}"[:250])
+    return out
+
+
+def apply_spread_to_accounts(ib: IBProfile, *, actor=None, request=None) -> dict:
+    """After the IB changes spread: all their clients' live accounts move to it (kept under this name for older callers)."""
+    return place_accounts(ib, actor=actor, request=request)
+
+
+def markup_cap(ib: IBProfile) -> dict[str, int]:
+    """The markup in points per family this IB has, which is the most a sub-IB under it may get: the IB's own group's
+    markup, else the spread group it chose (one markup for every family), else none."""
+    from mt5.markup import FAMILIES
+    if ib.mt5_group_id:
+        return {f: int(ib.markup.get(f, 0) or 0) for f in FAMILIES}
+    if ib.spread_option_id and ib.spread_option.active:
+        return {f: ib.spread_option.markup_points for f in FAMILIES}
+    return {f: 0 for f in FAMILIES}
+
+
+def check_markup(ib_parent: IBProfile | None, markups: dict[str, int]) -> None:
+    """Markup offered under a parent may not be higher than the parent's, family by family."""
+    from mt5.markup import MarkupError, check_against_parent
+    if ib_parent is None:
+        return
+    try:
+        check_against_parent(markups, markup_cap(ib_parent), ib_parent.code)
+    except MarkupError as exc:
+        raise AccountRuleError(str(exc))
+
+
+def _set_group_markup(group_name: str, markups: dict[str, int]) -> None:
+    """Put the markup per family on the group's symbol settings on MT5 and read it back."""
+    from mt5.admin_service import get_admin_service
+    from mt5.markup import MarkupError, plan
+    with get_admin_service() as adm:
+        entries = adm.symbol_entries(group_name)
+        try:
+            wanted = plan(entries, adm.symbol_paths(), markups)
+        except MarkupError as exc:
+            raise AccountRuleError(str(exc))
+        adm.set_entry_markups(group_name, wanted)
+        got = dict(adm.symbol_entries(group_name))
+    if any(got.get(path) != points for path, points in wanted.items()):
+        raise AccountRuleError(f"MT5 did not keep the markup on {group_name}. Check the group in MT5 Administrator.")
+
+
+def create_ib_group(ib: IBProfile, *, name: str, template: str, markups: dict[str, int], actor, request=None):
+    """Make the IB's own MT5 group: a copy of `template` (for a sub-IB, its parent's own group) with the markup per family,
+    checked against the parent first. Then the IB's clients' live accounts move into it."""
+    from mt5.admin_service import get_admin_service
+    from mt5.group_admin import GroupRuleError, create_group
+    from mt5.markup import MarkupError, plan
+    from mt5.models import GroupMapping
+    if ib.status != IBProfile.Status.ACTIVE:
+        raise AccountRuleError("Activate the IB first.")
+    if ib.mt5_group_id:
+        raise AccountRuleError(f"{ib.code} already has its group {ib.mt5_group.name}.")
+    check_markup(ib.parent, markups)
+    if ib.parent_id and ib.parent.mt5_group_id and template != ib.parent.mt5_group.name:
+        raise AccountRuleError(f"A sub-IB's group is copied from its parent's group, {ib.parent.mt5_group.name}.")
+    with get_admin_service() as adm:                     # check the markup can be placed before anything is created
+        try:
+            plan(adm.symbol_entries(template), adm.symbol_paths(), markups)
+        except MarkupError as exc:
+            raise AccountRuleError(str(exc))
+    try:
+        group = create_group(name, template, actor=actor, request=request)
+    except GroupRuleError as exc:
+        raise AccountRuleError(str(exc))
+    _set_group_markup(group.name, markups)
+    GroupMapping.objects.filter(group=group).update(kind="live", open_for_new_accounts=False)   # only this IB's clients go there
+    ib.mt5_group, ib.markup = group, markups
+    ib.save(update_fields=["mt5_group", "markup"])
+    log("ib_group_created", actor=actor, client=ib.client, request=request,
+        detail=f"{ib.code}: {group.name} from {template}, markup {markups or 'none'}"[:250])
+    return group, place_accounts(ib, actor=actor, request=request)
+
+
+def change_ib_markup(ib: IBProfile, markups: dict[str, int], *, actor, request=None) -> None:
+    """New markup per family on the IB's own group: not above the parent's, and not below what a sub-IB under it already has."""
+    from mt5.markup import FAMILIES
+    if not ib.mt5_group_id:
+        raise AccountRuleError("This IB has no group of its own yet.")
+    check_markup(ib.parent, markups)
+    for child in ib.children.filter(mt5_group__isnull=False):
+        low = [f for f in FAMILIES if int(child.markup.get(f, 0) or 0) > markups.get(f, 0)]
+        if low:
+            raise AccountRuleError(f"Sub-IB {child.code} has more markup on {', '.join(low)} than this. Lower {child.code}'s markup first.")
+    _set_group_markup(ib.mt5_group.name, markups)
+    before = ib.markup
+    ib.markup = markups
+    ib.save(update_fields=["markup"])
+    log("ib_markup_changed", actor=actor, client=ib.client, request=request, detail=f"{ib.code}: {before} -> {markups}"[:250])
+
+
+def placed_message(r: dict) -> str:
+    """One sentence for staff or the partner about what place_accounts did."""
+    if r["group"] is None:
+        return "This partner has no group yet, so the client's accounts stay where they are."
+    parts = []
+    if r["moved"]:
+        parts.append(f"{len(r['moved'])} live account(s) moved into {r['group'].name}.")
+    if r["waiting"]:
+        parts.append(f"{len(r['waiting'])} have open trades and will move automatically once those trades are closed.")
+    if r["failed"]:
+        parts.append(f"{len(r['failed'])} could not be moved: " + "; ".join(f"{login}: {why}" for login, why in r["failed"][:3]) + ".")
+    return " ".join(parts) or f"The live accounts are already in {r['group'].name}."
+
+
+def apply_all_spreads() -> str:
+    """The five-minute job: accounts that waited for their trades to close move to their IB's group now."""
+    moved = waiting = 0
+    for ib in IBProfile.objects.filter(status="active").select_related("spread_option__group", "client"):
+        if ib_target_group(ib) is None:
+            continue
+        r = place_accounts(ib)
+        moved += len(r["moved"]); waiting += len(r["waiting"])
+    return f"{moved} account(s) moved to their partner's group, {waiting} waiting for open trades to close"
 
 
 def _when(ts: int) -> datetime:
@@ -302,6 +467,8 @@ def assign_client(client: Client, ib: IBProfile, *, actor, effective_from=None, 
         client.save(update_fields=["referred_by"])
     if source != "referral":
         log("ib_client_assigned", actor=actor, client=client, request=request, detail=f"{ib.code} from {when:%Y-%m-%d %H:%M}")
+    # the client's live accounts go into this IB's group (a new sign-up has none yet)
+    row.placed = place_accounts(ib, clients=[client], actor=actor, request=request)
     return row
 
 
@@ -393,7 +560,7 @@ def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def invite_sub_ib(parent: IBProfile, *, name: str, email: str, country: str, rates: dict, created_by) -> tuple[IBInvitation, str]:
+def invite_sub_ib(parent: IBProfile, *, name: str, email: str, country: str, rates: dict, created_by, markups: dict | None = None) -> tuple[IBInvitation, str]:
     """A parent IB invites a sub-IB with their rates. Returns the invitation and the secret link token (shown once)."""
     if parent.status != IBProfile.Status.ACTIVE:
         raise AccountRuleError("Your partner account is not active.")
@@ -404,10 +571,12 @@ def invite_sub_ib(parent: IBProfile, *, name: str, email: str, country: str, rat
     if not (name or "").strip():
         raise AccountRuleError("Give the person's name.")
     parsed = parse_rates(rates)
-    check_rates(parent.plan, parsed)
+    check_rates(parent.plan, parsed)                     # the rebate in USD per lot: not above the parent's
+    markups = markups or {}
+    check_markup(parent, markups)                        # the spread markup in points: not above the parent's either
     token = secrets.token_urlsafe(24)
     inv = IBInvitation.objects.create(parent=parent, name=name.strip()[:120], email=(email or "").strip()[:254], country=(country or "").strip()[:60],
-                                      rates={k: str(v) for k, v in parsed.items()}, token_hash=_hash(token),
+                                      rates={k: str(v) for k, v in parsed.items()}, markups=markups, token_hash=_hash(token),
                                       expires_at=timezone.now() + timezone.timedelta(days=14), created_by=created_by)
     log("ib_invited", actor=created_by, client=parent.client, detail=f"{parent.code} invited {inv.name}")
     return inv, token
@@ -427,8 +596,11 @@ def accept_invitation(inv: IBInvitation, client: Client) -> IBProfile:
     check_parent(None, parent)
     rates = parse_rates(inv.rates)
     check_rates(parent.plan, rates)
+    markups = {k: int(v) for k, v in (inv.markups or {}).items()}
+    check_markup(parent, markups)                        # the parent may have lowered theirs since the invitation
     with db_tx.atomic():
-        ib = IBProfile.objects.create(client=client, code=IBProfile.new_code(), parent=parent, previous_broker="", notes=f"Invited by {parent.code}")
+        ib = IBProfile.objects.create(client=client, code=IBProfile.new_code(), parent=parent, previous_broker="", notes=f"Invited by {parent.code}",
+                                      markup=markups)
         ib.plan = make_private_plan(ib, rates)
         ib.save(update_fields=["plan"])
         IBParentLink.objects.create(ib=ib, parent=parent, effective_from=timezone.now())

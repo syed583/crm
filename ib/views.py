@@ -18,7 +18,71 @@ from mt5.instruments import CATEGORIES
 
 from .models import IBCommission, IBPlan, IBPlanRate, IBProfile, IBSpreadOption
 from .services import (retry_failed_payout, accept_invitation, assign_client, categories, invitation_for, invite_sub_ib, reverse_commission, set_parent, subtree_over_cap,
-                       max_depth, add_proofs, apply_for_ib, approve_ib, attribute_referral, pay_out, reject_ib, request_payout, run_commissions, set_spread)
+                       max_depth, add_proofs, apply_for_ib, approve_ib, attribute_referral, pay_out, reject_ib, request_payout, run_commissions, set_spread,
+                       apply_spread_to_accounts, ib_target_group, placed_message, markup_cap, create_ib_group, change_ib_markup)
+
+
+def _markups_from(post) -> dict:
+    """The markup per family typed in a form (fields markup_forex, markup_gold ...)."""
+    from mt5.markup import FAMILIES, MarkupError, clean
+    try:
+        return clean({f: post.get("markup_" + f) for f in FAMILIES})
+    except MarkupError as exc:
+        raise AccountRuleError(str(exc))
+
+
+def _markup_rows(ib) -> list:
+    """(family key, label, this IB's points, the cap from the IB above or None) for the forms and tables."""
+    from mt5.instruments import CATEGORIES
+    cap = markup_cap(ib.parent) if ib.parent_id else None
+    return [(key, label, int((ib.markup or {}).get(key, 0) or 0), cap[key] if cap is not None else None) for key, label in CATEGORIES]
+
+
+FIND_BY = (("user_id", "User ID"), ("client_id", "Client ID"), ("email", "Email"), ("login", "MT5 login"))
+
+
+def _template_groups() -> list:
+    """Real groups on the server that clients can log in to: what an IB's own group can be copied from."""
+    from clients.models import NO_CONNECTION_FLAG_VALUES
+    from mt5.models import GroupMapping
+    return list(GroupMapping.objects.filter(kind="live", group__present_in_last_import=True, group__name__startswith="real")
+                .exclude(group__permissions_flags__in=NO_CONNECTION_FLAG_VALUES).select_related("group").order_by("group__name"))
+
+
+def find_client(find_by: str, value: str):
+    """The one client a staff member means: by user ID, client ID, email or MT5 login."""
+    from clients.models import Client as _Client
+    value = (value or "").strip()
+    if not value:
+        return None
+    if find_by == "email":
+        return _Client.objects.filter(user__email__iexact=value).select_related("user").first()
+    if not value.lstrip("#").isdigit() or len(value.lstrip("#")) > 18:
+        return None
+    number = int(value.lstrip("#"))
+    if find_by == "user_id":
+        return _Client.objects.filter(user_id=number).first()
+    if find_by == "client_id":
+        return _Client.objects.filter(pk=number).first()
+    if find_by == "login":
+        account = TradingAccount.objects.filter(login=number).select_related("client").first()
+        return account.client if account else None
+    return None
+
+
+def spread_message(r: dict, option) -> str:
+    """What the partner is told after choosing a spread."""
+    if option is None:
+        return "Spread saved: the broker's normal spread for accounts your clients open from now on. Accounts already open keep their group."
+    parts = ["Spread saved."]
+    if r["moved"]:
+        parts.append(f"{len(r['moved'])} live account(s) of your clients now use it.")
+    if r["waiting"]:
+        parts.append(f"{len(r['waiting'])} have open trades and will move to it automatically once those trades are closed.")
+    if r["failed"]:
+        parts.append(f"{len(r['failed'])} could not be moved; our team will check them.")
+    parts.append("New live accounts your clients open will use it too.")
+    return " ".join(parts)
 
 PlanFormSet = forms.modelformset_factory(IBPlan, fields=["name", "description", "per_lot", "deposit_percent", "cpa_amount", "cpa_min_deposit",
                                                           "min_payout", "auto_payout", "active"], extra=1, can_delete=True,
@@ -124,8 +188,12 @@ def partner(request):
             messages.error(request, "Your partner account is not active yet.")
         else:
             option = IBSpreadOption.objects.filter(pk=safe_int(request.POST.get("spread"), 0), active=True).first()
-            set_spread(ib, option, actor=request.user, request=request)
-            messages.success(request, "Spread saved. It applies to accounts your clients open from now on.")
+            try:
+                set_spread(ib, option, actor=request.user, request=request)
+            except AccountRuleError as exc:                # for example a sub-IB asking for more markup than its parent has
+                messages.error(request, str(exc))
+            else:
+                messages.success(request, spread_message(apply_spread_to_accounts(ib, actor=request.user, request=request), option))
         return redirect("partner_home")
     if request.method == "POST" and ib is not None and request.POST.get("action") == "request_payout":
         if ib.status != "active" or ib.available_total() <= 0:
@@ -139,7 +207,7 @@ def partner(request):
             rates = {"base": request.POST.get("rate_base")}
             rates.update({"@" + key: request.POST.get("rate_" + key) for key, _ in categories()})
             inv, token = invite_sub_ib(ib, name=request.POST.get("name", ""), email=request.POST.get("email", ""), country=request.POST.get("country", ""),
-                                       rates=rates, created_by=request.user)
+                                       rates=rates, created_by=request.user, markups=_markups_from(request.POST))
             link = request.build_absolute_uri(reverse("partner_invite", args=[token]))
             request.session["new_invite"] = {"name": inv.name, "link": link}
         except AccountRuleError as exc:
@@ -173,6 +241,8 @@ def partner(request):
             "rates": ib.plan.rates.all() if ib.plan else [],
             "network": _network(ib),
             "spread_options": _options_with_symbols(),
+            "markup_fields": [(key, label, markup_cap(ib)[key]) for key, label in categories()],
+            "own_markup": _markup_rows(ib) if ib.mt5_group_id else [],
         })
     return render(request, "ib/partner.html", ctx)
 
@@ -324,6 +394,23 @@ def ib_detail(request, pk):
                 when = _when_from(request.POST.get("effective"))
                 set_parent(ib, parent, actor=request.user, effective_from=when, request=request)
                 messages.success(request, "Moved. Trades before that moment keep their old path.")
+            elif action == "create_group":
+                if request.POST.get("confirm") != "on":
+                    raise AccountRuleError("Tick the box to confirm: this creates a group on the MT5 server.")
+                template = ib.parent.mt5_group.name if ib.parent_id and ib.parent.mt5_group_id else (request.POST.get("template") or "").strip()
+                group, placed = create_ib_group(ib, name=(request.POST.get("name") or "").strip(), template=template,
+                                                markups=_markups_from(request.POST), actor=request.user, request=request)
+                messages.success(request, f"Group {group.name} created on MT5 with the markup, for {ib.code}'s clients only. " + placed_message(placed))
+            elif action == "change_markup":
+                change_ib_markup(ib, _markups_from(request.POST), actor=request.user, request=request)
+                messages.success(request, f"Markup on {ib.mt5_group.name} changed on MT5.")
+            elif action == "add_client":
+                client = find_client(request.POST.get("find_by", ""), request.POST.get("value", ""))
+                if client is None:
+                    raise AccountRuleError("No client found. Check the number or email and what you searched by.")
+                row = assign_client(client, ib, actor=request.user, effective_from=_when_from(request.POST.get("effective")), source="staff", request=request)
+                messages.success(request, f"{client} (user ID {client.user_id}, client ID {client.pk}) is now under {ib.code}. "
+                                          "Trades before that moment keep their earlier IB. " + placed_message(row.placed))
             elif action == "reverse":
                 c = get_object_or_404(ib.commissions, pk=safe_int(request.POST.get("commission"), 0))
                 row = reverse_commission(c, reason=request.POST.get("reason", ""), actor=request.user)
@@ -342,6 +429,8 @@ def ib_detail(request, pk):
             messages.error(request, str(exc))
         return redirect("staff_ib_detail", pk=pk)
     return render(request, "ib/staff_detail.html", {
+        "find_by": FIND_BY, "target_group": ib_target_group(ib), "markup_rows": _markup_rows(ib),
+        "suggested_group": "real\\IB\\" + ib.code, "templates": _template_groups() if not (ib.parent_id and ib.parent.mt5_group_id) else [],
         "ib": ib, "plans": IBPlan.objects.filter(active=True, owner_ib__isnull=True), "accounts": ib.client.accounts.filter(kind="live"),
         "children": ib.children.select_related("client__user", "plan"), "chain": list(reversed(ib.chain_up())), "available": ib.available_total(),
         "movable_to": [x for x in IBProfile.objects.filter(status="active").select_related("client__user") if x.pk != ib.pk and ib.pk not in {n.pk for n in x.chain_up()}],

@@ -30,7 +30,7 @@ class Command(BaseCommand):
         stamp = timezone.localtime().strftime("%d %b %H:%M:%S")
         Setting.set("jobs_started_at", str(int(time.time())))
         report = []
-        for name, job in (("MT5 groups", self.mt5_groups), ("MT5 balances", self.mt5_balances), ("partners", self.partners), ("bonuses", self.bonuses), ("copy fees", self.copy_fees), ("competitions", self.competitions), ("email statements", self.email_statements), ("team report", self.team_report), ("Telegram", self.telegram_alerts)):
+        for name, job in (("MT5 groups", self.mt5_groups), ("MT5 balances", self.mt5_balances), ("partners", self.partners), ("IB spreads", self.ib_spreads), ("bonuses", self.bonuses), ("copy fees", self.copy_fees), ("competitions", self.competitions), ("email statements", self.email_statements), ("team report", self.team_report), ("Telegram", self.telegram_alerts)):
             try:
                 report.append(f"{stamp} {name}: {job()}")
                 self.stdout.write(report[-1])
@@ -50,6 +50,10 @@ class Command(BaseCommand):
     def partners(self):
         r = run_commissions(days=2, payout=True)
         return f"{r['commissions']} new earning(s), {len(r['payouts'])} payout line(s)" + (f", error: {r['error']}" if r["error"] else "")
+
+    def ib_spreads(self):
+        from ib.services import apply_all_spreads
+        return apply_all_spreads()    # accounts that waited for their open trades to close move to their partner's spread
 
     def bonuses(self):
         r = check_bonus_conditions()

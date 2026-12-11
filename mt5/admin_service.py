@@ -68,10 +68,25 @@ class AdminService:
         """The spread difference of each symbol setting in the group."""
         raise NotImplementedError
 
+    def symbol_entries(self, name: str) -> list[tuple[str, int]]:
+        """The group's symbol settings as (path, spread difference), for example ("Forex\\*", 10)."""
+        raise NotImplementedError
+
+    def symbol_paths(self) -> dict[str, str]:
+        """{symbol: path on the server}, for example {"EURUSD": "Forex\\EURUSD"}."""
+        raise NotImplementedError
+
+    def set_entry_markups(self, name: str, points: dict[str, int]) -> None:
+        """Set the spread difference of the group's symbol settings by path: {path: points}. Paths not given are left as they are."""
+        raise NotImplementedError
+
 
 # in-memory groups for development and tests; seeded from the CRM's imported groups on first use
 _FAKE_GROUPS: dict[str, GroupConfig] = {}
 _FAKE_SPREADS: dict[str, int] = {}
+_FAKE_ENTRIES: dict[str, dict[str, int]] = {}          # group: {symbol setting path: spread difference}
+FAKE_DEFAULT_ENTRIES = ("Forex\\*", "Metals\\*", "Indices\\*", "Energy\\*", "Crypto\\*", "Stocks\\*")
+_FAKE_FOLDER = {"forex": "Forex", "gold": "Metals", "silver": "Metals", "indices": "Indices", "energy": "Energy", "crypto": "Crypto", "other": "Stocks"}
 
 
 class FakeAdminService(AdminService):
@@ -94,6 +109,7 @@ class FakeAdminService(AdminService):
     def create_group(self, name, template):
         t = _FAKE_GROUPS[template]
         _FAKE_GROUPS[name] = GroupConfig(name, t.currency, t.company, t.connection, t.margin_call, t.stop_out, t.permissions_flags, t.symbols)
+        _FAKE_ENTRIES[name] = dict(self._entries(template))
 
     def update_group(self, name, *, connection, margin_call, stop_out):
         g = _FAKE_GROUPS[name]
@@ -103,12 +119,41 @@ class FakeAdminService(AdminService):
     def delete_group(self, name):
         _FAKE_GROUPS.pop(name, None)
         _FAKE_SPREADS.pop(name, None)
+        _FAKE_ENTRIES.pop(name, None)
 
     def set_spread_markup(self, name, points):
         _FAKE_SPREADS[name] = int(points)
+        if name in _FAKE_ENTRIES:                          # like MT5: the one markup goes on every symbol setting of the group
+            _FAKE_ENTRIES[name] = {path: int(points) for path in _FAKE_ENTRIES[name]}
 
     def spread_markups(self, name):
+        if name in _FAKE_ENTRIES:
+            return list(_FAKE_ENTRIES[name].values())
         return [_FAKE_SPREADS.get(name, 0)]
+
+    def _entries(self, name):
+        if name not in _FAKE_ENTRIES:
+            _FAKE_ENTRIES[name] = {path: _FAKE_SPREADS.get(name, 0) for path in FAKE_DEFAULT_ENTRIES}
+        return _FAKE_ENTRIES[name]
+
+    def symbol_entries(self, name):
+        if name not in _FAKE_GROUPS:
+            return []
+        return list(self._entries(name).items())
+
+    def symbol_paths(self):
+        from .instruments import category
+        from .manager_service import _FAKE_SYMBOLS
+        names = {"EURUSD", "GBPUSD", "USDJPY", "XAUUSD", "XAGUSD", "US30", "USOIL", "BTCUSD", "AAPL"}
+        for symbols in _FAKE_SYMBOLS.values():
+            names |= set(symbols)
+        return {n: _FAKE_FOLDER.get(category(n), "Stocks") + "\\" + n for n in sorted(names)}
+
+    def set_entry_markups(self, name, points):
+        entries = self._entries(name)
+        for path, value in points.items():
+            if path in entries:
+                entries[path] = int(value)
 
 
 class LiveAdminService(AdminService):
@@ -201,6 +246,37 @@ class LiveAdminService(AdminService):
     def spread_markups(self, name):
         g = self._raw(name)
         return [] if g is None else [int(g.SymbolNext(i).SpreadDiff) for i in range(g.SymbolTotal())]
+
+    def symbol_entries(self, name):
+        g = self._raw(name)
+        if g is None:
+            return []
+        out = []
+        for i in range(g.SymbolTotal()):
+            entry = g.SymbolNext(i)
+            out.append((str(getattr(entry, "Path", "") or ""), int(getattr(entry, "SpreadDiff", 0) or 0)))
+        return out
+
+    def symbol_paths(self):
+        out = {}
+        for i in range(self.api.SymbolTotal()):
+            sym = self.api.SymbolNext(i)
+            out[str(sym.Symbol)] = str(getattr(sym, "Path", "") or "")
+        return out
+
+    def set_entry_markups(self, name, points):
+        g = self._raw(name)
+        if g is None:
+            raise ManagerServiceError(f"Group {name} is not on the server.")
+        for i in range(g.SymbolTotal()):
+            entry = g.SymbolNext(i)
+            path = str(getattr(entry, "Path", "") or "")
+            if path in points:
+                entry.SpreadDiff = int(points[path])
+                if not g.SymbolUpdate(i, entry):
+                    raise ManagerServiceError("Could not set the spread: " + self._last_error())
+        if not self.api.GroupUpdate(g):
+            raise ManagerServiceError("The server refused the spread: " + self._last_error())
 
     def delete_group(self, name):
         if not self.api.GroupDelete(name):

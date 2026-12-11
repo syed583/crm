@@ -207,6 +207,17 @@ class NewClientForm(forms.Form):
     phone = forms.CharField(max_length=40)
     country = forms.ChoiceField(choices=[("", "Select")] + list(COUNTRY_CHOICES), label="Country of residence")
     date_of_birth = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    partner = forms.ModelChoiceField(queryset=None, required=False, label="Partner (IB), optional",
+                                     help_text="The client goes under this IB now; their live accounts open in the IB's group.")
+
+    def __init__(self, *args, with_partner: bool = False, **kwargs):
+        super().__init__(*args, **kwargs)
+        if with_partner:
+            from ib.models import IBProfile
+            self.fields["partner"].queryset = IBProfile.objects.filter(status="active").select_related("client__user").order_by("code")
+            self.fields["partner"].label_from_instance = lambda ib: f"{ib.code} - {ib.client}"
+        else:
+            del self.fields["partner"]
 
     def clean_email(self):
         email = self.cleaned_data["email"].strip().lower()
@@ -225,7 +236,8 @@ class NewClientForm(forms.Form):
 @role_required(ROLE_OWNER, ROLE_COMPLIANCE, ROLE_SALES)
 def new_client(request):
     """Staff start an application for someone. The person sets their own password from Forgot password."""
-    form = NewClientForm(request.POST or None)
+    from core.models import MONEY_ROLES, has_role
+    form = NewClientForm(request.POST or None, with_partner=has_role(request.user, *MONEY_ROLES))   # who may move clients between IBs
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         with transaction.atomic():
@@ -234,6 +246,10 @@ def new_client(request):
             client = Client.objects.create(user=user, phone=d["phone"], country=d["country"], date_of_birth=d["date_of_birth"],
                                            entity_type=d["entity_type"], owner=request.user, onboarded_by=request.user)
             log("client_onboarded_by_staff", actor=request.user, client=client, request=request, detail=d["entity_type"])
-        messages.success(request, "Client created. Add the documents and details, then send for review. The client sets a password with Forgot password.")
+            if d.get("partner"):                 # created and placed under the IB in the same step
+                from ib.services import assign_client
+                assign_client(client, d["partner"], actor=request.user, source="staff", request=request)
+        messages.success(request, "Client created" + (f" under partner {d['partner'].code}" if d.get("partner") else "")
+                         + ". Add the documents and details, then send for review. The client sets a password with Forgot password.")
         return redirect("staff_client_application", pk=client.pk)
     return render(request, "staff/new_client.html", {"form": form})

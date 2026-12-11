@@ -90,14 +90,14 @@ def open_account(client: Client, mapping: GroupMapping, leverage: LeverageOption
 
 
 def referral_group(client: Client, mapping: GroupMapping, kind: str):
-    """A live account of a client who joined through an IB opens in the group carrying the IB's chosen spread."""
+    """A live account of an IB's client opens in the IB's group (its own group, or the spread group it chose)."""
     ib = client.referred_by
     if kind != "live" or ib is None or ib.status != "active":
         return mapping.group
-    option = ib.spread_option
-    if option is None or not option.active:
+    from ib.services import ib_target_group
+    group = ib_target_group(ib)              # the IB's own group, else the spread group the IB chose
+    if group is None:
         return mapping.group
-    group = option.group
     if not group.present_in_last_import or not group.connection_enabled or (group.currency or "USD") != (mapping.group.currency or "USD"):
         return mapping.group
     return group

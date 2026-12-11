@@ -83,6 +83,27 @@ class AllGroupsAndAccountsTests(TestCase):
         self.assertContains(r, "-12.50")
         self.assertContains(r, "No product")
 
+    def test_open_positions_per_account_and_in_total(self):
+        r = self.client.get(reverse("staff_mt5_users"), {"sort": "positions"})
+        row = next(x for x in r.context["rows"] if x["login"] == 881001)
+        self.assertEqual((row["positions"], row["lots"]), (1, 1.0))
+        self.assertEqual(r.context["rows"][0]["login"], 881001)                    # most open positions first
+        self.assertGreaterEqual(r.context["totals"]["positions"], 1)
+        self.assertContains(r, "Open positions")
+        self.assertContains(r, "(1.00 lots)")
+        r = self.client.get(reverse("staff_mt5_users"), {"mapped": "no"})        # the total follows the filter
+        self.assertNotIn(881001, [x["login"] for x in r.context["rows"]])
+        self.assertEqual(r.context["totals"]["positions"], sum(x["positions"] for x in r.context["rows"]))
+
+    def test_positions_missing_from_the_group_request_are_read_one_by_one(self):
+        from unittest import mock
+        from mt5.manager_service import FakeManagerService
+        cache.clear()
+        with mock.patch.object(FakeManagerService, "positions_in_group", lambda self, group: []):
+            r = self.client.get(reverse("staff_mt5_users"))
+        row = next(x for x in r.context["rows"] if x["login"] == 881001)
+        self.assertEqual((row["positions"], row["profit"]), (1, -12.5))
+
     def test_crm_view_shows_client_details(self):
         r = self.client.get(reverse("staff_mt5_users"), {"view": "crm"})
         self.assertEqual([x["login"] for x in r.context["rows"]], [881001])

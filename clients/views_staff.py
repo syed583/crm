@@ -55,13 +55,14 @@ def client_list(request):
 
 @staff_required
 def staff_search(request):
-    """One box for staff: a client by name, email or phone, an MT5 login, or a lead. An exact login goes straight to that account."""
+    """One box for staff: a client by name, email, phone, user ID or client ID, an MT5 login, or a lead. An exact login goes straight
+    to that account. A number such as 42 or #42 also finds the client whose client ID or user ID is 42."""
     from core.access import level
     q = (request.GET.get("q") or "").strip()[:80]
     out = {"q": q, "clients": [], "accounts": [], "leads": []}
-    if len(q) >= 2:
+    if len(q) >= 2 or q.isdigit():
         digits = "".join(ch for ch in q if ch.isdigit())
-        if q.isdigit():
+        if q.isdigit() and len(q) <= 18:
             exact = TradingAccount.objects.filter(login=int(q)).first()
             if exact is not None:
                 return redirect("staff_account_detail", pk=exact.pk)
@@ -69,6 +70,9 @@ def staff_search(request):
         cond = Q(user__first_name__icontains=q) | Q(user__last_name__icontains=q) | Q(user__email__icontains=q) | Q(user__username__icontains=q)
         if len(digits) >= 5:
             cond |= Q(phone__contains=digits)
+        number = q.lstrip("#")
+        if number.isdigit() and len(number) <= 18:       # a client ID or user ID (a longer number cannot be one)
+            cond |= Q(pk=int(number)) | Q(user_id=int(number))
         out["clients"] = list(Client.objects.filter(cond).select_related("user").distinct()[:15])
         if level(request.user, "sales") != "none":
             from sales.models import Lead
@@ -159,8 +163,9 @@ def client_detail(request, pk):
                 if not has_role(request.user, *MONEY_ROLES):
                     raise AccountRuleError("Only the Owner and Finance can move a client to another IB.")
                 ib = get_object_or_404(IBProfile, pk=safe_int(request.POST.get("ib"), 0))
-                assign_client(client, ib, actor=request.user, effective_from=_when_from(request.POST.get("effective")), source="staff", request=request)
-                messages.success(request, f"Now under IB {ib.code}. Trades before that moment keep their earlier IB.")
+                row = assign_client(client, ib, actor=request.user, effective_from=_when_from(request.POST.get("effective")), source="staff", request=request)
+                from ib.services import placed_message
+                messages.success(request, f"Now under IB {ib.code}. Trades before that moment keep their earlier IB. " + placed_message(row.placed))
             except AccountRuleError as exc:
                 messages.error(request, str(exc))
             return redirect("staff_client_detail", pk=pk)
@@ -461,17 +466,31 @@ def _mt5_users_rows():
     from mt5.models import GroupMapping
     data = cache.get(MT5_USERS_CACHE_KEY)
     if data is None:
+        from collections import defaultdict
+        open_pos = defaultdict(lambda: [0, 0.0])            # login: [open positions, lots]
         with get_manager_service() as svc:
             users = svc.users_in_group("*")
             states = svc.account_states([u.login for u in users])
+            for p in svc.positions_in_group("*"):
+                open_pos[p.login][0] += 1
+                open_pos[p.login][1] += p.volume_lots
+            for u in users:      # open trades show in the equity but their positions did not come with the request: ask for this account alone
+                st = states.get(u.login)
+                if st is not None and abs(st.equity - st.balance - st.credit) > 0.005 and u.login not in open_pos:
+                    for p in svc.positions(u.login):
+                        open_pos[u.login][0] += 1
+                        open_pos[u.login][1] += p.volume_lots
         data = {"at": timezone.now(), "rows": []}
         for u in users:
             st = states.get(u.login)
+            count, lots = open_pos.get(u.login, (0, 0.0))
             data["rows"].append({
                 "login": u.login, "name": u.name, "email": u.email, "group": u.group, "country": u.country, "phone": u.phone,
                 "leverage": u.leverage, "enabled": u.enabled,
                 "balance": st.balance if st else u.balance, "equity": st.equity if st else u.equity, "credit": st.credit if st else u.credit,
-                "profit": st.profit if st else None,
+                # floating P/L as MT5 counts it (profit, swap and commission of the open trades), as on the Live P/L page
+                "profit": round(st.equity - st.balance - st.credit, 2) if st else None,
+                "positions": count, "lots": round(lots, 2),
                 "registration": datetime.fromtimestamp(u.registration, tz=dt_timezone.utc) if u.registration else None,
                 "last_access": datetime.fromtimestamp(u.last_access, tz=dt_timezone.utc) if u.last_access else None,
             })
@@ -553,13 +572,16 @@ def mt5_users(request):
     keys = {"balance": lambda r: -(r["balance"] or 0), "equity": lambda r: -(r["equity"] or 0), "login": lambda r: r["login"],
             "name": lambda r: (r["name"] or "").lower(), "group": lambda r: r["group"], "last": lambda r: -(r["last_access"].timestamp() if r["last_access"] else 0),
             "registered": lambda r: -(r["registration"].timestamp() if r["registration"] else 0),
+            "positions": lambda r: (-(r.get("positions") or 0), -(r.get("lots") or 0)),
             "pl": lambda r: -(r.get("period", {}).get("pl") or 0), "pl_low": lambda r: (r.get("period", {}).get("pl") or 0)}
     rows.sort(key=keys.get(sort, keys["balance"]))
     with_demo = kind == "demo" or "demo" in acct_types         # demo money is only added up when demo accounts were asked for
     usd = [r for r in rows if r["currency"] == "USD" and (with_demo or r["kind"] != "demo")]
     totals = {"accounts": len(rows), "linked": sum(1 for r in rows if r["client"]), "balance": sum(r["balance"] or 0 for r in usd),
               "equity": sum(r["equity"] or 0 for r in usd), "credit": sum(r["credit"] or 0 for r in usd), "non_usd": sum(1 for r in rows if r["currency"] != "USD"),
-              "profit": sum(r.get("profit") or 0 for r in usd), "mt5only": sum(1 for r in rows if not r["client"])}
+              "profit": sum(r.get("profit") or 0 for r in usd), "mt5only": sum(1 for r in rows if not r["client"]),
+              "positions": sum(r.get("positions") or 0 for r in rows), "in_market": sum(1 for r in rows if r.get("positions")),
+              "lots": round(sum(r.get("lots") or 0 for r in rows), 2)}
     if period:
         for k in ("pl", "deposits", "withdrawals", "credit_in", "credit_out", "trades"):
             totals["period_" + k] = round(sum((r.get("period") or {}).get(k) or 0 for r in usd), 2)

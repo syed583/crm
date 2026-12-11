@@ -107,7 +107,7 @@ class PagesTests(TestCase):
         attach_existing_login(imported, UserInfo(login=777001, name="Ivo", email="ivo@x.io", group=g.name, leverage=100, country="", phone="", comment="", rights=0,
                                                  registration=0, last_access=0, balance=10.0, equity=10.0, credit=0.0), actor=self.staff, backend="fake")
         self.assertTrue(TradingAccount.objects.get(login=777001).attached_existing)
-        today = date.today()
+        today = __import__("django.utils.timezone", fromlist=["localdate"]).localdate()      # the CRM's day (UTC), not the PC's
         r = team_report.build(today, today, with_volume=False)
         self.assertEqual((r["registrations"], r["new_accounts"], r["imported"]), (1, 1, 1))
         lines = dict(team_report.lines(r))

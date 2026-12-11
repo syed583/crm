@@ -16,7 +16,7 @@
   </div>
   <div class="card">
     <h2>Your conversations</h2>
-    {% if tickets %}<table class="plain">{% for t in tickets %}<tr><td><a href="{% url 'client_ticket' t.pk %}">#{{ t.pk }} {{ t.subject }}</a></td><td>{{ t.get_channel_display }}</td><td><span class="tag {% if t.status == 'closed' %}{% elif t.status == 'pending' %}warn{% else %}ok-tag{% endif %}">{{ t.get_status_display }}</span></td><td class="muted small">{{ t.updated_at|date:"j M H:i" }}</td></tr>{% endfor %}</table>
+    {% if tickets %}<table class="plain">{% for t in tickets %}<tr><td><a href="{% url 'client_ticket' t.pk %}"><strong>{{ t.ref }}</strong> {{ t.subject }}</a></td><td>{{ t.get_channel_display }}</td><td><span class="tag {% if t.status == 'closed' %}{% elif t.status == 'pending' %}warn{% else %}ok-tag{% endif %}">{{ t.get_status_display }}</span></td><td class="muted small">{{ t.updated_at|date:"j M H:i" }}</td></tr>{% endfor %}</table>
     {% else %}<p class="empty">None yet.</p>{% endif %}
   </div>
 </div>

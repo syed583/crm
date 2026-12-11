@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}#{{ ticket.pk }} {{ ticket.subject }}{% endblock %}
+{% block title %}{{ ticket.ref }} {{ ticket.subject }}{% endblock %}
 {% block content %}
 <div class="page-head"><div>
-  <h1>#{{ ticket.pk }} {{ ticket.subject }} <span class="tag {% if ticket.status == 'closed' %}{% elif ticket.status == 'pending' %}warn{% else %}ok-tag{% endif %}">{{ ticket.get_status_display }}</span></h1>
+  <h1><span class="ticket-ref">{{ ticket.ref }}</span> {{ ticket.subject }} <span class="tag {% if ticket.status == 'closed' %}{% elif ticket.status == 'pending' %}warn{% else %}ok-tag{% endif %}">{{ ticket.get_status_display }}</span></h1>
   <p class="muted">{% if staff_view %}<a href="{% url 'staff_client_detail' ticket.client.pk %}">{{ ticket.client }}</a> &middot; {{ ticket.client.email }} &middot; {% endif %}{{ ticket.get_channel_display }} &middot; priority {{ ticket.get_priority_display|lower }} &middot; opened {{ ticket.created_at|date:"j M Y H:i" }}{% if ticket.assigned_to %} &middot; assigned to {{ ticket.assigned_to }}{% endif %}</p>
 </div>
 <div>{% if staff_view %}
@@ -21,9 +21,11 @@
   </div>
   {% endfor %}
 </div>
-{% if ticket.status != 'closed' or staff_view %}
-<form method="post" class="card stack" style="margin-top:12px">{% csrf_token %}<input type="hidden" name="action" value="reply">
-  <label>Reply <textarea name="body" rows="3" required autofocus></textarea></label>
+{% if staff_view and not can_reply %}
+<div class="msg error" style="margin-top:12px">You can read this conversation but not reply: your access to Support is "Look only". The Owner can change it in Team &amp; access.</div>
+{% elif ticket.status != 'closed' or staff_view %}
+<form method="post" class="card stack" id="reply" style="margin-top:12px">{% csrf_token %}<input type="hidden" name="action" value="reply">
+  <label>{% if staff_view %}Reply to {{ ticket.client }} <span class="muted small">({{ ticket.ref }})</span>{% else %}Reply{% endif %} <textarea name="body" rows="3" required autofocus></textarea></label>
   {% if staff_view %}<label class="check"><input type="checkbox" name="internal"> Internal note (hidden from the client)</label>{% endif %}
   <button class="primary">Send</button>
 </form>

@@ -17,7 +17,7 @@ class Ticket(models.Model):
 
     class Priority(models.TextChoices):
         LOW = "low", "Low"
-        NORMAL = "normal", "Normal"
+        NORMAL = "normal", "Medium"
         HIGH = "high", "High"
         URGENT = "urgent", "Urgent"
 
@@ -26,6 +26,7 @@ class Ticket(models.Model):
         COMPLAINT = "complaint", "Complaint"
         PAYMENT = "payment", "Deposit or withdrawal"
         ACCOUNT = "account", "My account"
+        KYC = "kyc", "Identity check (KYC)"
         TECHNICAL = "technical", "Technical problem"
 
     class Channel(models.TextChoices):
@@ -54,7 +55,19 @@ class Ticket(models.Model):
         ordering = ["-updated_at"]
 
     def __str__(self) -> str:
-        return f"#{self.pk} {self.subject}"
+        return f"{self.ref} {self.subject}"
+
+    @property
+    def ref(self) -> str:
+        """The ticket ID the client and the team quote, for example TKT-000001."""
+        return f"TKT-{self.pk:06d}" if self.pk else "TKT-new"
+
+    # payment is the most urgent for a client, then their account; KYC and everything else after. Complaints stay high.
+    PRIORITY_OF_CATEGORY = {"payment": "high", "complaint": "high", "account": "normal", "kyc": "low", "question": "low", "technical": "low"}
+
+    @classmethod
+    def priority_for(cls, category: str) -> str:
+        return cls.PRIORITY_OF_CATEGORY.get(category, cls.Priority.LOW)
 
     REPLY_HOURS = {"urgent": 2, "high": 8, "normal": 24, "low": 72}
 

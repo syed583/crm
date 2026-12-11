@@ -27,7 +27,7 @@ def _post_message(ticket: Ticket, author, body: str, internal: bool = False, req
             to = ticket.client.email
             if to:
                 try:
-                    send_mail(f"[{Setting.get('company_name')}] Ticket #{ticket.pk}: {ticket.subject}", msg.body,
+                    send_mail(f"[{Setting.get('company_name')}] {ticket.ref}: {ticket.subject}", msg.body,
                               None, [to], fail_silently=True)
                     msg.emailed = True
                     msg.save(update_fields=["emailed"])
@@ -53,12 +53,12 @@ def client_tickets(request):
             messages.error(request, "Give the ticket a subject and a message.")
         else:
             category = request.POST.get("category") if request.POST.get("category") in Ticket.Category.values else Ticket.Category.QUESTION
-            t = Ticket.objects.create(client=request.client, subject=subject[:160], category=category,
-                                      priority=Ticket.Priority.HIGH if category == Ticket.Category.COMPLAINT else Ticket.Priority.NORMAL,
+            t = Ticket.objects.create(client=request.client, subject=subject[:160], category=category, priority=Ticket.priority_for(category),
                                       channel=channel if channel in Ticket.Channel.values else Ticket.Channel.TICKET)
             _post_message(t, request.user, body, request=request)
             log("complaint_opened" if category == Ticket.Category.COMPLAINT else "ticket_opened", actor=request.user, client=request.client,
-                request=request, detail=f"#{t.pk} {t.subject}")
+                request=request, detail=f"{t.ref} {t.subject}")
+            messages.success(request, f"Your ticket {t.ref} is open. Quote this number if you contact us about it.")
             return redirect("client_ticket", pk=t.pk)
     return render(request, "support/client_tickets.html", {"tickets": tickets, "support_email": Setting.get("support_email"), "support_phone": Setting.get("support_phone"), "categories": Ticket.Category.choices})
 
@@ -109,9 +109,9 @@ def complaint_register(request):
         out = HttpResponse(content_type="text/csv")
         out["Content-Disposition"] = 'attachment; filename="complaints.csv"'
         w = csv.writer(out)
-        w.writerow(["number", "opened", "client", "subject", "status", "escalated", "closed", "how it was settled"])
+        w.writerow(["ticket id", "opened", "client", "subject", "status", "escalated", "closed", "how it was settled"])
         for t in rows:
-            w.writerow(spreadsheet_row([t.pk, f"{t.created_at:%Y-%m-%d %H:%M}", str(t.client), t.subject, t.get_status_display(),
+            w.writerow(spreadsheet_row([t.ref, f"{t.created_at:%Y-%m-%d %H:%M}", str(t.client), t.subject, t.get_status_display(),
                                         f"{t.escalated_at:%Y-%m-%d}" if t.escalated_at else "", f"{t.closed_at:%Y-%m-%d}" if t.closed_at else "", t.resolution]))
         return out
     return render(request, "support/complaints.html", {"tickets": rows})
@@ -119,7 +119,7 @@ def complaint_register(request):
 @staff_required
 def staff_tickets(request):
     status = request.GET.get("status", "")
-    qs = Ticket.objects.select_related("client__user", "assigned_to")
+    qs = Ticket.objects.select_related("client__user", "assigned_to").order_by("created_at", "pk")     # first raised, first answered
     if status == "needs_reply":
         qs = [t for t in qs.exclude(status=Ticket.Status.CLOSED) if t.needs_reply]
     elif status == "overdue":
@@ -132,7 +132,9 @@ def staff_tickets(request):
         qs = qs.filter(status=status)
     else:
         qs = qs.exclude(status=Ticket.Status.CLOSED)
-    return render(request, "support/staff_tickets.html", {"tickets": qs, "status": status, "statuses": Ticket.Status.choices})
+    from core.access import level
+    return render(request, "support/staff_tickets.html", {"tickets": qs, "status": status, "statuses": Ticket.Status.choices,
+                                                          "can_reply": level(request.user, "support") == "full"})
 
 
 @staff_required
@@ -158,7 +160,9 @@ def staff_ticket(request, pk):
         elif action == "category":
             if request.POST.get("category") in Ticket.Category.values:
                 ticket.category = request.POST["category"]
-                ticket.save(update_fields=["category"])
+                if not ticket.escalated_at:                       # an escalated ticket stays urgent
+                    ticket.priority = Ticket.priority_for(ticket.category)
+                ticket.save(update_fields=["category", "priority"])
         elif action == "close":
             resolution = request.POST.get("resolution", "").strip()
             if ticket.category == Ticket.Category.COMPLAINT and not (resolution or ticket.resolution):
@@ -179,7 +183,9 @@ def staff_ticket(request, pk):
                 ticket.priority = request.POST["priority"]
                 ticket.save(update_fields=["priority"])
         return redirect("staff_ticket", pk=pk)
+    from core.access import level
     return render(request, "support/thread.html", {"ticket": ticket, "msgs": ticket.messages.all(), "staff_view": True,
+                                                   "can_reply": level(request.user, "support") == "full",
                                                    "poll_url": f"/support/staff/tickets/{pk}/messages.json", "priorities": Ticket.Priority.choices,
                                                    "categories": Ticket.Category.choices, "seniors": _seniors()})
 

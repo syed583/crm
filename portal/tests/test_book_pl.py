@@ -271,3 +271,29 @@ class BookProfitTests(TestCase):
         self.assertEqual(round(t["close_open"] + t["close_deposits"] - t["close_withdrawals"] + t["close_pl"] + t["close_other"], 2), t["close_balance"])
         same, _ = opening(start + timedelta(days=29), t1 + 60)                   # back to 30 Sep: still the same
         self.assertEqual(first, same)
+
+    def test_no_page_errors_for_any_filter(self):
+        """Every combination of the boxes, sorts, dates and views on the pages built here opens without an error."""
+        from itertools import product
+        from mt5.manager_service import _FAKE_POSITIONS, PositionInfo
+        _FAKE_POSITIONS[60001] = [PositionInfo(1, "EURUSD", "buy", 1.0, 1.1, 1.2, -12.5, 0.0, 0, 60001)]
+        self.addCleanup(_FAKE_POSITIONS.clear)
+        _FAKE_ACCOUNTS[60002]["registration"] = int(time.time()) - 86400
+        cache.clear()
+        today = timezone.localdate()
+        dates = [{}, self.dates(), {"from": str(today - timedelta(days=100)), "to": str(today - timedelta(days=70))},
+                 {"from": str(today), "to": str(today - timedelta(days=5))}, {"from": "not-a-date"}, {"to": str(today)}, {"from": "2020-01-01", "to": "2030-01-01"}]
+        sorts = ["balance", "equity", "last", "registered", "login", "name", "group", "positions", "credit", "close", "money", "pl", "pl_low", "bogus"]
+        boxes = [{}, {"credit": "1"}, {"crm": "1"}, {"credmove": "1"}, {"credit": "1", "crm": "1", "credmove": "1"}]
+        url = reverse("staff_mt5_users")
+        for d, srt, box in product(dates, sorts, boxes):
+            for extra in ({}, {"type": ["real_a", "demo"]}, {"view": "mt5only", "per": "all"}, {"type": "real", "group": r"real\X\AA-A", "page": "99"}):
+                params = {**d, "sort": srt, **box, **extra}
+                self.assertEqual(self.client.get(url, params).status_code, 200, params)
+        for d in dates:
+            for scope in ("everyone", "crm", "all", "group", "folder"):
+                params = {**d, "scope": scope, "group": r"real\X\AA-A" if scope == "group" else ("real" if scope == "folder" else "")}
+                self.assertEqual(self.client.get(reverse("live_pnl"), params).status_code, 200, params)
+                self.assertEqual(self.client.get(reverse("live_pnl_json"), params).status_code, 200, params)
+        for q in ({}, {"kind": "live", "book": "unset"}, {"book": "A"}, {"book": "zzz"}, {"kind": "demo", "book": "B", "status": "with_accounts"}):
+            self.assertEqual(self.client.get(reverse("group_mapping"), q).status_code, 200, q)

@@ -218,6 +218,7 @@
     var pos = d.positions.map(function(p){ return '<tr><td>' + esc(p.client) + '</td><td>' + p.login + '</td><td>' + p.ticket + '</td><td>' + esc(p.symbol) + '</td><td>' + p.side + '</td><td class="r">' + f(p.lots) + '</td><td class="r">' + p.open + '</td><td class="r">' + p.current + '</td><td class="r">' + f(p.swap) + '</td><td class="r ' + cls(p.profit) + '"><strong>' + f(p.profit) + '</strong></td></tr>'; });
     document.getElementById('pos').innerHTML = pos.length ? pos.join('') : '<tr><td colspan="10" class="empty-row">No open positions right now.</td></tr>';
     var gc = document.getElementById('groupcard');
+    if (window.fitNumbers) window.fitNumbers();       // live numbers change length: keep them inside their boxes
     if (d.groups && d.groups.length) { gc.style.display = ''; document.getElementById('grows').innerHTML = d.groups.map(function(g){ return '<tr><td class="small">' + esc(g.group) + '</td><td>' + (g.book ? BOOKNAME[g.book] : '<span class="muted small">' + esc(g.kind) + '</span>') + '</td><td class="r">' + g.accounts + '</td><td class="r">' + f(g.balance) + '</td><td class="r">' + f(g.equity) + '</td><td class="r">' + g.positions + '</td><td class="r ' + cls(g.floating) + '"><strong>' + f(g.floating) + '</strong></td></tr>'; }).join(''); } else { gc.style.display = 'none'; }
   }
   function schedule(){ clearTimeout(timer); timer = setTimeout(tick, every); }

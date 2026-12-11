@@ -844,3 +844,11 @@ h1 .kind-badge { font-size:13px; }
 .chip input { margin:0; accent-color:var(--brand); }
 .chip.on { background:var(--brand); border-color:var(--brand); color:#fff; }
 .chip-n { font-size:11px; font-weight:700; opacity:.7; }
+
+/* number boxes: a long number (3,835,745.20) is made smaller to fit its box (fitNumbers in base.html) instead of running past the edge */
+.kpi > div:not(.kico) { min-width:0; flex:1 1 auto; }
+.kpi .num { white-space:nowrap; line-height:1.2; }
+.kpi .lbl { overflow-wrap:anywhere; }
+.flow .step { min-width:0; }
+.flow .step .val { font-size:21px; }
+.tile .num { white-space:nowrap; }

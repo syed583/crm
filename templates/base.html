@@ -6,7 +6,7 @@
 <title>{% block title %}{{ brand.company_name }}{% endblock %}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'css/app.css' %}?v=29">
+<link rel="stylesheet" href="{% static 'css/app.css' %}?v=31">
 <style>:root { --brand: {{ brand.brand_colour|default:"#2563eb" }}; }</style>
 </head>
 <body class="{% if user.is_authenticated %}with-sidebar{% else %}public{% endif %}">
@@ -186,5 +186,19 @@ document.addEventListener('input', function (e) {
 })();
 </script>
 <script src="{% static 'js/searchselect.js' %}?v=1"></script>
+<script>
+/* a number too long for its box gets a smaller font, step by step, down to 12px; short numbers keep their size */
+(function(){
+  function fit(el){
+    el.style.fontSize = '';
+    var size = parseFloat(getComputedStyle(el).fontSize), box = el.parentElement;
+    while (size > 12 && el.scrollWidth > box.clientWidth + 1) { size -= 1; el.style.fontSize = size + 'px'; }
+  }
+  function fitNumbers(){ document.querySelectorAll('.kpi .num, .flow .step .val, .tile .num').forEach(fit); }
+  window.fitNumbers = fitNumbers;
+  if (document.readyState !== 'loading') fitNumbers(); else document.addEventListener('DOMContentLoaded', fitNumbers);
+  var t; window.addEventListener('resize', function(){ clearTimeout(t); t = setTimeout(fitNumbers, 150); });
+})();
+</script>
 </body>
 </html>

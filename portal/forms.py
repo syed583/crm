@@ -44,6 +44,7 @@ class GroupFilterForm(forms.Form):
     q = forms.CharField(required=False, label="Search", widget=forms.TextInput(attrs={"placeholder": "part of the group name"}))
     user = forms.CharField(required=False, label="User", widget=forms.TextInput(attrs={"placeholder": "user: name, login or email"}))
     kind = forms.ChoiceField(required=False, choices=[("", "Live and demo")] + list(GroupMapping.Kind.choices))
+    book = forms.ChoiceField(required=False, choices=[("", "Any book"), ("A", "A-book"), ("B", "B-book"), ("mixed", "Mixed (split)"), ("unset", "Book not set")])
     status = forms.ChoiceField(
         required=False,
         choices=[("", "Mapped and no product"), ("mapped", "Mapped to a product"), ("no_product", "No product"), ("unmapped", "Not set up (no product or kind)"), ("with_accounts", "With accounts"), ("gone", "No longer on server")],

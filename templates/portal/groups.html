@@ -19,9 +19,17 @@
   <div class="kpi"><div><div class="num">{{ group_counts.no_product }}</div><div class="lbl">No product &middot; {{ group_counts.no_product_accounts }} account{{ group_counts.no_product_accounts|pluralize }}</div></div></div>
   <div class="kpi"><div><div class="num">{{ group_counts.live }} / {{ group_counts.demo }}</div><div class="lbl">Live / demo</div></div></div>
 </div>
+<div class="kpi-row tight" title="The book of every live (real) group in this list. Click one to list those groups and set each one's book below.">
+  <a style="text-decoration:none;color:inherit" class="kpi" href="?kind=live&book=A"><div><div class="num">{{ group_counts.book_A }}</div><div class="lbl">Real groups: A-book</div></div></a>
+  <a style="text-decoration:none;color:inherit" class="kpi" href="?kind=live&book=B"><div><div class="num">{{ group_counts.book_B }}</div><div class="lbl">Real groups: B-book</div></div></a>
+  <a style="text-decoration:none;color:inherit" class="kpi" href="?kind=live&book=mixed"><div><div class="num">{{ group_counts.book_mixed }}</div><div class="lbl">Real groups: mixed</div></div></a>
+  <a style="text-decoration:none;color:inherit" class="kpi {% if group_counts.book_unset %}warn{% endif %}" href="?kind=live&book=unset"><div><div class="num">{{ group_counts.book_unset }}</div><div class="lbl">Real groups with no book &middot; {{ group_counts.book_unset_accounts }} account{{ group_counts.book_unset_accounts|pluralize }}</div></div></a>
+  <a style="text-decoration:none;color:inherit" class="kpi {% if group_counts.kind_unset %}warn{% endif %}" href="?kind=unassigned"><div><div class="num">{{ group_counts.kind_unset }}</div><div class="lbl">Not set as live or demo</div></div></a>
+</div>
+<p class="muted small">Every group on the MT5 server is listed here. Choose each group's kind (Live or Demo) and, for live groups, its book (A-book, B-book or Mixed) in the table and press Save; or filter and use "apply to all" below. Nothing is set for you.</p>
 
 <form method="get" class="filters">
-  {{ filter_form.q }} {{ filter_form.user }} {{ filter_form.kind }} {{ filter_form.status }}
+  {{ filter_form.q }} {{ filter_form.user }} {{ filter_form.kind }} {{ filter_form.book }} {{ filter_form.status }}
   <button>Search</button> <a href="{% url 'group_mapping' %}" class="muted">clear</a>
   <span class="muted count">{{ total }} group{{ total|pluralize }}{% if pages == 1 %}, all on this page{% endif %}</span>
 </form>

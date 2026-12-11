@@ -36,12 +36,17 @@ def _short(name: str) -> str:
 DEFAULT_SCOPE = "everyone"  # every MT5 account, the view that matches the broker's risk system totals
 
 
-def compute(scope: str, group: str = "") -> dict:
+BOOKS = (("A", "A-book"), ("B", "B-book"), ("mixed", "Mixed"), ("unset", "Book not set"))
+
+
+def compute(scope: str, group: str = "", period=None) -> dict:
     t0 = time.time()
     out = {"scope": scope, "group": group, "at": timezone.now().strftime("%H:%M:%S"), "rows": [], "positions": [], "groups": [],
            "error": "", "truncated": False, "seconds": 0.0, "positions_reread": 0}
     crm = {a.login: a for a in TradingAccount.objects.filter(status="active").select_related("client__user", "group", "product")}
-    kind_of_group = {m.group.name: m.kind for m in GroupMapping.objects.select_related("group")}
+    mappings = list(GroupMapping.objects.select_related("group"))
+    kind_of_group = {m.group.name: m.kind for m in mappings}
+    book_of_group = {m.group.name: m.book for m in mappings}
     currency_of_group = {g.name: (g.currency or "USD").upper() for g in MT5Group.objects.all()}
     coverage = {g for g, k in kind_of_group.items() if k == "coverage"}
 
@@ -54,6 +59,12 @@ def compute(scope: str, group: str = "") -> dict:
             return k
         top = group_name.split(BS)[0].lower()
         return "demo" if top.startswith("demo") else "real"
+
+    def book_for(group_name: str) -> str:
+        """A / B / mixed / unset for a real account's group, as set on the group mapping; "" for demo and internal."""
+        if kind_for(group_name) != "real":
+            return ""
+        return book_of_group.get(group_name) or "unset"
     logins: dict[int, dict] = {}
     positions_by_login: dict[int, list] = defaultdict(list)
     group_of: dict[int, str] = {}
@@ -61,7 +72,7 @@ def compute(scope: str, group: str = "") -> dict:
     def meta_for(login: int, group_name: str, name: str = "") -> dict:
         a = crm.get(login)
         return {"client": str(a.client) if a else (name or ""), "client_id": a.client_id if a else None, "account_id": a.pk if a else None,
-                "group": _short(group_name), "group_full": group_name, "kind": kind_for(group_name),
+                "group": _short(group_name), "group_full": group_name, "kind": kind_for(group_name), "book": book_for(group_name),
                 "currency": currency_of_group.get(group_name, "USD"),
                 "product": str(a.product) if a and a.product else "", "in_crm": bool(a)}
 
@@ -146,10 +157,28 @@ def compute(scope: str, group: str = "") -> dict:
                 continue
             g = per[group_of.get(r["login"], "")]
             g["accounts"] += 1; g["positions"] += r["positions"]; g["floating"] += r["floating"]; g["balance"] += r["balance"]; g["equity"] += r["equity"]
-        out["groups"] = [{"group": k, "kind": kind_for(k), "currency": currency_of_group.get(k, "USD"),
+        out["groups"] = [{"group": k, "kind": kind_for(k), "book": book_for(k), "currency": currency_of_group.get(k, "USD"),
                           **{kk: round(vv, 2) if isinstance(vv, float) else vv for kk, vv in v.items()}} for k, v in sorted(per.items())]
     rows = [r for r in out["rows"] if "error" not in r]
+    if period:
+        from mt5.period import blank, figures
+        found, err = figures(*period)
+        for r in rows:
+            r["period"] = found.get(r["login"], blank())
+        out["period"] = {"from": period[0].isoformat(), "to": period[1].isoformat(), "error": err}
+    # A-book / B-book split of the real money (USD, demo and internal left out); every real account lands in exactly one book
+    out["books"] = []
+    for key, label in BOOKS:
+        rs = [r for r in rows if r.get("book") == key and r.get("currency", "USD") == "USD"]
+        b = {"book": key, "label": label, "accounts": len(rs), "positions": sum(r["positions"] for r in rs),
+             **{k: round(sum(r[k] for r in rs), 2) for k in ("balance", "credit", "equity", "floating", "lots")}}
+        if period:
+            for k in ("pl", "trades", "deposits", "withdrawals", "credit_in", "credit_out"):
+                b["period_" + k] = round(sum(r["period"][k] for r in rs), 2)
+        out["books"].append(b)
     loose = [r for r in rows if kind_of_group.get(r["group_full"], "unassigned") in ("", "unassigned")]
+    known = set(currency_of_group)
+    out["groups_not_in_crm"] = sorted({r["group_full"] for r in rows if r["group_full"] not in known})   # on MT5 but not imported yet
     out["unmapped"], out["unmapped_groups"] = len(loose), len({r["group_full"] for r in loose})     # counted as real or demo by folder name only
     usd = [r for r in rows if r.get("currency", "USD") == "USD" and r.get("kind") != "demo"]   # practice money stays out of totals
     other = [r for r in rows if r.get("currency", "USD") != "USD"]
@@ -194,11 +223,17 @@ def live_pnl(request):
         selection = "All MT5 accounts"
     else:
         selection = "CRM clients"
+    from clients.views_staff import _period_from
+    period = _period_from(request)
+    unset = (GroupMapping.objects.filter(group__present_in_last_import=True, group__account_count__gt=0, kind="live", book="").count())
     return render(request, "portal/live_pnl.html", {"scope": scope, "group": group, "interval": min(safe_int(request.GET.get("every"), 10, 5), 3600),
-                                                    "groups": groups, "folders": folders, "selection": selection})
+                                                    "groups": groups, "folders": folders, "selection": selection, "period": period,
+                                                    "date_from": period[0].isoformat() if period else "", "date_to": period[1].isoformat() if period else "",
+                                                    "unset_books": unset})
 
 
 @money_role_required
 def live_pnl_json(request):
+    from clients.views_staff import _period_from
     scope = request.GET.get("scope") if request.GET.get("scope") in SCOPES else DEFAULT_SCOPE
-    return JsonResponse(compute(scope, request.GET.get("group", "")))
+    return JsonResponse(compute(scope, request.GET.get("group", ""), _period_from(request)))

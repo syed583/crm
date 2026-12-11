@@ -79,6 +79,9 @@ def _filtered_mappings(form):
         qs = qs.filter(group__name__icontains=q)
     if kind:
         qs = qs.filter(kind=kind)
+    book = form.cleaned_data.get("book")
+    if book:
+        qs = qs.filter(book="" if book == "unset" else book)
     if status == "unmapped":
         qs = qs.filter(Q(product__isnull=True) | Q(kind=GroupMapping.Kind.UNASSIGNED))
     elif status == "no_product":
@@ -192,6 +195,13 @@ def _group_counts(qs):
         "no_product_accounts": sum(qs.filter(product__isnull=True).values_list("group__account_count", flat=True)),
         "live": qs.filter(kind=GroupMapping.Kind.LIVE).count(),
         "demo": qs.filter(kind=GroupMapping.Kind.DEMO).count(),
+        # the book of every real group, so none is missed: each live group is A, B, mixed or not set
+        "book_A": qs.filter(kind=GroupMapping.Kind.LIVE, book="A").count(),
+        "book_B": qs.filter(kind=GroupMapping.Kind.LIVE, book="B").count(),
+        "book_mixed": qs.filter(kind=GroupMapping.Kind.LIVE, book="mixed").count(),
+        "book_unset": qs.filter(kind=GroupMapping.Kind.LIVE, book="").count(),
+        "book_unset_accounts": sum(qs.filter(kind=GroupMapping.Kind.LIVE, book="").values_list("group__account_count", flat=True)),
+        "kind_unset": qs.filter(kind=GroupMapping.Kind.UNASSIGNED).count(),
     }
 
 

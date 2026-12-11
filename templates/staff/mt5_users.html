@@ -15,6 +15,11 @@
       <a class="chip {% if not acct_types %}on{% endif %}" href="?{{ type_query }}">All accounts</a>
       {% for key, label, count in account_types %}<label class="chip {% if key in acct_types %}on{% endif %}"><input type="checkbox" name="type" value="{{ key }}" {% if key in acct_types %}checked{% endif %} onchange="this.form.submit()"> {{ label }} <span class="chip-n">{{ count }}</span></label>{% endfor %}
       <span class="muted small">tick one or more. A-book, B-book, mixed and not set together make all real accounts; the book of each group is set on <a href="{% url 'group_mapping' %}">Group mapping</a>.</span></div>
+    <div class="qb-row"><span class="qb-label">Only</span>
+      <label class="chip {% if boxes.credit %}on{% endif %}" title="Accounts holding credit (bonus money) right now"><input type="checkbox" name="credit" value="1" {% if boxes.credit %}checked{% endif %} onchange="this.form.submit()"> Accounts with credit</label>
+      <label class="chip {% if boxes.crm %}on{% endif %}" title="Accounts of clients in the CRM"><input type="checkbox" name="crm" value="1" {% if boxes.crm %}checked{% endif %} onchange="this.form.submit()"> CRM clients</label>
+      <label class="chip {% if boxes.credmove %}on{% endif %}" title="Accounts where credit was given or taken back between the dates (pick the dates below)"><input type="checkbox" name="credmove" value="1" {% if boxes.credmove %}checked{% endif %} onchange="this.form.submit()"> Credit given or removed in the dates</label>
+      {% if boxes.credmove and not period %}<span class="msg error small" style="padding:4px 8px;margin:0">Pick the dates below for this box.</span>{% endif %}</div>
     <div class="qb-row">
       <span class="qb-label">Group</span>
       <select name="group" aria-label="MT5 group"><option value="">All groups{% if acct_types %} of the ticked boxes ({{ groups|length }}){% endif %}</option>{% for g in groups %}<option value="{{ g }}" {% if g == group %}selected{% endif %}>{{ g }}{% with b=group_books|get_item:g %} &middot; {% if b == "A" %}A-book{% elif b == "B" %}B-book{% elif b == "mixed" %}mixed{% else %}book not set{% endif %}{% endwith %}</option>{% endfor %}</select>
@@ -41,23 +46,46 @@
   <a class="tab {% if view == 'crm' %}active{% endif %}" href="?{{ view_query }}{% if view_query %}&{% endif %}view=crm">CRM clients <span class="count">{{ views.crm }}</span></a>
   <a class="tab {% if view == 'mt5only' %}active{% endif %}" href="?{{ view_query }}{% if view_query %}&{% endif %}view=mt5only">MT5 only, no CRM client <span class="count">{{ views.mt5only }}</span></a>
 </div>
-{% if period %}<div class="card period-card" style="margin-bottom:10px"><strong>From {{ period.0|date:"j M Y" }} to {{ period.1|date:"j M Y" }}</strong> <span class="muted small">(read from MT5's deal records; USD accounts added up)</span>
+{% if period %}<div class="card period-card" style="margin-bottom:10px">
+  <div><strong>{{ period.0|date:"j M Y" }} to {{ period.1|date:"j M Y" }}</strong> <span class="muted small">&middot; {{ totals.period_days }} day{{ totals.period_days|pluralize }} &middot; from MT5's own records &middot; USD accounts{% if not with_demo %}, demo left out{% endif %} &middot; whole dollars (point at a number for the cents)</span></div>
   {% if period_error %}<div class="msg error">Could not read MT5's deal records now: {{ period_error }}</div>{% else %}
-  <div class="kpi-row tight" style="margin:8px 0 0">
-    <div class="kpi {% if totals.period_pl < 0 %}warn{% else %}ok{% endif %}"><div><div class="num">{{ totals.period_pl|floatformat:2|intcomma }}</div><div class="lbl">Closed P/L ({{ totals.period_trades|floatformat:0 }} trades closed)</div></div></div>
-    <div class="kpi"><div><div class="num">{{ totals.period_deposits|floatformat:2|intcomma }}</div><div class="lbl">Deposits</div></div></div>
-    <div class="kpi"><div><div class="num">{{ totals.period_withdrawals|floatformat:2|intcomma }}</div><div class="lbl">Withdrawals</div></div></div>
-    <div class="kpi"><div><div class="num">{{ totals.period_net|floatformat:2|intcomma }}</div><div class="lbl">Net money in</div></div></div>
-    <div class="kpi"><div><div class="num">{{ totals.period_credit_in|floatformat:2|intcomma }} / {{ totals.period_credit_out|floatformat:2|intcomma }}</div><div class="lbl">Credit given / removed</div></div></div>
-  </div>{% endif %}</div>{% endif %}
-<form method="get" class="filters">{% if view %}<input type="hidden" name="view" value="{{ view }}">{% endif %}{% if per_all %}<input type="hidden" name="per" value="all">{% endif %}{% for t in acct_types %}<input type="hidden" name="type" value="{{ t }}">{% endfor %}
+  <div class="pbox-row">
+    <div class="pbox">
+      <div class="pbox-h">Trading</div>
+      {% if totals.period_pl < 0 %}<div class="pbox-big bad" title="{{ totals.period_pl|floatformat:2|intcomma }}">Clients lost ${{ totals.period_pl_abs|floatformat:0|intcomma }}</div>
+      {% elif totals.period_pl > 0 %}<div class="pbox-big ok" title="{{ totals.period_pl|floatformat:2|intcomma }}">Clients won ${{ totals.period_pl_abs|floatformat:0|intcomma }}</div>
+      {% else %}<div class="pbox-big">No trading result</div>{% endif %}
+      <div class="pbox-line"><span>Trades closed</span><strong>{{ totals.period_trades|floatformat:0|intcomma }}</strong></div>
+      <div class="muted small">Profit, swap and commission of the trades closed in these days.</div>
+    </div>
+    <div class="pbox">
+      <div class="pbox-h">Money</div>
+      <div class="pbox-big {% if totals.period_net < 0 %}bad{% else %}ok{% endif %}" title="{{ totals.period_net|floatformat:2|intcomma }}">{% if totals.period_net < 0 %}Net out{% else %}Net in{% endif %} ${{ totals.period_net_abs|floatformat:0|intcomma }}</div>
+      <div class="pbox-line"><span>Deposits (in)</span><strong class="ok" title="{{ totals.period_deposits|floatformat:2|intcomma }}">+${{ totals.period_deposits|floatformat:0|intcomma }}</strong></div>
+      <div class="pbox-line"><span>Withdrawals (out)</span><strong class="bad" title="{{ totals.period_withdrawals|floatformat:2|intcomma }}">&minus;${{ totals.period_withdrawals|floatformat:0|intcomma }}</strong></div>
+    </div>
+    <div class="pbox">
+      <div class="pbox-h">Credit (bonus)</div>
+      <div class="pbox-big" title="{{ totals.period_credit_net|floatformat:2|intcomma }}">{% if totals.period_credit_net < 0 %}Net removed{% else %}Net given{% endif %} ${{ totals.period_credit_net_abs|floatformat:0|intcomma }}</div>
+      <div class="pbox-line"><span>Given</span><strong title="{{ totals.period_credit_in|floatformat:2|intcomma }}">${{ totals.period_credit_in|floatformat:0|intcomma }}</strong></div>
+      <div class="pbox-line"><span>Removed</span><strong title="{{ totals.period_credit_out|floatformat:2|intcomma }}">${{ totals.period_credit_out|floatformat:0|intcomma }}</strong></div>
+    </div>
+  </div>{% endif %}</div>
+<style>
+.pbox-row { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:12px; margin-top:10px; }
+.pbox { border:1px solid var(--line); border-radius:12px; padding:14px 16px; background:#fff; }
+.pbox-h { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:600; }
+.pbox-big { font-size:22px; font-weight:700; margin:6px 0 10px; font-variant-numeric:tabular-nums; }
+.pbox-line { display:flex; justify-content:space-between; gap:10px; padding:4px 0; border-top:1px dashed var(--line); font-variant-numeric:tabular-nums; }
+</style>{% endif %}
+<form method="get" class="filters">{% if view %}<input type="hidden" name="view" value="{{ view }}">{% endif %}{% if per_all %}<input type="hidden" name="per" value="all">{% endif %}{% for t in acct_types %}<input type="hidden" name="type" value="{{ t }}">{% endfor %}{% if boxes.credit %}<input type="hidden" name="credit" value="1">{% endif %}{% if boxes.crm %}<input type="hidden" name="crm" value="1">{% endif %}{% if boxes.credmove %}<input type="hidden" name="credmove" value="1">{% endif %}
   <input type="text" name="q" value="{{ q }}" placeholder="user name, login, email or group">
   {% if group %}<input type="hidden" name="group" value="{{ group }}">{% endif %}{% if date_from %}<input type="hidden" name="from" value="{{ date_from }}">{% endif %}{% if date_to %}<input type="hidden" name="to" value="{{ date_to }}">{% endif %}
   <select name="folder"><option value="">All folders</option>{% for f in folders %}<option value="{{ f }}" {% if f == folder %}selected{% endif %}>{{ f }}</option>{% endfor %}</select>
   <select name="kind"><option value="">Real and demo</option><option value="live" {% if kind == 'live' %}selected{% endif %}>Real only</option><option value="demo" {% if kind == 'demo' %}selected{% endif %}>Demo only</option><option value="internal" {% if kind == 'internal' %}selected{% endif %}>Internal / test</option><option value="coverage" {% if kind == 'coverage' %}selected{% endif %}>Coverage / LP</option></select>
   <select name="mapped"><option value="">Mapped and no product</option><option value="yes" {% if mapped == 'yes' %}selected{% endif %}>Group mapped to a product</option><option value="no" {% if mapped == 'no' %}selected{% endif %}>Group has no product</option></select>
   <select name="status"><option value="">Active and disabled</option><option value="active" {% if status == 'active' %}selected{% endif %}>Active</option><option value="disabled" {% if status == 'disabled' %}selected{% endif %}>Disabled</option></select>
-  <select name="sort"><option value="balance" {% if sort == 'balance' %}selected{% endif %}>Highest balance</option><option value="equity" {% if sort == 'equity' %}selected{% endif %}>Highest equity</option><option value="last" {% if sort == 'last' %}selected{% endif %}>Last login</option><option value="registered" {% if sort == 'registered' %}selected{% endif %}>Newest</option><option value="login" {% if sort == 'login' %}selected{% endif %}>Login number</option><option value="name" {% if sort == 'name' %}selected{% endif %}>Name</option><option value="group" {% if sort == 'group' %}selected{% endif %}>Group</option><option value="positions" {% if sort == 'positions' %}selected{% endif %}>Most open positions</option>{% if period %}<option value="pl" {% if sort == 'pl' %}selected{% endif %}>Highest P/L in period</option><option value="pl_low" {% if sort == 'pl_low' %}selected{% endif %}>Lowest P/L in period</option>{% endif %}</select>
+  <select name="sort"><option value="balance" {% if sort == 'balance' %}selected{% endif %}>Highest balance</option><option value="equity" {% if sort == 'equity' %}selected{% endif %}>Highest equity</option><option value="last" {% if sort == 'last' %}selected{% endif %}>Last login</option><option value="registered" {% if sort == 'registered' %}selected{% endif %}>Newest</option><option value="login" {% if sort == 'login' %}selected{% endif %}>Login number</option><option value="name" {% if sort == 'name' %}selected{% endif %}>Name</option><option value="group" {% if sort == 'group' %}selected{% endif %}>Group</option><option value="positions" {% if sort == 'positions' %}selected{% endif %}>Most open positions</option><option value="credit" {% if sort == 'credit' %}selected{% endif %}>Most credit</option>{% if period %}<option value="pl" {% if sort == 'pl' %}selected{% endif %}>Highest P/L in period</option><option value="pl_low" {% if sort == 'pl_low' %}selected{% endif %}>Lowest P/L in period</option>{% endif %}</select>
   <button>Filter</button> <a href="{% url 'staff_mt5_users' %}" class="muted">clear</a>
   <span class="count">{{ totals.accounts }} account{{ totals.accounts|pluralize }}{% if pages > 1 %}, page {{ page }} of {{ pages }} &middot; <a href="?{{ base_query }}&per=all">show all on one page</a>{% elif per_all %}, all on this page{% endif %}</span>
 </form>

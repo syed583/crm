@@ -19,15 +19,56 @@
   </select>
   <input type="hidden" name="scope" id="scopefield" value="{{ scope }}">
   <button class="primary">Check this group</button>
+  {% if period %}<input type="hidden" name="from" value="{{ date_from }}"><input type="hidden" name="to" value="{{ date_to }}">{% endif %}
   {% if scope == 'group' or scope == 'folder' %}<span class="msg success" style="padding:6px 10px;margin:0">Selected: <strong>{{ selection }}</strong>. Every user in it is shown, with or without open positions. <a href="?scope=crm&every={{ interval }}">Clear selection</a></span>{% else %}<span class="muted">No group selected: showing {{ selection|lower }}.</span>{% endif %}
+</form>
+<form method="get" class="filters" id="dateform">
+  <input type="hidden" name="every" value="{{ interval }}"><input type="hidden" name="scope" value="{{ scope }}">{% if group %}<input type="hidden" name="group" value="{{ group }}">{% endif %}
+  <strong>Closed P/L dates:</strong>
+  <label class="small">From <input type="date" name="from" id="d_from" value="{{ date_from }}"></label>
+  <label class="small">To <input type="date" name="to" id="d_to" value="{{ date_to }}"></label>
+  <button class="primary">Fetch from MT5</button>
+  <a href="#" class="btn small" data-days="0">Today</a> <a href="#" class="btn small" data-days="6">Last 7 days</a> <a href="#" class="btn small" data-month="1">This month</a> <a href="#" class="btn small" data-days="29">Last 30 days</a>
+  {% if period %}<span class="msg success" style="padding:6px 10px;margin:0">Closed P/L, deposits, withdrawals and credit from {{ date_from }} to {{ date_to }}, from MT5's deals. <a href="?scope={{ scope }}&every={{ interval }}{% if group %}&group={{ group|urlencode }}{% endif %}">Clear dates</a></span>{% else %}<span class="muted small">Pick dates to add each book's closed P/L for those days (read from MT5's deals).</span>{% endif %}
 </form>
 <div class="filters" id="filters">
   <strong>Show:</strong>
-  <label class="small"><input type="radio" name="kind" value="all" checked> All</label>
-  <label class="small"><input type="radio" name="kind" value="real"> Real only</label>
+  <label class="small"><input type="radio" name="kind" value="all"> All</label>
+  <label class="small"><input type="radio" name="kind" value="real" checked> Real only</label>
   <label class="small"><input type="radio" name="kind" value="demo"> Demo only</label>
   <label class="small"><input type="radio" name="kind" value="internal"> Internal / test</label>
   <label class="small" style="margin-left:12px"><input type="checkbox" id="inmarket"> In the market only</label>
+  <span style="margin-left:12px"><strong>Book:</strong>
+  <label class="small"><input type="checkbox" name="book" value="A" checked> A-book</label>
+  <label class="small"><input type="checkbox" name="book" value="B" checked> B-book</label>
+  <label class="small"><input type="checkbox" name="book" value="mixed" checked> Mixed</label>
+  <label class="small"><input type="checkbox" name="book" value="unset" checked> Book not set</label></span>
+</div>
+<div class="filters" id="filters2">
+  <strong>Boxes:</strong>
+  <label class="small" title="Only accounts that hold credit (bonus money) right now"><input type="checkbox" id="f_credit"> Accounts with credit only</label>
+  <label class="small" title="Only accounts of clients in the CRM"><input type="checkbox" id="f_crm"> CRM clients only</label>
+  <label class="small" title="Show credit now, credit given and credit taken back in the book table"><input type="checkbox" id="f_creditcols"> Show credit figures</label>
+  <label class="small" style="margin-left:12px">Sort accounts by
+    <select id="sortby">
+      <option value="size">Floating P/L size</option>
+      <option value="float_high">Floating P/L, highest first</option>
+      <option value="float_low">Floating P/L, lowest first</option>
+      <option value="closed_high">Closed P/L, highest first</option>
+      <option value="closed_low">Closed P/L, lowest first</option>
+      <option value="total_high">Closed + floating, highest first</option>
+      <option value="total_low">Closed + floating, lowest first</option>
+      <option value="balance">Balance</option>
+      <option value="equity">Equity</option>
+      <option value="credit">Credit</option>
+      <option value="positions">Open positions</option>
+    </select></label>
+  <label class="small">Sort books by
+    <select id="booksort">
+      <option value="order">A, B, mixed, not set</option>
+      <option value="high">Profit, highest first</option>
+      <option value="low">Profit, lowest first</option>
+    </select></label>
   <input type="text" id="search" placeholder="login or name" size="16">
   <span class="muted small" id="shown"></span>
 </div>
@@ -35,9 +76,14 @@
   <div class="tile" id="r_tile"><div class="lbl"><strong>Real accounts</strong> &middot; floating P/L</div><div class="num" id="r_floating">-</div><div class="lbl"><span id="r_accounts">-</span> accounts &middot; <span id="r_positions">-</span> open positions &middot; equity <span id="r_equity">-</span></div></div>
   <div class="tile" id="d_tile"><div class="lbl"><strong>Demo accounts</strong> &middot; floating P/L</div><div class="num" id="d_floating">-</div><div class="lbl"><span id="d_accounts">-</span> accounts &middot; <span id="d_positions">-</span> open positions &middot; equity <span id="d_equity">-</span></div></div>
 </div>
-<div class="card" id="groupcard" style="display:none;margin-bottom:12px"><h2>Per group <span class="muted small">(balance, equity and floating per group)</span></h2><table class="grid"><thead><tr><th>Group</th><th class="r">Accounts</th><th class="r">Balance</th><th class="r">Equity</th><th class="r">Open positions</th><th class="r">Floating P/L</th></tr></thead><tbody id="grows"></tbody></table></div>
+<div class="card" id="bookcard" style="margin-bottom:12px"><h2>A-book and B-book <span class="muted small">(real accounts in USD; demo and internal are never counted here)</span></h2>
+{% if unset_books %}<p class="msg" style="margin:4px 0"><strong>{{ unset_books }} real group(s) with accounts have no book set</strong>, so their accounts show under "Book not set". <a href="{% url 'group_mapping' %}?kind=live&book=unset">Set each group's book</a></p>{% endif %}
+<div class="table-wrap"><table class="grid"><thead id="bhead"></thead><tbody id="brows"><tr><td class="empty-row">Loading from MT5...</td></tr></tbody></table></div>
+<p class="muted small">Client figures: negative = clients losing. On the B-book the broker holds the other side, so the broker's result there is the opposite sign. {% if period %}Closed P/L counts profit, swap, commission and fees of trades closed between the dates.{% endif %}</p></div>
+<div class="card" id="groupcard" style="display:none;margin-bottom:12px"><h2>Per group <span class="muted small">(balance, equity and floating per group)</span></h2><table class="grid"><thead><tr><th>Group</th><th>Book</th><th class="r">Accounts</th><th class="r">Balance</th><th class="r">Equity</th><th class="r">Open positions</th><th class="r">Floating P/L</th></tr></thead><tbody id="grows"></tbody></table></div>
 <div id="err" class="msg error" style="display:none"></div>
 <div id="unmapped_note" class="msg" style="display:none"></div>
+<div id="gmissing" class="msg error" style="display:none"></div>
 <div class="tiles">
   <div class="tile"><div class="lbl"><strong>Accounts</strong></div><div class="num" id="t_accounts">-</div><div class="lbl"><span id="t_in_market">-</span> in the market &middot; <span id="t_positions">-</span> open positions</div></div>
   <div class="tile"><div class="lbl"><strong>Balance</strong> (USD, real)</div><div class="num" id="t_balance">-</div><div class="lbl"><span id="t_usd_accounts">-</span> accounts. <span id="t_other" class="muted"></span></div></div>
@@ -45,9 +91,9 @@
   <div class="tile"><div class="lbl"><strong>Equity</strong></div><div class="num" id="t_equity">-</div><div class="lbl">balance + credit + floating P/L</div></div>
   <div class="tile" id="tile_float"><div class="lbl"><strong>Floating P/L</strong> (clients)</div><div class="num" id="t_floating">-</div><div class="lbl"><span id="t_lots">-</span> lots open. With swap <strong id="t_full">-</strong> (swap <span id="t_swap">-</span>). Negative = clients are losing.</div></div>
 </div>
-<div class="card"><h2>Per account <span class="muted small">(sorted by floating P/L size)</span></h2>
-<div class="table-wrap"><table class="grid"><thead><tr><th>Client</th><th>Login</th><th>Group</th><th>Product</th><th class="r">Balance</th><th class="r">Credit</th><th class="r">Equity</th><th class="r">Margin</th><th class="r">Free margin</th><th class="r">Margin level</th><th class="r">Open pos.</th><th class="r">Lots</th><th class="r">Floating P/L</th></tr></thead>
-<tbody id="rows"><tr><td colspan="13" class="empty-row">Loading from MT5...</td></tr></tbody></table></div></div>
+<div class="card"><h2>Per account <span class="muted small" id="sortnote">(sorted by floating P/L size)</span></h2>
+<div class="table-wrap"><table class="grid"><thead><tr><th>Client</th><th>Login</th><th>Group</th><th>Book</th><th>Product</th><th class="r">Balance</th><th class="r">Credit</th><th class="r">Equity</th><th class="r">Margin</th><th class="r">Free margin</th><th class="r">Margin level</th><th class="r">Open pos.</th><th class="r">Lots</th><th class="r">Floating P/L</th>{% if period %}<th class="r">Closed P/L</th><th class="r">Trades</th>{% endif %}</tr></thead>
+<tbody id="rows"><tr><td colspan="16" class="empty-row">Loading from MT5...</td></tr></tbody></table></div></div>
 <div class="card" style="margin-top:12px"><h2>Open positions <span class="muted small">(largest first)</span></h2>
 <div class="table-wrap"><table class="grid"><thead><tr><th>Client</th><th>Login</th><th>Ticket</th><th>Symbol</th><th>Side</th><th class="r">Lots</th><th class="r">Open</th><th class="r">Current</th><th class="r">Swap</th><th class="r">Profit</th></tr></thead>
 <tbody id="pos"><tr><td colspan="10" class="empty-row">Loading...</td></tr></tbody></table></div></div>
@@ -55,6 +101,12 @@
 (function(){
   var sel = document.getElementById('groupsel');
   sel.form.onsubmit = function(){ var v = sel.value.split('|'); if (v.length === 2) { document.getElementById('scopefield').value = v[0]; sel.name = 'group'; sel.value = v[1]; var o = document.createElement('option'); o.value = v[1]; o.selected = true; sel.appendChild(o); } else { return false; } };
+  var dateFrom = "{{ date_from }}", dateTo = "{{ date_to }}", hasPeriod = !!dateFrom;
+  var BOOKNAME = {A: 'A-book', B: 'B-book', mixed: 'Mixed', unset: 'Book not set', '': ''};
+  function iso(d){ return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  Array.prototype.forEach.call(document.querySelectorAll('#dateform a[data-days], #dateform a[data-month]'), function(a){ a.onclick = function(e){ e.preventDefault();
+    var to = new Date(), from = new Date(); if (a.dataset.month) { from.setDate(1); } else { from.setDate(from.getDate() - Number(a.dataset.days)); }
+    document.getElementById('d_from').value = iso(from); document.getElementById('d_to').value = iso(to); document.getElementById('dateform').submit(); }; });
   var scope = "{{ scope }}", groupName = "{{ group|escapejs }}", every = {{ interval }} * 1000, paused = false, timer = null, lastMs = 0, inflight = false;
   function f(n){ return (n === null || n === undefined) ? '-' : Number(n).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
   function cls(n){ return n < 0 ? 'bad' : (n > 0 ? 'ok' : ''); }
@@ -64,9 +116,38 @@
   function passes(r){
     var k = kindSel(); if (k !== 'all' && r.kind !== k) return false;
     if (document.getElementById('inmarket').checked && !r.positions) return false;
+    var books = bookSel(); if (books.length < 4 && books.indexOf(r.book) < 0) return false;
+    if (document.getElementById('f_credit').checked && !(r.credit > 0)) return false;
+    if (document.getElementById('f_crm').checked && !r.in_crm) return false;
     var q = document.getElementById('search').value.trim().toLowerCase();
     if (q && String(r.login).indexOf(q) < 0 && String(r.client || '').toLowerCase().indexOf(q) < 0 && String(r.group || '').toLowerCase().indexOf(q) < 0) return false;
     return true;
+  }
+  function bookSel(){ return Array.prototype.map.call(document.querySelectorAll('#filters input[name=book]:checked'), function(x){ return x.value; }); }
+  function closed(r){ return (r.period && r.period.pl) || 0; }
+  var SORTS = {size: function(r){ return -Math.abs(r.floating || 0); }, float_high: function(r){ return -(r.floating || 0); }, float_low: function(r){ return r.floating || 0; },
+    closed_high: function(r){ return -closed(r); }, closed_low: function(r){ return closed(r); }, total_high: function(r){ return -(closed(r) + (r.floating || 0)); }, total_low: function(r){ return closed(r) + (r.floating || 0); },
+    balance: function(r){ return -(r.balance || 0); }, equity: function(r){ return -(r.equity || 0); }, credit: function(r){ return -(r.credit || 0); }, positions: function(r){ return -(r.positions || 0); }};
+  function bookTable(rows){
+    var credit = document.getElementById('f_creditcols').checked;
+    var cols = [['accounts', 'Accounts', 0], ['positions', 'Open pos.', 0], ['lots', 'Lots', 1], ['balance', 'Balance', 1]];
+    if (credit) cols.push(['credit', 'Credit now', 1]);
+    cols.push(['equity', 'Equity', 1], ['floating', 'Floating P/L', 2]);
+    if (hasPeriod) { cols.push(['pl', 'Closed P/L', 2], ['trades', 'Closed trades', 0], ['total', 'Closed + floating', 2], ['deposits', 'Deposits', 1], ['withdrawals', 'Withdrawals', 1]);
+      if (credit) cols.push(['credit_in', 'Credit given', 1], ['credit_out', 'Credit taken back', 1]); }
+    var real = rows.filter(function(r){ return !r.error && r.kind === 'real' && (r.currency || 'USD') === 'USD'; });
+    var out = ['A', 'B', 'mixed', 'unset'].map(function(b){ var rs = real.filter(function(r){ return r.book === b; }); var o = {book: b};
+      ['accounts'].forEach(function(){ o.accounts = rs.length; });
+      ['positions', 'lots', 'balance', 'credit', 'equity', 'floating'].forEach(function(k){ o[k] = sum(rs, k); });
+      ['pl', 'trades', 'deposits', 'withdrawals', 'credit_in', 'credit_out'].forEach(function(k){ o[k] = rs.reduce(function(a, r){ return a + ((r.period && r.period[k]) || 0); }, 0); });
+      o.total = o.pl + o.floating; return o; });
+    var key = hasPeriod ? 'total' : 'floating', bs = document.getElementById('booksort').value;
+    if (bs === 'high') out.sort(function(a, b){ return b[key] - a[key]; }); else if (bs === 'low') out.sort(function(a, b){ return a[key] - b[key]; });
+    var tot = {book: 'total'}; cols.forEach(function(c){ tot[c[0]] = out.reduce(function(a, o){ return a + (o[c[0]] || 0); }, 0); });
+    document.getElementById('bhead').innerHTML = '<tr><th>Book</th>' + cols.map(function(c){ return '<th class="r">' + c[1] + '</th>'; }).join('') + '</tr>';
+    function cell(o, c){ var v = o[c[0]]; var txt = c[2] ? f(v) : v; return '<td class="r ' + (c[2] === 2 ? cls(v) : '') + '">' + (c[2] === 2 ? '<strong>' + txt + '</strong>' : txt) + '</td>'; }
+    document.getElementById('brows').innerHTML = out.map(function(o){ return '<tr class="' + (o.accounts ? '' : 'muted') + '"><td style="white-space:nowrap"><strong>' + BOOKNAME[o.book] + '</strong></td>' + cols.map(function(c){ return cell(o, c); }).join('') + '</tr>'; }).join('') +
+      '<tr><td style="white-space:nowrap"><strong>All real</strong></td>' + cols.map(function(c){ return cell(tot, c); }).join('') + '</tr>';
   }
   function sum(rows, k){ return rows.reduce(function(a, r){ return a + (r[k] || 0); }, 0); }
   function splitTiles(rows){
@@ -83,15 +164,19 @@
   }
   var FKEY = 'livepnl.filters';
   try { var saved = JSON.parse(localStorage.getItem(FKEY) || '{}'); ['kind'].forEach(function(n){ if (saved[n]) { var r = document.querySelector('#filters input[name=' + n + '][value="' + saved[n] + '"]'); if (r) r.checked = true; } }); } catch (e) {}
-  function saveFilters(){ try { localStorage.setItem(FKEY, JSON.stringify({kind: kindSel()})); } catch (e) {} }
-  function resetFilters(){ document.querySelector('#filters input[name=kind][value=all]').checked = true; var q = document.getElementById('search'); if (q) q.value = ''; saveFilters(); applyFilters(); }
+  try { var sv = JSON.parse(localStorage.getItem(FKEY) || '{}'); if (sv.books) { Array.prototype.forEach.call(document.querySelectorAll('#filters input[name=book]'), function(x){ x.checked = sv.books.indexOf(x.value) >= 0; }); }
+    ['f_credit', 'f_crm', 'f_creditcols'].forEach(function(id){ if (sv[id]) document.getElementById(id).checked = true; }); ['sortby', 'booksort'].forEach(function(id){ if (sv[id]) document.getElementById(id).value = sv[id]; }); } catch (e) {}
+  function saveFilters(){ try { var o = {kind: kindSel(), books: bookSel()}; ['f_credit', 'f_crm', 'f_creditcols'].forEach(function(id){ o[id] = document.getElementById(id).checked; }); ['sortby', 'booksort'].forEach(function(id){ o[id] = document.getElementById(id).value; }); localStorage.setItem(FKEY, JSON.stringify(o)); } catch (e) {} }
+  function resetFilters(){ document.querySelector('#filters input[name=kind][value=all]').checked = true; Array.prototype.forEach.call(document.querySelectorAll('#filters input[name=book]'), function(x){ x.checked = true; }); ['f_credit', 'f_crm', 'inmarket'].forEach(function(id){ document.getElementById(id).checked = false; }); var q = document.getElementById('search'); if (q) q.value = ''; saveFilters(); applyFilters(); }
   function applyFilters(){ saveFilters(); if (lastData) render(lastData, true); }
-  ['change', 'keyup'].forEach(function(ev){ document.getElementById('filters').addEventListener(ev, applyFilters); });
+  ['change', 'keyup'].forEach(function(ev){ document.getElementById('filters').addEventListener(ev, applyFilters); document.getElementById('filters2').addEventListener(ev, applyFilters); });
   function render(d, fromFilter){
     lastData = d;
     var all = d.rows.slice();
     var shownLogins = {}; d.rows = all.filter(passes); d.rows.forEach(function(r){ shownLogins[r.login] = true; });
-    splitTiles(d.rows); showTiles();
+    splitTiles(d.rows); showTiles(); bookTable(d.rows);
+    var sk = document.getElementById('sortby').value; if (SORTS[sk]) { d.rows.sort(function(a, b){ return SORTS[sk](a) - SORTS[sk](b); }); }
+    document.getElementById('sortnote').textContent = '(sorted by ' + document.getElementById('sortby').selectedOptions[0].text.toLowerCase() + ')';
     var okRows = d.rows.filter(function(r){ return !r.error; }), usdRows = okRows.filter(function(r){ return (r.currency || 'USD') === 'USD' && (kindSel() === 'demo' || r.kind !== 'demo'); });
     var others = {}; okRows.forEach(function(r){ var c = r.currency || 'USD'; if (c !== 'USD') { others[c] = others[c] || {currency: c, accounts: 0, balance: 0}; others[c].accounts++; others[c].balance += r.balance || 0; } });
     d.other_currencies = Object.keys(others).map(function(k){ return others[k]; });
@@ -110,33 +195,36 @@
     var e = document.getElementById('err'); if (d.error) { e.textContent = d.error; e.style.display = ''; } else { e.style.display = 'none'; }
     var t = d.totals || {};
     var un = document.getElementById('unmapped_note');
-    if (d.unmapped) { un.innerHTML = '<strong>' + d.unmapped + ' account(s) sit in ' + d.unmapped_groups + ' group(s) that are not set up.</strong> They are counted as real or demo only by their folder name. <a href="/books/symbols/groups/">Check the mapping</a>'; un.style.display = ''; } else { un.style.display = 'none'; }
+    var gm = d.groups_not_in_crm || []; var gmEl = document.getElementById('gmissing');
+    if (gm.length) { gmEl.innerHTML = '<strong>' + gm.length + ' MT5 group(s) have accounts but are not in the group list yet:</strong> ' + gm.slice(0, 10).map(esc).join(', ') + (gm.length > 10 ? ' ...' : '') + '. <a href="{% url 'group_mapping' %}">Open Group mapping and press "Sync live from MT5"</a>'; gmEl.style.display = ''; } else { gmEl.style.display = 'none'; }
+    if (d.unmapped) { un.innerHTML = '<strong>' + d.unmapped + ' account(s) sit in ' + d.unmapped_groups + ' group(s) that are not set up.</strong> They are counted as real or demo only by their folder name. <a href="{% url 'group_mapping' %}">Check the mapping</a>'; un.style.display = ''; } else { un.style.display = 'none'; }
     ['accounts','in_market','positions','usd_accounts'].forEach(function(k){ document.getElementById('t_' + k).textContent = t[k] === undefined ? '-' : t[k]; });
     var oc = d.other_currencies || []; document.getElementById('t_other').textContent = oc.length ? ('Not included, other currencies: ' + oc.map(function(c){ return c.accounts + ' account(s) in ' + c.currency + ', balance ' + f(c.balance); }).join('; ')) : '';
     ['balance','credit','equity','floating','lots','swap'].forEach(function(k){ document.getElementById('t_' + k).textContent = f(t[k]); });
     document.getElementById('t_full').textContent = f((t.floating || 0) + (t.swap || 0));
     document.getElementById('tile_float').className = 'tile' + (t.floating > 0 ? ' warn' : '');
     var rows = d.rows.map(function(r){
-      if (r.error) { return '<tr><td>' + esc(r.client) + '</td><td>' + r.login + '</td><td colspan="11" class="bad">' + esc(r.error) + '</td></tr>'; }
+      if (r.error) { return '<tr><td>' + esc(r.client) + '</td><td>' + r.login + '</td><td colspan="' + (hasPeriod ? 14 : 12) + '" class="bad">' + esc(r.error) + '</td></tr>'; }
       var client = r.in_crm ? '<a href="/clients/' + r.client_id + '/">' + esc(r.client) + '</a>' : '<span class="muted">not in CRM</span>';
       var login = r.account_id ? '<a href="/accounts/' + r.account_id + '/">' + r.login + '</a>' : r.login;
       var ml = r.margin_level === null ? '-' : f(r.margin_level) + '%';
-      return '<tr class="' + (r.positions ? '' : 'muted') + '"><td>' + client + '</td><td>' + login + '</td><td class="small">' + esc(r.group) + '</td><td>' + esc(r.product) + '</td>' +
+      return '<tr class="' + (r.positions ? '' : 'muted') + '"><td>' + client + '</td><td>' + login + '</td><td class="small">' + esc(r.group) + '</td><td>' + (r.book ? '<span class="tag">' + BOOKNAME[r.book] + '</span>' : '<span class="muted small">' + esc(r.kind) + '</span>') + '</td><td>' + esc(r.product) + '</td>' +
         '<td class="r">' + f(r.balance) + ((r.currency && r.currency !== 'USD') ? ' <span class="tag warn">' + esc(r.currency) + '</span>' : '') + '</td><td class="r">' + f(r.credit) + '</td><td class="r">' + f(r.equity) + '</td><td class="r">' + f(r.margin) + '</td><td class="r">' + f(r.margin_free) + '</td>' +
         '<td class="r ' + (r.margin_level !== null && r.margin_level < 100 ? 'bad' : '') + '">' + ml + '</td><td class="r">' + r.positions + '</td><td class="r">' + f(r.lots) + '</td>' +
-        '<td class="r ' + cls(r.floating) + '"><strong>' + f(r.floating) + '</strong></td></tr>';
+        '<td class="r ' + cls(r.floating) + '"><strong>' + f(r.floating) + '</strong></td>' +
+        (hasPeriod ? '<td class="r ' + cls(closed(r)) + '">' + f(closed(r)) + '</td><td class="r">' + ((r.period && r.period.trades) || 0) + '</td>' : '') + '</tr>';
     });
-    document.getElementById('rows').innerHTML = rows.length ? rows.join('') : '<tr><td colspan="13" class="empty-row">No accounts.</td></tr>';
+    document.getElementById('rows').innerHTML = rows.length ? rows.join('') : '<tr><td colspan="16" class="empty-row">No accounts.</td></tr>';
     var pos = d.positions.map(function(p){ return '<tr><td>' + esc(p.client) + '</td><td>' + p.login + '</td><td>' + p.ticket + '</td><td>' + esc(p.symbol) + '</td><td>' + p.side + '</td><td class="r">' + f(p.lots) + '</td><td class="r">' + p.open + '</td><td class="r">' + p.current + '</td><td class="r">' + f(p.swap) + '</td><td class="r ' + cls(p.profit) + '"><strong>' + f(p.profit) + '</strong></td></tr>'; });
     document.getElementById('pos').innerHTML = pos.length ? pos.join('') : '<tr><td colspan="10" class="empty-row">No open positions right now.</td></tr>';
     var gc = document.getElementById('groupcard');
-    if (d.groups && d.groups.length) { gc.style.display = ''; document.getElementById('grows').innerHTML = d.groups.map(function(g){ return '<tr><td class="small">' + esc(g.group) + '</td><td class="r">' + g.accounts + '</td><td class="r">' + f(g.balance) + '</td><td class="r">' + f(g.equity) + '</td><td class="r">' + g.positions + '</td><td class="r ' + cls(g.floating) + '"><strong>' + f(g.floating) + '</strong></td></tr>'; }).join(''); } else { gc.style.display = 'none'; }
+    if (d.groups && d.groups.length) { gc.style.display = ''; document.getElementById('grows').innerHTML = d.groups.map(function(g){ return '<tr><td class="small">' + esc(g.group) + '</td><td>' + (g.book ? BOOKNAME[g.book] : '<span class="muted small">' + esc(g.kind) + '</span>') + '</td><td class="r">' + g.accounts + '</td><td class="r">' + f(g.balance) + '</td><td class="r">' + f(g.equity) + '</td><td class="r">' + g.positions + '</td><td class="r ' + cls(g.floating) + '"><strong>' + f(g.floating) + '</strong></td></tr>'; }).join(''); } else { gc.style.display = 'none'; }
   }
   function schedule(){ clearTimeout(timer); timer = setTimeout(tick, every); }
   function tick(){
     if (paused || inflight) { schedule(); return; }
     inflight = true; var t0 = Date.now();
-    fetch('/reports/live-pnl.json?scope=' + scope + '&group=' + encodeURIComponent(groupName), {credentials: 'same-origin'}).then(function(r){ return r.json(); })
+    fetch('/reports/live-pnl.json?scope=' + scope + '&group=' + encodeURIComponent(groupName) + (hasPeriod ? '&from=' + dateFrom + '&to=' + dateTo : ''), {credentials: 'same-origin'}).then(function(r){ return r.json(); })
       .then(function(d){ lastMs = Date.now() - t0; render(d, false); })
       .catch(function(e){ var el = document.getElementById('err'); el.textContent = 'Could not reach the CRM: ' + e; el.style.display = ''; })
       .then(function(){ inflight = false; schedule(); });  // next refresh starts only after this one answered

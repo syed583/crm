@@ -563,16 +563,23 @@ def mt5_users(request):
         group = ""
     if group:
         rows = [r for r in rows if r["group"] == group]
+    boxes = {b: request.GET.get(b) == "1" for b in ("credit", "crm", "credmove")}   # three separate tick boxes
+    if boxes["credit"]:
+        rows = [r for r in rows if (r["credit"] or 0) > 0]
+    if boxes["crm"]:
+        rows = [r for r in rows if r["client"]]
     period_error = ""
     if period:
         from mt5.period import blank, figures
         found, period_error = figures(*period)
         for r in rows:
             r["period"] = found.get(r["login"], blank())
+        if boxes["credmove"]:
+            rows = [r for r in rows if r["period"]["credit_in"] or r["period"]["credit_out"]]
     keys = {"balance": lambda r: -(r["balance"] or 0), "equity": lambda r: -(r["equity"] or 0), "login": lambda r: r["login"],
             "name": lambda r: (r["name"] or "").lower(), "group": lambda r: r["group"], "last": lambda r: -(r["last_access"].timestamp() if r["last_access"] else 0),
             "registered": lambda r: -(r["registration"].timestamp() if r["registration"] else 0),
-            "positions": lambda r: (-(r.get("positions") or 0), -(r.get("lots") or 0)),
+            "positions": lambda r: (-(r.get("positions") or 0), -(r.get("lots") or 0)), "credit": lambda r: -(r["credit"] or 0),
             "pl": lambda r: -(r.get("period", {}).get("pl") or 0), "pl_low": lambda r: (r.get("period", {}).get("pl") or 0)}
     rows.sort(key=keys.get(sort, keys["balance"]))
     with_demo = kind == "demo" or "demo" in acct_types         # demo money is only added up when demo accounts were asked for
@@ -586,6 +593,11 @@ def mt5_users(request):
         for k in ("pl", "deposits", "withdrawals", "credit_in", "credit_out", "trades"):
             totals["period_" + k] = round(sum((r.get("period") or {}).get(k) or 0 for r in usd), 2)
         totals["period_net"] = round(totals["period_deposits"] - totals["period_withdrawals"], 2)
+        totals["period_pl_abs"] = abs(totals["period_pl"])
+        totals["period_net_abs"] = abs(totals["period_net"])
+        totals["period_credit_net"] = round(totals["period_credit_in"] - totals["period_credit_out"], 2)
+        totals["period_credit_net_abs"] = abs(totals["period_credit_net"])
+        totals["period_days"] = (period[1] - period[0]).days + 1
     every = data["rows"]
     views = {"all": len(every), "crm": sum(1 for r in every if r["client"]), "mt5only": sum(1 for r in every if not r["client"])}
     per = 100_000 if request.GET.get("per") == "all" else MT5_USERS_PAGE
@@ -602,7 +614,7 @@ def mt5_users(request):
         "acct_types": acct_types, "group": group, "groups": groups, "group_books": {r["group"]: r["book"] for r in data["rows"]},
         "account_types": [(k, label, sum(1 for r in data["rows"] if test(r))) for k, (label, test) in ACCOUNT_TYPES.items()],
         "period": period, "period_error": period_error, "date_from": request.GET.get("from", ""), "date_to": request.GET.get("to", ""),
-        "type_query": _without(request.GET, "type", "page"),
+        "type_query": _without(request.GET, "type", "page"), "boxes": boxes, "with_demo": with_demo,
     })
 
 

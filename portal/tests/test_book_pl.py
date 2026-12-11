@@ -105,7 +105,9 @@ class BookProfitTests(TestCase):
         r = self.client.get(reverse("staff_mt5_users"), {"type": "real", **self.dates()})
         t = r.context["totals"]
         self.assertEqual((t["period_pl_abs"], t["period_net_abs"], t["period_credit_net"], t["period_days"]), (67.0, 900.0, 40.0, 8))
-        for text in ("Clients won $67", "Net in $900", "+$1,000", "&minus;$100", "Net given $40", "Trades closed", "demo left out"):
+        self.assertEqual(round(t["close_open"] + t["close_deposits"] - t["close_withdrawals"] + t["close_pl"] + t["close_other"], 2), t["close_balance"])
+        for text in ("How the clients' balance moved", "Clients won in trading", "$67", "$1,000", "$100", "$40 given", "trades closed", "demo left out",
+                     "Open trades now: floating P/L", "Client money"):
             self.assertContains(r, text)
 
     def test_closing_balance_on_the_last_day(self):
@@ -131,9 +133,9 @@ class BookProfitTests(TestCase):
         self.assertEqual(round(t["close_open"] + t["close_deposits"] - t["close_withdrawals"] + t["close_pl"] + t["close_other"], 2), t["close_balance"])
         self.assertEqual((t["close_open"], t["close_pl"], t["close_other"]), (-1161.0, 999.0, -5.0))
         self.assertEqual([x["login"] for x in r.context["rows"]][:2], [60002, 60001])  # highest closing balance first
-        self.assertContains(r, "= Closing balance on")
-        self.assertContains(r, "+ Deposits")
-        self.assertContains(r, "opened later")
+        self.assertContains(r, "Balance on")
+        self.assertContains(r, "money in")
+        self.assertContains(r, "opened after")
         # a last day of today: the closing balance is today's balance, no extra MT5 read
         r = self.client.get(reverse("staff_mt5_users"), {"type": "real", **self.dates()})
         self.assertEqual({x["login"]: x["close"]["balance"] for x in r.context["rows"] if x["close"]}[60001], 500.0)
@@ -152,17 +154,14 @@ class BookProfitTests(TestCase):
         t = r.context["totals"]
         self.assertEqual((t["usd_positions"], t["usd_in_market"], t["profit"]), (1, 1, -12.5))        # the demo's open trade is left out
         self.assertEqual(t["equity"], round(t["balance"] + t["credit"] + t["profit"], 2))               # balance + credit + floating = equity
-        self.assertContains(r, "Live now")
-        self.assertContains(r, "Floating P/L ")
+        self.assertContains(r, "Open trades now: floating P/L")
+        self.assertContains(r, "−$13")                                         # -12.5 rounds to -13
         self.assertTrue(t["close_is_now"])                                           # the last day is today
-        self.assertContains(r, "= Equity now")
-        self.assertContains(r, "+ Live floating P/L (open trades)")
+        self.assertContains(r, "equity now")
         self.assertEqual(t["close_balance"], t["balance"])                           # today: the closing balance is the balance now
         past = timezone.localdate() - timedelta(days=3)
         r = self.client.get(reverse("staff_mt5_users"), {"type": "real", "from": str(past - timedelta(days=5)), "to": str(past)})
-        self.assertContains(r, "Live now")
-        self.assertNotContains(r, "= Equity now")
-        self.assertContains(r, "not added to a past day")
+        self.assertContains(r, "Open trades now: floating P/L")                      # live floating shows for past dates too
 
     def test_client_money_is_deposits_less_withdrawals_plus_pl_and_live_floating(self):
         from mt5.manager_service import _FAKE_POSITIONS, PositionInfo
@@ -175,5 +174,5 @@ class BookProfitTests(TestCase):
         self.assertEqual(rows[60002], -150.0)            # 0 - 100 + closed -50 + no open trades
         self.assertEqual(r.context["totals"]["money"], 954.5)
         self.assertEqual([x["login"] for x in r.context["rows"]], [60001, 60002])
-        self.assertContains(r, "= Client money")
+        self.assertContains(r, "deposits &minus; withdrawals + trading + floating now")
         self.assertContains(r, "-150.00")

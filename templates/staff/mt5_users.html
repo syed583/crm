@@ -47,68 +47,39 @@
   <a class="tab {% if view == 'mt5only' %}active{% endif %}" href="?{{ view_query }}{% if view_query %}&{% endif %}view=mt5only">MT5 only, no CRM client <span class="count">{{ views.mt5only }}</span></a>
 </div>
 {% if period %}<div class="card period-card" style="margin-bottom:10px">
-  <div><strong>{{ period.0|date:"j M Y" }} to {{ period.1|date:"j M Y" }}</strong> <span class="muted small">&middot; {{ totals.period_days }} day{{ totals.period_days|pluralize }} &middot; from MT5's own records &middot; USD accounts{% if not with_demo %}, demo left out{% endif %} &middot; whole dollars (point at a number for the cents)</span></div>
+  <div><strong>{{ period.0|date:"j M Y" }} to {{ period.1|date:"j M Y" }}</strong> <span class="muted small">&middot; {{ totals.close_accounts|intcomma }} USD account{{ totals.close_accounts|pluralize }}{% if not with_demo %}, demo left out{% endif %} &middot; from MT5's own records</span></div>
   {% if period_error %}<div class="msg error">Could not read MT5's deal records now: {{ period_error }}</div>{% else %}
-  <div class="pbox-row">
-    <div class="pbox">
-      <div class="pbox-h">Trading</div>
-      {% if totals.period_pl < 0 %}<div class="pbox-big bad" title="{{ totals.period_pl|floatformat:2|intcomma }}">Clients lost ${{ totals.period_pl_abs|floatformat:0|intcomma }}</div>
-      {% elif totals.period_pl > 0 %}<div class="pbox-big ok" title="{{ totals.period_pl|floatformat:2|intcomma }}">Clients won ${{ totals.period_pl_abs|floatformat:0|intcomma }}</div>
-      {% else %}<div class="pbox-big">No trading result</div>{% endif %}
-      <div class="pbox-line"><span>Trades closed</span><strong>{{ totals.period_trades|floatformat:0|intcomma }}</strong></div>
-      <div class="muted small">Profit, swap and commission of the trades closed in these days.</div>
-    </div>
-    <div class="pbox">
-      <div class="pbox-h">Money</div>
-      <div class="pbox-big {% if totals.period_net < 0 %}bad{% else %}ok{% endif %}" title="{{ totals.period_net|floatformat:2|intcomma }}">{% if totals.period_net < 0 %}Net out{% else %}Net in{% endif %} ${{ totals.period_net_abs|floatformat:0|intcomma }}</div>
-      <div class="pbox-line"><span>Deposits (in)</span><strong class="ok" title="{{ totals.period_deposits|floatformat:2|intcomma }}">+${{ totals.period_deposits|floatformat:0|intcomma }}</strong></div>
-      <div class="pbox-line"><span>Withdrawals (out)</span><strong class="bad" title="{{ totals.period_withdrawals|floatformat:2|intcomma }}">&minus;${{ totals.period_withdrawals|floatformat:0|intcomma }}</strong></div>
-    </div>
-    <div class="pbox">
-      <div class="pbox-h">Credit (bonus)</div>
-      <div class="pbox-big" title="{{ totals.period_credit_net|floatformat:2|intcomma }}">{% if totals.period_credit_net < 0 %}Net removed{% else %}Net given{% endif %} ${{ totals.period_credit_net_abs|floatformat:0|intcomma }}</div>
-      <div class="pbox-line"><span>Given</span><strong title="{{ totals.period_credit_in|floatformat:2|intcomma }}">${{ totals.period_credit_in|floatformat:0|intcomma }}</strong></div>
-      <div class="pbox-line"><span>Removed</span><strong title="{{ totals.period_credit_out|floatformat:2|intcomma }}">${{ totals.period_credit_out|floatformat:0|intcomma }}</strong></div>
-    </div>
-    <div class="pbox">
-      <div class="pbox-h">Live now <span class="muted" style="text-transform:none;letter-spacing:0">(open trades, from MT5 this minute)</span></div>
-      <div class="pbox-big {% if totals.profit < 0 %}bad{% elif totals.profit > 0 %}ok{% endif %}" title="{{ totals.profit|floatformat:2|intcomma }}">Floating P/L {{ totals.profit|usd0 }}</div>
-      <div class="pbox-line"><span>Open positions</span><strong>{{ totals.usd_positions|intcomma }} <span class="muted small">({{ totals.usd_in_market|intcomma }} account{{ totals.usd_in_market|pluralize }}, {{ totals.usd_lots|floatformat:2 }} lots)</span></strong></div>
-      <div class="pbox-line"><span>Equity now</span><strong title="{{ totals.equity|floatformat:2|intcomma }}">{{ totals.equity|usd0 }}</strong></div>
-      <div class="muted small">Negative = clients are losing on their open trades.</div>
-    </div>
-    <div class="pbox pbox-wide">
-      <div class="pbox-h">Client money <span class="muted" style="text-transform:none;letter-spacing:0">(deposits &minus; withdrawals + P/L + live floating P/L)</span></div>
-      <div class="pbox-line"><span>Deposits</span><strong class="ok" title="{{ totals.period_deposits|floatformat:2|intcomma }}">{{ totals.period_deposits|usd0 }}</strong></div>
-      <div class="pbox-line"><span>&minus; Withdrawals</span><strong class="bad" title="{{ totals.period_withdrawals|floatformat:2|intcomma }}">{{ totals.period_withdrawals|usd0 }}</strong></div>
-      <div class="pbox-line"><span>+ Closed P/L in the dates</span><strong class="{% if totals.period_pl < 0 %}bad{% elif totals.period_pl > 0 %}ok{% endif %}" title="{{ totals.period_pl|floatformat:2|intcomma }}">{{ totals.period_pl|usd0 }}</strong></div>
-      <div class="pbox-line"><span>+ Live floating P/L (open trades now)</span><strong class="{% if totals.profit < 0 %}bad{% elif totals.profit > 0 %}ok{% endif %}" title="{{ totals.profit|floatformat:2|intcomma }}">{{ totals.profit|usd0 }}</strong></div>
-      <div class="pbox-line" style="border-top:2px solid var(--ink)"><span><strong>= Client money</strong></span><strong style="font-size:18px" class="{% if totals.money < 0 %}bad{% endif %}" title="{{ totals.money|floatformat:2|intcomma }}">{{ totals.money|usd0 }}</strong></div>
-      <div class="muted small">P/L is added with its own sign: when clients lose, P/L is negative and lowers the total.</div>
-    </div>
-    <div class="pbox pbox-wide">
-      <div class="pbox-h">Client balance</div>
-      <div class="pbox-line"><span>Opening balance on {{ period.0|date:"j M Y" }}</span><strong title="{{ totals.close_open|floatformat:2|intcomma }}">{{ totals.close_open|usd0 }}</strong></div>
-      <div class="pbox-line"><span>+ Deposits</span><strong class="ok" title="{{ totals.close_deposits|floatformat:2|intcomma }}">{{ totals.close_deposits|usd0 }}</strong></div>
-      <div class="pbox-line"><span>&minus; Withdrawals</span><strong class="bad" title="{{ totals.close_withdrawals|floatformat:2|intcomma }}">{{ totals.close_withdrawals|usd0 }}</strong></div>
-      <div class="pbox-line"><span>+ Clients' closed P/L</span><strong class="{% if totals.close_pl < 0 %}bad{% else %}ok{% endif %}" title="{{ totals.close_pl|floatformat:2|intcomma }}">{{ totals.close_pl|usd0 }}</strong></div>
-      {% if totals.close_other %}<div class="pbox-line"><span>+ Other (charges, corrections, bonus ...)</span><strong title="{{ totals.close_other|floatformat:2|intcomma }}">{{ totals.close_other|usd0 }}</strong></div>{% endif %}
-      <div class="pbox-line" style="border-top:2px solid var(--ink)"><span><strong>= Closing balance on {{ period.1|date:"j M Y" }}</strong></span><strong style="font-size:18px" title="{{ totals.close_balance|floatformat:2|intcomma }}">{{ totals.close_balance|usd0 }}</strong></div>
-      {% if totals.close_is_now %}
-      <div class="pbox-line"><span>+ Credit now</span><strong title="{{ totals.credit|floatformat:2|intcomma }}">{{ totals.credit|usd0 }}</strong></div>
-      <div class="pbox-line"><span>+ Live floating P/L (open trades)</span><strong class="{% if totals.profit < 0 %}bad{% elif totals.profit > 0 %}ok{% endif %}" title="{{ totals.profit|floatformat:2|intcomma }}">{{ totals.profit|usd0 }}</strong></div>
-      <div class="pbox-line" style="border-top:2px solid var(--ink)"><span><strong>= Equity now</strong></span><strong style="font-size:18px" title="{{ totals.equity|floatformat:2|intcomma }}">{{ totals.equity|usd0 }}</strong></div>
-      {% else %}<div class="muted small">Live floating P/L is for trades open now, so it is shown in the "Live now" box and not added to a past day's balance. Pick today as the last day to see balance + credit + live floating = equity now.</div>{% endif %}
-      <div class="muted small">{{ totals.close_accounts|intcomma }} account{{ totals.close_accounts|pluralize }}; credit at the close {{ totals.close_credit|usd0 }} (not in the balance). Days end at midnight UTC.{% if totals.close_later %} {{ totals.close_later }} account{{ totals.close_later|pluralize }} opened later {% if totals.close_later == 1 %}is{% else %}are{% endif %} left out.{% endif %}</div>
-    </div>
-  </div>{% endif %}</div>
+  <div class="flow-h">How the clients' balance moved</div>
+  <div class="flow">
+    <div class="step"><div class="lbl">Balance on {{ period.0|date:"j M" }}</div><div class="val" title="{{ totals.close_open|floatformat:2|intcomma }}">{{ totals.close_open|usd0 }}</div><div class="sub">at the start</div></div>
+    <div class="op">+</div>
+    <div class="step"><div class="lbl">Deposits</div><div class="val ok" title="{{ totals.close_deposits|floatformat:2|intcomma }}">{{ totals.close_deposits|usd0 }}</div><div class="sub">money in</div></div>
+    <div class="op">&minus;</div>
+    <div class="step"><div class="lbl">Withdrawals</div><div class="val bad" title="{{ totals.close_withdrawals|floatformat:2|intcomma }}">{{ totals.close_withdrawals|usd0 }}</div><div class="sub">money out</div></div>
+    <div class="op">{% if totals.close_pl < 0 %}&minus;{% else %}+{% endif %}</div>
+    <div class="step"><div class="lbl">{% if totals.close_pl < 0 %}Clients lost in trading{% else %}Clients won in trading{% endif %}</div><div class="val {% if totals.close_pl < 0 %}bad{% elif totals.close_pl > 0 %}ok{% endif %}" title="{{ totals.close_pl|floatformat:2|intcomma }}">{{ totals.close_pl_abs|usd0 }}</div><div class="sub">{{ totals.period_trades|floatformat:0|intcomma }} trades closed</div></div>
+    {% if totals.close_other %}<div class="op">{% if totals.close_other < 0 %}&minus;{% else %}+{% endif %}</div>
+    <div class="step"><div class="lbl">Other</div><div class="val" title="{{ totals.close_other|floatformat:2|intcomma }}">{{ totals.close_other_abs|usd0 }}</div><div class="sub">charges, corrections, bonus</div></div>{% endif %}
+    <div class="op">=</div>
+    <div class="step end"><div class="lbl">Balance on {{ period.1|date:"j M" }}</div><div class="val" title="{{ totals.close_balance|floatformat:2|intcomma }}">{{ totals.close_balance|usd0 }}</div><div class="sub">at the end</div></div>
+  </div>
+  <div class="flow-h">Also</div>
+  <div class="flow">
+    <div class="step"><div class="lbl">Open trades now: floating P/L</div><div class="val {% if totals.profit < 0 %}bad{% elif totals.profit > 0 %}ok{% endif %}" title="{{ totals.profit|floatformat:2|intcomma }}">{{ totals.profit|usd0 }}</div><div class="sub">{{ totals.usd_positions|intcomma }} open position{{ totals.usd_positions|pluralize }} &middot; equity now {{ totals.equity|usd0 }}</div></div>
+    <div class="step"><div class="lbl">Credit (bonus) in the dates</div><div class="val" title="given {{ totals.period_credit_in|floatformat:2|intcomma }}, removed {{ totals.period_credit_out|floatformat:2|intcomma }}">{{ totals.period_credit_in|usd0 }} given</div><div class="sub">{{ totals.period_credit_out|usd0 }} removed &middot; {{ totals.close_credit|usd0 }} held on {{ period.1|date:"j M" }}</div></div>
+    <div class="step"><div class="lbl">Client money</div><div class="val {% if totals.money < 0 %}bad{% endif %}" title="{{ totals.money|floatformat:2|intcomma }}">{{ totals.money|usd0 }}</div><div class="sub">deposits &minus; withdrawals + trading + floating now</div></div>
+  </div>
+  <div class="muted small" style="margin-top:8px">Days end at midnight UTC. Credit is not part of the balance.{% if totals.close_later %} {{ totals.close_later }} account{{ totals.close_later|pluralize }} opened after {{ period.1|date:"j M" }} {% if totals.close_later == 1 %}is{% else %}are{% endif %} left out of the balance.{% endif %} Point at a number for the cents.</div>
+  {% endif %}</div>
 <style>
-.pbox-row { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:12px; margin-top:10px; }
-.pbox { border:1px solid var(--line); border-radius:12px; padding:14px 16px; background:#fff; }
-.pbox-h { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:600; }
-.pbox-big { font-size:22px; font-weight:700; margin:6px 0 10px; font-variant-numeric:tabular-nums; }
-.pbox-wide { grid-column:1 / -1; }
-.pbox-line { display:flex; justify-content:space-between; gap:10px; padding:4px 0; border-top:1px dashed var(--line); font-variant-numeric:tabular-nums; }
+.flow-h { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:600; margin:14px 0 6px; }
+.flow { display:flex; flex-wrap:wrap; align-items:stretch; gap:6px; }
+.flow .step { flex:1 1 150px; border:1px solid var(--line); border-radius:12px; padding:12px 14px; background:#fff; }
+.flow .step.end { border:2px solid var(--ink); }
+.flow .step .lbl { font-size:12px; color:var(--muted); }
+.flow .step .val { font-size:21px; font-weight:700; margin:4px 0 2px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.flow .step .sub { font-size:12px; color:var(--muted); }
+.flow .op { align-self:center; font-size:22px; font-weight:700; color:var(--muted); padding:0 2px; }
 </style>{% endif %}
 <form method="get" class="filters">{% if view %}<input type="hidden" name="view" value="{{ view }}">{% endif %}{% if per_all %}<input type="hidden" name="per" value="all">{% endif %}{% for t in acct_types %}<input type="hidden" name="type" value="{{ t }}">{% endfor %}{% if boxes.credit %}<input type="hidden" name="credit" value="1">{% endif %}{% if boxes.crm %}<input type="hidden" name="crm" value="1">{% endif %}{% if boxes.credmove %}<input type="hidden" name="credmove" value="1">{% endif %}
   <input type="text" name="q" value="{{ q }}" placeholder="user name, login, email or group">

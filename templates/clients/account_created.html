@@ -2,10 +2,10 @@
 {% block title %}Account created - {{ brand.company_name }}{% endblock %}
 {% block content %}
 <div class="card narrow wide">
-  <h1>Your {{ account.get_kind_display|lower }} account is ready</h1>
+  <h1>Your {{ account.get_kind_display|lower }} account is ready {% include "clients/_kind_badge.html" with acc=account %}</h1>
   <div class="msg">Copy these details now. For your security the passwords are shown <strong>once</strong> and are not stored.</div>
   <table class="plain creds">
-    <tr><th>Server</th><td><code>{{ server_name }}</code>{% if server_address %}<br><span class="muted small">If the terminal does not list it, type <code>{{ server_address }}</code> in the server search box.</span>{% endif %}</td></tr>
+    <tr><th>{% if account.kind == 'demo' %}Demo server{% else %}Live server{% endif %}</th><td><code>{{ account.server_name }}</code>{% if server_address %}<br><span class="muted small">If the terminal does not list it, type <code>{{ server_address }}</code> in the server search box.</span>{% endif %}</td></tr>
     <tr><th>Login</th><td><code>{{ creds.login }}</code></td></tr>
     <tr><th>Password</th><td><code>{{ creds.master }}</code></td></tr>
     <tr><th>Investor password <span class="muted small">(read-only access)</span></th><td><code>{{ creds.investor }}</code></td></tr>

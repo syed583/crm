@@ -2,8 +2,8 @@
 {% block title %}Account {{ account.login }} - {{ brand.company_name }}{% endblock %}
 {% block content %}
 <div class="page-head"><div>
-  <h1>Account {{ account.login }} <span class="tag ok-tag">{{ account.get_kind_display }}</span></h1>
-  <p class="muted">{{ account.product|default:account.group.short_name }} &middot; 1:{{ account.leverage }} &middot; {{ account.currency }} &middot; server <code>{{ server_name }}</code>{% if server_address %} ({{ server_address }}){% endif %} &middot; your currency: {{ national_currency }}</p>
+  <h1>Account {{ account.login }} {% include "clients/_kind_badge.html" with acc=account %}</h1>
+  <p class="muted">{{ account.product|default:account.group.short_name }} &middot; 1:{{ account.leverage }} &middot; {{ account.currency }} &middot; {% if account.kind == 'demo' %}demo server{% else %}live server{% endif %} <code>{{ account.server_name }}</code>{% if server_address %} ({{ server_address }}){% endif %} &middot; your currency: {{ national_currency }}</p>
 </div><div><a class="btn" href="{% url 'client_home' %}">Back</a> <a class="btn primary" href="{% url 'client_money' %}">Deposit / withdraw</a></div></div>
 {% include "clients/_account_overview.html" %}
 <div class="card" style="margin-top:12px">

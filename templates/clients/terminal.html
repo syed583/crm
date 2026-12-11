@@ -9,9 +9,10 @@
   <div class="card"><div class="empty-state"><div class="e-ico">&#128200;</div><h3>Open an account first</h3><p>You need a real or demo account to trade.</p><a class="btn primary" href="{% url 'client_home' %}">My accounts</a></div></div>
 {% else %}
   <div class="term-bar">
-    <form method="get"><label class="small">Account <select name="login" onchange="this.form.submit()">{% for a in accounts %}<option value="{{ a.login }}" {% if a.pk == selected.pk %}selected{% endif %}>{{ a.login }} &middot; {{ a.get_kind_display }}</option>{% endfor %}</select></label></form>
+    <form method="get"><label class="small">Account <select name="login" onchange="this.form.submit()">{% for a in accounts %}<option value="{{ a.login }}" {% if a.pk == selected.pk %}selected{% endif %}>{{ a.login }} &middot; {% if a.kind == 'demo' %}DEMO (practice money){% else %}LIVE (real money){% endif %}</option>{% endfor %}</select></label></form>
     <span class="term-chip">Login <code id="term-login">{{ selected.login }}</code><button type="button" class="small-btn" data-copy="term-login">Copy</button></span>
-    <span class="term-chip">Server <code id="term-server">{{ server_name }}</code><button type="button" class="small-btn" data-copy="term-server">Copy</button></span>
+    {% include "clients/_kind_badge.html" with acc=selected %}
+    <span class="term-chip {{ selected.kind }}-server">{% if selected.kind == 'demo' %}Demo server{% else %}Live server{% endif %} <code id="term-server">{{ selected.server_name }}</code><button type="button" class="small-btn" data-copy="term-server">Copy</button></span>
     <span class="muted small">Type your MT5 password inside the terminal. Forgot it? <a href="{% url 'client_home' %}">Reset it on your account card</a>.</span>
   </div>
   <div class="term-frame" id="term-frame"><iframe src="{{ terminal_url }}" title="MetaTrader 5 web terminal" allow="clipboard-read; clipboard-write; fullscreen" allowfullscreen referrerpolicy="no-referrer"></iframe></div>

@@ -805,3 +805,11 @@ input[type=month] { padding:8px 10px; border:1px solid #d9dfe9; border-radius:10
 .notif .when { color:var(--muted); font-size:12px; white-space:nowrap; text-align:right; }
 .notif .tag { margin-left:6px; }
 @media (max-width:700px) { .notif { flex-wrap:wrap; padding:10px 12px; } .notif .when { flex-basis:100%; text-align:left; padding-left:20px; } }
+
+/* demo and live accounts told apart at a glance */
+.kind-badge { display:inline-block; padding:3px 9px; border-radius:999px; font-size:11.5px; font-weight:700; letter-spacing:.02em; vertical-align:middle; white-space:nowrap; }
+.kind-badge.demo { background:#fff4e5; color:#b45309; border:1px solid #f5c27a; }
+.kind-badge.live { background:#e8f7ee; color:#15803d; border:1px solid #9bd9b1; }
+h1 .kind-badge { font-size:13px; }
+.term-chip.demo-server { border-color:#f5c27a; background:#fffaf2; }
+.term-chip.live-server { border-color:#9bd9b1; background:#f5fcf7; }

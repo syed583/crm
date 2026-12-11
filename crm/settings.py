@@ -210,6 +210,9 @@ MEDIA_URL = '/media/'
 CRM_MT5_FAKE = os.environ.get('CRM_MT5_FAKE', '0')
 # The server name clients type into the MT5 terminal (shown with their login details).
 CRM_MT5_SERVER_NAME = os.environ.get('CRM_MT5_SERVER_NAME', '')  # empty = use the name from the last live sync
+# The server name shown with DEMO accounts. Fill it in only when the MT5 provider has set up a separate demo server (or a
+# separate demo server name) that demo logins really connect to; empty = demo accounts show the same server as live ones.
+CRM_MT5_DEMO_SERVER_NAME = os.environ.get('CRM_MT5_DEMO_SERVER_NAME', '')
 CRM_MT5_SERVER_ADDRESS = os.environ.get('CRM_MT5_SERVER_ADDRESS', '')  # optional host:port clients may type into the terminal
 
 # Sessions: expire after CRM_SESSION_HOURS (default 8) and when the browser closes (PRD 7 session timeout).

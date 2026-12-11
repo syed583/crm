@@ -200,6 +200,12 @@ class TradingAccount(models.Model):
     def __str__(self) -> str:
         return f"{self.login} ({self.get_kind_display()}, 1:{self.leverage})"
 
+    @property
+    def server_name(self) -> str:
+        """The MT5 server name this account logs in to (demo accounts may have their own, see CRM_MT5_DEMO_SERVER_NAME)."""
+        from .mt5info import server_name
+        return server_name(self.kind)
+
 
 class AuditLog(models.Model):
     """Who did what to a client or account. Password reveals and resets always land here (PRD 5A.6)."""

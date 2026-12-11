@@ -5,7 +5,12 @@ from django.conf import settings
 from mt5.models import ImportRun
 
 
-def server_name() -> str:
+def server_name(kind: str = "") -> str:
+    """The server name clients type into MT5. A demo account shows CRM_MT5_DEMO_SERVER_NAME when one is set."""
+    if kind == "demo":
+        demo = getattr(settings, "CRM_MT5_DEMO_SERVER_NAME", "").strip()
+        if demo:
+            return demo
     name = getattr(settings, "CRM_MT5_SERVER_NAME", "")
     if name:
         return name

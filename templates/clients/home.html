@@ -46,8 +46,8 @@
       <div class="acct-grid">
         {% for a in accounts %}
         <div class="acct {% if a.kind == 'demo' %}demo{% endif %}" data-account="{{ a.pk }}">
-          <div class="acct-top"><a href="{% url 'client_account_detail' a.pk %}"><strong>{{ a.login }}</strong></a> <span class="tag {% if a.kind == 'live' %}ok-tag{% endif %}">{{ a.get_kind_display }}</span></div>
-          <div class="muted small">{{ a.product|default:a.group.short_name }} &middot; 1:{{ a.leverage }} &middot; {{ a.currency }} &middot; server <code>{{ server_name }}</code></div>
+          <div class="acct-top"><a href="{% url 'client_account_detail' a.pk %}"><strong>{{ a.login }}</strong></a> {% include "clients/_kind_badge.html" with acc=a %}</div>
+          <div class="muted small">{{ a.product|default:a.group.short_name }} &middot; 1:{{ a.leverage }} &middot; {{ a.currency }} &middot; {% if a.kind == 'demo' %}demo server{% else %}live server{% endif %} <code>{{ a.server_name }}</code></div>
           <div class="acct-nums">
             <div><span class="lbl">Balance</span><span class="lv-balance">{{ a.last_balance|floatformat:2|intcomma|default:"-" }}</span></div>
             <div><span class="lbl">Credit</span><span class="lv-credit">{{ a.last_credit|floatformat:2|intcomma|default:"-" }}</span></div>

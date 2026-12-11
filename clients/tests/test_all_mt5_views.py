@@ -122,3 +122,61 @@ class AllGroupsAndAccountsTests(TestCase):
         self.client.get(reverse("staff_mt5_users"), {"view": "crm"})
         self.client.get(reverse("group_mapping"), {"user": "bob"})
         self.assertEqual(calls, [])
+
+
+@override_settings(CRM_MT5_FAKE="1", CRM_REQUIRE_2FA=False)
+class AccountTypeGroupAndPeriodTests(TestCase):
+    """Quick buttons (real, A-book, B-book, demo), one group, and the P/L of a date range read from MT5."""
+
+    def setUp(self):
+        import time
+        from mt5.manager_service import DealInfo
+        from mt5.models import MT5Group
+        cache.clear()
+        self.addCleanup(cache.clear)
+        saved = dict(_FAKE_ACCOUNTS)
+        _FAKE_ACCOUNTS.clear()
+        self.addCleanup(lambda: (_FAKE_ACCOUNTS.clear(), _FAKE_ACCOUNTS.update(saved)))
+        for name, book in ((r"real\X\BB-B", "B"), (r"real\X\AA-A", "A")):
+            g = MT5Group.objects.create(name=name, currency="USD", present_in_last_import=True)
+            GroupMapping.objects.create(group=g, kind="live", book=book)
+        yesterday = int(time.time()) - 86400
+        old = int(time.time()) - 40 * 86400
+        deal = lambda n, t, action, entry, profit, commission=0.0: DealInfo(ticket=n, time=t, action=action, entry=entry, symbol="EURUSD",
+                                                                          volume_lots=1.0, price=1.1, profit=profit, swap=0.0, commission=commission, comment="")
+        _FAKE_ACCOUNTS[60001] = {"name": "Bee", "email": "", "group": r"real\X\BB-B", "leverage": 100, "balance": 500.0, "credit": 0.0,
+                                 "deals": [deal(1, yesterday, 2, 0, 1000.0), deal(2, yesterday, 0, 0, 0.0, -3.0), deal(3, yesterday, 1, 1, 120.0),
+                                           deal(4, old, 1, 1, 999.0)]}
+        _FAKE_ACCOUNTS[60002] = {"name": "Ay", "email": "", "group": r"real\X\AA-A", "leverage": 100, "balance": 300.0, "credit": 0.0,
+                                 "deals": [deal(5, yesterday, 1, 1, -50.0), deal(6, yesterday, 2, 0, -100.0)]}
+        _FAKE_ACCOUNTS[60003] = {"name": "Dee", "email": "", "group": r"demo\Practice", "leverage": 100, "balance": 10000.0, "credit": 0.0,
+                                 "deals": [deal(7, yesterday, 1, 1, 5000.0)]}
+        self.client.force_login(make_owner(get_user_model().objects.create_user("boss2", password="b" * 12, is_staff=True)))
+
+    def logins(self, **params):
+        return sorted(x["login"] for x in self.client.get(reverse("staff_mt5_users"), params).context["rows"])
+
+    def test_quick_buttons(self):
+        self.assertEqual(self.logins(type="real"), [60001, 60002])
+        self.assertEqual(self.logins(type="real_b"), [60001])
+        self.assertEqual(self.logins(type="real_a"), [60002])
+        self.assertEqual(self.logins(type="demo"), [60003])
+        self.assertContains(self.client.get(reverse("staff_mt5_users")), "Real, B-book")
+
+    def test_one_group(self):
+        self.assertEqual(self.logins(group=r"real\X\AA-A"), [60002])
+
+    def test_pl_of_a_date_range(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        today = timezone.localdate()
+        r = self.client.get(reverse("staff_mt5_users"), {"type": "real", "from": str(today - timedelta(days=7)), "to": str(today), "sort": "pl"})
+        rows = {x["login"]: x["period"] for x in r.context["rows"]}
+        self.assertEqual((rows[60001]["pl"], rows[60001]["trades"], rows[60001]["deposits"]), (117.0, 1, 1000.0))   # the old deal is outside
+        self.assertEqual((rows[60002]["pl"], rows[60002]["withdrawals"]), (-50.0, 100.0))
+        self.assertEqual([x["login"] for x in r.context["rows"]], [60001, 60002])                                 # highest P/L first
+        totals = r.context["totals"]
+        self.assertEqual((totals["period_pl"], totals["period_deposits"], totals["period_withdrawals"], totals["period_net"]), (67.0, 1000.0, 100.0, 900.0))
+        self.assertContains(r, "P/L in period")
+        r = self.client.get(reverse("staff_mt5_users"))
+        self.assertIsNone(r.context["period"])                                                                    # no dates: MT5 deals are not read

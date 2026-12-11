@@ -94,13 +94,17 @@ def convert_lead(lead: Lead, *, actor, request=None) -> Client:
 
 
 def sync_stage_from_client(client: Client) -> None:
-    """Stage rules driven by facts: KYC pending -> 'KYC pending'; first completed deposit -> 'Funded'."""
+    """Stage rules driven by facts: KYC pending -> 'KYC pending'; KYC approved -> 'Verified'; first completed deposit -> 'Funded'."""
     lead = getattr(client, "lead", None)
     if lead is None:
         return
+    Stage.ensure_verified()
     stages = {s.name: s for s in Stage.objects.all()}
     if client.kyc_status == Client.KYC.PENDING and "KYC pending" in stages and lead.stage.sort_order < stages["KYC pending"].sort_order:
         lead.stage, lead.stage_changed_at = stages["KYC pending"], timezone.now()
+        lead.save(update_fields=["stage", "stage_changed_at"])
+    if client.kyc_status == Client.KYC.APPROVED and "Verified" in stages and lead.stage.sort_order < stages["Verified"].sort_order:
+        lead.stage, lead.stage_changed_at = stages["Verified"], timezone.now()
         lead.save(update_fields=["stage", "stage_changed_at"])
     funded = Transaction.objects.filter(client=client, type=Transaction.Type.DEPOSIT, status=Transaction.Status.COMPLETED).exists()
     if funded and "Funded" in stages and lead.stage.sort_order < stages["Funded"].sort_order:

@@ -27,7 +27,7 @@ class Stage(models.Model):
 
     DEFAULTS = [
         ("New", False, False, False), ("Contacted", False, False, False), ("Qualified", False, False, False),
-        ("KYC pending", False, False, False), ("Funded", True, False, True), ("Active", True, False, True),
+        ("KYC pending", False, False, False), ("Verified", False, False, False), ("Funded", True, False, True), ("Active", True, False, True),
         ("Dormant", False, False, False), ("Churned", False, True, False),
     ]
 
@@ -35,6 +35,22 @@ class Stage(models.Model):
     def seed(cls):
         for i, (name, won, lost, dep) in enumerate(cls.DEFAULTS):
             cls.objects.get_or_create(name=name, defaults={"sort_order": i, "is_won": won, "is_lost": lost, "requires_deposit": dep})
+        cls.ensure_verified()
+
+    @classmethod
+    def ensure_verified(cls):
+        """The 'Verified' stage sits right after 'KYC pending': identity approved, no deposit yet. Added once to older pipelines,
+        where the clients already approved and still shown as 'KYC pending' move into it."""
+        if cls.objects.filter(name="Verified").exists():
+            return
+        kyc = cls.objects.filter(name="KYC pending").first()
+        if kyc is None:
+            return
+        from django.db.models import F
+        cls.objects.filter(sort_order__gt=kyc.sort_order).update(sort_order=F("sort_order") + 1)
+        verified = cls.objects.create(name="Verified", sort_order=kyc.sort_order + 1)
+        from django.utils import timezone
+        Lead.objects.filter(stage=kyc, client__kyc_status="approved").update(stage=verified, stage_changed_at=timezone.now())
 
 
 class Lead(models.Model):

@@ -30,6 +30,11 @@ def symbols_of(group: MT5Group | None) -> list[str]:
     return names
 
 
-def symbol_sets(kind: str) -> list[dict]:
-    """One entry per account type a new account of this kind can be opened in."""
+def symbol_sets(kind: str, staff: bool = False) -> list[dict]:
+    """One entry per account type a new account of this kind can be opened in. For staff (every group) the symbol lists
+    already stored are used, without asking MT5 for each of the many groups."""
+    if staff:
+        from .models import staff_openable_mappings
+        return [{"value": m.pk, "symbols": m.group.symbols or [], "max": m.product.max_leverage if m.product else None}
+                for m in staff_openable_mappings(kind)]
     return [{"value": m.pk, "symbols": symbols_of(m.group)} for m in openable_mappings(kind)]

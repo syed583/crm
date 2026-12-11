@@ -1,0 +1,18 @@
+{# Staff form: only offer the leverage the chosen group's product allows (its "Highest leverage"). #}
+<script>
+(function () {
+  var limits = { {% for s in sets %}"{{ s.value }}": {{ s.max|default:"0" }}{% if not forloop.last %}, {% endif %}{% endfor %} };
+  var group = document.getElementById('{{ group_id }}'), lev = document.getElementById('{{ leverage_id }}');
+  if (!group || !lev) { return; }
+  function apply() {
+    var top = limits[group.value] || Infinity, keep = null;
+    Array.prototype.forEach.call(lev.options, function (o) {
+      var value = Number((o.textContent.split(':')[1] || '').trim()), ok = !value || value <= top;
+      o.hidden = !ok; o.disabled = !ok;
+      if (ok && (keep === null || o.selected)) { keep = o; }
+    });
+    if (lev.selectedOptions.length && lev.selectedOptions[0].disabled && keep) { keep.selected = true; }
+  }
+  group.addEventListener('change', apply); apply();
+})();
+</script>

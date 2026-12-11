@@ -5,7 +5,7 @@ from django.contrib.auth.forms import UserCreationForm
 
 from mt5.models import LeverageOption
 
-from .models import Client, KYCDocument, TradingAccount, active_leverages, openable_mappings
+from .models import Client, KYCDocument, TradingAccount, active_leverages, openable_mappings, staff_openable_mappings
 
 User = get_user_model()
 
@@ -119,15 +119,21 @@ class OpenAccountForm(forms.Form):
     mapping = forms.ModelChoiceField(queryset=None, label="Account type", empty_label=None)
     leverage = forms.ModelChoiceField(queryset=LeverageOption.objects.none(), empty_label=None)
 
-    def __init__(self, *args, kind: str, **kwargs):
+    def __init__(self, *args, kind: str, staff: bool = False, **kwargs):
         super().__init__(*args, **kwargs)
         self.kind = kind
-        qs = openable_mappings(kind)
+        qs = staff_openable_mappings(kind) if staff else openable_mappings(kind)
         self.fields["mapping"].queryset = qs
-        self.fields["mapping"].label_from_instance = (
-            lambda m: f"{m.product.name if m.product else 'Account'} ({m.group.short_name})"
-        )
+        if staff:       # staff choose from every group, so they see the full MT5 group name
+            self.fields["mapping"].label = "MT5 group"
+            self.fields["mapping"].label_from_instance = (
+                lambda m: f"{m.group.name} - {m.product.name if m.product else 'no product'}{' (open to clients)' if m.open_for_new_accounts else ''}")
+        else:
+            self.fields["mapping"].label_from_instance = (
+                lambda m: f"{m.product.name if m.product else 'Account'} ({m.group.short_name})"
+            )
         self.fields["leverage"].queryset = active_leverages()
+        self.fields["leverage"].widget.attrs["data-plain"] = "1"     # a plain list, so values above the product's limit can be hidden
         first = qs.first()
         if first and first.default_leverage_id:
             self.fields["leverage"].initial = first.default_leverage_id

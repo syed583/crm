@@ -5,24 +5,29 @@
   <div class="p-avatar">{{ client.full_name|default:client.user.username|slice:":1"|upper }}</div>
   <div class="p-main">
     <div class="p-title"><h1>{{ client.full_name|default:client.user.username }}</h1>
-      <span class="tag {% if client.kyc_status == 'approved' %}ok-tag{% elif client.kyc_status == 'pending' %}warn{% elif client.kyc_status == 'rejected' %}bad{% endif %}">KYC: {{ client.get_kyc_status_display }}</span>
-      {% if client.ib %}<a class="tag" href="{% url 'staff_ib_detail' client.ib.pk %}">IB {{ client.ib.code }}</a>{% endif %}
+      <span class="tag {% if client.kyc_status == 'approved' %}ok-tag{% elif client.kyc_status == 'pending' %}warn{% elif client.kyc_status == 'rejected' %}bad{% endif %}">Identity (KYC): {{ client.get_kyc_status_display }}</span>
+      {% if client.ib %}<a class="tag" href="{% url 'staff_ib_detail' client.ib.pk %}">Partner {{ client.ib.code }}</a>{% endif %}
       {% if client.imported_from_mt5 %}<span class="tag" title="Brought in from the MT5 server">Imported from MT5{% if client.invited_at %}, invited {{ client.invited_at|date:"j M Y" }}{% else %}, not invited yet{% endif %}</span>{% endif %}</div>
-    <div class="p-meta">
-      <span>&#9993; {{ client.email }}</span>{% if client.phone %}<span>&#9742; {{ client.phone }}</span>{% endif %}<span>&#127758; {{ client.country }}</span>
-      {% if client.language %}<span>{{ client.language }}</span>{% endif %}{% if client.timezone %}<span>{{ client.timezone }}</span>{% endif %}
-      {% if client.preferred_channel %}<span>prefers {{ client.get_preferred_channel_display|lower }}</span>{% endif %}
-      <span>USD + {{ client.national_currency }}</span><span>owner {{ client.owner|default:"unassigned" }}</span><span>registered {{ client.created_at|date:"j M Y" }}</span>
-      {% if lead_obj %}<a href="{% url 'lead_detail' lead_obj.pk %}">pipeline: {{ lead_obj.stage }}</a>{% endif %}
-      {% if client.referred_by %}<a href="{% url 'staff_ib_detail' client.referred_by.pk %}">IB: {% for n in ib_chain %}{{ n.code }}{% if not forloop.last %} &larr; {% endif %}{% endfor %}</a>{% endif %}
+    <div class="p-facts">
+      <div><span class="lbl">Email</span>{{ client.email }}</div>
+      {% if client.phone %}<div><span class="lbl">Phone</span>{{ client.phone }}</div>{% endif %}
+      <div><span class="lbl">Country</span>{% if country_flag %}<span class="flag">{{ country_flag }}</span> {% endif %}{{ client.country|default:"-" }}</div>
+      {% if client.preferred_channel %}<div><span class="lbl">Likes to be contacted by</span>{{ client.get_preferred_channel_display }}</div>{% endif %}
+      <div><span class="lbl">Currency</span>USD{% if client.national_currency and client.national_currency != "USD" %} <span class="muted small">(also shown in {{ client.national_currency }})</span>{% endif %}</div>
+      <div><span class="lbl">Account manager</span>{% if client.owner %}{{ client.owner.get_full_name|default:client.owner.username }}{% else %}<span class="muted">not set</span>{% endif %}
+        {% if can_set_manager %}<details class="inline-edit"><summary>change</summary><form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="set_manager">
+          <select name="manager"><option value="">nobody</option>{% for u in managers %}<option value="{{ u.pk }}" {% if client.owner_id == u.pk %}selected{% endif %}>{{ u.get_full_name|default:u.username }}</option>{% endfor %}</select> <button class="small-btn">Save</button></form></details>{% endif %}</div>
+      <div><span class="lbl">Joined</span>{{ client.created_at|date:"j M Y" }}</div>
+      {% if lead_obj %}<div><span class="lbl">Sales stage</span><a href="{% url 'lead_detail' lead_obj.pk %}">{{ lead_obj.stage }}</a></div>{% endif %}
+      {% if client.referred_by %}<div><span class="lbl">Partner (IB)</span><a href="{% url 'staff_ib_detail' client.referred_by.pk %}">{% for n in ib_chain %}{{ n.code }}{% if not forloop.last %} &larr; {% endif %}{% endfor %}</a></div>{% endif %}
     </div>
   </div>
   <div class="p-actions">
-    {% if client.phone %}<a class="btn" href="tel:{{ client.phone }}">&#9742; Call</a><a class="btn" href="https://wa.me/{{ phone_digits }}" target="_blank" rel="noopener">WhatsApp</a>{% endif %}
-    <a class="btn" href="mailto:{{ client.email }}">&#9993; Email</a>
+    {% if client.phone %}<a class="btn" href="tel:{{ client.phone }}">Call</a><a class="btn" href="https://wa.me/{{ phone_digits }}" target="_blank" rel="noopener">WhatsApp</a>{% endif %}
+    <a class="btn" href="mailto:{{ client.email }}">Email</a>
   </div>
 </div>
-<details class="card" style="margin:10px 0"><summary>Introducing broker{% if client.referred_by %}: {{ client.referred_by.code }}{% else %}: none{% endif %}</summary>
+<details class="card" style="margin:10px 0"><summary>Partner (IB){% if client.referred_by %}: {{ client.referred_by.code }}{% else %}: none{% endif %} <span class="muted small">(click to change)</span></summary>
   <form method="post" class="filters" data-confirm="Put this client under that IB? Trades before the date keep their earlier IB.">{% csrf_token %}<input type="hidden" name="action" value="assign_ib">
     <label class="small">IB <select name="ib" required><option value="">Choose</option>{% for x in active_ibs %}<option value="{{ x.pk }}" {% if client.referred_by_id == x.pk %}selected{% endif %}>{{ x.code }} {{ x.client }}</option>{% endfor %}</select></label>
     <label class="small">From <input type="datetime-local" name="effective"></label><button class="small-btn">Assign</button></form>
@@ -30,12 +35,12 @@
 
 
 <div class="kpi-row six">
-  <div class="kpi"><div class="kico"><i class="ic ic-users"></i></div><div><div class="num">{{ stats.live }} <small class="muted">/ {{ stats.demo }}</small></div><div class="lbl">Live / demo accounts</div></div></div>
-  <div class="kpi ok"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ stats.balance|floatformat:2 }}</div><div class="lbl">Balance on live accounts</div></div></div>
-  <div class="kpi"><div class="kico"><i class="ic ic-pulse"></i></div><div><div class="num">{{ stats.equity|floatformat:2 }}</div><div class="lbl">Equity (last sync)</div></div></div>
-  <div class="kpi"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ stats.deposits|floatformat:2 }}</div><div class="lbl">Deposited in total</div></div></div>
-  <div class="kpi"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ stats.withdrawals|floatformat:2 }}</div><div class="lbl">Withdrawn in total</div></div></div>
-  <div class="kpi {% if stats.pending_tx or stats.open_tasks %}warn{% endif %}"><div class="kico"><i class="ic ic-check"></i></div><div><div class="num">{{ stats.pending_tx }} <small class="muted">/ {{ stats.open_tasks }}</small></div><div class="lbl">Money to approve / open tasks</div></div></div>
+  <div class="kpi"><div class="kico"><i class="ic ic-users"></i></div><div><div class="num">{{ stats.live }} <small class="muted">live</small></div><div class="lbl">{{ stats.demo }} demo account{{ stats.demo|pluralize }}</div></div></div>
+  <div class="kpi ok"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ stats.balance|floatformat:2 }}</div><div class="lbl">Balance (live accounts)</div></div></div>
+  <div class="kpi"><div class="kico"><i class="ic ic-pulse"></i></div><div><div class="num">{{ stats.equity|floatformat:2 }}</div><div class="lbl">Equity (live){% if stats.credit %}, credit {{ stats.credit|floatformat:2 }} included{% endif %}</div></div></div>
+  <div class="kpi"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ stats.deposits|floatformat:2 }}</div><div class="lbl">Deposited so far</div></div></div>
+  <div class="kpi"><div class="kico"><i class="ic ic-money"></i></div><div><div class="num">{{ stats.withdrawals|floatformat:2 }}</div><div class="lbl">Withdrawn so far</div></div></div>
+  <div class="kpi {% if stats.pending_tx or stats.open_tasks %}warn{% endif %}"><div class="kico"><i class="ic ic-check"></i></div><div><div class="num">{{ stats.pending_tx|add:stats.open_tasks }}</div><div class="lbl">Waiting: {{ stats.pending_tx }} money request{{ stats.pending_tx|pluralize }}, {{ stats.open_tasks }} task{{ stats.open_tasks|pluralize }}</div></div></div>
 </div>
 
 {% if fake_backend %}<div class="msg">Test mode: accounts are created on a local test backend, not on the real MT5 server.</div>{% endif %}
@@ -67,17 +72,25 @@
       {% for r in reconcile %}<tr><td>{{ r.login }}</td><td>{% if r.found %}yes{% else %}<span class="bad">no</span>{% endif %}</td><td>{{ r.group_mt5 }}</td><td>{% if r.leverage_mt5 %}1:{{ r.leverage_mt5 }}{% endif %}</td><td class="r">{{ r.balance_mt5|floatformat:2|default:"-" }}</td><td class="muted">{{ r.last_seen|default:"never" }}</td>
       <td>{% if r.ok %}<span class="ok">match</span>{% else %}<span class="bad">mismatch{% if r.mismatch %}: {{ r.mismatch|join:", " }}{% endif %}</span>{% endif %}</td></tr>{% endfor %}</table>{% endif %}
     {% if accounts %}
-    <div class="table-wrap"><table class="grid">
-      <thead><tr><th>Login</th><th>Type</th><th>Group</th><th>Product</th><th>Leverage</th><th class="r">Balance</th><th class="r">Equity</th><th class="r">Floating P/L</th><th>Synced</th><th>Backend</th><th>Opened</th><th></th></tr></thead>
+    <div class="table-wrap"><table class="grid stack-mobile">
+      <thead><tr><th>Account</th><th>Group</th><th>Leverage</th><th class="r">Balance</th><th class="r">Credit</th><th class="r">Equity</th><th class="r">Floating P/L</th><th>Updated</th><th></th></tr></thead>
       {% for a in accounts %}<tr>
-        <td><a href="{% url 'staff_account_detail' a.pk %}"><strong>{{ a.login }}</strong></a></td><td><span class="tag {% if a.kind == 'live' %}ok-tag{% endif %}">{{ a.get_kind_display }}</span></td><td class="small">{{ a.group.name }}</td><td>{{ a.product|default:"-" }}</td><td>1:{{ a.leverage }}</td>
-        <td class="r">{{ a.last_balance|floatformat:2|default:"-" }}</td><td class="r">{{ a.last_equity|floatformat:2|default:"-" }}</td>
-        <td class="r {% if a.last_profit < 0 %}bad{% elif a.last_profit > 0 %}ok{% endif %}">{{ a.last_profit|floatformat:2|default:"-" }}</td>
-        <td class="muted small">{{ a.last_synced_at|date:"j M H:i"|default:"never" }}</td><td>{{ a.backend }}</td>
-        <td class="muted small">{{ a.created_at|date:"j M Y" }} {% if a.created_by %}by {{ a.created_by }}{% else %}by client{% endif %}</td>
-        <td class="nowrap">
-          {% if can_money %}<a class="small-btn btn primary" href="{% url 'account_desk' a.login %}">Funds &amp; edit</a> {% endif %}<a class="small-btn btn" href="{% url 'staff_mt5_check' %}?login={{ a.login }}">Check on MT5</a> {% if is_owner %}<a class="small-btn btn" href="{% url 'mt5_account_move' a.login %}">Move group</a>{% endif %} <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="refresh"><input type="hidden" name="account_id" value="{{ a.pk }}"><button class="small-btn">Refresh</button></form>
-          <form method="post" class="inline-form" data-confirm="Reset the trading password for {{ a.login }}?">{% csrf_token %}<input type="hidden" name="action" value="reset_password"><input type="hidden" name="account_id" value="{{ a.pk }}"><button class="small-btn" name="which" value="main">Reset password</button></form>
+        <td data-label="Account" class="nowrap"><a href="{% url 'staff_account_detail' a.pk %}"><strong>{{ a.login }}</strong></a> {% include "clients/_kind_badge.html" with acc=a %}{% if a.backend != "live" %} <span class="tag">test</span>{% endif %}{% if a.status != "active" %} <span class="tag bad">{{ a.get_status_display|lower }}</span>{% endif %}
+          <div class="muted small">{{ a.product|default:"" }}{% if a.product %} &middot; {% endif %}opened {{ a.created_at|date:"j M Y" }} {% if a.created_by %}by {{ a.created_by }}{% else %}by the client{% endif %}</div></td>
+        <td data-label="Group" class="small">{{ a.group.name }}</td><td data-label="Leverage">1:{{ a.leverage }}</td>
+        <td data-label="Balance" class="r">{{ a.last_balance|floatformat:2|default:"-" }}</td>
+        <td data-label="Credit" class="r">{{ a.last_credit|floatformat:2|default:"-" }}</td>
+        <td data-label="Equity" class="r">{{ a.last_equity|floatformat:2|default:"-" }}</td>
+        <td data-label="Floating P/L" class="r {% if a.last_profit < 0 %}bad{% elif a.last_profit > 0 %}ok{% endif %}">{{ a.last_profit|floatformat:2|default:"-" }}</td>
+        <td data-label="Updated" class="muted small">{{ a.last_synced_at|date:"j M H:i"|default:"never" }}</td>
+        <td class="full acct-actions">
+          {% if can_money %}<a class="small-btn btn primary" href="{% url 'account_desk' a.login %}">Add / remove money or credit</a>{% endif %}
+          <details class="more"><summary class="small-btn btn">More</summary><div class="more-menu">
+            <a class="small-btn btn" href="{% url 'staff_mt5_check' %}?login={{ a.login }}">Check on MT5</a>
+            <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="refresh"><input type="hidden" name="account_id" value="{{ a.pk }}"><button class="small-btn">Refresh numbers</button></form>
+            <form method="post" class="inline-form" data-confirm="Reset the trading password for {{ a.login }}?">{% csrf_token %}<input type="hidden" name="action" value="reset_password"><input type="hidden" name="account_id" value="{{ a.pk }}"><button class="small-btn" name="which" value="main">Reset password</button></form>
+            {% if is_owner %}<a class="small-btn btn" href="{% url 'mt5_account_move' a.login %}">Move to another group</a>{% endif %}
+          </div></details>
         </td></tr>{% endfor %}
     </table></div>
     {% else %}<div class="empty-state"><div class="e-ico">&#128179;</div><h3>No accounts</h3><p>Open a live or demo account for this client under Accounts &amp; money.</p></div>{% endif %}
@@ -85,8 +98,8 @@
 
   <div class="card" style="margin-top:12px">
     <h2>Logins and IP addresses</h2>
-    {% if visits %}<table class="plain small"><thead><tr><th>When</th><th>What</th><th>IP address</th><th>Device / by</th></tr></thead>
-    {% for v in visits %}<tr><td class="muted nowrap">{{ v.at|date:"j M Y H:i" }}</td><td>{% if v.action == "client_login" %}Logged in{% elif v.action == "login_failed" %}<span class="bad">Wrong password</span>{% elif v.action == "client_registered" %}Signed up{% else %}Opened {{ v.account.kind }} account {{ v.account.login }}{% endif %}</td><td><code>{{ v.ip|default:"-" }}</code></td><td class="muted">{% if v.action == "client_login" or v.action == "login_failed" %}{{ v.detail }}{% elif v.actor and v.actor != client.user %}by staff {{ v.actor }}{% else %}by client{% endif %}</td></tr>{% endfor %}</table>
+    {% if visits %}<table class="plain small"><thead><tr><th>When</th><th>What</th><th>IP address</th><th>Country</th><th>Device / by</th></tr></thead>
+    {% for x in visits %}{% with v=x.v %}<tr><td class="muted nowrap">{{ v.at|date:"j M Y H:i" }}</td><td>{% if v.action == "client_login" %}Logged in{% elif v.action == "login_failed" %}<span class="bad">Wrong password</span>{% elif v.action == "client_registered" %}Signed up{% else %}Opened {{ v.account.kind }} account {{ v.account.login }}{% endif %}</td><td><code>{{ v.ip|default:"-" }}</code></td><td class="nowrap">{% if x.where.code %}<span class="flag">{{ x.where.flag }}</span> {{ x.where.name }}{% else %}-{% endif %}</td><td class="muted">{% if v.action == "client_login" or v.action == "login_failed" %}{{ v.detail }}{% elif v.actor and v.actor != client.user %}by staff {{ v.actor }}{% else %}by client{% endif %}</td></tr>{% endwith %}{% endfor %}</table>
     {% else %}<p class="empty">Nothing recorded yet.</p>{% endif %}
   </div>
 
@@ -142,12 +155,12 @@
       {% if not client.can_open_live %}<p class="muted small">Needs approved KYC.</p>
       {% elif live_form.has_choices %}
       <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="open_live">
-        <label>Type {{ live_form.mapping }}</label>{% include "clients/_symbol_sets.html" with sets=live_symbols select_id=live_form.mapping.id_for_label %}<label>Leverage {{ live_form.leverage }}</label><button class="primary">Open live account</button></form>
+        <label>MT5 group <span class="muted small">(any live group; type to search)</span> {{ live_form.mapping }}</label>{% include "clients/_symbol_sets.html" with sets=live_symbols select_id=live_form.mapping.id_for_label %}<label>Leverage {{ live_form.leverage }}</label>{% include "clients/_leverage_limit.html" with sets=live_symbols group_id=live_form.mapping.id_for_label leverage_id=live_form.leverage.id_for_label %}<button class="primary">Open live account</button></form>
       {% else %}<p class="muted small">No live group is open for new accounts. Set one on <a href="{% url 'group_mapping' %}?kind=live">Group mapping</a>.</p>{% endif %}
       <h3>Demo</h3>
       {% if demo_form.has_choices %}
       <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="open_demo">
-        <label>Type {{ demo_form.mapping }}</label>{% include "clients/_symbol_sets.html" with sets=demo_symbols select_id=demo_form.mapping.id_for_label %}<label>Leverage {{ demo_form.leverage }}</label><button>Open demo account</button></form>
+        <label>MT5 group <span class="muted small">(any demo group)</span> {{ demo_form.mapping }}</label>{% include "clients/_symbol_sets.html" with sets=demo_symbols select_id=demo_form.mapping.id_for_label %}<label>Leverage {{ demo_form.leverage }}</label>{% include "clients/_leverage_limit.html" with sets=demo_symbols group_id=demo_form.mapping.id_for_label leverage_id=demo_form.leverage.id_for_label %}<button>Open demo account</button></form>
       {% else %}<p class="muted small">No demo group is open for new accounts. The server currently has no group mapped as Demo.</p>{% endif %}
     </div>
     <div class="card">

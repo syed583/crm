@@ -271,6 +271,17 @@ def openable_mappings(kind: str):
             .order_by("product__sort_order", "group__name"))
 
 
+def staff_openable_mappings(kind: str):
+    """Every group staff may open an account of this kind in: any live (or demo) group on the server whose clients can connect.
+    'Open for new accounts' only limits what clients open by themselves; those groups come first."""
+    from django.db.models import Case, IntegerField, Value, When
+    return (GroupMapping.objects.filter(kind=kind, group__present_in_last_import=True)
+            .exclude(group__permissions_flags__in=NO_CONNECTION_FLAG_VALUES)
+            .select_related("group", "product", "default_leverage")
+            .annotate(client_open=Case(When(open_for_new_accounts=True, then=Value(0)), default=Value(1), output_field=IntegerField()))
+            .order_by("client_open", "group__name"))
+
+
 def active_leverages():
     return LeverageOption.objects.filter(active=True)
 

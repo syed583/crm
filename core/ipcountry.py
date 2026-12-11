@@ -83,6 +83,15 @@ def flag(code: str) -> str:
     return "".join(chr(0x1F1E6 + ord(ch) - ord("A")) for ch in code.upper())
 
 
+def code_of_country(name: str) -> str:
+    """Two-letter code of a country name as stored on a client ("India" -> "IN"); a code is returned as it is."""
+    from .countries import COUNTRIES
+    value = (name or "").strip()
+    if len(value) == 2:
+        return value.upper()
+    return {n.lower(): c for c, n, _ in COUNTRIES}.get(value.lower(), "")
+
+
 def country_name(code: str) -> str:
     from .countries import COUNTRIES
     if code == "LAN":

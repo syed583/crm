@@ -24,7 +24,7 @@ def _sync_stage(client) -> None:
         pass
 
 
-def check_can_open(client: Client, mapping: GroupMapping, leverage: LeverageOption, kind: str) -> None:
+def check_can_open(client: Client, mapping: GroupMapping, leverage: LeverageOption, kind: str, *, by_staff: bool = False) -> None:
     if kind not in (TradingAccount.Kind.LIVE, TradingAccount.Kind.DEMO):
         raise AccountRuleError("Unknown account kind.")
     if kind == TradingAccount.Kind.LIVE and not client.can_open_live:
@@ -32,7 +32,7 @@ def check_can_open(client: Client, mapping: GroupMapping, leverage: LeverageOpti
     from core.access import is_blocked
     if is_blocked(client.country):
         raise AccountRuleError(f"We cannot open accounts for residents of {client.country}.")
-    if not mapping.open_for_new_accounts:
+    if not mapping.open_for_new_accounts and not by_staff:      # staff may open in any group; clients only in the open ones
         raise AccountRuleError(f"Group {mapping.group.name} is not open for new accounts.")
     if mapping.kind != kind:
         raise AccountRuleError(f"Group {mapping.group.name} is mapped as {mapping.get_kind_display()}, not {kind}.")
@@ -50,9 +50,9 @@ def check_can_open(client: Client, mapping: GroupMapping, leverage: LeverageOpti
 
 
 def open_account(client: Client, mapping: GroupMapping, leverage: LeverageOption, kind: str,
-                 *, actor=None, request=None) -> tuple[TradingAccount, AccountCreated]:
-    """Create the MT5 account, record it, and return the one-time credentials."""
-    check_can_open(client, mapping, leverage, kind)
+                 *, actor=None, request=None, by_staff: bool = False) -> tuple[TradingAccount, AccountCreated]:
+    """Create the MT5 account, record it, and return the one-time credentials. by_staff: any group, not only the client-open ones."""
+    check_can_open(client, mapping, leverage, kind, by_staff=by_staff)
     group = referral_group(client, mapping, kind)
     from . import login_series
     details = dict(name=client.full_name or client.user.username, email=client.email, group=group.name, leverage=leverage.value,

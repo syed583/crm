@@ -23,19 +23,34 @@
   <a class="tab {% if view == 'crm' %}active{% endif %}" href="?{{ view_query }}{% if view_query %}&{% endif %}view=crm">CRM clients <span class="count">{{ views.crm }}</span></a>
   <a class="tab {% if view == 'mt5only' %}active{% endif %}" href="?{{ view_query }}{% if view_query %}&{% endif %}view=mt5only">MT5 only, no CRM client <span class="count">{{ views.mt5only }}</span></a>
 </div>
-<form method="get" class="filters">{% if view %}<input type="hidden" name="view" value="{{ view }}">{% endif %}{% if per_all %}<input type="hidden" name="per" value="all">{% endif %}
+<div class="seg type-seg" style="margin:0 0 10px">
+  <a class="btn small-btn {% if not acct_type %}primary{% endif %}" href="?{{ type_query }}">All</a>
+  {% for key, label in account_types %}<a class="btn small-btn {% if acct_type == key %}primary{% endif %}" href="?{{ type_query }}{% if type_query %}&{% endif %}type={{ key }}">{{ label }}</a>{% endfor %}
+</div>
+{% if period %}<div class="card period-card" style="margin-bottom:10px"><strong>From {{ period.0|date:"j M Y" }} to {{ period.1|date:"j M Y" }}</strong> <span class="muted small">(read from MT5's deal records; USD accounts added up)</span>
+  {% if period_error %}<div class="msg error">Could not read MT5's deal records now: {{ period_error }}</div>{% else %}
+  <div class="kpi-row tight" style="margin:8px 0 0">
+    <div class="kpi {% if totals.period_pl < 0 %}warn{% else %}ok{% endif %}"><div><div class="num">{{ totals.period_pl|floatformat:2|intcomma }}</div><div class="lbl">Closed P/L ({{ totals.period_trades|floatformat:0 }} trades closed)</div></div></div>
+    <div class="kpi"><div><div class="num">{{ totals.period_deposits|floatformat:2|intcomma }}</div><div class="lbl">Deposits</div></div></div>
+    <div class="kpi"><div><div class="num">{{ totals.period_withdrawals|floatformat:2|intcomma }}</div><div class="lbl">Withdrawals</div></div></div>
+    <div class="kpi"><div><div class="num">{{ totals.period_net|floatformat:2|intcomma }}</div><div class="lbl">Net money in</div></div></div>
+    <div class="kpi"><div><div class="num">{{ totals.period_credit_in|floatformat:2|intcomma }} / {{ totals.period_credit_out|floatformat:2|intcomma }}</div><div class="lbl">Credit given / removed</div></div></div>
+  </div>{% endif %}</div>{% endif %}
+<form method="get" class="filters">{% if view %}<input type="hidden" name="view" value="{{ view }}">{% endif %}{% if per_all %}<input type="hidden" name="per" value="all">{% endif %}{% if acct_type %}<input type="hidden" name="type" value="{{ acct_type }}">{% endif %}
   <input type="text" name="q" value="{{ q }}" placeholder="user name, login, email or group">
+  <select name="group" aria-label="MT5 group"><option value="">All groups</option>{% for g in groups %}<option value="{{ g }}" {% if g == group %}selected{% endif %}>{{ g }}</option>{% endfor %}</select>
+  <label class="small nowrap">P/L from <input type="date" name="from" value="{{ date_from }}"></label><label class="small nowrap">to <input type="date" name="to" value="{{ date_to }}"></label>
   <select name="folder"><option value="">All folders</option>{% for f in folders %}<option value="{{ f }}" {% if f == folder %}selected{% endif %}>{{ f }}</option>{% endfor %}</select>
   <select name="kind"><option value="">Real and demo</option><option value="live" {% if kind == 'live' %}selected{% endif %}>Real only</option><option value="demo" {% if kind == 'demo' %}selected{% endif %}>Demo only</option><option value="internal" {% if kind == 'internal' %}selected{% endif %}>Internal / test</option><option value="coverage" {% if kind == 'coverage' %}selected{% endif %}>Coverage / LP</option></select>
   <select name="mapped"><option value="">Mapped and no product</option><option value="yes" {% if mapped == 'yes' %}selected{% endif %}>Group mapped to a product</option><option value="no" {% if mapped == 'no' %}selected{% endif %}>Group has no product</option></select>
   <select name="status"><option value="">Active and disabled</option><option value="active" {% if status == 'active' %}selected{% endif %}>Active</option><option value="disabled" {% if status == 'disabled' %}selected{% endif %}>Disabled</option></select>
-  <select name="sort"><option value="balance" {% if sort == 'balance' %}selected{% endif %}>Highest balance</option><option value="equity" {% if sort == 'equity' %}selected{% endif %}>Highest equity</option><option value="last" {% if sort == 'last' %}selected{% endif %}>Last login</option><option value="registered" {% if sort == 'registered' %}selected{% endif %}>Newest</option><option value="login" {% if sort == 'login' %}selected{% endif %}>Login number</option><option value="name" {% if sort == 'name' %}selected{% endif %}>Name</option><option value="group" {% if sort == 'group' %}selected{% endif %}>Group</option></select>
+  <select name="sort"><option value="balance" {% if sort == 'balance' %}selected{% endif %}>Highest balance</option><option value="equity" {% if sort == 'equity' %}selected{% endif %}>Highest equity</option><option value="last" {% if sort == 'last' %}selected{% endif %}>Last login</option><option value="registered" {% if sort == 'registered' %}selected{% endif %}>Newest</option><option value="login" {% if sort == 'login' %}selected{% endif %}>Login number</option><option value="name" {% if sort == 'name' %}selected{% endif %}>Name</option><option value="group" {% if sort == 'group' %}selected{% endif %}>Group</option>{% if period %}<option value="pl" {% if sort == 'pl' %}selected{% endif %}>Highest P/L in period</option><option value="pl_low" {% if sort == 'pl_low' %}selected{% endif %}>Lowest P/L in period</option>{% endif %}</select>
   <button>Filter</button> <a href="{% url 'staff_mt5_users' %}" class="muted">clear</a>
   <span class="count">{{ totals.accounts }} account{{ totals.accounts|pluralize }}{% if pages > 1 %}, page {{ page }} of {{ pages }} &middot; <a href="?{{ base_query }}&per=all">show all on one page</a>{% elif per_all %}, all on this page{% endif %}</span>
 </form>
 
 <div class="table-wrap"><table class="grid stack-mobile">
-  <thead><tr><th>Login</th><th>{% if view == 'mt5only' %}Name on MT5{% else %}Owner{% endif %}</th><th>Group</th><th>Product / kind</th><th>Lev.</th><th class="r">Balance</th><th class="r">Credit</th><th class="r">Equity</th><th class="r">Floating P/L</th><th>Status</th><th>Last login</th><th></th></tr></thead>
+  <thead><tr><th>Login</th><th>{% if view == 'mt5only' %}Name on MT5{% else %}Owner{% endif %}</th><th>Group</th><th>Product / kind</th><th>Lev.</th><th class="r">Balance</th><th class="r">Credit</th><th class="r">Equity</th><th class="r">Floating P/L</th>{% if period %}<th class="r">P/L in period</th><th class="r">Deposits / withdrawals in period</th>{% endif %}<th>Status</th><th>Last login</th><th></th></tr></thead>
   {% for r in rows %}
   <tr class="{% if not r.enabled %}muted{% endif %}">
     <td data-label="Login">{% if can_money %}<a href="{% url 'account_desk' r.login %}"><strong>{{ r.login }}</strong></a>{% else %}<strong>{{ r.login }}</strong>{% endif %}</td>
@@ -53,11 +68,13 @@
     <td class="r" data-label="Credit">{{ r.credit|floatformat:2|intcomma }}</td>
     <td class="r" data-label="Equity">{{ r.equity|floatformat:2|intcomma }}</td>
     <td data-label="Floating P/L" class="r {% if r.profit < 0 %}bad{% elif r.profit > 0 %}ok{% endif %}">{% if r.profit is None %}-{% else %}{{ r.profit|floatformat:2|intcomma }}{% endif %}</td>
+    {% if period %}<td data-label="P/L in period" class="r {% if r.period.pl < 0 %}bad{% elif r.period.pl > 0 %}ok{% endif %}">{{ r.period.pl|floatformat:2|intcomma }}{% if r.period.trades %} <span class="muted small">({{ r.period.trades }})</span>{% endif %}</td>
+    <td data-label="Deposits / withdrawals in period" class="r small">{{ r.period.deposits|floatformat:2|intcomma }} / {{ r.period.withdrawals|floatformat:2|intcomma }}</td>{% endif %}
     <td data-label="Status">{% if r.enabled %}<span class="tag ok-tag">active</span>{% else %}<span class="tag bad">disabled</span>{% endif %}</td>
     <td class="muted small nowrap" data-label="Last login">{{ r.last_access|date:"j M Y H:i"|default:"never" }}</td>
     <td class="nowrap">{% if can_money %}<a class="btn small-btn primary" href="{% url 'account_desk' r.login %}">Open</a> {% endif %}<a class="btn small-btn" href="{% url 'staff_mt5_check' %}?login={{ r.login }}">{% if r.client %}Check{% else %}Check / attach{% endif %}</a>{% if is_owner %} <a class="btn small-btn" href="{% url 'mt5_account_move' r.login %}">Move</a>{% endif %}</td>
   </tr>
-  {% empty %}<tr><td colspan="12" class="empty-row">{% if error %}The server could not be read.{% else %}No account matches this filter.{% endif %}</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="14" class="empty-row">{% if error %}The server could not be read.{% else %}No account matches this filter.{% endif %}</td></tr>{% endfor %}
 </table></div>
 {% if pages > 1 %}<div class="pager">{% for n in page_range %}<a class="btn small-btn {% if n == page %}primary{% endif %}" href="?{{ base_query }}&page={{ n }}">{{ n }}</a>{% endfor %}</div>{% endif %}
 {% endblock %}

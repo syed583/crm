@@ -818,3 +818,15 @@ h1 .kind-badge { font-size:13px; }
 .ticket-ref { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:.8em; color:var(--muted); font-weight:600; margin-right:6px; }
 .acct-line { font-size:12px; margin-top:2px; overflow-wrap:anywhere; }
 .flag { font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif; font-size:1.1em; }
+
+/* client page: labelled facts and a tidy actions column */
+.p-facts { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:6px 18px; margin-top:8px; font-size:14px; }
+.p-facts .lbl { display:block; font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); font-weight:600; }
+.inline-edit { display:inline-block; margin-left:6px; } .inline-edit > summary { display:inline; cursor:pointer; color:var(--brand); font-size:12px; list-style:none; }
+.inline-edit > summary::-webkit-details-marker { display:none; } .inline-edit[open] form { display:block; margin-top:4px; }
+.acct-actions { white-space:nowrap; } .acct-actions .more { display:inline-block; position:relative; }
+.acct-actions .more > summary { list-style:none; } .acct-actions .more > summary::-webkit-details-marker { display:none; }
+.more-menu { margin-top:6px; background:var(--brand-50); border:1px solid var(--line); border-radius:10px; padding:6px; display:grid; gap:4px; min-width:180px; }
+.more-menu .btn, .more-menu button { width:100%; text-align:left; }
+.acct-actions .more[open] { display:block; }
+@media (max-width:700px) { .acct-actions { white-space:normal; } }

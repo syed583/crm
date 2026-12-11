@@ -1,0 +1,58 @@
+"""What happened on each MT5 account between two dates, read from MT5's own deal records (read only).
+
+Per login: closed P/L (profit, swap, commission and fees of the trade deals in the period), number of closed trades,
+deposits and withdrawals (balance entries), credit given and taken back (credit entries). Cached for five minutes per
+date range, so changing other filters does not read MT5 again.
+"""
+
+from __future__ import annotations
+
+import calendar
+from collections import defaultdict
+from datetime import date, datetime, time, timezone
+
+from django.core.cache import cache
+
+from .manager_service import ManagerServiceError, get_manager_service
+
+CACHE_SECONDS = 300
+MAX_DAYS = 366
+
+
+def blank() -> dict:
+    return {"pl": 0.0, "trades": 0, "deposits": 0.0, "withdrawals": 0.0, "credit_in": 0.0, "credit_out": 0.0}
+
+
+def figures(start: date, end: date) -> tuple[dict[int, dict], str]:
+    """({login: figures}, error text). The days are whole days, start to end inclusive."""
+    key = f"mt5.period.{start.isoformat()}.{end.isoformat()}"
+    cached = cache.get(key)
+    if cached is not None:
+        return cached, ""
+    frm = calendar.timegm(datetime.combine(start, time.min, tzinfo=timezone.utc).utctimetuple())
+    to = calendar.timegm(datetime.combine(end, time.max, tzinfo=timezone.utc).utctimetuple())
+    try:
+        with get_manager_service() as svc:
+            deals = svc.deals_in_group("*", frm, to)
+    except ManagerServiceError as exc:
+        return {}, str(exc)
+    out: dict[int, dict] = defaultdict(blank)
+    for d in deals:
+        row = out[d.login]
+        if d.action in (0, 1):                                    # buy / sell
+            row["pl"] += d.profit + d.swap + d.commission + d.fee
+            if d.entry in (1, 2, 3):                               # a deal that closes a position
+                row["trades"] += 1
+        elif d.action == 2:                                        # balance: deposit or withdrawal
+            if d.profit >= 0:
+                row["deposits"] += d.profit
+            else:
+                row["withdrawals"] += -d.profit
+        elif d.action == 3:                                        # credit given or taken back
+            if d.profit >= 0:
+                row["credit_in"] += d.profit
+            else:
+                row["credit_out"] += -d.profit
+    out = {login: {k: (round(v, 2) if isinstance(v, float) else v) for k, v in row.items()} for login, row in out.items()}
+    cache.set(key, out, CACHE_SECONDS)
+    return out, ""

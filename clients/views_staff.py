@@ -94,11 +94,19 @@ def _client_stats(client):
     return {
         "live": len(live), "demo": len(accounts) - len(live),
         "balance": sum((a.last_balance or 0) for a in live), "equity": sum((a.last_equity or 0) for a in live),
+        "credit": sum((a.last_credit or 0) for a in live),
         "deposits": done.filter(type="deposit").aggregate(s=Sum("amount"))["s"] or 0,
         "withdrawals": done.filter(type="withdrawal").aggregate(s=Sum("amount"))["s"] or 0,
         "pending_tx": client.transactions.filter(status="pending").count(),
         "open_tasks": client.tasks.filter(done=False).count(),
     }
+
+
+def _managers():
+    """Team members a client can be given to as account manager."""
+    from django.contrib.auth import get_user_model
+    from core.models import ROLES
+    return list(get_user_model().objects.filter(is_staff=True, is_active=True, groups__name__in=ROLES).distinct().order_by("first_name", "username"))
 
 
 def _ib_chain(client):
@@ -116,8 +124,8 @@ def _active_ibs():
 def client_detail(request, pk):
     client = get_object_or_404(Client.objects.select_related("user"), pk=pk)
     review_form = KYCReviewForm(prefix="kyc")
-    live_form = OpenAccountForm(kind=TradingAccount.Kind.LIVE, prefix="live")
-    demo_form = OpenAccountForm(kind=TradingAccount.Kind.DEMO, prefix="demo")
+    live_form = OpenAccountForm(kind=TradingAccount.Kind.LIVE, prefix="live", staff=True)       # staff choose from every group
+    demo_form = OpenAccountForm(kind=TradingAccount.Kind.DEMO, prefix="demo", staff=True)
 
     if request.method == "POST":
         action = request.POST.get("action")
@@ -125,6 +133,22 @@ def client_detail(request, pk):
                  "open_demo": "open_account", "reset_password": "password"}.get(action)
         if needs and not allowed(request.user, needs):
             messages.error(request, refusal(needs))
+            return redirect("staff_client_detail", pk=pk)
+        if action == "set_manager":
+            from core.models import has_role
+            if not has_role(request.user, "Owner", "Admin"):
+                messages.error(request, "Only a Super admin or an Admin can change a client's account manager.")
+                return redirect("staff_client_detail", pk=pk)
+            manager = next((u for u in _managers() if str(u.pk) == request.POST.get("manager")), None)
+            if request.POST.get("manager") and manager is None:
+                messages.error(request, "Choose a team member.")
+                return redirect("staff_client_detail", pk=pk)
+            before = client.owner
+            client.owner = manager
+            client.save(update_fields=["owner"])
+            log("client_manager_changed", actor=request.user, client=client, request=request,
+                detail=f"{before or 'nobody'} -> {manager or 'nobody'}")
+            messages.success(request, f"Account manager: {manager.get_full_name() or manager.username}." if manager else "Account manager removed.")
             return redirect("staff_client_detail", pk=pk)
         if action == "assign_ib":
             from core.models import MONEY_ROLES, has_role
@@ -189,11 +213,11 @@ def client_detail(request, pk):
             return redirect("staff_client_detail", pk=pk)
         elif action in ("open_live", "open_demo"):
             kind = TradingAccount.Kind.LIVE if action == "open_live" else TradingAccount.Kind.DEMO
-            form = OpenAccountForm(request.POST, kind=kind, prefix=kind)
+            form = OpenAccountForm(request.POST, kind=kind, prefix=kind, staff=True)
             if form.is_valid():
                 try:
                     account, created = open_account(client, form.cleaned_data["mapping"], form.cleaned_data["leverage"],
-                                                    kind, actor=request.user, request=request)
+                                                    kind, actor=request.user, request=request, by_staff=True)
                 except (AccountRuleError, ManagerServiceError) as exc:
                     messages.error(request, f"Account not opened: {exc}")
                 else:
@@ -271,6 +295,10 @@ def client_detail(request, pk):
         kyc_sumsub.refresh(client, request=request)
         client.refresh_from_db()
     sumsub_box = {"on": kyc_sumsub.enabled(), "problem": kyc_sumsub.problem(), "switched": kyc_sumsub.is_on()}
+    from sales.models import Stage
+    Stage.ensure_verified()                     # older pipelines get the 'Verified' stage, so an approved client is not shown as 'KYC pending'
+    from core import ipcountry
+    from core.models import has_role
     creds = from_session(request.session.pop(STAFF_ONE_TIME_KEY, None))
     if creds:
         log("credentials_shown", actor=request.user, client=client,
@@ -307,8 +335,7 @@ def client_detail(request, pk):
         "documents": client.documents.all(),
         "accounts": client.accounts.select_related("group", "product"),
         "audit": AuditLog.objects.filter(client=client).select_related("actor")[:30],
-        "visits": AuditLog.objects.filter(client=client, action__in=("client_login", "login_failed", "client_registered", "account_created")).select_related("actor", "account")[:20],
-        "live_symbols": symbol_sets("live"), "demo_symbols": symbol_sets("demo"),
+        "live_symbols": symbol_sets("live", staff=True), "demo_symbols": symbol_sets("demo", staff=True),
         "review_form": review_form, "live_form": live_form, "demo_form": demo_form,
         "doc_statuses": KYCDocument.Status.choices,
         "creds": creds,
@@ -316,6 +343,10 @@ def client_detail(request, pk):
         "money_form": StaffTransactionForm(client=client, prefix="tx"),
         "transactions": client.transactions.select_related("account")[:20],
         "stats": _client_stats(client),
+        "managers": _managers(), "can_set_manager": has_role(request.user, "Owner", "Admin"),
+        "visits": [dict(v=v, where=ipcountry.describe(v.ip)) for v in
+                   AuditLog.objects.filter(client=client, action__in=("client_login", "login_failed", "client_registered", "account_created")).select_related("actor", "account")[:20]],
+        "country_flag": ipcountry.flag(ipcountry.code_of_country(client.country)),
     })
 
 
@@ -482,6 +513,9 @@ def mt5_users(request):
     q = (request.GET.get("q") or "").strip().lower()
     folder, kind, linked, sort = request.GET.get("folder", ""), request.GET.get("kind", ""), request.GET.get("linked", ""), request.GET.get("sort", "balance")
     view, mapped, status = request.GET.get("view", ""), request.GET.get("mapped", ""), request.GET.get("status", "")
+    acct_type, group = request.GET.get("type", ""), (request.GET.get("group") or "").strip()
+    groups = sorted({r["group"] for r in rows})
+    period = _period_from(request)
     if view == "crm":           # the two views: accounts of a CRM client (with an email on file) and accounts only on MT5
         linked = "yes"
     elif view == "mt5only":
@@ -503,14 +537,29 @@ def mt5_users(request):
         rows = [r for r in rows if not r["product"]]
     if status in ("active", "disabled"):
         rows = [r for r in rows if r["status"] == status]
+    if acct_type in ACCOUNT_TYPES:
+        rows = [r for r in rows if ACCOUNT_TYPES[acct_type][1](r)]
+    if group:
+        rows = [r for r in rows if r["group"] == group]
+    period_error = ""
+    if period:
+        from mt5.period import blank, figures
+        found, period_error = figures(*period)
+        for r in rows:
+            r["period"] = found.get(r["login"], blank())
     keys = {"balance": lambda r: -(r["balance"] or 0), "equity": lambda r: -(r["equity"] or 0), "login": lambda r: r["login"],
             "name": lambda r: (r["name"] or "").lower(), "group": lambda r: r["group"], "last": lambda r: -(r["last_access"].timestamp() if r["last_access"] else 0),
-            "registered": lambda r: -(r["registration"].timestamp() if r["registration"] else 0)}
+            "registered": lambda r: -(r["registration"].timestamp() if r["registration"] else 0),
+            "pl": lambda r: -(r.get("period", {}).get("pl") or 0), "pl_low": lambda r: (r.get("period", {}).get("pl") or 0)}
     rows.sort(key=keys.get(sort, keys["balance"]))
     usd = [r for r in rows if r["currency"] == "USD" and (kind == "demo" or r["kind"] != "demo")]
     totals = {"accounts": len(rows), "linked": sum(1 for r in rows if r["client"]), "balance": sum(r["balance"] or 0 for r in usd),
               "equity": sum(r["equity"] or 0 for r in usd), "credit": sum(r["credit"] or 0 for r in usd), "non_usd": sum(1 for r in rows if r["currency"] != "USD"),
               "profit": sum(r.get("profit") or 0 for r in usd), "mt5only": sum(1 for r in rows if not r["client"])}
+    if period:
+        for k in ("pl", "deposits", "withdrawals", "credit_in", "credit_out", "trades"):
+            totals["period_" + k] = round(sum((r.get("period") or {}).get(k) or 0 for r in usd), 2)
+        totals["period_net"] = round(totals["period_deposits"] - totals["period_withdrawals"], 2)
     every = data["rows"]
     views = {"all": len(every), "crm": sum(1 for r in every if r["client"]), "mt5only": sum(1 for r in every if not r["client"])}
     per = 100_000 if request.GET.get("per") == "all" else MT5_USERS_PAGE
@@ -524,7 +573,54 @@ def mt5_users(request):
         "folders": folders, "q": request.GET.get("q", ""), "folder": folder, "kind": kind, "linked": linked, "sort": sort,
         "page": page, "pages": pages, "page_range": range(1, pages + 1), "base_query": query.urlencode(),
         "crm_total": Client.objects.count(),
+        "acct_type": acct_type, "account_types": [(k, label) for k, (label, _) in ACCOUNT_TYPES.items()], "group": group, "groups": groups,
+        "period": period, "period_error": period_error, "date_from": request.GET.get("from", ""), "date_to": request.GET.get("to", ""),
+        "type_query": _without(request.GET, "type", "page"),
     })
+
+
+def _is_real(r) -> bool:
+    if r["kind"]:
+        return r["kind"] == "live"
+    return r["group"].lower().startswith("real")
+
+
+def _is_demo(r) -> bool:
+    if r["kind"]:
+        return r["kind"] == "demo"
+    return r["group"].lower().startswith("demo")
+
+
+# the quick buttons above the list: real or demo from the group's kind (or its name when the kind is not set), the book
+# from Group mapping
+ACCOUNT_TYPES = {
+    "real": ("Real", _is_real),
+    "real_a": ("Real, A-book", lambda r: _is_real(r) and r["book"] == "A"),
+    "real_b": ("Real, B-book", lambda r: _is_real(r) and r["book"] == "B"),
+    "demo": ("Demo", _is_demo),
+}
+
+
+def _period_from(request):
+    """(start, end) dates from ?from= and ?to= (either may be left empty), or None when neither is given."""
+    from datetime import date, timedelta
+    from mt5.period import MAX_DAYS
+
+    def day(text):
+        try:
+            return date.fromisoformat((text or "").strip())
+        except ValueError:
+            return None
+    start, end = day(request.GET.get("from")), day(request.GET.get("to"))
+    if not start and not end:
+        return None
+    end = end or timezone.localdate()
+    start = start or end - timedelta(days=29)
+    if start > end:
+        start, end = end, start
+    if (end - start).days >= MAX_DAYS:
+        start = end - timedelta(days=MAX_DAYS - 1)
+    return start, end
 
 
 @money_role_required

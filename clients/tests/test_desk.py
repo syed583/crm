@@ -120,3 +120,31 @@ class GatewayTests(Base):
     def test_off_without_a_secret(self):
         with mock.patch.dict("os.environ", {"PAYMENT_WEBHOOK_SECRET": ""}):
             self.assertEqual(self.notify().status_code, 404)
+
+
+@override_settings(CRM_MT5_FAKE="1", CRM_REQUIRE_2FA=False)
+class CreditOutTests(Base):
+    """Credit given to a client can be taken back from the admin panel, on MT5 and in the CRM records."""
+
+    def post(self, action, amount, reference):
+        url = reverse("account_desk", args=[777])
+        nonce = self.client.get(url).context["nonce"]
+        return self.client.post(url, {"do": "money", "nonce": nonce, "action": action, "amount": amount, "reference": reference}, follow=True)
+
+    def test_add_then_remove_credit_from_the_account_desk(self):
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("account_desk", args=[777]))
+        self.assertContains(page, "Remove credit")
+        self.post("add_credit", "10", "CR-1 promo")
+        self.assertEqual(_FAKE_ACCOUNTS[777]["credit"], 30.0)
+        r = self.post("remove_credit", "10", "CR-1 undo")
+        self.assertContains(r, "Remove credit of 10")
+        self.assertEqual(_FAKE_ACCOUNTS[777]["credit"], 20.0)                                   # back on MT5
+        out = Transaction.objects.get(type="credit_out")
+        self.assertEqual((out.status, out.amount, out.reference, out.client), ("completed", Decimal("10.00"), "CR-1 undo", self.amy))
+        self.assertIn("CR-1 undo", _FAKE_ACCOUNTS[777]["deals"][-1].comment)                    # MT5 history shows the reference
+        self.account.refresh_from_db()
+        self.assertEqual(self.account.last_credit, 20.0)                                       # the CRM shows the new credit
+        r = self.post("remove_credit", "25", "too much")
+        self.assertContains(r, "holds only 20.00 of credit")
+        self.assertEqual(_FAKE_ACCOUNTS[777]["credit"], 20.0)

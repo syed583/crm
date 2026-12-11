@@ -17,7 +17,7 @@ from clients.models import log
 from . import totp
 from .access import AREAS, LEVELS, levels
 from .decorators import role_required
-from .models import ROLE_COMPLIANCE, ROLE_OWNER, ROLES, Setting, StaffAccess, TwoFactor, ensure_roles, user_roles
+from .models import ROLE_COMPLIANCE, ROLE_LABELS, ROLE_OWNER, ROLES, Setting, StaffAccess, TwoFactor, ensure_roles, user_roles
 
 User = get_user_model()
 
@@ -152,11 +152,16 @@ def staff_users(request):
     rows = []
     for u in users:
         roles, have = user_roles(u), levels(u)
+        raw_roles = set(u.groups.filter(name__in=ROLES).values_list("name", flat=True))
+        from clients.models import AuditLog
+        from . import ipcountry
+        last = AuditLog.objects.filter(action="staff_login", actor=u).order_by("-at").first()
+        last_login = {"at": last.at, "ip": last.ip, **ipcountry.describe(last.ip)} if last else None
         owner = ROLE_OWNER in roles
         areas = [] if owner else [{"key": key, "name": name, "level": have[key]} for key, name, may, _ in AREAS if roles & set(may)]
-        rows.append({"user": u, "roles": roles, "tf": getattr(u, "twofactor", None), "owner": owner, "areas": areas,
+        rows.append({"user": u, "roles": roles, "raw_roles": raw_roles, "last_login": last_login, "tf": getattr(u, "twofactor", None), "owner": owner, "areas": areas,
                      "limited": sum(1 for a in areas if a["level"] != "full")})
-    return render(request, "core/users.html", {"rows": rows, "all_roles": ROLES, "levels": LEVELS, "new_pw": _from_session(request.session.pop("new_staff_password", None))})
+    return render(request, "core/users.html", {"rows": rows, "all_roles": [(r, ROLE_LABELS.get(r, r)) for r in ROLES], "levels": LEVELS, "new_pw": _from_session(request.session.pop("new_staff_password", None))})
 
 
 @role_required(ROLE_OWNER, ROLE_COMPLIANCE)
@@ -171,7 +176,18 @@ def login_history(request):
     rows = AuditLog.objects.filter(action__in=kinds[show]).select_related("actor", "client__user")
     if q:
         rows = rows.filter(Q(ip__icontains=q) | Q(detail__icontains=q) | Q(actor__username__icontains=q) | Q(client__user__email__icontains=q))
-    return render(request, "core/logins.html", {"rows": rows[:500], "show": show, "q": q, "total": rows.count()})
+    from . import ipcountry
+    country = (request.GET.get("country") or "").strip().upper()
+    shown = []
+    for a in rows[:2000 if country else 500]:          # the country is looked up on this server, from the IP address
+        a.where = ipcountry.describe(a.ip)
+        if not country or a.where["code"] == country:
+            shown.append(a)
+    shown = shown[:500]
+    from collections import Counter
+    countries = Counter((a.where["code"], a.where["name"], a.where["flag"]) for a in shown if a.where["code"])
+    return render(request, "core/logins.html", {"rows": shown, "show": show, "q": q, "total": rows.count(), "country": country,
+                                                "countries": countries.most_common(12)})
 
 
 @role_required(ROLE_OWNER, ROLE_COMPLIANCE)

@@ -3,22 +3,23 @@
 {% block content %}
 <h1>Team and access</h1>
 <p class="muted">The <b>role</b> says what kind of work a person does. <b>Access</b> lets you take parts away from one person, or let them only look.</p>
-<p class="muted small"><b>Owner</b>: everything. <b>Compliance</b>: approves identity, opens accounts. <b>Finance</b>: money, LP and books, opens accounts. <b>Sales</b>: leads and clients. <b>Support</b>: tickets and MT5 password resets.</p>
+<p class="muted small"><b>Super admin (Owner)</b>: everything, including settings and this page. <b>Admin</b>: the work of every role below (clients, KYC, money, support, sales, reports), but not the Owner settings or this page. <b>Compliance</b>: approves identity, opens accounts. <b>Finance</b>: money, LP and books, opens accounts. <b>Sales</b>: leads and clients. <b>Support</b>: tickets and MT5 password resets.</p>
 {% if new_pw %}<div class="card creds-box"><h2>Temporary password for {{ new_pw.username }}</h2><p>Shown once: <code>{{ new_pw.password }}</code>. Give it to them safely. They set up 2FA at first login and can change the password afterwards.</p></div>{% endif %}
 
 <form method="post" class="card stack">{% csrf_token %}<input type="hidden" name="action" value="create">
   <h2>Add a team member</h2>
   <div class="two"><label>First name <input type="text" name="first_name"></label><label>Last name <input type="text" name="last_name"></label></div>
   <div class="two"><label>Username <input type="text" name="username" required></label><label>Email <input type="email" name="email"></label></div>
-  <label>Role <select name="role">{% for role in all_roles %}<option value="{{ role }}" {% if role == 'Sales' %}selected{% endif %}>{{ role }}</option>{% endfor %}</select></label>
+  <label>Role <select name="role">{% for role, label in all_roles %}<option value="{{ role }}" {% if role == 'Sales' %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
   <button class="primary">Create</button>
 </form>
 
 {% for r in rows %}<div class="card" style="margin-top:12px">
   <h2>{{ r.user.get_full_name|default:r.user.username }} <span class="muted small">{{ r.user.username }}</span>
     {% if not r.user.is_active %}<span class="tag bad">switched off</span>{% endif %}{% if r.limited %} <span class="tag warn">{{ r.limited }} limit{{ r.limited|pluralize }}</span>{% endif %}</h2>
+  <p class="muted small" style="margin:-4px 0 8px">{% if r.last_login %}Last login {{ r.last_login.at|date:"j M Y H:i" }} from <code>{{ r.last_login.ip|default:"-" }}</code>{% if r.last_login.code %} <span class="flag" title="{{ r.last_login.name }}">{{ r.last_login.flag }}</span> {{ r.last_login.name }}{% endif %} &middot; <a href="{% url 'login_history' %}?show=staff&q={{ r.user.username|urlencode }}">all logins</a>{% else %}No login recorded yet.{% endif %}</p>
   <form method="post" class="filters">{% csrf_token %}<input type="hidden" name="action" value="roles"><input type="hidden" name="user_id" value="{{ r.user.pk }}">
-    {% for role in all_roles %}<label class="small nowrap"><input type="checkbox" name="roles" value="{{ role }}" {% if role in r.roles %}checked{% endif %}> {{ role }}</label>{% endfor %}
+    {% for role, label in all_roles %}<label class="small nowrap"><input type="checkbox" name="roles" value="{{ role }}" {% if role in r.raw_roles %}checked{% endif %}> {{ label }}</label>{% endfor %}
     <label class="small nowrap"><input type="checkbox" name="active" {% if r.user.is_active %}checked{% endif %}> Can log in</label>
     <button class="small-btn">Save role</button></form>
   {% if r.owner %}<p class="muted small">An Owner can see and change everything.</p>

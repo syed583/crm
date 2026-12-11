@@ -6,7 +6,7 @@
 <title>{% block title %}{{ brand.company_name }}{% endblock %}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'css/app.css' %}?v=21">
+<link rel="stylesheet" href="{% static 'css/app.css' %}?v=24">
 <style>:root { --brand: {{ brand.brand_colour|default:"#2563eb" }}; }</style>
 </head>
 <body class="{% if user.is_authenticated %}with-sidebar{% else %}public{% endif %}">
@@ -73,7 +73,7 @@
   {% endif %}
   {% endwith %}
   <div class="sidebar-foot">
-    <div class="who"><span class="avatar">{{ user.first_name|default:user.username|slice:":1"|upper }}</span><div><div class="who-name">{{ user.get_full_name|default:user.username }}</div><div class="who-role">{% if user.is_staff %}{{ roles|join:", "|default:"Staff" }}{% else %}Client{% endif %}</div></div></div>
+    <div class="who"><span class="avatar">{{ user.first_name|default:user.username|slice:":1"|upper }}</span><div><div class="who-name">{{ user.get_full_name|default:user.username }}</div><div class="who-role">{% if user.is_staff %}{{ role_title|default:"Staff" }}{% else %}Client{% endif %}</div></div></div>
   </div>
 </aside>
 <div class="backdrop" onclick="document.body.classList.remove('nav-open')"></div>

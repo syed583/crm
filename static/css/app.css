@@ -813,3 +813,8 @@ input[type=month] { padding:8px 10px; border:1px solid #d9dfe9; border-radius:10
 h1 .kind-badge { font-size:13px; }
 .term-chip.demo-server { border-color:#f5c27a; background:#fffaf2; }
 .term-chip.live-server { border-color:#9bd9b1; background:#f5fcf7; }
+
+/* support: the ticket ID */
+.ticket-ref { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:.8em; color:var(--muted); font-weight:600; margin-right:6px; }
+.acct-line { font-size:12px; margin-top:2px; overflow-wrap:anywhere; }
+.flag { font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif; font-size:1.1em; }

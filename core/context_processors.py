@@ -1,6 +1,18 @@
 from .models import MONEY_ROLES, Setting, has_role, user_roles
 
 
+def _role_title(user) -> str:
+    """What the menu shows under a staff member's name."""
+    if not (user and user.is_authenticated and user.is_staff):
+        return ""
+    roles = user_roles(user)
+    if "Owner" in roles:
+        return "Super admin"
+    if "Admin" in set(user.groups.values_list("name", flat=True)):
+        return "Admin"
+    return ", ".join(sorted(roles)) or "Staff"
+
+
 def crm(request):
     user = getattr(request, "user", None)
     vals = Setting.all_values()
@@ -19,6 +31,7 @@ def crm(request):
         "support_waiting": waiting,
         "notif_unread": unread,
         "roles": user_roles(user) if user else set(),
+        "role_title": _role_title(user),
         "can_money": has_role(user, *MONEY_ROLES) if user and user.is_authenticated else False,
         "is_owner": has_role(user, "Owner") if user and user.is_authenticated else False,
     }

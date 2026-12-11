@@ -7,12 +7,15 @@ from django.contrib.auth.models import Group
 from django.db import models
 
 # Staff roles (PRD 5C admin roles). Django auth Groups carry them.
-ROLE_OWNER = "Owner"
+ROLE_OWNER = "Owner"          # the super admin: everything, including the Owner-only settings and Team & access
+ROLE_ADMIN = "Admin"          # every other role's work (Compliance, Finance, Sales, Support), but not the Owner-only settings
 ROLE_FINANCE = "Finance"
 ROLE_SALES = "Sales"
 ROLE_SUPPORT = "Support"
 ROLE_COMPLIANCE = "Compliance"
-ROLES = (ROLE_OWNER, ROLE_COMPLIANCE, ROLE_FINANCE, ROLE_SALES, ROLE_SUPPORT)
+ROLES = (ROLE_OWNER, ROLE_ADMIN, ROLE_COMPLIANCE, ROLE_FINANCE, ROLE_SALES, ROLE_SUPPORT)
+ADMIN_INCLUDES = (ROLE_COMPLIANCE, ROLE_FINANCE, ROLE_SALES, ROLE_SUPPORT)
+ROLE_LABELS = {ROLE_OWNER: "Super admin (Owner)", ROLE_ADMIN: "Admin (all work, no owner settings)"}
 # roles that may see coverage / LP / A-book-B-book views and approve money
 MONEY_ROLES = (ROLE_OWNER, ROLE_FINANCE)
 
@@ -22,7 +25,10 @@ def user_roles(user) -> set[str]:
         return set()
     if user.is_superuser:
         return set(ROLES)
-    return set(user.groups.filter(name__in=ROLES).values_list("name", flat=True))
+    names = set(user.groups.filter(name__in=ROLES).values_list("name", flat=True))
+    if ROLE_ADMIN in names:                  # an Admin does the work of every role below the Owner
+        names |= set(ADMIN_INCLUDES)
+    return names
 
 
 def has_role(user, *roles) -> bool:

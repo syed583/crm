@@ -515,7 +515,6 @@ def mt5_users(request):
     view, mapped, status = request.GET.get("view", ""), request.GET.get("mapped", ""), request.GET.get("status", "")
     acct_types = [t for t in dict.fromkeys(request.GET.getlist("type")) if t in ACCOUNT_TYPES]     # one or more ticked boxes
     group = (request.GET.get("group") or "").strip()
-    groups = sorted({r["group"] for r in rows})
     period = _period_from(request)
     if view == "crm":           # the two views: accounts of a CRM client (with an email on file) and accounts only on MT5
         linked = "yes"
@@ -540,6 +539,9 @@ def mt5_users(request):
         rows = [r for r in rows if r["status"] == status]
     if acct_types:          # every account that fits any ticked box (for example A-book and demo together)
         rows = [r for r in rows if any(ACCOUNT_TYPES[t][1](r) for t in acct_types)]
+    groups = sorted({r["group"] for r in rows})     # the group list shows only the groups of the ticked boxes
+    if group and group not in groups:
+        group = ""
     if group:
         rows = [r for r in rows if r["group"] == group]
     period_error = ""
@@ -575,7 +577,8 @@ def mt5_users(request):
         "folders": folders, "q": request.GET.get("q", ""), "folder": folder, "kind": kind, "linked": linked, "sort": sort,
         "page": page, "pages": pages, "page_range": range(1, pages + 1), "base_query": query.urlencode(),
         "crm_total": Client.objects.count(),
-        "acct_types": acct_types, "account_types": [(k, label) for k, (label, _) in ACCOUNT_TYPES.items()], "group": group, "groups": groups,
+        "acct_types": acct_types, "group": group, "groups": groups, "group_books": {r["group"]: r["book"] for r in data["rows"]},
+        "account_types": [(k, label, sum(1 for r in data["rows"] if test(r))) for k, (label, test) in ACCOUNT_TYPES.items()],
         "period": period, "period_error": period_error, "date_from": request.GET.get("from", ""), "date_to": request.GET.get("to", ""),
         "type_query": _without(request.GET, "type", "page"),
     })
@@ -599,6 +602,8 @@ ACCOUNT_TYPES = {
     "real": ("Real", _is_real),
     "real_a": ("Real, A-book", lambda r: _is_real(r) and r["book"] == "A"),
     "real_b": ("Real, B-book", lambda r: _is_real(r) and r["book"] == "B"),
+    "real_mixed": ("Real, mixed A/B", lambda r: _is_real(r) and r["book"] == "mixed"),
+    "real_unset": ("Real, book not set", lambda r: _is_real(r) and not r["book"]),
     "demo": ("Demo", _is_demo),
 }
 

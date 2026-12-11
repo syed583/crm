@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load humanize %}
+{% load humanize dict_extras %}
 {% block title %}All MT5 accounts - {{ brand.company_name }}{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>All MT5 accounts</h1>
@@ -13,11 +13,11 @@
     {% if view %}<input type="hidden" name="view" value="{{ view }}">{% endif %}{% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}{% if folder %}<input type="hidden" name="folder" value="{{ folder }}">{% endif %}{% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}{% if mapped %}<input type="hidden" name="mapped" value="{{ mapped }}">{% endif %}{% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}{% if per_all %}<input type="hidden" name="per" value="all">{% endif %}{% if sort %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
     <div class="qb-row"><span class="qb-label">Show</span>
       <a class="chip {% if not acct_types %}on{% endif %}" href="?{{ type_query }}">All accounts</a>
-      {% for key, label in account_types %}<label class="chip {% if key in acct_types %}on{% endif %}"><input type="checkbox" name="type" value="{{ key }}" {% if key in acct_types %}checked{% endif %} onchange="this.form.submit()"> {{ label }}</label>{% endfor %}
-      <span class="muted small">tick one or more</span></div>
+      {% for key, label, count in account_types %}<label class="chip {% if key in acct_types %}on{% endif %}"><input type="checkbox" name="type" value="{{ key }}" {% if key in acct_types %}checked{% endif %} onchange="this.form.submit()"> {{ label }} <span class="chip-n">{{ count }}</span></label>{% endfor %}
+      <span class="muted small">tick one or more. A-book, B-book, mixed and not set together make all real accounts; the book of each group is set on <a href="{% url 'group_mapping' %}">Group mapping</a>.</span></div>
     <div class="qb-row">
       <span class="qb-label">Group</span>
-      <select name="group" aria-label="MT5 group"><option value="">All groups</option>{% for g in groups %}<option value="{{ g }}" {% if g == group %}selected{% endif %}>{{ g }}</option>{% endfor %}</select>
+      <select name="group" aria-label="MT5 group"><option value="">All groups{% if acct_types %} of the ticked boxes ({{ groups|length }}){% endif %}</option>{% for g in groups %}<option value="{{ g }}" {% if g == group %}selected{% endif %}>{{ g }}{% with b=group_books|get_item:g %} &middot; {% if b == "A" %}A-book{% elif b == "B" %}B-book{% elif b == "mixed" %}mixed{% else %}book not set{% endif %}{% endwith %}</option>{% endfor %}</select>
       <span class="qb-label">P/L from</span><input type="date" name="from" value="{{ date_from }}">
       <span class="qb-label">to</span><input type="date" name="to" value="{{ date_to }}">
       <button class="primary">Show</button>{% if period or group %} <a class="muted small" href="?{{ type_query|default:'' }}">clear dates and group</a>{% endif %}

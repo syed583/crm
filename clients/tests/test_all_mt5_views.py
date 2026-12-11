@@ -172,6 +172,42 @@ class AccountTypeGroupAndPeriodTests(TestCase):
         self.assertEqual(r.context["totals"]["balance"], 800.0)                   # no demo ticked: demo money left out
         self.assertContains(r, 'name="type" value="real_a" checked')
 
+    def test_every_real_account_is_in_exactly_one_book_box(self):
+        from mt5.models import MT5Group
+        g = MT5Group.objects.create(name=r"real\X\MX-10A90B", currency="USD", present_in_last_import=True)
+        GroupMapping.objects.create(group=g, kind="live", book="mixed")
+        _FAKE_ACCOUNTS[60004] = {"name": "Mix", "email": "", "group": g.name, "leverage": 100, "balance": 70.0, "credit": 0.0, "deals": []}
+        _FAKE_ACCOUNTS[60005] = {"name": "Noset", "email": "", "group": r"real\B\Std\STG_NETT", "leverage": 100, "balance": 30.0, "credit": 0.0, "deals": []}
+        cache.clear()
+        self.assertEqual(self.logins(type="real_mixed"), [60004])
+        self.assertEqual(self.logins(type="real_unset"), [60005])
+        books = self.logins(type=["real_a", "real_b", "real_mixed", "real_unset"])
+        self.assertEqual(books, self.logins(type="real"))                          # together they are all real accounts
+        r = self.client.get(reverse("staff_mt5_users"))
+        counts = {k: n for k, _, n in r.context["account_types"]}
+        self.assertEqual((counts["real"], counts["real_a"], counts["real_b"], counts["real_mixed"], counts["real_unset"], counts["demo"]), (4, 1, 1, 1, 1, 1))
+
+    def test_the_group_list_follows_the_ticked_boxes(self):
+        r = self.client.get(reverse("staff_mt5_users"), {"type": "real_a"})
+        self.assertEqual(r.context["groups"], [r"real\X\AA-A"])
+        self.assertContains(r, "A-book</option>")
+        r = self.client.get(reverse("staff_mt5_users"), {"type": "real_a", "group": r"real\X\BB-B"})
+        self.assertEqual(r.context["group"], "")                                   # a group outside the ticked boxes is dropped
+
+    def test_the_check_command_agrees_with_mt5(self):
+        from datetime import timedelta
+        from io import StringIO
+        from django.core.management import call_command
+        from django.utils import timezone
+        today = timezone.localdate()
+        out = StringIO()
+        call_command("check_account_figures", "--type", "real", "--from", str(today - timedelta(days=7)), "--to", str(today), stdout=out)
+        text = out.getvalue()
+        self.assertIn("Accounts chosen: 2", text)
+        self.assertNotIn("DIFFERENT", text)
+        self.assertIn("Closed P/L in period: page 67.00 | MT5 account by account 67.00 | same", text)
+        self.assertNotIn("Bee", text)                                               # no names
+
     def test_one_group(self):
         self.assertEqual(self.logins(group=r"real\X\AA-A"), [60002])
 

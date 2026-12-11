@@ -12,6 +12,10 @@ from django.db import models
 BACKSLASH = chr(92)  # MT5 group names use backslashes, e.g. real\B\Std
 
 
+# the leverage values the MT5 server offers (MT5 Manager, account Leverage list)
+MT5_LEVERAGES = [1, 2, 3, 5, 10, 15, 20, 25, 33, 40, 50, 66, 75, 80, 100, 125, 150, 175, 200, 300, 400, 500, 1000, 5000]
+
+
 class LeverageOption(models.Model):
     """Leverage values offered to clients. Editable in settings (PRD 5C)."""
 

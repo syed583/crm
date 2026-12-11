@@ -13,8 +13,20 @@
     {% if view %}<input type="hidden" name="view" value="{{ view }}">{% endif %}{% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}{% if folder %}<input type="hidden" name="folder" value="{{ folder }}">{% endif %}{% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}{% if mapped %}<input type="hidden" name="mapped" value="{{ mapped }}">{% endif %}{% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}{% if per_all %}<input type="hidden" name="per" value="all">{% endif %}{% if sort %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
     <div class="qb-row"><span class="qb-label">Show</span>
       <a class="chip {% if not acct_types %}on{% endif %}" href="?{{ type_query }}">All accounts</a>
-      {% for key, label, count in account_types %}<label class="chip {% if key in acct_types %}on{% endif %}"><input type="checkbox" name="type" value="{{ key }}" {% if key in acct_types %}checked{% endif %} onchange="this.form.submit()"> {{ label }} <span class="chip-n">{{ count }}</span></label>{% endfor %}
-      <span class="muted small">tick one or more. A-book, B-book, mixed and not set together make all real accounts; the book of each group is set on <a href="{% url 'group_mapping' %}">Group mapping</a>.</span></div>
+      {% for key, label, count in account_types %}<label class="chip {% if key in acct_types %}on{% endif %}"><input type="checkbox" name="type" value="{{ key }}" {% if key in acct_types %}checked{% endif %} class="typebox"> {{ label }} <span class="chip-n">{{ count }}</span></label>{% endfor %}
+      <span class="muted small">tick one or more. "Real" is the four books together: untick a book to leave it out. The book of each group is set on <a href="{% url 'group_mapping' %}">Group mapping</a>.</span></div>
+    <script>
+    (function(){
+      var boxes = document.querySelectorAll('input.typebox'), real = null, books = [];
+      boxes.forEach(function(b){ if (b.value === 'real') real = b; else if (b.value.indexOf('real_') === 0) books.push(b); });
+      boxes.forEach(function(b){ b.addEventListener('change', function(){
+        if (b === real) { books.forEach(function(x){ x.checked = real.checked; }); }             // Real: all four books on or off
+        else if (books.indexOf(b) >= 0 && real) { real.checked = books.every(function(x){ return x.checked; }); }   // a book: Real only when all four
+        if (real && real.checked) { books.forEach(function(x){ x.disabled = true; }); }         // send "real" alone, the page ticks the books again
+        b.form.submit();
+      }); });
+    })();
+    </script>
     <div class="qb-row"><span class="qb-label">Only</span>
       <label class="chip {% if boxes.credit %}on{% endif %}" title="Accounts holding credit (bonus money) right now"><input type="checkbox" name="credit" value="1" {% if boxes.credit %}checked{% endif %} onchange="this.form.submit()"> Accounts with credit</label>
       <label class="chip {% if boxes.crm %}on{% endif %}" title="Accounts of clients in the CRM"><input type="checkbox" name="crm" value="1" {% if boxes.crm %}checked{% endif %} onchange="this.form.submit()"> CRM clients</label>

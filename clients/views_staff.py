@@ -539,6 +539,11 @@ def mt5_users(request):
     folder, kind, linked, sort = request.GET.get("folder", ""), request.GET.get("kind", ""), request.GET.get("linked", ""), request.GET.get("sort", "balance")
     view, mapped, status = request.GET.get("view", ""), request.GET.get("mapped", ""), request.GET.get("status", "")
     acct_types = [t for t in dict.fromkeys(request.GET.getlist("type")) if t in ACCOUNT_TYPES]     # one or more ticked boxes
+    # "Real" is the four book boxes together: Real ticks all four, and all four ticked is Real
+    if "real" in acct_types:
+        acct_types += [b for b in REAL_BOOK_TYPES if b not in acct_types]
+    elif all(b in acct_types for b in REAL_BOOK_TYPES):
+        acct_types.insert(0, "real")
     group = (request.GET.get("group") or "").strip()
     period = _period_from(request)
     if view == "crm":           # the two views: accounts of a CRM client (with an email on file) and accounts only on MT5
@@ -697,6 +702,7 @@ def _is_demo(r) -> bool:
 
 # the quick buttons above the list: real or demo from the group's kind (or its name when the kind is not set), the book
 # from Group mapping
+REAL_BOOK_TYPES = ("real_a", "real_b", "real_mixed", "real_unset")
 ACCOUNT_TYPES = {
     "real": ("Real", _is_real),
     "real_a": ("Real, A-book", lambda r: _is_real(r) and r["book"] == "A"),

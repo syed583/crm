@@ -297,3 +297,23 @@ class BookProfitTests(TestCase):
                 self.assertEqual(self.client.get(reverse("live_pnl_json"), params).status_code, 200, params)
         for q in ({}, {"kind": "live", "book": "unset"}, {"book": "A"}, {"book": "zzz"}, {"kind": "demo", "book": "B", "status": "with_accounts"}):
             self.assertEqual(self.client.get(reverse("group_mapping"), q).status_code, 200, q)
+
+    def test_real_and_the_four_book_boxes_go_together(self):
+        url = reverse("staff_mt5_users")
+        r = self.client.get(url, {"type": "real"})
+        self.assertEqual(r.context["acct_types"], ["real", "real_a", "real_b", "real_mixed", "real_unset"])   # Real ticks all four books
+        for b in ("real_a", "real_b", "real_mixed", "real_unset"):
+            self.assertContains(r, f'value="{b}" checked')
+        # untick B-book (Real goes off with it): the B-book account is left out
+        r = self.client.get(url, {"type": ["real_a", "real_mixed", "real_unset"]})
+        self.assertNotIn("real", r.context["acct_types"])
+        self.assertEqual(sorted(x["login"] for x in r.context["rows"]), [60002])
+        self.assertNotContains(r, 'value="real" checked')
+        self.assertNotContains(r, 'value="real_b" checked')
+        # all four books ticked one by one is Real again
+        r = self.client.get(url, {"type": ["real_a", "real_b", "real_mixed", "real_unset"]})
+        self.assertEqual(r.context["acct_types"][0], "real")
+        self.assertContains(r, 'value="real" checked')
+        # with Demo as well
+        r = self.client.get(url, {"type": ["real", "demo"]})
+        self.assertEqual(sorted(x["login"] for x in r.context["rows"]), [60001, 60002, 60003])

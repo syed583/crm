@@ -344,3 +344,43 @@ def sumsub_page(request):
         "sent": Client.objects.exclude(sumsub_applicant_id="").count(),
         "green": Client.objects.filter(sumsub_answer="GREEN").count(), "red": Client.objects.filter(sumsub_answer="RED").count(),
     })
+
+
+# ---------------------------------------------------------------- staff notifications (the bell)
+
+from clients.decorators import staff_required  # noqa: E402
+
+
+@staff_required
+def notifications_page(request):
+    from django.http import HttpResponseNotAllowed
+    from core.parsing import safe_int
+    from . import notifications as nt
+    if request.method == "POST":
+        if request.POST.get("read") == "all":
+            nt.mark_all_read(request.user)
+            messages.success(request, "All notifications marked as read.")
+        return redirect(request.get_full_path())
+    if request.method != "GET":
+        return HttpResponseNotAllowed(["GET", "POST"])
+    category = request.GET.get("type", "")
+    if category not in dict(nt.CATEGORIES):
+        category = ""
+    data = nt.page(request.user, category, safe_int(request.GET.get("page"), 1, 1))
+    unread = nt.unread_count(request.user)
+    # opening the first page of everything counts as reading it; the rows keep their "new" mark for this visit
+    if not category and data["page"] == 1:
+        nt.mark_all_read(request.user)
+    shown = {a for a in (nt._area(x) for x in nt.actions_for(request.user))}
+    query = request.GET.copy(); query.pop("page", None)
+    return render(request, "core/notifications.html", {
+        **data, "unread": unread, "category": category, "categories": [(k, l) for k, l in nt.CATEGORIES if k in shown],
+        "page_range": range(1, data["pages"] + 1), "base_query": query.urlencode(),
+    })
+
+
+@staff_required
+def notifications_count(request):
+    from django.http import JsonResponse
+    from . import notifications as nt
+    return JsonResponse({"unread": nt.unread_count(request.user)})

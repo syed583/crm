@@ -4,17 +4,20 @@ from .models import MONEY_ROLES, Setting, has_role, user_roles
 def crm(request):
     user = getattr(request, "user", None)
     vals = Setting.all_values()
-    waiting, can_see = 0, {}
+    waiting, can_see, unread = 0, {}, 0
     if user and user.is_authenticated and user.is_staff:
         from support.waiting import waiting_count
 
         from .access import levels
         can_see = {area: have != "none" for area, have in levels(user).items()}
         waiting = waiting_count() if can_see["support"] else 0
+        from .notifications import unread_count
+        unread = unread_count(user)
     return {
         "brand": vals,
         "can_see": can_see,
         "support_waiting": waiting,
+        "notif_unread": unread,
         "roles": user_roles(user) if user else set(),
         "can_money": has_role(user, *MONEY_ROLES) if user and user.is_authenticated else False,
         "is_owner": has_role(user, "Owner") if user and user.is_authenticated else False,

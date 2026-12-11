@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Notifications - {{ brand.company_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Notifications</h1>
+  <p class="muted">What happened in the CRM that concerns your work: registrations, identity checks, deposits and withdrawals, support, partners and more. You only see what your role and access allow.</p></div>
+  <form method="post">{% csrf_token %}<input type="hidden" name="read" value="all"><button class="btn">Mark all as read</button></form></div>
+
+<div class="tabs">
+  <a class="tab {% if not category %}active{% endif %}" href="{% url 'notifications' %}">Everything{% if unread %} <span class="count">{{ unread }} new</span>{% endif %}</a>
+  {% for key, label in categories %}<a class="tab {% if category == key %}active{% endif %}" href="?type={{ key }}">{{ label }}</a>{% endfor %}
+</div>
+
+<div class="card" style="padding:0">
+  {% if rows %}<ul class="notif-list">
+  {% for n in rows %}<li class="notif {% if n.new %}new{% endif %}"><span class="dot"></span>
+    <div class="body"><div class="title">{% if n.link %}<a href="{{ n.link }}">{{ n.title }}</a>{% else %}{{ n.title }}{% endif %}{% if n.new %}<span class="tag ok-tag">new</span>{% endif %}</div>
+      {% for line in n.lines %}<div class="lines">{{ line }}</div>{% endfor %}
+      {% if n.by %}<div class="lines muted">by {{ n.by }}</div>{% endif %}</div>
+    <div class="when" title="{{ n.at|date:'j M Y H:i' }} UTC">{{ n.at|timesince }} ago<br>{{ n.at|date:"j M H:i" }}</div></li>{% endfor %}
+  </ul>
+  {% else %}<p class="muted" style="padding:16px">No notifications{% if category %} of this type{% endif %} yet.</p>{% endif %}
+</div>
+{% if pages > 1 %}<div class="pager">{% for p in page_range %}<a class="btn small-btn {% if p == page %}primary{% endif %}" href="?{{ base_query }}&page={{ p }}">{{ p }}</a>{% endfor %}</div>{% endif %}
+{% endblock %}

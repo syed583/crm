@@ -6,7 +6,7 @@
 <title>{% block title %}{{ brand.company_name }}{% endblock %}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'css/app.css' %}?v=19">
+<link rel="stylesheet" href="{% static 'css/app.css' %}?v=20">
 <style>:root { --brand: {{ brand.brand_colour|default:"#2563eb" }}; }</style>
 </head>
 <body class="{% if user.is_authenticated %}with-sidebar{% else %}public{% endif %}">
@@ -81,7 +81,7 @@
   <button class="burger" onclick="document.body.classList.toggle('nav-open')" aria-label="Menu">&#9776;</button>
   <div class="crumb">{{ brand.company_name }}{% block crumb %}{% endblock %}</div>
   <div class="top-right">
-    {% if user.is_staff %}{% if can_see.sales %}<a class="btn small-btn" href="{% url 'lead_new' %}">+ Lead</a>{% endif %}<span class="top-avatar" title="{{ user.get_full_name|default:user.username }}">{{ user.first_name|default:user.username|slice:":1"|upper }}</span>
+    {% if user.is_staff %}<a class="top-icon bell" href="{% url 'notifications' %}" title="Notifications" aria-label="Notifications"><i class="ic ic-bell"></i><span class="bell-count" id="notif-badge" {% if not notif_unread %}hidden{% endif %}>{% if notif_unread > 99 %}99+{% else %}{{ notif_unread }}{% endif %}</span></a>{% if can_see.sales %}<a class="btn small-btn" href="{% url 'lead_new' %}">+ Lead</a>{% endif %}<span class="top-avatar" title="{{ user.get_full_name|default:user.username }}">{{ user.first_name|default:user.username|slice:":1"|upper }}</span>
     {% else %}{% if request.client %}{% if request.client.kyc_status == 'approved' %}<span class="top-pill ok">Verified</span>{% else %}<a class="top-pill warn" href="{% url 'client_kyc' %}">Verify identity</a>{% endif %}{% endif %}
     <a class="top-icon" href="{% url 'client_tickets' %}" title="Support"><i class="ic ic-chat"></i></a>
     <a class="btn primary small-btn" href="{% url 'client_money' %}">Deposit</a>
@@ -132,6 +132,12 @@ setInterval(function () {
     badge.textContent = d.waiting; badge.hidden = !d.waiting;
   }).catch(function () {});
 }, 20000);
+setInterval(function () {
+  fetch('{% url 'notifications_count' %}', {credentials: 'same-origin'}).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+    var badge = document.getElementById('notif-badge'); if (!badge || !d) { return; }
+    badge.textContent = d.unread > 99 ? '99+' : d.unread; badge.hidden = !d.unread;
+  }).catch(function () {});
+}, 30000);
 </script>{% endif %}
 <script>
 /* symbol lists: show the chosen account type's list, and search inside a long list */

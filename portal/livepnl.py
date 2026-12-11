@@ -39,7 +39,7 @@ DEFAULT_SCOPE = "everyone"  # every MT5 account, the view that matches the broke
 def compute(scope: str, group: str = "") -> dict:
     t0 = time.time()
     out = {"scope": scope, "group": group, "at": timezone.now().strftime("%H:%M:%S"), "rows": [], "positions": [], "groups": [],
-           "error": "", "truncated": False, "seconds": 0.0}
+           "error": "", "truncated": False, "seconds": 0.0, "positions_reread": 0}
     crm = {a.login: a for a in TradingAccount.objects.filter(status="active").select_related("client__user", "group", "product")}
     kind_of_group = {m.group.name: m.kind for m in GroupMapping.objects.select_related("group")}
     currency_of_group = {g.name: (g.currency or "USD").upper() for g in MT5Group.objects.all()}
@@ -114,6 +114,12 @@ def compute(scope: str, group: str = "") -> dict:
                     for login in list(logins):
                         positions_by_login[login].extend(svc.positions(login))
             states = svc.account_states(list(logins))
+            # an account whose equity shows open trades but whose positions did not come with the group request: ask for it alone
+            for login in logins:
+                st = states.get(login)
+                if st is not None and abs(st.equity - st.balance - st.credit) > 0.005 and not positions_by_login.get(login):
+                    positions_by_login[login] = list(svc.positions(login))
+                    out["positions_reread"] += 1
     except ManagerServiceError as exc:
         out["error"] = str(exc)
         states = {}
@@ -126,7 +132,8 @@ def compute(scope: str, group: str = "") -> dict:
             continue
         out["rows"].append({**meta, "login": login, "balance": round(st.balance, 2), "credit": round(st.credit, 2), "equity": round(st.equity, 2),
                             "margin": round(st.margin, 2), "margin_free": round(st.margin_free, 2),
-                            "floating": round(sum(p.profit for p in pos), 2), "swap": round(sum(p.swap for p in pos), 2), "positions": len(pos), "lots": round(sum(p.volume_lots for p in pos), 2),
+                            # floating P/L as MT5 counts it (profit, swap and commission of the open trades): equity minus balance and credit
+                            "floating": round(st.equity - st.balance - st.credit, 2), "swap": round(sum(p.swap for p in pos), 2), "positions": len(pos), "lots": round(sum(p.volume_lots for p in pos), 2),
                             "margin_level": round(100.0 * st.equity / st.margin, 1) if st.margin > 0 else None})
     allpos = sorted((p for pl in positions_by_login.values() for p in pl), key=lambda p: -abs(p.profit))
     out["positions"] = [{"login": p.login, "client": logins.get(p.login, {}).get("client", ""), "ticket": p.ticket, "symbol": p.symbol, "side": p.side,

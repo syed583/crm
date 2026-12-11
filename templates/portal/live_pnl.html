@@ -106,7 +106,7 @@
     d.rows = all; d.positions = allPositions; d.groups = allGroups;  // keep the full data for the next filter change
   }
   function renderTables(d){
-    document.getElementById('stamp').textContent = 'updated ' + new Date().toLocaleTimeString() + (d.truncated ? ' (first 400 logins)' : '') + (lastMs ? ' (' + Math.round(lastMs / 1000) + ' s per refresh)' : '');
+    document.getElementById('stamp').textContent = 'updated ' + new Date().toLocaleTimeString() + (d.truncated ? ' (first 1000 logins)' : '') + (d.positions_reread ? ' · positions of ' + d.positions_reread + ' account(s) read one by one' : '') + (lastMs ? ' (' + Math.round(lastMs / 1000) + ' s per refresh)' : '');
     var e = document.getElementById('err'); if (d.error) { e.textContent = d.error; e.style.display = ''; } else { e.style.display = 'none'; }
     var t = d.totals || {};
     var un = document.getElementById('unmapped_note');

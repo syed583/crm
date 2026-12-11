@@ -84,6 +84,23 @@ class BooksTests(TestCase):
         self.assertEqual(d["totals"]["floating"], 150.0)
         self.assertEqual(self.client.get(reverse("live_pnl"), {"scope": "group", "group": self.m.group.name}).status_code, 200)
 
+    def test_live_pnl_reads_missing_positions_one_by_one(self):
+        """If the group request leaves out an account's positions, the account's equity shows them: they are read on their own."""
+        from unittest import mock
+        from mt5.manager_service import FakeManagerService
+        with mock.patch.object(FakeManagerService, "positions_in_group", lambda self, group: []):
+            d = self.client.get(reverse("live_pnl_json"), {"scope": "everyone"}).json()
+        row = next(r for r in d["rows"] if r["login"] == self.acc.login)
+        self.assertEqual((row["positions"], row["floating"]), (1, 150.0))
+        self.assertGreaterEqual(d["positions_reread"], 1)
+        self.assertIn(self.acc.login, [p["login"] for p in d["positions"]])
+
+    def test_live_pnl_floating_is_mt5s_own(self):
+        """Floating P/L is equity minus balance and credit, so it always agrees with the equity shown."""
+        d = self.client.get(reverse("live_pnl_json"), {"scope": "crm"}).json()
+        row = d["rows"][0]
+        self.assertEqual(row["floating"], round(row["equity"] - row["balance"] - row["credit"], 2))
+
     def test_summary_page(self):
         r = self.client.get(reverse("summary"))
         self.assertEqual(r.status_code, 200)

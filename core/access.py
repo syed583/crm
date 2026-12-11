@@ -24,7 +24,7 @@ AREAS = (
                                                            "staff_wallets", "account_desk", "money_csv")),
     ("support", "Support", ROLES, ("staff_tickets", "staff_ticket", "staff_ticket_messages", "complaint_register")),
     ("sales", "Leads and tasks", ROLES, ("leads", "kanban", "lead_new", "lead_import", "lead_detail", "lead_move", "tasks", "task_done")),
-    ("reports", "Reports", ROLES, ("reports", "reports_sales", "reports_money", "client_accounts", "team_report")),
+    ("reports", "Reports", ROLES, ("reports", "reports_sales", "reports_money", "client_accounts", "team_report", "reports_managers")),
     ("books", "Live P/L, summary and symbols", MONEY_ROLES, ("live_pnl", "live_pnl_json", "summary", "symbol_groups")),
     ("ib", "IB partners", MONEY_ROLES, ("staff_ibs", "staff_ib_detail", "staff_ib_proof", "staff_ib_tree", "staff_ib_payouts", "ib_guide")),
     ("trading", "Copy trading and PAMM", MONEY_ROLES, ("staff_strategies", "staff_pamm", "staff_pamm_fund")),

@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}MT5 managers - Reports{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Reports</h1><p class="muted">Each MT5 manager (the folder of the group, for example <code>real\MX\...</code> is MX) with every real account in their groups, read from MT5 now, and the money and credit of the last {{ days }} days. Click a manager to see the accounts.</p></div>
+<div><form method="get" class="filters"><select name="days" onchange="this.form.submit()"><option value="7" {% if days == 7 %}selected{% endif %}>7 days</option><option value="30" {% if days == 30 %}selected{% endif %}>30 days</option><option value="90" {% if days == 90 %}selected{% endif %}>90 days</option><option value="365" {% if days == 365 %}selected{% endif %}>365 days</option></select>{% if with_volume %}<input type="hidden" name="volume" value="1">{% endif %}</form></div></div>
+{% include "portal/_report_tabs.html" %}
+{% include "portal/_managers_switch.html" %}
+{% if error %}<div class="msg error">Could not read MT5 now: {{ error }}</div>{% endif %}
+{% if volume_error %}<div class="msg error">Could not read MT5's money records now: {{ volume_error }}</div>{% endif %}
+
+<div class="kpi-row tight">
+  <div class="kpi"><div><div class="num">{{ totals.account_count|default:0 }}</div><div class="lbl">Real accounts ({{ totals.in_crm|default:0 }} in the CRM)</div></div></div>
+  <div class="kpi ok"><div><div class="num">{{ totals.deposits|default:0|floatformat:2|intcomma }}</div><div class="lbl">Deposits ({{ totals.deposit_count|default:0 }})</div></div></div>
+  <div class="kpi warn"><div><div class="num">{{ totals.withdrawals|default:0|floatformat:2|intcomma }}</div><div class="lbl">Withdrawals ({{ totals.withdrawal_count|default:0 }})</div></div></div>
+  <div class="kpi"><div><div class="num">{{ totals.credit_given|default:0|floatformat:2|intcomma }} / {{ totals.credit_removed|default:0|floatformat:2|intcomma }}</div><div class="lbl">Credit given / removed</div></div></div>
+  <div class="kpi"><div><div class="num">{{ totals.credit|default:0|floatformat:2|intcomma }}</div><div class="lbl">Credit on accounts now</div></div></div>
+  <div class="kpi"><div><div class="num">{{ totals.equity|default:0|floatformat:2|intcomma }}</div><div class="lbl">Equity now{% if totals.non_usd %} &middot; {{ totals.non_usd }} non-USD left out{% endif %}</div></div></div>
+</div>
+
+<div class="filters">
+  {% if with_volume %}<span class="muted small">Lots traded in the period, read from MT5.</span> <a class="btn small-btn" href="?{{ base_query }}">Hide trading volume</a>
+  {% else %}<a class="btn small-btn" href="?{{ base_query }}&volume=1">Add trading volume (reads MT5)</a>{% endif %}
+  <a class="btn small-btn" href="?{{ base_query }}{% if with_volume %}&volume=1{% endif %}&csv=1">Download CSV</a>
+</div>
+
+<div class="table-wrap"><table class="grid stack-mobile">
+  <thead><tr><th>MT5 manager</th><th class="r">Accounts</th><th class="r">Deposits</th><th class="r">Withdrawals</th><th class="r">Net</th><th class="r">Credit given</th><th class="r">Credit removed</th><th class="r">Credit now</th><th class="r">Balance</th><th class="r">Equity</th><th class="r">Floating P/L</th>{% if with_volume %}<th class="r">Lots</th>{% endif %}</tr></thead>
+  {% for m in managers %}
+  <tr class="mgr-row">
+    <td data-label="MT5 manager" class="full"><strong>{{ m.name }}</strong> <span class="muted small">{{ m.group_count }} group{{ m.group_count|pluralize }}</span> <button type="button" class="btn small-btn mgr-toggle" data-target="mgr-{{ forloop.counter }}" data-count="{{ m.account_count }}">{% if open == m.id %}Hide accounts{% else %}Show {{ m.account_count }} account{{ m.account_count|pluralize }}{% endif %}</button></td>
+    <td data-label="Accounts" class="r">{{ m.account_count }} <span class="muted small">({{ m.in_crm }} in CRM)</span></td>
+    <td data-label="Deposits" class="r">{{ m.deposits|floatformat:2|intcomma }} <span class="muted small">({{ m.deposit_count }})</span></td>
+    <td data-label="Withdrawals" class="r">{{ m.withdrawals|floatformat:2|intcomma }} <span class="muted small">({{ m.withdrawal_count }})</span></td>
+    <td data-label="Net" class="r {% if m.net < 0 %}bad{% elif m.net > 0 %}ok{% endif %}">{{ m.net|floatformat:2|intcomma }}</td>
+    <td data-label="Credit given" class="r">{{ m.credit_given|floatformat:2|intcomma }}</td>
+    <td data-label="Credit removed" class="r">{{ m.credit_removed|floatformat:2|intcomma }}</td>
+    <td data-label="Credit now" class="r">{{ m.credit|floatformat:2|intcomma }}</td>
+    <td data-label="Balance" class="r">{{ m.balance|floatformat:2|intcomma }}</td>
+    <td data-label="Equity" class="r">{{ m.equity|floatformat:2|intcomma }}{% if m.non_usd %} <span class="muted small">+{{ m.non_usd }} non-USD</span>{% endif %}</td>
+    <td data-label="Floating P/L" class="r {% if m.floating < 0 %}bad{% elif m.floating > 0 %}ok{% endif %}">{{ m.floating|floatformat:2|intcomma }}</td>
+    {% if with_volume %}<td data-label="Lots" class="r">{{ m.lots|floatformat:2 }}</td>{% endif %}
+  </tr>
+  <tr class="mgr-clients" id="mgr-{{ forloop.counter }}" {% if open != m.id %}hidden{% endif %}><td colspan="{% if with_volume %}12{% else %}11{% endif %}" class="full">
+    <div class="table-wrap"><table class="plain small stack-mobile">
+      <thead><tr><th>Login</th><th>Name</th><th>Group</th><th>CRM client</th><th class="r">Deposits</th><th class="r">Withdrawals</th><th class="r">Credit given</th><th class="r">Credit removed</th><th class="r">Credit now</th><th class="r">Balance</th><th class="r">Equity</th><th class="r">Floating P/L</th>{% if with_volume %}<th class="r">Lots</th>{% endif %}</tr></thead>
+      {% for a in m.accounts %}<tr>
+        <td data-label="Login"><strong>{{ a.row.login }}</strong>{% if not a.row.enabled %} <span class="tag bad">disabled</span>{% endif %}</td>
+        <td data-label="Name">{{ a.row.name|default:"-" }}</td>
+        <td data-label="Group" class="small">{% if a.row.group_pk %}<a href="{% url 'group_detail' a.row.group_pk %}">{{ a.row.group }}</a>{% else %}{{ a.row.group }}{% endif %}</td>
+        <td data-label="CRM client">{% if a.client %}<a href="{% url 'staff_client_detail' a.client.pk %}">{{ a.client }}</a>{% else %}<span class="muted">not in CRM</span>{% endif %}</td>
+        <td data-label="Deposits" class="r">{{ a.deposits|floatformat:2|intcomma }}</td>
+        <td data-label="Withdrawals" class="r">{{ a.withdrawals|floatformat:2|intcomma }}</td>
+        <td data-label="Credit given" class="r">{{ a.credit_given|floatformat:2|intcomma }}</td>
+        <td data-label="Credit removed" class="r">{{ a.credit_removed|floatformat:2|intcomma }}</td>
+        <td data-label="Credit now" class="r">{{ a.row.credit|floatformat:2|intcomma }}</td>
+        <td data-label="Balance" class="r">{{ a.row.balance|floatformat:2|intcomma }}{% if a.row.currency != 'USD' %} <span class="muted">{{ a.row.currency }}</span>{% endif %}</td>
+        <td data-label="Equity" class="r">{{ a.row.equity|floatformat:2|intcomma }}</td>
+        <td data-label="Floating P/L" class="r {% if a.floating < 0 %}bad{% elif a.floating > 0 %}ok{% endif %}">{{ a.floating|floatformat:2|intcomma }}</td>
+        {% if with_volume %}<td data-label="Lots" class="r">{{ a.lots|floatformat:2 }}</td>{% endif %}
+      </tr>{% endfor %}
+    </table></div>
+  </td></tr>
+  {% empty %}<tr><td colspan="11" class="empty-row">{% if error %}MT5 could not be read.{% else %}No real accounts found.{% endif %}</td></tr>{% endfor %}
+</table></div>
+<p class="muted small">From MT5, read only. Balance, equity, credit now and floating P/L: now (refreshed every minute). Deposits and withdrawals: MT5 balance entries in the period (money added or taken out, including what the CRM did on MT5 and moves between accounts). Credit given / removed: MT5 credit entries in the period. Totals add USD accounts only; cent and other currencies are listed but not added. Demo and coverage groups are left out.</p>
+<script>
+document.querySelectorAll('.mgr-toggle').forEach(function (b) {
+  var show = 'Show ' + b.dataset.count + ' account(s)';
+  b.addEventListener('click', function () {
+    var row = document.getElementById(b.dataset.target), opening = row.hidden;
+    row.hidden = !opening; b.textContent = opening ? 'Hide accounts' : show;
+  });
+});
+</script>
+{% endblock %}

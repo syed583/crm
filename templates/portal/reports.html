@@ -16,6 +16,7 @@
   <a class="card report-door" href="{% url 'reports_sales' %}?days={{ days }}"><h2>Sales: leads &amp; agents</h2><p class="muted small">Where leads come from, how many become clients, the stages they reach, and how each agent is doing.</p><span class="btn small-btn">Open</span></a>
   <a class="card report-door" href="{% url 'reports_money' %}?days={{ days }}"><h2>Money in &amp; out</h2><p class="muted small">Deposits and withdrawals for the period, funded clients month by month{% if can_money %}, the biggest groups and the CSV export{% endif %}.</p><span class="btn small-btn">Open</span></a>
   <a class="card report-door" href="{% url 'client_accounts' %}?days={{ days }}"><h2>Client accounts &amp; P/L</h2><p class="muted small">Every account with balance, credit, equity, floating and closed profit, and whether the client is up or down.</p><span class="btn small-btn">Open</span></a>
+  <a class="card report-door" href="{% url 'reports_managers' %}?days={{ days }}"><h2>Managers</h2><p class="muted small">Each account manager with their clients, accounts, deposits, withdrawals and equity, and their clients listed under them.</p><span class="btn small-btn">Open</span></a>
 </div>
 <div class="card" style="margin-top:12px"><h2>Churn signals</h2><table class="plain"><tr><td>Clients with accounts but no sync or activity in the period</td><td class="r">{{ churn.dormant_clients }}</td></tr><tr><td>Registered clients without any account</td><td class="r">{{ churn.no_accounts }}</td></tr></table></div>
 {% endblock %}

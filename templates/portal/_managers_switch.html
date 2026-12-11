@@ -1,0 +1,4 @@
+{% if can_mt5 %}<div class="seg" style="margin:0 0 12px">
+  <a class="btn small-btn {% if view == 'mt5' %}primary{% endif %}" href="?days={{ days }}">By MT5 manager (group)</a>
+  <a class="btn small-btn {% if view == 'crm' %}primary{% endif %}" href="?days={{ days }}&by=crm">By CRM account manager</a>
+</div>{% endif %}

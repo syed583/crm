@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Managers - Reports{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Reports</h1><p class="muted">Each account manager with their clients, accounts and the money that moved in the last {{ days }} days. Click a manager to see their clients.{% if not sees_all %} You see your own clients only.{% endif %}</p></div>
+<div><form method="get" class="filters"><select name="days" onchange="this.form.submit()"><option value="7" {% if days == 7 %}selected{% endif %}>7 days</option><option value="30" {% if days == 30 %}selected{% endif %}>30 days</option><option value="90" {% if days == 90 %}selected{% endif %}>90 days</option><option value="365" {% if days == 365 %}selected{% endif %}>365 days</option></select>{% if with_volume %}<input type="hidden" name="volume" value="1">{% endif %}{% if view == 'crm' and can_mt5 %}<input type="hidden" name="by" value="crm">{% endif %}</form></div></div>
+{% include "portal/_report_tabs.html" %}
+{% include "portal/_managers_switch.html" %}
+
+<div class="kpi-row tight">
+  <div class="kpi"><div><div class="num">{{ totals.client_count }}</div><div class="lbl">Clients ({{ totals.verified }} verified)</div></div></div>
+  <div class="kpi"><div><div class="num">{{ totals.live }}</div><div class="lbl">Live accounts ({{ totals.demo }} demo)</div></div></div>
+  <div class="kpi ok"><div><div class="num">{{ totals.deposits|floatformat:2|intcomma }}</div><div class="lbl">Deposits ({{ totals.deposit_count }})</div></div></div>
+  <div class="kpi warn"><div><div class="num">{{ totals.withdrawals|floatformat:2|intcomma }}</div><div class="lbl">Withdrawals ({{ totals.withdrawal_count }})</div></div></div>
+  <div class="kpi"><div><div class="num">{{ totals.net|floatformat:2|intcomma }}</div><div class="lbl">Net money in</div></div></div>
+  <div class="kpi"><div><div class="num">{{ totals.credit_given|floatformat:2|intcomma }} / {{ totals.credit_removed|floatformat:2|intcomma }}</div><div class="lbl">Credit given / removed</div></div></div>
+  <div class="kpi"><div><div class="num">{{ totals.credit|floatformat:2|intcomma }}</div><div class="lbl">Credit on live accounts now</div></div></div>
+  <div class="kpi"><div><div class="num">{{ totals.equity|floatformat:2|intcomma }}</div><div class="lbl">Equity of live USD accounts</div></div></div>
+</div>
+
+<div class="filters">
+  {% if with_volume %}{% if volume_error %}<span class="msg error">Could not read trading volume from MT5: {{ volume_error }}</span>{% else %}<span class="muted small">Lots traded on live accounts in the period, read from MT5.</span>{% endif %} <a class="btn small-btn" href="?{{ base_query }}">Hide trading volume</a>
+  {% else %}<a class="btn small-btn" href="?{{ base_query }}&volume=1">Add trading volume (reads MT5)</a>{% endif %}
+  <a class="btn small-btn" href="?{{ base_query }}{% if with_volume %}&volume=1{% endif %}&csv=1">Download CSV</a>
+</div>
+
+<div class="table-wrap"><table class="grid stack-mobile">
+  <thead><tr><th>Manager</th><th class="r">Clients</th><th class="r">Verified</th><th class="r">Live / demo</th><th class="r">Deposits</th><th class="r">Withdrawals</th><th class="r">Net</th><th class="r">Credit given / removed</th><th class="r">Credit now</th><th class="r">Balance</th><th class="r">Equity</th><th class="r">Floating P/L</th>{% if with_volume %}<th class="r">Lots</th>{% endif %}</tr></thead>
+  {% for m in managers %}
+  <tr class="mgr-row">
+    <td data-label="Manager" class="full"><strong>{{ m.name }}</strong>{% if m.client_count %} <button type="button" class="btn small-btn mgr-toggle" data-target="mgr-{{ m.id }}" aria-expanded="{% if open == m.id|stringformat:'s' %}true{% else %}false{% endif %}">{% if open == m.id|stringformat:'s' %}Hide clients{% else %}Show {{ m.client_count }} client{{ m.client_count|pluralize }}{% endif %}</button>{% endif %}</td>
+    <td data-label="Clients" class="r">{{ m.client_count }}</td>
+    <td data-label="Verified" class="r">{{ m.verified }}</td>
+    <td data-label="Live / demo" class="r">{{ m.live }} / {{ m.demo }}</td>
+    <td data-label="Deposits" class="r">{{ m.deposits|floatformat:2|intcomma }} <span class="muted small">({{ m.deposit_count }})</span></td>
+    <td data-label="Withdrawals" class="r">{{ m.withdrawals|floatformat:2|intcomma }} <span class="muted small">({{ m.withdrawal_count }})</span></td>
+    <td data-label="Net" class="r {% if m.net < 0 %}bad{% elif m.net > 0 %}ok{% endif %}">{{ m.net|floatformat:2|intcomma }}</td>
+    <td data-label="Credit given / removed" class="r">{{ m.credit_given|floatformat:2|intcomma }} / {{ m.credit_removed|floatformat:2|intcomma }}</td>
+    <td data-label="Credit now" class="r">{{ m.credit|floatformat:2|intcomma }}</td>
+    <td data-label="Balance" class="r">{{ m.balance|floatformat:2|intcomma }}</td>
+    <td data-label="Equity" class="r">{{ m.equity|floatformat:2|intcomma }}</td>
+    <td data-label="Floating P/L" class="r {% if m.floating < 0 %}bad{% elif m.floating > 0 %}ok{% endif %}">{{ m.floating|floatformat:2|intcomma }}</td>
+    {% if with_volume %}<td data-label="Lots" class="r">{{ m.lots|floatformat:2 }}</td>{% endif %}
+  </tr>
+  {% if m.client_count %}<tr class="mgr-clients" id="mgr-{{ m.id }}" {% if open != m.id|stringformat:'s' %}hidden{% endif %}><td colspan="{% if with_volume %}13{% else %}12{% endif %}" class="full">
+    <div class="table-wrap"><table class="plain small stack-mobile">
+      <thead><tr><th>Client</th><th>Email</th><th>Country</th><th>KYC</th><th class="r">Live / demo</th><th class="r">Deposits</th><th class="r">Withdrawals</th><th class="r">Net</th><th class="r">Credit given / removed</th><th class="r">Credit now</th><th class="r">Balance</th><th class="r">Equity</th><th class="r">Floating P/L</th>{% if with_volume %}<th class="r">Lots</th>{% endif %}<th>Joined</th></tr></thead>
+      {% for r in m.clients %}<tr>
+        <td data-label="Client" class="full"><a href="{% url 'staff_client_detail' r.client.pk %}">{{ r.client }}</a>
+          {% for a in r.accounts %}<div class="muted acct-line"><strong>{{ a.login }}</strong> &middot; {{ a.kind }} &middot; <span class="small">{{ a.group }}</span>{% if a.credit %} &middot; credit {{ a.credit|floatformat:2|intcomma }}{% endif %}</div>{% empty %}<div class="muted">no account</div>{% endfor %}</td>
+        <td data-label="Email">{{ r.client.email }}</td>
+        <td data-label="Country">{{ r.client.country|default:"-" }}</td>
+        <td data-label="KYC">{% if r.client.kyc_status == 'approved' %}<span class="tag ok-tag">verified</span>{% else %}<span class="tag">{{ r.client.get_kyc_status_display|lower }}</span>{% endif %}</td>
+        <td data-label="Live / demo" class="r">{{ r.live }} / {{ r.demo }}</td>
+        <td data-label="Deposits" class="r">{{ r.deposits|floatformat:2|intcomma }}{% if r.deposit_count %} <span class="muted">({{ r.deposit_count }})</span>{% endif %}</td>
+        <td data-label="Withdrawals" class="r">{{ r.withdrawals|floatformat:2|intcomma }}{% if r.withdrawal_count %} <span class="muted">({{ r.withdrawal_count }})</span>{% endif %}</td>
+        <td data-label="Net" class="r {% if r.net < 0 %}bad{% elif r.net > 0 %}ok{% endif %}">{{ r.net|floatformat:2|intcomma }}</td>
+        <td data-label="Credit given / removed" class="r">{{ r.credit_given|floatformat:2|intcomma }} / {{ r.credit_removed|floatformat:2|intcomma }}</td>
+        <td data-label="Credit now" class="r">{{ r.credit|floatformat:2|intcomma }}</td>
+        <td data-label="Balance" class="r">{{ r.balance|floatformat:2|intcomma }}</td>
+        <td data-label="Equity" class="r">{{ r.equity|floatformat:2|intcomma }}</td>
+        <td data-label="Floating P/L" class="r {% if r.floating < 0 %}bad{% elif r.floating > 0 %}ok{% endif %}">{{ r.floating|floatformat:2|intcomma }}</td>
+        {% if with_volume %}<td data-label="Lots" class="r">{{ r.lots|floatformat:2 }}</td>{% endif %}
+        <td data-label="Joined" class="muted nowrap">{{ r.client.created_at|date:"j M Y" }}</td>
+      </tr>{% endfor %}
+    </table></div>
+  </td></tr>{% endif %}
+  {% empty %}<tr><td colspan="12" class="empty-row">No clients{% if not sees_all %} are assigned to you yet{% endif %}.</td></tr>{% endfor %}
+</table></div>
+<p class="muted small">Money: completed deposits and withdrawals on live accounts in the period, done through the CRM; moves between a client's own accounts are not counted. Credit given / removed: credit added or taken back through the CRM in the period. Balance, equity and floating P/L: live USD accounts, from the MT5 refresh every 15 minutes. A client's manager is the "Account manager" set on the client's page.</p>
+<script>
+document.querySelectorAll('.mgr-toggle').forEach(function (b) {
+  var show = 'Show ' + b.closest('tr').querySelector('[data-label="Clients"]').textContent.trim() + ' client(s)';
+  b.addEventListener('click', function () {
+    var row = document.getElementById(b.dataset.target), opening = row.hidden;
+    row.hidden = !opening; b.setAttribute('aria-expanded', opening ? 'true' : 'false');
+    b.textContent = opening ? 'Hide clients' : show;
+  });
+});
+</script>
+{% endblock %}

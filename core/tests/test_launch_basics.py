@@ -243,3 +243,52 @@ class CheckMailTests(TestCase):
         sent.assert_called_once()
         self.assertEqual(sent.call_args.args[3], ["boss@example.com"])
         self.assertIn("OK: the mail server accepted the message", text)
+
+
+class CheckMailCertificateTests(TestCase):
+    """A certificate failure on the mail server is explained from what the server shows; the check is never switched off."""
+    SMTP = {"default": {**CheckMailTests.SMTP["default"], "OPTIONS": {**CheckMailTests.SMTP["default"]["OPTIONS"], "host": "smtp.sendgrid.net", "port": 2525}}}
+
+    def run_with_cert(self, cert, certifi_ok):
+        import ssl
+        from io import StringIO
+        from unittest import mock
+        from django.core.management import call_command
+        from core.management.commands import check_mail
+        bad = mock.MagicMock()
+        bad.starttls.side_effect = ssl.SSLCertVerificationError(1, "certificate verify failed: unable to get local issuer certificate")
+        base = {"subject": "smtp.sendgrid.net", "issuer": "GoDaddy TLS Intermediate / GoDaddy.com", "names": ["smtp.sendgrid.net", "*.smtp.sendgrid.net"],
+                "from": 1_700_000_000, "to": 4_100_000_000, "self_signed": False}
+        out = StringIO()
+        with override_settings(MAILERS=self.SMTP, DEFAULT_FROM_EMAIL="crm@example.com"), mock.patch("smtplib.SMTP", return_value=bad), \
+                mock.patch.object(check_mail, "peek_certificate", return_value={**base, **cert}), \
+                mock.patch.object(check_mail, "verifies_with_certifi", return_value=certifi_ok):
+            call_command("check_mail", stdout=out)
+        return out.getvalue()
+
+    def test_a_good_certificate_that_windows_does_not_trust(self):
+        text = self.run_with_cert({}, True)
+        self.assertIn("security certificate could not be verified (certificate verify failed: unable to get local issuer certificate)", text)
+        self.assertIn("The server showed a certificate for: smtp.sendgrid.net", text)
+        self.assertIn("Issued by: GoDaddy TLS Intermediate / GoDaddy.com", text)
+        self.assertIn("(certifi): verifies", text)
+        self.assertIn("this Windows does not have the authority", text)
+        self.assertNotIn("SECRET-KEY-VALUE", text)
+
+    def test_a_wrong_clock_is_named(self):
+        text = self.run_with_cert({"from": 4_000_000_000, "to": 4_100_000_000}, True)          # valid only far in the future
+        self.assertIn("dates do not fit this computer's clock", text)
+        self.assertNotIn("does not have the authority", text)
+
+    def test_something_else_answering_is_named_and_the_check_is_never_bypassed(self):
+        for cert in ({"names": ["gateway.hoster.example"], "subject": "gateway.hoster.example"}, {"self_signed": True}):
+            text = self.run_with_cert(cert, False)
+            self.assertIn("this is not SendGrid's certificate", text)
+            self.assertIn("Do NOT switch the certificate check off", text)
+
+    def test_the_certificate_name_match(self):
+        from core.management.commands.check_mail import name_matches
+        self.assertTrue(name_matches("smtp.sendgrid.net", ["smtp.sendgrid.net"]))
+        self.assertTrue(name_matches("smtp.sendgrid.net", ["*.sendgrid.net"]))
+        self.assertFalse(name_matches("smtp.sendgrid.net", ["*.example.com"]))
+        self.assertFalse(name_matches("a.b.sendgrid.net", ["*.sendgrid.net"]))

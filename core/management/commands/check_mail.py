@@ -25,6 +25,8 @@ def _mask_user(name: str) -> str:
 
 def explain_smtp_error(exc: Exception) -> str:
     """Plain words for the usual reasons mail fails. Never includes the password."""
+    if isinstance(exc, ssl.SSLCertVerificationError):
+        return "The mail server's security certificate could not be verified (%s). Details below." % (getattr(exc, "verify_message", "") or getattr(exc, "reason", "") or str(exc) or "unknown reason")
     if isinstance(exc, smtplib.SMTPAuthenticationError):
         return ("The mail server refused the user name or password (SMTP %s). With SendGrid the user must be exactly 'apikey' and the "
                 "password the API key; the key was probably revoked, expired, or pasted wrongly. Make a new key and put it in "
@@ -37,12 +39,108 @@ def explain_smtp_error(exc: Exception) -> str:
     if isinstance(exc, (socket.timeout, TimeoutError)):
         return ("Timed out reaching the mail server. A firewall on this server or the network is probably blocking outgoing mail "
                 "(port %s). Allow outgoing connections to the mail host." % settings.MAILERS["default"]["OPTIONS"].get("port", "587"))
+    if isinstance(exc, ssl.SSLError):
+        return "The secure connection failed (%s). Check CRM_SMTP_PORT and CRM_SMTP_TLS=1." % (getattr(exc, "reason", "") or type(exc).__name__)
     if isinstance(exc, (ConnectionRefusedError, socket.gaierror, OSError)):
         return ("Could not reach the mail server (%s). Check CRM_SMTP_HOST and CRM_SMTP_PORT, and that outgoing mail is not blocked by a firewall."
                 % type(exc).__name__)
-    if isinstance(exc, ssl.SSLError):
-        return "The secure connection failed. Try CRM_SMTP_PORT=587 with CRM_SMTP_TLS=1."
     return f"{type(exc).__name__}: {exc}"
+
+
+def _name(parts) -> str:
+    """A certificate name as 'commonName / organizationName' from the nested tuples ssl returns."""
+    d = {k: v for rdn in (parts or ()) for k, v in rdn}
+    return " / ".join(x for x in (d.get("commonName"), d.get("organizationName")) if x) or "(empty)"
+
+
+def peek_certificate(host: str, port: int) -> dict:
+    """The certificate the server presents, WITHOUT trusting it and without sending any login: connect, STARTTLS, read, close."""
+    import os
+    import tempfile
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    conn = smtplib.SMTP(host, port, timeout=15)
+    try:
+        conn.ehlo()
+        conn.starttls(context=ctx)
+        der = conn.sock.getpeercert(binary_form=True)
+    finally:
+        try:
+            conn.close()
+        except Exception:                                          # noqa: BLE001
+            pass
+    fd, path = tempfile.mkstemp(suffix=".pem")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(ssl.DER_cert_to_PEM_cert(der))
+        info = ssl._ssl._test_decode_cert(path)                    # decodes a certificate file; the standard library has no public way without trusting it
+    finally:
+        os.unlink(path)
+    names = [v for k, v in info.get("subjectAltName", ()) if k == "DNS"]
+    return {"subject": _name(info.get("subject")), "issuer": _name(info.get("issuer")), "names": names,
+            "from": ssl.cert_time_to_seconds(info["notBefore"]), "to": ssl.cert_time_to_seconds(info["notAfter"]),
+            "self_signed": info.get("subject") == info.get("issuer")}
+
+
+def verifies_with_certifi(host: str, port: int):
+    """True/False: does the certificate verify against Python's own list of trusted roots (certifi)? None when certifi is not installed."""
+    try:
+        import certifi
+    except ImportError:
+        return None
+    try:
+        conn = smtplib.SMTP(host, port, timeout=15)
+        try:
+            conn.ehlo()
+            conn.starttls(context=ssl.create_default_context(cafile=certifi.where()))
+        finally:
+            try:
+                conn.close()
+            except Exception:                                      # noqa: BLE001
+                pass
+        return True
+    except Exception:                                              # noqa: BLE001
+        return False
+
+
+def name_matches(host: str, names: list[str]) -> bool:
+    for n in names:
+        n = n.lower()
+        if n == host.lower() or (n.startswith("*.") and host.lower().endswith(n[1:]) and host.count(".") == n.count(".")):
+            return True
+    return False
+
+
+def certificate_report(host: str, port: int) -> list[str]:
+    """Lines saying what certificate the server showed and what that most likely means. Read only; the key is never sent."""
+    import time as _time
+    lines = []
+    try:
+        c = peek_certificate(host, port)
+    except Exception as exc:                                       # noqa: BLE001
+        return [f"   Could not read the certificate either ({type(exc).__name__})."]
+    now = _time.time()
+    fmt = lambda t: _time.strftime("%d %b %Y", _time.gmtime(t))    # noqa: E731
+    lines.append(f"   The server showed a certificate for: {', '.join(c['names'][:4]) or c['subject']}")
+    lines.append(f"   Issued by: {c['issuer']}   valid {fmt(c['from'])} to {fmt(c['to'])}")
+    lines.append(f"   This computer's clock says: {_time.strftime('%d %b %Y %H:%M', _time.gmtime(now))} UTC")
+    clock_ok, name_ok = c["from"] <= now <= c["to"], name_matches(host, c["names"])
+    certifi_ok = verifies_with_certifi(host, port)
+    lines.append("   With Python's own list of trusted authorities (certifi): " + {True: "verifies", False: "does not verify", None: "not installed"}[certifi_ok])
+    if not clock_ok:
+        lines.append("   MEANING: the certificate's dates do not fit this computer's clock. Either this server's date and time are wrong (fix them "
+                     "in Windows settings) or the certificate really has expired.")
+    elif c["self_signed"] or not name_ok:
+        lines.append(f"   MEANING: this is not SendGrid's certificate for {host}. Something between this server and SendGrid (a network device "
+                     "of the hosting provider, or security software on this server) is answering and re-signing the connection. Do NOT "
+                     "switch the certificate check off: the key would go to that device. Ask BPS, or look at the security software.")
+    elif certifi_ok:
+        lines.append("   MEANING: the certificate is SendGrid's and is good, but this Windows does not have the authority that signed it in its "
+                     "trusted list (Windows adds those lazily). Tell Claude: the CRM can use Python's own list instead. The check stays on.")
+    else:
+        lines.append("   MEANING: the certificate looks like SendGrid's but could not be verified by either list. Send this output to Claude.")
+    return lines
 
 
 class Command(BaseCommand):
@@ -93,6 +191,9 @@ class Command(BaseCommand):
                 w("2. No user name set: logging in skipped")
         except Exception as exc:                                   # noqa: BLE001 - every failure is explained below
             w("   FAILED: " + explain_smtp_error(exc))
+            if isinstance(exc, ssl.SSLCertVerificationError):
+                for line in certificate_report(host, port):
+                    w(line)
             return
         finally:
             if server is not None:

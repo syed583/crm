@@ -677,3 +677,27 @@ class BookProfitTests(TestCase):
         self.assertEqual([w["ticket"] for w in data["worst_no_money"]], [401])
         for text in ("a dash means MT5 gave no tick or contract data", "Worst fills on symbols with no dollar value", "contract size and currency rate"):
             self.assertContains(r, text)
+
+
+    def test_trade_costs_can_select_every_group_whose_name_contains_the_typed_text(self):
+        self.trade_cost_deals()
+        url = reverse("trade_costs")
+        both = self.client.get(url, {**self.dates(), "group": "~REAL"})                       # typed "real": case does not matter
+        self.assertEqual(both.context["group_pattern"], "REAL")
+        self.assertEqual(both.context["group_matches"], 2)
+        self.assertEqual({g["group"] for g in both.context["data"]["groups"]}, {r"real\X\BB-B", r"real\X\AA-A"})
+        self.assertEqual(both.context["data"]["accounts"], 2)
+        for text in ('data-ss-match="groups"', 'value="~REAL" selected', 'All 2 groups matching "REAL"', "Showing <strong>2 groups</strong> whose name contains"):
+            self.assertContains(both, text)
+        one = self.client.get(url, {**self.dates(), "group": "~aa-"})
+        self.assertEqual({g["group"] for g in one.context["data"]["groups"]}, {r"real\X\AA-A"})
+        self.assertEqual(one.context["group_matches"], 1)
+        self.assertContains(one, "Showing <strong>1 group</strong>")
+        # nothing matches: the choice is dropped and everything is shown
+        none = self.client.get(url, {**self.dates(), "group": "~zzz"})
+        self.assertEqual((none.context["group"], none.context["group_pattern"]), ("", ""))
+        self.assertEqual(len(none.context["data"]["groups"]), 2)
+        # the exact group still works, and the other pages' script file is the one with the new choice
+        exact = self.client.get(url, {**self.dates(), "group": r"real\X\BB-B"})
+        self.assertEqual(exact.context["group_pattern"], "")
+        self.assertContains(self.client.get(reverse("dashboard")), "searchselect.js?v=2")

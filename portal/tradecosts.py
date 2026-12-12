@@ -49,7 +49,12 @@ def compute(start: date, end: date, types: list[str], *, fresh: bool = False, gr
         for r in of_types:
             counts[r["group"]] = counts.get(r["group"], 0) + 1
         group_choices = sorted(counts.items())                # every group of the ticked account types, with its accounts
-        chosen = [r for r in of_types if r["group"] == group] if group in counts else of_types
+        pattern = group[1:].strip().lower() if group.startswith("~") else ""         # "~MX": every group whose name contains MX
+        matching = sorted(g for g in counts if pattern in g.lower()) if pattern else []
+        if pattern:
+            chosen = [r for r in of_types if r["group"] in set(matching)] if matching else of_types
+        else:
+            chosen = [r for r in of_types if r["group"] == group] if group in counts else of_types
         logins = {r["login"] for r in chosen}
         book_key = lambda r: "demo" if ACCOUNT_TYPES["demo"][1](r) else (r["book"] or "unset")      # noqa: E731
         book_of = {r["login"]: book_key(r) for r in chosen}
@@ -60,7 +65,9 @@ def compute(start: date, end: date, types: list[str], *, fresh: bool = False, gr
     out = aggregate(deals, logins, worst=10, book_of=book_of, group_of={r["login"]: r["group"] for r in chosen})
     out["accounts"] = len(logins)
     out["group_choices"] = group_choices
-    out["group"] = group if group in counts else ""
+    out["group"] = group if (group in counts or (pattern and matching)) else ""
+    out["group_pattern"] = group[1:].strip() if (pattern and matching) else ""
+    out["group_matches"] = len(matching)
     mine_by_group: dict[str, list] = {}
     for r in chosen:
         mine_by_group.setdefault(r["group"], []).append(r)
@@ -109,4 +116,5 @@ def trade_costs(request):
         w["when"] = datetime.fromtimestamp(w["time"], tz=dt_timezone.utc)
     return render(request, "portal/trade_costs.html", {
         "data": data, "start": start, "end": end, "types": types, "type_choices": [(k, label) for k, (label, _) in ACCOUNT_TYPES.items()],
-        "trusted": data.get("money_trusted"), "max_days": MAX_DAYS, "group": group, "group_choices": data.get("group_choices", [])})
+        "trusted": data.get("money_trusted"), "max_days": MAX_DAYS, "group": group, "group_choices": data.get("group_choices", []),
+        "group_pattern": data.get("group_pattern", ""), "group_matches": data.get("group_matches", 0), "group_accounts": data.get("accounts", 0)})

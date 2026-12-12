@@ -13,6 +13,7 @@ from clients.models import TradingAccount, log
 from clients.services import AccountRuleError
 from core.decorators import money_role_required, role_required
 from core.lockout import too_many_signups
+from core.models import Setting
 from core.parsing import safe_int
 from mt5.instruments import CATEGORIES
 
@@ -92,6 +93,18 @@ PlanFormSet = forms.modelformset_factory(IBPlan, fields=["name", "description", 
                                                  "min_payout": "Minimum payout", "auto_payout": "Pay automatically"})
 RateFormSet = forms.modelformset_factory(IBPlanRate, fields=["plan", "symbol_mask", "per_lot"], extra=2, can_delete=True,
                                          widgets={"symbol_mask": forms.TextInput(attrs={"size": 10})})
+
+
+def referral_link(request, ib) -> str:
+    """The one link a partner shares: https://<public address>/r/<CODE>/. Opening it and registering links the new client to the partner."""
+    from django.conf import settings
+    base = (getattr(settings, "PUBLIC_URL", "") or "").rstrip("/") or request.build_absolute_uri("/").rstrip("/")
+    return f"{base}/r/{ib.code}/"
+
+
+def referral_redirect(request, code):
+    """The short link: remember the partner for this visitor, then open the sign-up page."""
+    return redirect(reverse("register") + "?ref=" + (code or "").strip().upper())
 
 
 def partner_join(request):
@@ -227,7 +240,8 @@ def partner(request):
     if ib:
         since, until = _day(request.GET.get("from")), _day(request.GET.get("to"))
         ctx.update({"dash": _dashboard(ib, since, until), "since": since, "until": until,
-            "link": request.build_absolute_uri(f"/register/?ref={ib.code}"),
+            "link": referral_link(request, ib),
+            "share_text": f"Open your trading account with {Setting.get('company_name')}: {referral_link(request, ib)}",
             "new_invite": request.session.pop("new_invite", None), "invitations": ib.invitations.filter(status="open")[:30],
             "can_invite": ib.status == "active" and ib.can_invite and ib.depth < max_depth(), "depth": ib.depth, "max_depth": max_depth(),
             "children": [{"ib": d, "level": d.depth - ib.depth, "clients": d.referrals.count(), "base": d.plan.per_lot if d.plan else 0} for d in ib.descendants()],
@@ -431,7 +445,7 @@ def ib_detail(request, pk):
     return render(request, "ib/staff_detail.html", {
         "find_by": FIND_BY, "target_group": ib_target_group(ib), "markup_rows": _markup_rows(ib),
         "suggested_group": "real\\IB\\" + ib.code, "templates": _template_groups() if not (ib.parent_id and ib.parent.mt5_group_id) else [],
-        "ib": ib, "plans": IBPlan.objects.filter(active=True, owner_ib__isnull=True), "accounts": ib.client.accounts.filter(kind="live"),
+        "ib": ib, "link": referral_link(request, ib), "plans": IBPlan.objects.filter(active=True, owner_ib__isnull=True), "accounts": ib.client.accounts.filter(kind="live"),
         "children": ib.children.select_related("client__user", "plan"), "chain": list(reversed(ib.chain_up())), "available": ib.available_total(),
         "movable_to": [x for x in IBProfile.objects.filter(status="active").select_related("client__user") if x.pk != ib.pk and ib.pk not in {n.pk for n in x.chain_up()}],
         "referrals": ib.referrals.select_related("user"), "commissions": ib.commissions.select_related("source_client__user")[:200],

@@ -27,7 +27,7 @@ class PartnerInThePortalTests(TestCase):
         self.assertContains(page, reverse("client_money"))            # the normal client menu is there
         self.assertNotContains(page, "Partner area")
         IBProfile.objects.create(client=c, code="PAT1", status="active")
-        self.assertContains(self.client.get(reverse("partner_home")), "?ref=PAT1")
+        self.assertContains(self.client.get(reverse("partner_home")), "/r/PAT1/")
 
     def test_old_partner_addresses_forward_to_the_normal_ones(self):
         self.assertRedirects(self.client.get(reverse("partner_login")), reverse("login"), fetch_redirect_response=False)

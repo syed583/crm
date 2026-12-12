@@ -36,10 +36,32 @@
     <h2>Welcome back, {{ client.user.first_name|default:client.user.username }}</h2>
     <p>Track your commissions, referrals and client activity.</p>
     <span class="hchip">Status: <b>{{ ib.get_status_display }}</b></span>
-    <span class="hchip">IB code <code>{{ ib.code }}</code> <button type="button" class="hchip-btn" title="Copy the code" onclick="navigator.clipboard.writeText('{{ ib.code }}'); this.textContent='Copied';">Copy</button></span>
   </div>
   <span class="hchip period">{% if since or until %}Period: <b>{{ since|date:"j M Y"|default:"start" }} to {{ until|date:"j M Y"|default:"today" }}</b>{% else %}Period: <b>All time</b>{% endif %}</span></div>
-  {% if ib.status == 'active' %}<div class="ib-hero-link"><input type="text" id="reflink" value="{{ link }}" readonly><button type="button" class="btn" onclick="navigator.clipboard.writeText(document.getElementById('reflink').value); this.textContent='Copied';">Copy link</button></div>
+  {% if ib.status == 'active' %}<div class="ib-hero-link share-box">
+    <b>Your link to share</b>
+    <input type="text" id="reflink" value="{{ link }}" readonly onclick="this.select()" aria-label="Your referral link">
+    <div class="share-row">
+      <button type="button" class="btn primary" id="copybtn">Copy link</button>
+      <a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text={{ share_text|urlencode }}">WhatsApp</a>
+      <a class="btn" target="_blank" rel="noopener" href="https://t.me/share/url?url={{ link|urlencode }}&text={{ share_text|urlencode }}">Telegram</a>
+      <a class="btn" href="mailto:?subject={{ brand.company_name|urlencode }}&body={{ share_text|urlencode }}">Email</a>
+      <a class="btn" href="{{ link }}" target="_blank" rel="noopener">Open</a>
+      <button type="button" class="btn" id="sharebtn" hidden>Share...</button>
+    </div>
+    <span class="muted small" id="copystate">Anyone who opens this link and registers is linked to you automatically. They enter nothing.</span>
+  </div>
+  <script>
+  (function(){
+    var box = document.getElementById('reflink'), btn = document.getElementById('copybtn'), note = document.getElementById('copystate'), share = document.getElementById('sharebtn');
+    function done(ok){ btn.textContent = ok ? 'Copied' : 'Press Ctrl+C'; if (!ok) { box.focus(); box.select(); } setTimeout(function(){ btn.textContent = 'Copy link'; }, 2500); }
+    btn.addEventListener('click', function(){
+      if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(box.value).then(function(){ done(true); }, function(){ done(false); }); return; }
+      box.focus(); box.select(); var ok = false; try { ok = document.execCommand('copy'); } catch (e) {} done(ok);   // an older browser: select and copy
+    });
+    if (navigator.share) { share.hidden = false; share.addEventListener('click', function(){ navigator.share({title: document.title, text: {{ share_text|escapejs|safe }}, url: box.value}).catch(function(){}); }); }
+  })();
+  </script>
   {% else %}<p class="ib-hero-note">Your link activates once we approve the application.</p>{% endif %}
   <form method="get" class="ib-hero-range"><b>Show numbers for</b>
     <label>From <input type="date" name="from" value="{{ since|date:'Y-m-d' }}"></label><label>To <input type="date" name="to" value="{{ until|date:'Y-m-d' }}"></label>
@@ -64,7 +86,7 @@
 </div>
 <div class="cols">
   <div class="card"><h2>Your link</h2>
-    {% if ib.status == 'active' %}<p class="muted small">Your link is at the top of the page. Code <strong>{{ ib.code }}</strong>. Anyone who registers through the link, or enters your code at signup, is attributed to you.</p>{% else %}<p class="muted">Your link activates once we approve the application.</p>{% endif %}
+    {% if ib.status == 'active' %}<p class="muted small">Your link is at the top of the page. Send it to people you want to refer: when they open it and register, they are linked to you automatically.</p>{% else %}<p class="muted">Your link activates once we approve the application.</p>{% endif %}
     <h3>Payout account</h3>
     <form method="post" class="filters">{% csrf_token %}<input type="hidden" name="action" value="payout_account"><select name="account_id">{% for a in live_accounts %}<option value="{{ a.pk }}" {% if ib.payout_account_id == a.pk %}selected{% endif %}>{{ a.login }}</option>{% endfor %}</select><button>Save</button></form>
     {% if not live_accounts %}<p class="muted small">Earnings go to your CRM wallet unless you choose MT5 on the Wallet page. To be paid into MT5 you need a live account.</p>{% endif %}

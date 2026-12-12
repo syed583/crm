@@ -852,3 +852,10 @@ h1 .kind-badge { font-size:13px; }
 .flow .step { min-width:0; }
 .flow .step .val { font-size:21px; }
 .tile .num { white-space:nowrap; }
+
+/* the partner's share box: the link, then Copy / WhatsApp / Telegram / Email buttons */
+.ib-hero-link.share-box { flex-direction:column; align-items:stretch; gap:10px; }
+.ib-hero-link.share-box input { font-size:15px; font-weight:600; }
+.share-box .share-row { display:flex; flex-wrap:wrap; gap:8px; }
+.share-box .share-row .btn { text-decoration:none; }
+.share-box .muted { color:rgba(255,255,255,.75); }

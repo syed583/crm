@@ -105,7 +105,7 @@ class IBSpreadTests(TestCase):
         self.client.force_login(self.partner.user)
         r = self.client.post(reverse("partner_home"), {"action": "spread", "spread": option.pk}, follow=True)
         self.assertContains(r, "Spread saved")
-        self.assertContains(r, f"?ref={self.ib.code}")
+        self.assertContains(r, f"/r/{self.ib.code}/")
         self.client.logout()
         # a new user joins through the link
         self.client.post(reverse("register"), {"first_name": "Noah", "last_name": "P", "email": "noah@x.io", "referral_code": self.ib.code,

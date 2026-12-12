@@ -25,7 +25,6 @@ class RegisterForm(forms.Form):
     date_of_birth = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}))
     password1 = forms.CharField(label="Password", widget=forms.PasswordInput, strip=False)
     password2 = forms.CharField(label="Confirm password", widget=forms.PasswordInput, strip=False)
-    referral_code = forms.CharField(max_length=16, required=False, label="Partner / referral code (optional)")
     language = forms.CharField(max_length=40, required=False)
     preferred_channel = forms.ChoiceField(required=False, choices=[("", "No preference"), ("call", "Call"), ("email", "Email"), ("whatsapp", "WhatsApp")])
     accept_terms = forms.BooleanField(label="I have read and accept the client agreement, risk disclosure and privacy policy")

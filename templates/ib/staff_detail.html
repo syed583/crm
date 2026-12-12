@@ -24,7 +24,7 @@
     {% if ib.status == 'active' %}<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="suspend"><button>Suspend</button></form>{% endif %}
     <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="toggle_invite"><button>{% if ib.can_invite %}Stop allowing sub-IB invitations{% else %}Allow this IB to invite sub-IBs{% endif %}</button></form>
     <p class="muted small" style="margin-top:10px">Available to pay now: <strong>{{ available|floatformat:2 }}</strong> of {{ pending|floatformat:2 }} earned (hold days are set under IB network limits).</p>
-    <p class="muted small" style="margin-top:10px">Referral link: <code>/register/?ref={{ ib.code }}</code></p></div>
+    <p class="muted small" style="margin-top:10px">Referral link: <input type="text" value="{{ link }}" readonly size="44" onclick="this.select()"> <button type="button" onclick="var i=this.previousElementSibling; i.select(); (navigator.clipboard && window.isSecureContext ? navigator.clipboard.writeText(i.value) : Promise.resolve(document.execCommand('copy'))).then(()=>{this.textContent='Copied'})">Copy</button></p></div>
 </div>
 <div class="cols" style="margin-top:12px">
   <div class="card"><h2>Place in the network</h2>

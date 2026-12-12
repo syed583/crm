@@ -1,5 +1,7 @@
 """The client's own pages: register, home, KYC upload, open account, credentials, password reset."""
 
+import logging
+
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login
@@ -40,8 +42,16 @@ def post_login(request):
 def register(request):
     if request.user.is_authenticated:
         return redirect("post_login")
-    ref = (request.GET.get("ref") or request.POST.get("ref") or "").strip().upper()
-    form = RegisterForm(request.POST or None, initial={"referral_code": ref})
+    # The partner comes from the link (/r/CODE/ or ?ref=CODE): remembered for this visitor, so it still counts if they browse away and
+    # come back to sign up. There is no code box on the page: nothing to type.
+    from ib.models import IBProfile
+    typed = (request.GET.get("ref") or request.POST.get("ref") or request.POST.get("referral_code") or "").strip().upper()[:16]
+    ref = typed or (request.session.get("ref") or "")
+    partner = IBProfile.objects.filter(code=ref, status=IBProfile.Status.ACTIVE).select_related("client__user").first() if ref else None
+    ref_invalid = bool(ref and partner is None)             # a link to a partner who is not active (yet), or a wrong code
+    if partner and request.method == "GET" and request.session.get("ref") != partner.code:
+        request.session["ref"] = partner.code
+    form = RegisterForm(request.POST or None)
     if request.method == "POST" and too_many_signups(request):
         messages.error(request, "Too many tries from your connection. Please wait 15 minutes.")
         return redirect("register")
@@ -50,13 +60,15 @@ def register(request):
         user.client.terms_accepted_at = timezone.now()
         user.client.save(update_fields=["terms_accepted_at"])
         log("client_registered", actor=user, client=user.client, request=request, detail="terms accepted at signup")
-        ref = (form.cleaned_data.get("referral_code") or ref or "").strip().upper()
-        if ref:
+        if partner:
             try:
                 from ib.services import attribute_referral
-                attribute_referral(user.client, ref)
-            except Exception:
-                pass
+                if attribute_referral(user.client, partner.code) is None and not user.client.referred_by_id:
+                    logging.getLogger("crm.referral").warning("Referral %s was not attached to client %s", partner.code, user.client.pk)
+            except Exception as exc:                        # signing up must never fail because of the partner link
+                logging.getLogger("crm.referral").warning("Referral %s could not be attached to client %s (%s: %s)", partner.code, user.client.pk,
+                                                         type(exc).__name__, str(exc)[:200])
+        request.session.pop("ref", None)
         try:  # the client also appears in the sales pipeline
             from sales.services import create_lead
             c = user.client
@@ -72,7 +84,7 @@ def register(request):
         login(request, user, backend="core.backends.EmailOrUsernameBackend")
         messages.success(request, "Welcome. Next step: complete KYC, or open a demo account right away.")
         return redirect("client_home")
-    return render(request, "clients/register.html", {"form": form, "ref": ref})
+    return render(request, "clients/register.html", {"form": form, "ref": partner.code if partner else "", "partner": partner, "ref_invalid": ref_invalid})
 
 
 @client_required

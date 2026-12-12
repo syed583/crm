@@ -12,6 +12,8 @@
   <div class="card auth-card">
     <h2>Your details</h2>
     <p class="lead">Use your real name as on your ID; it is needed for verification.</p>
+    {% if partner %}<div class="msg success"><strong>You are joining through your partner{% if partner.client.user.first_name %} {{ partner.client.user.first_name }}{% endif %}.</strong> Your account is linked to them automatically. There is nothing to enter.</div>
+    {% elif ref_invalid %}<div class="msg">This partner link is not active, so you will register without a partner. Ask your partner for their current link.</div>{% endif %}
     <form method="post" class="stack">{% csrf_token %}{% if ref %}<input type="hidden" name="ref" value="{{ ref }}">{% endif %}
       {% if form.non_field_errors %}<div class="msg error">{{ form.non_field_errors }}</div>{% endif %}
       <div class="two"><label>First name {{ form.first_name }}{{ form.first_name.errors }}</label><label>Last name {{ form.last_name }}{{ form.last_name.errors }}</label></div>

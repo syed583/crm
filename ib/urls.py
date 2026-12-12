@@ -7,6 +7,7 @@ urlpatterns = [
     path("partner/", views.partner, name="partner_home"),
     path("partner/login/", views.partner_login, name="partner_login"),
     path("partner/join/", views.partner_join, name="partner_join"),
+    path("r/<str:code>/", views.referral_redirect, name="referral_link"),         # the short link a partner shares
     path("partner/password/", views.partner_password, name="partner_password"),
     path("ib/", views.ib_list, name="staff_ibs"),
     path("partner/invite/<str:token>/", views.partner_invite, name="partner_invite"),

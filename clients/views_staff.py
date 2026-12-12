@@ -655,7 +655,7 @@ def mt5_users(request):
     totals.update({"usd_positions": sum(r.get("positions") or 0 for r in usd), "usd_in_market": sum(1 for r in usd if r.get("positions")),
                    "usd_lots": round(sum(r.get("lots") or 0 for r in usd), 2)})
     if period:
-        for k in ("pl", "deposits", "withdrawals", "credit_in", "credit_out", "trades"):
+        for k in ("pl", "deposits", "withdrawals", "credit_in", "credit_out", "trades", "gross", "swap", "commission", "fees"):
             totals["period_" + k] = round(sum((r.get("period") or {}).get(k) or 0 for r in usd), 2)
         totals["period_net"] = round(totals["period_deposits"] - totals["period_withdrawals"], 2)
         # client money: deposits - withdrawals + closed P/L + live floating P/L of the open trades now
@@ -721,7 +721,8 @@ def _export_mt5_users(request, rows, usd, totals, period, acct_types, data, with
     head = ["Login", "Name", "CRM client ID", "Country", "MT5 group", "Type", "Book", "Product", "Currency", "Leverage", "Status", "Registered",
             "Last login", "Balance", "Credit", "Equity", "Floating P/L", "Open positions", "Lots"]
     if period:
-        head += [f"Balance on {period[0]:%d %b %Y}", "Deposits", "Withdrawals", "Closed P/L", "Closed trades", "Other (charges, corrections ...)",
+        head += [f"Balance on {period[0]:%d %b %Y}", "Deposits", "Withdrawals", "Closed P/L (net)", "of which trade profit", "of which swap", "of which commission", "of which fees", "Closed trades",
+                 "Other (charges, corrections ...)",
                  f"Balance on {period[1]:%d %b %Y}", "Credit given", "Credit removed", "Client money (deposits - withdrawals + P/L + floating)"]
     types = [t for t in acct_types if not ("real" in acct_types and t in REAL_BOOK_TYPES)]      # "real" already means all four books
     name = "mt5-accounts-" + ("-".join(types) if types else "all") + (f"-{period[0]:%Y-%m-%d}_to_{period[1]:%Y-%m-%d}" if period else f"-{timezone.localdate():%Y-%m-%d}") + ".csv"
@@ -738,15 +739,17 @@ def _export_mt5_users(request, rows, usd, totals, period, acct_types, data, with
                 "" if r["profit"] is None else round(r["profit"], 2), r.get("positions") or 0, round(r.get("lots") or 0, 2)]
         if period:
             f, cl = r.get("period") or {}, r.get("close")
-            line += ([cl["open"], f.get("deposits", 0), f.get("withdrawals", 0), f.get("pl", 0), f.get("trades", 0), cl["other"], cl["balance"],
+            split = [f.get("gross", 0), f.get("swap", 0), f.get("commission", 0), f.get("fees", 0)]
+            line += ([cl["open"], f.get("deposits", 0), f.get("withdrawals", 0), f.get("pl", 0), *split, f.get("trades", 0), cl["other"], cl["balance"],
                       f.get("credit_in", 0), f.get("credit_out", 0), r.get("money", "")] if cl else
-                     ["opened later", f.get("deposits", 0), f.get("withdrawals", 0), f.get("pl", 0), f.get("trades", 0), "", "", f.get("credit_in", 0),
+                     ["opened later", f.get("deposits", 0), f.get("withdrawals", 0), f.get("pl", 0), *split, f.get("trades", 0), "", "", f.get("credit_in", 0),
                       f.get("credit_out", 0), r.get("money", "")])
         w.writerow(spreadsheet_row(line))
     total = ["TOTAL", f"{len(usd)} USD account(s)", "", "", "", "", "", "", "USD", "", "", "", "", round(totals["balance"], 2), round(totals["credit"], 2),
              round(totals["equity"], 2), round(totals["profit"], 2), totals["usd_positions"], totals["usd_lots"]]
     if period:
-        total += [totals.get("close_open", ""), totals["period_deposits"], totals["period_withdrawals"], totals["period_pl"], int(totals["period_trades"]),
+        total += [totals.get("close_open", ""), totals["period_deposits"], totals["period_withdrawals"], totals["period_pl"], totals["period_gross"],
+                  totals["period_swap"], totals["period_commission"], totals["period_fees"], int(totals["period_trades"]),
                   totals.get("close_other", ""), totals.get("close_balance", ""), totals["period_credit_in"], totals["period_credit_out"], totals["money"]]
     w.writerow(total)
     w.writerow([])

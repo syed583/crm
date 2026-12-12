@@ -97,6 +97,10 @@ class Command(BaseCommand):
         tot = defaultdict(float)
         diffs = []
         for r in rows:
+            f = found.get(r["login"], {})
+            for k in ("gross", "swap", "commission", "fees"):
+                tot[k] += f.get(k, 0.0)
+        for r in rows:
             l, reg = r["login"], r["registration"]
             close = (r["balance"] or 0) - after_end.get(l, zero)["balance"]
             opened_during = bool(reg and reg >= day_start)
@@ -126,7 +130,8 @@ class Command(BaseCommand):
         w(f"  Balance at the start        {tot['opening']:>16,.2f}")
         w(f"  + Deposits                  {tot['deposits']:>16,.2f}")
         w(f"  - Withdrawals               {tot['withdrawals']:>16,.2f}")
-        w(f"  + Trading result            {tot['pl']:>16,.2f}")
+        w(f"  + Trading result            {tot['pl']:>16,.2f}   (trade profit {tot['gross']:,.2f}, swap {tot['swap']:,.2f}, "
+          f"commission {tot['commission']:,.2f}, fees {tot['fees']:,.2f})")
         w(f"  + Other (balancing number)  {tot['residual']:>16,.2f}")
         w(f"  = Balance at the end        {tot['closing']:>16,.2f}")
         w("")

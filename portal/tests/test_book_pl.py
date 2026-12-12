@@ -392,12 +392,15 @@ class BookProfitTests(TestCase):
         r = self.client.get(url, {"type": "real", "export": "csv", **self.dates()})
         rows = list(csv.reader(StringIO(r.content.decode("utf-8").lstrip("﻿"))))
         head = rows[0]
-        for column in ("Deposits", "Withdrawals", "Closed P/L", "Closed trades", "Credit given", "Credit removed"):
+        for column in ("Deposits", "Withdrawals", "Closed P/L (net)", "of which trade profit", "of which swap", "of which commission", "of which fees",
+                       "Closed trades", "Credit given", "Credit removed"):
             self.assertIn(column, head)
         a = {row[0]: dict(zip(head, row)) for row in rows[1:] if row and row[0].isdigit()}["60001"]
-        self.assertEqual((a["Deposits"], a["Closed P/L"]), ("1000.0", "117.0"))
+        self.assertEqual((a["Deposits"], a["Closed P/L (net)"]), ("1000.0", "117.0"))
+        self.assertEqual((a["of which trade profit"], a["of which swap"], a["of which commission"], a["of which fees"]), ("120.0", "0.0", "-3.0", "0.0"))
         total = dict(zip(head, next(row for row in rows if row and row[0] == "TOTAL")))
-        self.assertEqual((total["Deposits"], total["Withdrawals"], total["Closed P/L"]), ("1000.0", "100.0", "67.0"))
+        self.assertEqual((total["Deposits"], total["Withdrawals"], total["Closed P/L (net)"]), ("1000.0", "100.0", "67.0"))
+        self.assertEqual((total["of which trade profit"], total["of which commission"]), ("70.0", "-3.0"))     # 120 - 50, and the 3 commission
         # boxes and filters apply, and the download is not cut into pages
         r = self.client.get(url, {"type": "real", "credit": "1", "export": "csv", "per": "10"})
         logins = [row[0] for row in csv.reader(StringIO(r.content.decode("utf-8").lstrip("﻿"))) if row and row[0].isdigit()]
@@ -475,3 +478,54 @@ class BookProfitTests(TestCase):
         with mock.patch.object(FakeManagerService, "server_time", return_value=now + 60):
             r = self.client.get(url, {"type": "real", "from": str(today - timedelta(days=5)), "to": str(today)})
         self.assertEqual({x["login"]: x["period"]["deposits"] for x in r.context["rows"]}[60002], 250.0)     # counted once the read is later
+
+
+    def test_swap_commission_and_fees_are_shown_apart_from_the_trade_profit(self):
+        now = int(time.time())
+        _FAKE_ACCOUNTS[60002]["deals"].append(DealInfo(ticket=98, time=now - 3600, action=1, entry=1, symbol="EURUSD", volume_lots=1.0, price=1.1, profit=40.0,
+                                                       swap=-6.0, commission=-4.0, comment="", fee=-1.0))
+        cache.clear()
+        r = self.client.get(reverse("staff_mt5_users"), {"type": "real", **self.dates()})
+        t = r.context["totals"]
+        # 60001: profit 120, commission -3 (and the 999 deal is outside the dates); 60002: -50 and 40 with swap -6, commission -4, fee -1
+        self.assertEqual((t["period_gross"], t["period_swap"], t["period_commission"], t["period_fees"]), (110.0, -6.0, -7.0, -1.0))
+        self.assertEqual(round(t["period_gross"] + t["period_swap"] + t["period_commission"] + t["period_fees"], 2), t["period_pl"])   # the pieces add up
+        self.assertContains(r, "profit $110")
+        self.assertContains(r, "swap −$6")
+        self.assertContains(r, "commission −$7")
+        text = self.bridge("--from", self.dates()["from"], "--to", self.dates()["to"], "--type", "real")
+        self.assertIn("trade profit 110.00, swap -6.00, commission -7.00, fees -1.00", text)
+
+    def test_trade_costs_show_the_real_spread_and_slippage_per_symbol(self):
+        from io import StringIO
+        from django.core.management import call_command
+        now = int(time.time())
+        mk = lambda n, action, price, bid, ask, gateway=0.0, login=60001: DealInfo(                       # noqa: E731
+            ticket=n, time=now - 100 * n, action=action, entry=0, symbol="EURUSD", volume_lots=1.0, price=price, profit=0.0, swap=0.0,
+            commission=0.0, comment="", market_bid=bid, market_ask=ask, price_gateway=gateway, digits=5)
+        _FAKE_ACCOUNTS[60001]["deals"] += [
+            mk(201, 0, 1.10025, 1.10000, 1.10020),              # buy: spread 20 points, executed 5 points above the ask -> slippage +5
+            mk(202, 1, 1.09990, 1.10000, 1.10020),              # sell: spread 20, executed 10 below the bid -> slippage +10
+            mk(203, 0, 1.10025, 1.10000, 1.10020, 1.10010),     # a hedged buy: the LP gave 1.10010, the client paid 1.10025 -> broker kept 15
+            DealInfo(ticket=204, time=now - 50, action=0, entry=0, symbol="XAUUSD", volume_lots=1.0, price=2300.0, profit=0.0, swap=0.0,
+                     commission=0.0, comment=""),                                                          # no quote recorded on this one
+        ]
+        _FAKE_ACCOUNTS[60003]["deals"].append(mk(205, 0, 1.2, 1.0, 1.1, login=60003))                        # a demo account: not in the real view
+        cache.clear()
+        today = timezone.localdate()
+        out = StringIO()
+        call_command("check_trade_costs", "--from", str(today - timedelta(days=3)), "--to", str(today), stdout=out)
+        text = out.getvalue()
+        # 3 trades come from the shared test accounts (yesterday, no quote recorded) and 4 are added here; 3 of those carry a quote
+        self.assertIn("Trades (buy and sell deals): 7   carrying the market quote at that moment: 3 (43%)", text)
+        eur = next(line for line in text.splitlines() if line.startswith("EURUSD"))
+        cols = eur.split()
+        self.assertEqual(cols[1:3], ["6", "3"])                                       # six EURUSD trades, three of them with a quote
+        self.assertAlmostEqual(float(cols[3]), 20.0, places=1)                       # the average spread, in points
+        self.assertAlmostEqual(float(cols[4]), 6.67, places=2)                       # (5 + 10 + 5) / 3
+        self.assertEqual(cols[6], "1")                                                # one hedged
+        self.assertAlmostEqual(float(cols[7]), 15.0, places=2)                       # the LP difference
+        gold = next(line for line in text.splitlines() if line.startswith("XAUUSD"))
+        self.assertEqual(gold.split()[1:3], ["1", "0"])                               # a trade without a quote is counted but not averaged
+        self.assertIn("Nothing was changed.", text)
+        self.assertNotIn("6000", text)                                                # no logins

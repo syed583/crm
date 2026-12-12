@@ -20,7 +20,8 @@ MAX_DAYS = 366
 
 
 def blank() -> dict:
-    return {"pl": 0.0, "trades": 0, "deposits": 0.0, "withdrawals": 0.0, "credit_in": 0.0, "credit_out": 0.0}
+    return {"pl": 0.0, "trades": 0, "deposits": 0.0, "withdrawals": 0.0, "credit_in": 0.0, "credit_out": 0.0,
+            "gross": 0.0, "swap": 0.0, "commission": 0.0, "fees": 0.0}
 
 
 def figures(start: date, end: date, until: int | None = None) -> tuple[dict[int, dict], str]:
@@ -49,6 +50,10 @@ def figures(start: date, end: date, until: int | None = None) -> tuple[dict[int,
         row = out[d.login]
         if d.action in (0, 1):                                    # buy / sell
             row["pl"] += d.profit + d.swap + d.commission + d.fee
+            row["gross"] += d.profit                               # the pieces of "pl": trade profit, swap, commission, fees
+            row["swap"] += d.swap
+            row["commission"] += d.commission
+            row["fees"] += d.fee
             if d.entry in (1, 2, 3):                               # a deal that closes a position
                 row["trades"] += 1
         elif d.action == 2:                                        # balance: deposit or withdrawal

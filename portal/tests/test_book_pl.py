@@ -600,6 +600,41 @@ class BookProfitTests(TestCase):
         self.assertIn("worst fills against the quote", text)
         self.assertNotIn("6000", text)                                                 # no logins
 
+    def trade_cost_text(self, *extra):
+        from io import StringIO
+        from django.core.management import call_command
+        out = StringIO()
+        call_command("check_trade_costs", "--from", self.dates()["from"], "--to", self.dates()["to"], *extra, stdout=out)
+        return out.getvalue()
+
+    def test_the_command_prints_the_book_table_and_the_b_book_result(self):
+        self.trade_cost_deals()
+        text = self.trade_cost_text()
+        self.assertIn("Where the money is, by book", text)
+        self.assertIn("Group by group", text)
+        self.assertIn("Groups: all", text)
+        b_line = next(line for line in text.splitlines() if line.startswith("B-book "))
+        self.assertIn("317.00", b_line)                                                  # clients' net 317.00 on 60001: the broker's result is -317.00
+        self.assertIn("-317.00", text)
+        self.assertIn("real\\X\\BB-B", text)
+        self.assertIn("real\\X\\AA-A", text)
+        self.assertNotIn("6000", text)                                                   # no logins
+
+    def test_the_command_can_be_limited_to_one_group_or_to_groups_containing_text(self):
+        from django.core.management.base import CommandError
+        self.trade_cost_deals()
+        one = self.trade_cost_text("--group", "real\\X\\BB-B")
+        self.assertIn("Groups: 1 chosen: real\\X\\BB-B", one)
+        self.assertIn("1 account(s)", one)
+        self.assertNotIn("real\\X\\AA-A", one)
+        part = self.trade_cost_text("--group-contains", "aa-a")                           # part of the name, case does not matter
+        self.assertIn("Groups: 1 chosen: real\\X\\AA-A", part)
+        self.assertNotIn("real\\X\\BB-B", part)
+        both = self.trade_cost_text("--group-contains", "real\\X")
+        self.assertIn("2 chosen", both)
+        with self.assertRaises(CommandError):
+            self.trade_cost_text("--group", "no-such-group")
+
     def test_the_trade_costs_page_shows_where_the_b_book_money_is(self):
         self.trade_cost_deals()
         r = self.client.get(reverse("trade_costs"), self.dates())

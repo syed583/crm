@@ -33,10 +33,13 @@ def _ts(d: date, t: time) -> int:
     return calendar.timegm(datetime.combine(d, t, tzinfo=dt_timezone.utc).utctimetuple())
 
 
-def compute(start: date, end: date, types: list[str], *, fresh: bool = False, group: str = "") -> dict:
-    """The aggregate for these dates and account types, or {"error": text}. fresh reads MT5 again instead of using the five-minute copy."""
+def compute(start: date, end: date, types: list[str], *, fresh: bool = False, groups: list[str] | None = None) -> dict:
+    """The aggregate for these dates and account types, or {"error": text}. `groups` are the ticked groups: exact names, or "~text" for every
+    group whose name contains the text; none ticked means every group. fresh reads MT5 again instead of using the five-minute copy."""
+    import hashlib
     from clients.views_staff import ACCOUNT_TYPES, MT5_USERS_CACHE_KEY, _mt5_users_rows
-    key = f"mt5.tradecosts.{start}.{end}.{'-'.join(sorted(types))}.{group}"
+    tokens = list(dict.fromkeys(g.strip() for g in (groups or []) if g and g.strip()))
+    key = f"mt5.tradecosts.{start}.{end}.{'-'.join(sorted(types))}.{hashlib.md5(chr(10).join(sorted(tokens)).encode()).hexdigest()}"
     cached = None if fresh else cache.get(key)
     if cached is not None:
         return cached
@@ -56,12 +59,17 @@ def compute(start: date, end: date, types: list[str], *, fresh: bool = False, gr
                 counts.setdefault(m.group.name, 0)
                 mapped_book[m.group.name] = "demo" if m.kind == "demo" else (m.book or "unset")
         group_choices = sorted(counts.items())                # every group of the ticked account types, with its accounts (0 when empty)
-        pattern = group[1:].strip().lower() if group.startswith("~") else ""         # "~MX": every group whose name contains MX
-        matching = sorted(g for g in counts if pattern in g.lower()) if pattern else []
-        if pattern:
-            chosen = [r for r in of_types if r["group"] in set(matching)] if matching else of_types
-        else:
-            chosen = [r for r in of_types if r["group"] == group] if group in counts else of_types
+        names: set[str] = set()                                # the ticked groups: exact names, and "~MX" = every group whose name contains MX
+        for tok in tokens:
+            if tok.startswith("~"):
+                pat = tok[1:].strip().lower()
+                if pat:
+                    names.update(g for g in counts if pat in g.lower())
+            elif tok in counts:
+                names.add(tok)
+        pattern = tokens[0][1:].strip() if (len(tokens) == 1 and tokens[0].startswith("~") and names) else ""
+        matching = sorted(names)
+        chosen = [r for r in of_types if r["group"] in names] if names else of_types
         logins = {r["login"] for r in chosen}
         book_key = lambda r: "demo" if ACCOUNT_TYPES["demo"][1](r) else (r["book"] or "unset")      # noqa: E731
         book_of = {r["login"]: book_key(r) for r in chosen}
@@ -72,8 +80,9 @@ def compute(start: date, end: date, types: list[str], *, fresh: bool = False, gr
     out = aggregate(deals, logins, worst=10, book_of=book_of, group_of={r["login"]: r["group"] for r in chosen})
     out["accounts"] = len(logins)
     out["group_choices"] = group_choices
-    out["group"] = group if (group in counts or (pattern and matching)) else ""
-    out["group_pattern"] = group[1:].strip() if (pattern and matching) else ""
+    out["selected"] = matching                               # every ticked group that exists (empty = all groups)
+    out["group"] = matching[0] if (len(matching) == 1 and not pattern) else ""
+    out["group_pattern"] = pattern
     out["group_matches"] = len(matching)
     mine_by_group: dict[str, list] = {}
     for r in chosen:
@@ -84,9 +93,8 @@ def compute(start: date, end: date, types: list[str], *, fresh: bool = False, gr
         g["book"] = book_key(mine[0]) if mine else ""
         g["floating"] = sum(r["profit"] or 0 for r in mine)
         g["positions"] = sum(r.get("positions") or 0 for r in mine)
-    if out["group"]:                                         # a chosen group (or every match) with no accounts at all still gets its row
-        for name in (matching if pattern else [group]):
-            mine_by_group.setdefault(name, [])
+    for name in matching:                                    # a ticked group with no accounts at all still gets its row
+        mine_by_group.setdefault(name, [])
     shown = {g["group"] for g in out["groups"]}              # a group whose accounts did not trade still has a row (zeros)
     for name, mine in mine_by_group.items():
         if name not in shown:
@@ -120,12 +128,12 @@ def trade_costs(request):
     elif types and all(b in types for b in REAL_BOOK_TYPES):
         types.insert(0, "real")
     types = types or ["real"] + list(REAL_BOOK_TYPES)
-    group = (request.GET.get("group") or "").strip()
-    data = compute(start, end, types, fresh=request.GET.get("refresh") == "1", group=group)
+    data = compute(start, end, types, fresh=request.GET.get("refresh") == "1", groups=request.GET.getlist("group"))
     group = data.get("group", "")                          # a group that is not among the ticked types is dropped
     for w in data.get("worst", []):
         w["when"] = datetime.fromtimestamp(w["time"], tz=dt_timezone.utc)
     return render(request, "portal/trade_costs.html", {
         "data": data, "start": start, "end": end, "types": types, "type_choices": [(k, label) for k, (label, _) in ACCOUNT_TYPES.items()],
         "trusted": data.get("money_trusted"), "max_days": MAX_DAYS, "group": group, "group_choices": data.get("group_choices", []),
-        "group_pattern": data.get("group_pattern", ""), "group_matches": data.get("group_matches", 0), "group_accounts": data.get("accounts", 0)})
+        "group_pattern": data.get("group_pattern", ""), "group_matches": data.get("group_matches", 0), "group_accounts": data.get("accounts", 0),
+        "selected": data.get("selected", [])})

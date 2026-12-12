@@ -650,7 +650,7 @@ class BookProfitTests(TestCase):
         self.assertEqual({bk["book"]: bk["net"] for bk in only.context["data"]["books"]}["B"], 0.0)       # the B-book group is out of this view
         self.assertContains(only, "Showing only the group")
         self.assertContains(only, "Show all groups")
-        self.assertContains(only, 'value="real\\X\\AA-A" selected')
+        self.assertContains(only, 'value="real\\X\\AA-A" checked')
         # a group that does not exist (or is not among the ticked account types) is dropped
         wrong = self.client.get(url, {**self.dates(), "group": "nothing"})
         self.assertEqual(wrong.context["group"], "")
@@ -687,7 +687,7 @@ class BookProfitTests(TestCase):
         self.assertEqual(both.context["group_matches"], 2)
         self.assertEqual({g["group"] for g in both.context["data"]["groups"]}, {r"real\X\BB-B", r"real\X\AA-A"})
         self.assertEqual(both.context["data"]["accounts"], 2)
-        for text in ('data-ss-match="groups"', 'value="~REAL" selected', 'All 2 groups matching "REAL"', "Showing <strong>2 groups</strong> whose name contains"):
+        for text in ("Showing <strong>2 groups</strong> whose name contains",):
             self.assertContains(both, text)
         one = self.client.get(url, {**self.dates(), "group": "~aa-"})
         self.assertEqual({g["group"] for g in one.context["data"]["groups"]}, {r"real\X\AA-A"})
@@ -717,7 +717,7 @@ class BookProfitTests(TestCase):
         self.assertEqual((names[r"real\X\AA-A"], names[r"real\X\BB-B"]), (1, 1))
         self.assertNotIn(r"demo\Z\DEMO1", names)                                        # a demo group is not among the real ones
         self.assertNotIn(r"real\X\GONE-B", names)                                       # and a group that left the server is not shown
-        self.assertContains(r, r"real\X\EMPTY-A (0)")
+        self.assertContains(r, 'value="real\\X\\EMPTY-A"')                                  # a tick box for it, with (0) accounts
         self.assertEqual(len(r.context["data"]["groups"]), 2)                            # nothing selected: only groups with accounts in the table
         # with Demo ticked too, the demo group is listed
         withdemo = self.client.get(url, {**self.dates(), "type": ["real", "demo"]})
@@ -732,3 +732,42 @@ class BookProfitTests(TestCase):
         # a text matching both live groups with accounts and the empty one counts all of them
         allx = self.client.get(url, {**self.dates(), "group": "~real"})
         self.assertEqual(allx.context["group_matches"], 3)
+
+
+    def test_trade_costs_has_a_tick_box_for_every_group_and_fetches_the_ticked_ones(self):
+        self.trade_cost_deals()
+        url = reverse("trade_costs")
+        page = self.client.get(url, self.dates())
+        for text in ('id="gpick-btn"', "Tick all shown", "Untick all shown", "Clear all ticks", "Show the ticked groups", "Nothing ticked means every group",
+                     'type="checkbox" name="group" value="real\\X\\AA-A"', 'type="checkbox" name="group" value="real\\X\\BB-B"', "All groups (2)"):
+            self.assertContains(page, text)
+        self.assertNotContains(page, 'name="group" value="real\\X\\AA-A" checked')                        # nothing ticked: every group
+        # two ticked groups are fetched together, and their boxes stay ticked
+        both = self.client.get(url, {**self.dates(), "group": [r"real\X\AA-A", r"real\X\BB-B"]})
+        self.assertEqual(both.context["selected"], [r"real\X\AA-A", r"real\X\BB-B"])
+        self.assertEqual(both.context["data"]["accounts"], 2)
+        for text in ("Showing the <strong>2 groups</strong> you ticked", "2 groups ticked", 'name="group" value="real\\X\\AA-A" checked', 'name="group" value="real\\X\\BB-B" checked'):
+            self.assertContains(both, text)
+        # one ticked group is the single-group view
+        one = self.client.get(url, {**self.dates(), "group": [r"real\X\BB-B"]})
+        self.assertEqual((one.context["selected"], one.context["data"]["accounts"]), ([r"real\X\BB-B"], 1))
+        self.assertEqual({b["book"]: b["net"] for b in one.context["data"]["books"]}["B"], 317.0)
+        self.assertNotContains(one, 'name="group" value="real\\X\\AA-A" checked')
+        # names that do not exist are ignored; nothing valid ticked means every group
+        wrong = self.client.get(url, {**self.dates(), "group": ["nothing", "also not"]})
+        self.assertEqual((wrong.context["selected"], wrong.context["data"]["accounts"]), ([], 2))
+        # a ticked text pattern still works together with exact names
+        mixed = self.client.get(url, {**self.dates(), "group": ["~aa-", r"real\X\BB-B"]})
+        self.assertEqual(mixed.context["selected"], [r"real\X\AA-A", r"real\X\BB-B"])
+
+    def test_a_long_tick_list_fits_in_the_address_and_the_copy_is_kept_per_selection(self):
+        self.trade_cost_deals()
+        url = reverse("trade_costs")
+        many = [f"real{chr(92)}Y{chr(92)}GROUP-{i:03d}-A" for i in range(300)]                          # 300 names that are not groups: ignored, no failure
+        r = self.client.get(url, {**self.dates(), "group": many + [r"real\X\AA-A"]})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.context["selected"], [r"real\X\AA-A"])
+        a = self.client.get(url, {**self.dates(), "group": [r"real\X\AA-A"]})
+        b = self.client.get(url, {**self.dates(), "group": [r"real\X\BB-B"]})
+        self.assertEqual(a.context["data"]["accounts"], 1)
+        self.assertNotEqual(a.context["data"]["groups"][0]["group"], b.context["data"]["groups"][0]["group"])      # not the same cached answer

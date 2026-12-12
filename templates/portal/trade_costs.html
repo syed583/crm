@@ -4,19 +4,41 @@
 <div class="page-head"><div><h1>Trade costs <span class="tag big" title="dates shown">{{ start|date:"j M Y" }} to {{ end|date:"j M Y" }}</span></h1>
 <p class="muted">The real spread and slippage MT5 recorded on each trade, read from MT5's own deal records. <strong>Spread paid</strong> is what clients pay against the middle of the market (half the spread on each side of a trade). <strong>Slippage</strong> is the executed price against the market quote at that moment (positive = worse for the client). <strong>Kept vs LP</strong> is the executed price against the liquidity provider's price on A-book trades (positive = the broker kept it).</p></div></div>
 
+<style>
+.gpick { position:relative; display:inline-block; }
+.gpick-panel { position:absolute; z-index:30; top:calc(100% + 6px); left:0; width:min(560px, calc(100vw - 340px)); min-width:300px; background:#fff; border:1px solid var(--line); border-radius:12px; box-shadow:0 12px 32px rgba(15,23,42,.18); padding:12px; }
+.gpick-panel[hidden] { display:none; }
+.gpick-panel > input[type=text] { width:100%; box-sizing:border-box; margin-bottom:8px; }
+.gpick-tools { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:8px; }
+.gpick-tools button { padding:4px 10px; font-size:12px; }
+.gpick-list { max-height:300px; overflow:auto; border:1px solid var(--line); border-radius:8px; padding:4px; }
+.gpick-row { display:flex; gap:8px; align-items:center; padding:3px 6px; border-radius:6px; font-size:13px; cursor:pointer; }
+.gpick-row:hover { background:var(--brand-50, #eef4ff); }
+.gpick-row[hidden] { display:none; }
+.gpick-foot { margin-top:10px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+</style>
 <form method="get" class="filters">
   <strong>Dates:</strong>
   <label class="small">From <input type="date" name="from" value="{{ start|date:'Y-m-d' }}"></label>
   <label class="small">To <input type="date" name="to" value="{{ end|date:'Y-m-d' }}"></label>
   <strong style="margin-left:10px">Accounts:</strong>
   {% for key, label in type_choices %}{% if key != 'real' %}<label class="small"><input type="checkbox" name="type" value="{{ key }}" {% if key in types %}checked{% endif %}> {{ label }}</label>{% endif %}{% endfor %}
-  <strong style="margin-left:10px">Group:</strong>
-  <select name="group" aria-label="MT5 group" data-ss-match="groups" style="max-width:340px"><option value="">All groups ({{ group_choices|length }})</option>{% if group_pattern %}<option value="~{{ group_pattern }}" selected>All {{ group_matches }} group{{ group_matches|pluralize }} matching "{{ group_pattern }}"</option>{% endif %}{% for g, n in group_choices %}<option value="{{ g }}" {% if g == group %}selected{% endif %}>{{ g }} ({{ n }})</option>{% endfor %}</select>
+  <strong style="margin-left:10px">Groups:</strong>
+  <div class="gpick" id="gpick">
+    <button type="button" class="btn" id="gpick-btn" aria-expanded="false">{% if selected %}<span id="gpick-label">{{ selected|length }} group{{ selected|length|pluralize }} ticked</span>{% else %}<span id="gpick-label">All groups ({{ group_choices|length }})</span>{% endif %} &#9662;</button>
+    <div class="gpick-panel" id="gpick-panel" hidden>
+      <input type="text" id="gpick-q" placeholder="Search the groups, for example MX" autocomplete="off" aria-label="Search the groups">
+      <div class="gpick-tools"><button type="button" id="gpick-all">Tick all shown</button><button type="button" id="gpick-none">Untick all shown</button><button type="button" id="gpick-clear">Clear all ticks</button><span class="muted small" id="gpick-count"></span></div>
+      <div class="gpick-list" id="gpick-list">{% for g, n in group_choices %}<label class="gpick-row"><input type="checkbox" name="group" value="{{ g }}" {% if g in selected %}checked{% endif %}> <span>{{ g }}</span> <span class="muted small">({{ n }})</span></label>{% endfor %}</div>
+      <div class="gpick-foot"><button class="primary">Show the ticked groups</button> <button type="button" id="gpick-close">Close</button> <span class="muted small">Nothing ticked means every group.</span></div>
+    </div>
+  </div>
   <button class="primary">Show</button>
   <span class="muted small">up to {{ max_days }} days at a time; the first read of a period takes a little while</span>
 </form>
 {% if group_pattern %}<p class="msg success" style="padding:8px 12px">Showing <strong>{{ group_matches }} group{{ group_matches|pluralize }}</strong> whose name contains <strong>"{{ group_pattern }}"</strong> ({{ group_accounts|intcomma }} accounts). <a href="?from={{ start|date:'Y-m-d' }}&to={{ end|date:'Y-m-d' }}{% for t in types %}&type={{ t }}{% endfor %}">Show all groups</a></p>
-{% elif group %}<p class="msg success" style="padding:8px 12px">Showing only the group <strong>{{ group }}</strong>. <a href="?from={{ start|date:'Y-m-d' }}&to={{ end|date:'Y-m-d' }}{% for t in types %}&type={{ t }}{% endfor %}">Show all groups</a></p>{% endif %}
+{% elif group %}<p class="msg success" style="padding:8px 12px">Showing only the group <strong>{{ group }}</strong> ({{ group_accounts|intcomma }} account{{ group_accounts|pluralize }}). <a href="?from={{ start|date:'Y-m-d' }}&to={{ end|date:'Y-m-d' }}{% for t in types %}&type={{ t }}{% endfor %}">Show all groups</a></p>
+{% elif selected %}<p class="msg success" style="padding:8px 12px">Showing the <strong>{{ selected|length }} groups</strong> you ticked ({{ group_accounts|intcomma }} accounts). <a href="?from={{ start|date:'Y-m-d' }}&to={{ end|date:'Y-m-d' }}{% for t in types %}&type={{ t }}{% endfor %}">Show all groups</a></p>{% endif %}
 
 {% if data.error %}<div class="msg error">MT5 could not be read now: {{ data.error }}</div>
 {% elif not data.trades %}<div class="empty-state"><h3>No trades</h3><p>No buy or sell deals for these accounts between these dates.</p></div>
@@ -68,4 +90,29 @@
 </table></div></div>{% endif %}
 <p class="muted small" style="margin-top:12px">Read from MT5 at {{ data.read_at|date:"j M Y H:i:s" }} UTC. Every figure is added up deal by deal from MT5's records for the dates above: nothing is sampled, extrapolated or estimated. <strong>Booked by MT5</strong> amounts are the exact profit, swap, commission and fees MT5 recorded. <strong>Calculated</strong> amounts (spread, slippage, kept vs LP) come from the prices MT5 recorded on each deal, turned into money with the symbol's tick value (or its contract size and currency rate), and are shown only after that formula has reproduced MT5's own profit on closed trades. <a class="btn small-btn" href="?from={{ start|date:'Y-m-d' }}&to={{ end|date:'Y-m-d' }}{% for t in types %}&type={{ t }}{% endfor %}&refresh=1">Read from MT5 again now</a></p>
 {% endif %}
+<script>
+(function(){
+  var btn = document.getElementById('gpick-btn'); if (!btn) return;
+  var panel = document.getElementById('gpick-panel'), q = document.getElementById('gpick-q'), list = document.getElementById('gpick-list'), label = document.getElementById('gpick-label'), count = document.getElementById('gpick-count');
+  var rows = Array.prototype.slice.call(list.querySelectorAll('.gpick-row')), total = rows.length;
+  function boxes(onlyShown){ return rows.filter(function(r){ return !onlyShown || !r.hidden; }).map(function(r){ return r.querySelector('input'); }); }
+  function refresh(){
+    var ticked = boxes(false).filter(function(b){ return b.checked; }).length, shown = rows.filter(function(r){ return !r.hidden; }).length;
+    count.textContent = ticked + ' ticked, ' + shown + ' of ' + total + ' shown';
+    label.textContent = ticked ? (ticked + ' group' + (ticked === 1 ? '' : 's') + ' ticked') : ('All groups (' + total + ')');
+  }
+  function setOpen(on){ panel.hidden = !on; btn.setAttribute('aria-expanded', on ? 'true' : 'false'); if (on) { q.focus(); } }
+  btn.addEventListener('click', function(e){ e.stopPropagation(); setOpen(panel.hidden); });
+  document.getElementById('gpick-close').addEventListener('click', function(){ setOpen(false); });
+  document.addEventListener('click', function(e){ if (!panel.hidden && !document.getElementById('gpick').contains(e.target)) { setOpen(false); } });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') { setOpen(false); } });
+  q.addEventListener('input', function(){ var t = q.value.trim().toLowerCase(); rows.forEach(function(r){ r.hidden = !!t && r.textContent.toLowerCase().indexOf(t) < 0; }); refresh(); });
+  q.addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); } });          // Enter in the search box must not submit the form
+  document.getElementById('gpick-all').addEventListener('click', function(){ boxes(true).forEach(function(b){ b.checked = true; }); refresh(); });
+  document.getElementById('gpick-none').addEventListener('click', function(){ boxes(true).forEach(function(b){ b.checked = false; }); refresh(); });
+  document.getElementById('gpick-clear').addEventListener('click', function(){ boxes(false).forEach(function(b){ b.checked = false; }); refresh(); });
+  list.addEventListener('change', refresh);
+  refresh();
+})();
+</script>
 {% endblock %}

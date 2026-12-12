@@ -592,7 +592,7 @@ def mt5_users(request):
     period_error = ""
     if period:
         from mt5.period import blank, figures
-        found, period_error = figures(*period)
+        found, period_error = figures(*period, until=data.get("server_now"))      # the same moment the balances were read
         for r in rows:
             r["period"] = found.get(r["login"], blank())
         if boxes["credmove"]:

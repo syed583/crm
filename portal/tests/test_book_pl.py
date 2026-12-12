@@ -422,3 +422,56 @@ class BookProfitTests(TestCase):
         self.client.force_login(finance)
         self.assertContains(self.client.get(reverse("staff_mt5_users")), "Download for finance")
         self.assertEqual(self.client.get(reverse("staff_mt5_users"), {"export": "csv"}).status_code, 200)
+
+    def bridge(self, *args):
+        from io import StringIO
+        from django.core.management import call_command
+        out = StringIO()
+        call_command("check_balance_bridge", *args, stdout=out)
+        return out.getvalue()
+
+    def test_the_bridge_check_counts_other_from_the_deals_and_agrees(self):
+        today = timezone.localdate()
+        _FAKE_ACCOUNTS[60002]["deals"].append(DealInfo(ticket=95, time=int(time.time()) - 86400, action=4, entry=0, symbol="", volume_lots=0.0,
+                                                       price=0.0, profit=-5.0, swap=0.0, commission=0.0, comment=""))          # a charge
+        _FAKE_ACCOUNTS[60001]["deals"].append(DealInfo(ticket=96, time=int(time.time()) - 86400, action=5, entry=0, symbol="", volume_lots=0.0,
+                                                       price=0.0, profit=7.5, swap=0.0, commission=0.0, comment=""))           # a correction
+        cache.clear()
+        text = self.bridge("--from", str(today - timedelta(days=10)), "--to", str(today), "--type", "real")
+        self.assertIn("Charge", text)
+        self.assertIn("Correction", text)
+        self.assertRegex(text, r"Charge\s+1 deals\s+-5\.00")
+        self.assertRegex(text, r"Correction\s+1 deals\s+7\.50")
+        self.assertIn("counted straight from the deals (charges, corrections, bonus, commissions, taxes ...): 2.50", text)
+        self.assertIn("Difference: 0.00", text)
+        self.assertIn("the bridge is exact", text)
+        self.assertIn("Nothing was changed.", text)
+        self.assertNotIn("Bee", text)                                                                                           # no names
+
+    def test_the_bridge_check_names_accounts_whose_opening_had_to_be_guessed(self):
+        today = timezone.localdate()
+        # registered 5 days ago on MT5, yet it has deals from 40 days ago: its opening cannot be worked out from the deals
+        _FAKE_ACCOUNTS[60001]["registration"] = int(time.time()) - 5 * 86400
+        cache.clear()
+        text = self.bridge("--from", str(today - timedelta(days=50)), "--to", str(today), "--type", "real")
+        self.assertIn("NOT exact", text)
+        self.assertIn("60001 |", text)
+        self.assertIn("opened during the dates", text)
+
+    def test_the_period_figures_stop_at_the_moment_the_balances_were_read(self):
+        """A deal booked after the balances were read must not be in the deposits or the trading result, or it would fall into 'Other'."""
+        from unittest import mock
+        from mt5.manager_service import FakeManagerService
+        now = int(time.time())
+        _FAKE_ACCOUNTS[60002]["deals"].append(DealInfo(ticket=97, time=now + 30, action=2, entry=0, symbol="", volume_lots=0.0, price=0.0, profit=250.0,
+                                                       swap=0.0, commission=0.0, comment=""))          # a deposit 30 seconds after the read
+        today = timezone.localdate()
+        url = reverse("staff_mt5_users")
+        cache.clear()
+        with mock.patch.object(FakeManagerService, "server_time", return_value=now):
+            r = self.client.get(url, {"type": "real", "from": str(today - timedelta(days=5)), "to": str(today)})
+        self.assertEqual({x["login"]: x["period"]["deposits"] for x in r.context["rows"]}[60002], 0.0)       # not counted yet
+        cache.clear()
+        with mock.patch.object(FakeManagerService, "server_time", return_value=now + 60):
+            r = self.client.get(url, {"type": "real", "from": str(today - timedelta(days=5)), "to": str(today)})
+        self.assertEqual({x["login"]: x["period"]["deposits"] for x in r.context["rows"]}[60002], 250.0)     # counted once the read is later

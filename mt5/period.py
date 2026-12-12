@@ -23,14 +23,20 @@ def blank() -> dict:
     return {"pl": 0.0, "trades": 0, "deposits": 0.0, "withdrawals": 0.0, "credit_in": 0.0, "credit_out": 0.0}
 
 
-def figures(start: date, end: date) -> tuple[dict[int, dict], str]:
-    """({login: figures}, error text). The days are whole days, start to end inclusive."""
-    key = f"mt5.period.{start.isoformat()}.{end.isoformat()}"
+def figures(start: date, end: date, until: int | None = None) -> tuple[dict[int, dict], str]:
+    """({login: figures}, error text). The days are whole days, start to end inclusive. `until` (a time on MT5's clock) cuts the
+    period off at the moment the balances were read, so that the figures and the balances describe the same moment: without it, a
+    period that ends today counted deals a few minutes earlier or later than the balance did, and the difference landed in the
+    balancing 'Other' line of the balance bridge."""
+    frm = calendar.timegm(datetime.combine(start, time.min, tzinfo=timezone.utc).utctimetuple())
+    to = calendar.timegm(datetime.combine(end, time.max, tzinfo=timezone.utc).utctimetuple())
+    cut = until is not None and until < to
+    if cut:
+        to = until
+    key = f"mt5.period.{start.isoformat()}.{end.isoformat()}" + (f".{to}" if cut else "")
     cached = cache.get(key)
     if cached is not None:
         return cached, ""
-    frm = calendar.timegm(datetime.combine(start, time.min, tzinfo=timezone.utc).utctimetuple())
-    to = calendar.timegm(datetime.combine(end, time.max, tzinfo=timezone.utc).utctimetuple())
     try:
         with get_manager_service() as svc:
             deals = svc.deals_in_group("*", frm, to, strict=True)
@@ -38,6 +44,8 @@ def figures(start: date, end: date) -> tuple[dict[int, dict], str]:
         return {}, str(exc)
     out: dict[int, dict] = defaultdict(blank)
     for d in deals:
+        if d.time > to:
+            continue
         row = out[d.login]
         if d.action in (0, 1):                                    # buy / sell
             row["pl"] += d.profit + d.swap + d.commission + d.fee

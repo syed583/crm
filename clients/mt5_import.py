@@ -229,9 +229,9 @@ def apply_plan(actor, request=None, read: ServerRead | None = None, exclude=()) 
 # ---- the invitation email ------------------------------------------------------------------------------------------
 
 def email_ready() -> bool:
-    """False while mails would only be written to the console: an invitation must never be marked as sent then."""
-    backend = (settings.MAILERS.get("default", {}) or {}).get("BACKEND", "")
-    return bool(backend) and not backend.endswith(("console.EmailBackend", "dummy.EmailBackend"))
+    """False while mails would only be written to the console or dropped (no SMTP set up): an invitation must never be marked as sent then."""
+    from core.mailer import mail_is_set_up
+    return mail_is_set_up()
 
 
 def waiting_invitations():

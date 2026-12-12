@@ -1,5 +1,7 @@
 """Tickets and live chat: client side and staff side share the thread; staff can add internal notes."""
 
+import logging
+
 from django.contrib import messages
 from django.core.mail import send_mail
 from django.http import JsonResponse
@@ -27,12 +29,13 @@ def _post_message(ticket: Ticket, author, body: str, internal: bool = False, req
             to = ticket.client.email
             if to:
                 try:
-                    send_mail(f"[{Setting.get('company_name')}] {ticket.ref}: {ticket.subject}", msg.body,
-                              None, [to], fail_silently=True)
+                    sent = send_mail(f"[{Setting.get('company_name')}] {ticket.ref}: {ticket.subject}", msg.body, None, [to], fail_silently=False)
+                except Exception as exc:                      # the reply stays on the ticket; the failure and its reason are logged
+                    sent = 0
+                    logging.getLogger("crm.mail").warning("Ticket %s: reply not emailed (%s: %s)", ticket.ref, type(exc).__name__, str(exc)[:200])
+                if sent:                                      # "emailed" only when the mail server took it (0 = dropped, no mail service set up)
                     msg.emailed = True
                     msg.save(update_fields=["emailed"])
-                except Exception:
-                    pass
     else:
         ticket.last_client_message_at = now
         ticket.status = Ticket.Status.OPEN

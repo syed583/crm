@@ -25,7 +25,8 @@ MAX_TRADES = 50
 
 
 def email_ready() -> bool:
-    return not settings.MAILERS["default"]["BACKEND"].endswith("console.EmailBackend")
+    from core.mailer import mail_is_set_up
+    return mail_is_set_up()
 
 
 def enabled(kind: str) -> bool:

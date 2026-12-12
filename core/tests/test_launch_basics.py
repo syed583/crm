@@ -179,3 +179,67 @@ class UnsetEmailTests(TestCase):
         self.assertEqual(sent, 0)
         self.assertNotIn("SECRET-LINK", " ".join(logs.output))
         self.assertIn("CRM_SMTP_HOST is not set", " ".join(logs.output))
+
+
+class CheckMailTests(TestCase):
+    SMTP = {"default": {"BACKEND": "core.mailer.ReplyToSMTPBackend", "OPTIONS": {
+        "host": "smtp.example.test", "port": 587, "username": "apikey", "password": "SG.SECRET-KEY-VALUE", "use_tls": True}}}
+
+    def run_check(self, *args):
+        from io import StringIO
+        from django.core.management import call_command
+        out = StringIO()
+        call_command("check_mail", *args, stdout=out)
+        return out.getvalue()
+
+    def test_no_mail_service_is_reported_and_not_called_ready(self):
+        from clients import mt5_import, statements
+        from core.mailer import mail_is_set_up
+        with override_settings(MAILERS={"default": {"BACKEND": "core.mailer.NotConfiguredBackend"}}):
+            self.assertFalse(mail_is_set_up())
+            self.assertFalse(mt5_import.email_ready())
+            self.assertFalse(statements.email_ready())
+            text = self.run_check()
+        self.assertIn("PROBLEM: no mail service is set", text)
+        self.assertIn("CRM_SMTP_HOST", text)
+        with override_settings(MAILERS=self.SMTP):
+            self.assertTrue(mail_is_set_up())
+            self.assertTrue(mt5_import.email_ready())
+        with override_settings(MAILERS={"default": {"BACKEND": "django.core.mail.backends.console.EmailBackend"}}):
+            self.assertFalse(mail_is_set_up())
+
+    def test_a_refused_key_is_explained_and_the_password_never_printed(self):
+        import smtplib
+        from unittest import mock
+        server = mock.MagicMock()
+        server.login.side_effect = smtplib.SMTPAuthenticationError(535, b"Authentication failed")
+        with override_settings(MAILERS=self.SMTP, DEFAULT_FROM_EMAIL="crm@example.com"), mock.patch("smtplib.SMTP", return_value=server):
+            text = self.run_check()
+        self.assertIn("FAILED: The mail server refused the user name or password (SMTP 535)", text)
+        self.assertIn("apikey", text)
+        self.assertIn("set (19 characters)", text)
+        self.assertNotIn("SECRET-KEY-VALUE", text)
+        server.quit.assert_called()
+
+    def test_a_blocked_connection_and_a_good_one(self):
+        import socket
+        from unittest import mock
+        with override_settings(MAILERS=self.SMTP, DEFAULT_FROM_EMAIL="crm@example.com"), mock.patch("smtplib.SMTP", side_effect=socket.timeout()):
+            self.assertIn("firewall", self.run_check())
+        good = mock.MagicMock()
+        with override_settings(MAILERS=self.SMTP, DEFAULT_FROM_EMAIL="crm@example.com"), mock.patch("smtplib.SMTP", return_value=good):
+            text = self.run_check()
+        self.assertIn("OK: the mail server accepted the user name and password", text)
+        self.assertIn("Nothing was sent", text)
+        good.login.assert_called_once_with("apikey", "SG.SECRET-KEY-VALUE")
+
+    def test_a_test_message_goes_only_with_to(self):
+        from unittest import mock
+        with override_settings(MAILERS=self.SMTP, DEFAULT_FROM_EMAIL="crm@example.com"), mock.patch("smtplib.SMTP", return_value=mock.MagicMock()), \
+                mock.patch("django.core.mail.send_mail", return_value=1) as sent:
+            self.run_check()
+            sent.assert_not_called()
+            text = self.run_check("--to", "boss@example.com")
+        sent.assert_called_once()
+        self.assertEqual(sent.call_args.args[3], ["boss@example.com"])
+        self.assertIn("OK: the mail server accepted the message", text)

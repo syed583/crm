@@ -24,3 +24,9 @@ class NotConfiguredBackend(BaseEmailBackend):
         import logging
         logging.getLogger("crm.mail").warning("Email not sent: CRM_SMTP_HOST is not set (%d message(s) dropped).", len(messages or []))
         return 0
+
+
+def mail_is_set_up() -> bool:
+    """True only when mails can really leave: not the console, the dummy backend, or the live server's 'no email set up' backend."""
+    backend = ((settings.MAILERS.get("default") or {}).get("BACKEND") or "")
+    return bool(backend) and not backend.endswith(("console.EmailBackend", "dummy.EmailBackend", "NotConfiguredBackend"))

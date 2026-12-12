@@ -133,13 +133,13 @@
     var cols = [['accounts', 'Accounts', 0], ['positions', 'Open pos.', 0], ['lots', 'Lots', 1], ['balance', 'Balance', 1]];
     if (credit) cols.push(['credit', 'Credit now', 1]);
     cols.push(['equity', 'Equity', 1], ['floating', 'Floating P/L', 2]);
-    if (hasPeriod) { cols.push(['pl', 'Closed P/L', 2], ['trades', 'Closed trades', 0], ['total', 'Closed + floating', 2], ['deposits', 'Deposits', 1], ['withdrawals', 'Withdrawals', 1]);
+    if (hasPeriod) { cols.push(['pl', 'Closed P/L (net)', 2], ['gross', 'of which trade profit', 2], ['swap', 'of which swap', 2], ['commission', 'of which commission', 2], ['fees', 'of which fees', 2], ['trades', 'Closed trades', 0], ['total', 'Closed + floating', 2], ['deposits', 'Deposits', 1], ['withdrawals', 'Withdrawals', 1]);
       if (credit) cols.push(['credit_in', 'Credit given', 1], ['credit_out', 'Credit taken back', 1]); }
     var real = rows.filter(function(r){ return !r.error && r.kind === 'real' && (r.currency || 'USD') === 'USD'; });
     var out = ['A', 'B', 'mixed', 'unset'].map(function(b){ var rs = real.filter(function(r){ return r.book === b; }); var o = {book: b};
       ['accounts'].forEach(function(){ o.accounts = rs.length; });
       ['positions', 'lots', 'balance', 'credit', 'equity', 'floating'].forEach(function(k){ o[k] = sum(rs, k); });
-      ['pl', 'trades', 'deposits', 'withdrawals', 'credit_in', 'credit_out'].forEach(function(k){ o[k] = rs.reduce(function(a, r){ return a + ((r.period && r.period[k]) || 0); }, 0); });
+      ['pl', 'gross', 'swap', 'commission', 'fees', 'trades', 'deposits', 'withdrawals', 'credit_in', 'credit_out'].forEach(function(k){ o[k] = rs.reduce(function(a, r){ return a + ((r.period && r.period[k]) || 0); }, 0); });
       o.total = o.pl + o.floating; return o; });
     var key = hasPeriod ? 'total' : 'floating', bs = document.getElementById('booksort').value;
     if (bs === 'high') out.sort(function(a, b){ return b[key] - a[key]; }); else if (bs === 'low') out.sort(function(a, b){ return a[key] - b[key]; });

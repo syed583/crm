@@ -55,6 +55,22 @@ class BookProfitTests(TestCase):
         rows = {r["login"]: r for r in d["rows"]}
         self.assertEqual(rows[60001]["period"]["pl"], 117.0)
 
+    def test_each_book_shows_trade_profit_swap_commission_and_fees_apart(self):
+        now = int(time.time())
+        _FAKE_ACCOUNTS[60002]["deals"].append(DealInfo(ticket=99, time=now - 3600, action=1, entry=1, symbol="EURUSD", volume_lots=1.0, price=1.1, profit=40.0,
+                                                       swap=-6.0, commission=-4.0, comment="", fee=-1.0))
+        cache.clear()
+        d = self.feed(**self.dates())
+        per = {b["book"]: b for b in d["books"]}
+        # B-book (60001): profit 120, commission -3.  A-book (60002): -50 and 40 with swap -6, commission -4, fee -1
+        self.assertEqual((per["B"]["period_gross"], per["B"]["period_swap"], per["B"]["period_commission"], per["B"]["period_fees"]), (120.0, 0.0, -3.0, 0.0))
+        self.assertEqual((per["A"]["period_gross"], per["A"]["period_swap"], per["A"]["period_commission"], per["A"]["period_fees"]), (-10.0, -6.0, -4.0, -1.0))
+        for b in (per["A"], per["B"]):                                                                    # the pieces add up to the net closed P/L
+            self.assertEqual(round(b["period_gross"] + b["period_swap"] + b["period_commission"] + b["period_fees"], 2), b["period_pl"])
+        page = self.client.get(reverse("live_pnl"), self.dates())
+        for text in ("of which trade profit", "of which swap", "of which commission", "of which fees"):
+            self.assertContains(page, text)
+
     def test_a_group_with_no_book_still_counts_as_book_not_set(self):
         g = MT5Group.objects.create(name=r"real\B\Std\NOBOOK", currency="USD", present_in_last_import=True, account_count=1)
         GroupMapping.objects.create(group=g, kind="live", book="")

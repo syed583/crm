@@ -173,7 +173,7 @@ def compute(scope: str, group: str = "", period=None) -> dict:
         b = {"book": key, "label": label, "accounts": len(rs), "positions": sum(r["positions"] for r in rs),
              **{k: round(sum(r[k] for r in rs), 2) for k in ("balance", "credit", "equity", "floating", "lots")}}
         if period:
-            for k in ("pl", "trades", "deposits", "withdrawals", "credit_in", "credit_out"):
+            for k in ("pl", "gross", "swap", "commission", "fees", "trades", "deposits", "withdrawals", "credit_in", "credit_out"):
                 b["period_" + k] = round(sum(r["period"][k] for r in rs), 2)
         out["books"].append(b)
     loose = [r for r in rows if kind_of_group.get(r["group_full"], "unassigned") in ("", "unassigned")]

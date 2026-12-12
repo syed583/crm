@@ -88,7 +88,8 @@ def register(request):
             account, created = demo
             request.session[ONE_TIME_KEY] = sealed_for_session({"account_id": account.pk, "login": created.login,
                                                                 "master": created.master_password, "investor": created.investor_password})
-            messages.success(request, "Welcome. Your demo account is ready: keep the login and passwords below. Next step: complete KYC to open a real account.")
+            money = f" with {account.demo_funded:,.0f} {account.currency} of practice money" if account.demo_funded else ""
+            messages.success(request, f"Welcome. Your demo account is ready{money}: keep the login and passwords below. Next step: complete KYC to open a real account.")
             return redirect("client_account_created", pk=account.pk)
         messages.success(request, "Welcome. Next step: complete KYC, or open a demo account right away.")
         return redirect("client_home")

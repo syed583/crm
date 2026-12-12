@@ -79,6 +79,9 @@ def open_account(client: Client, mapping: GroupMapping, leverage: LeverageOption
                 detail=f"MT5 gave demo account {created.login} a number inside the live series {series[0]}-{series[1]}: "
                        "ask the MT5 administrator to keep the automatic range outside it")
     account.removed_demos = []
+    account.demo_funded = 0.0
+    if kind == TradingAccount.Kind.DEMO:
+        account.demo_funded = _fund_demo(account, created.login, client, actor, request)
     if kind == TradingAccount.Kind.LIVE:
         from . import demo_cleanup
         try:
@@ -87,6 +90,41 @@ def open_account(client: Client, mapping: GroupMapping, leverage: LeverageOption
         except Exception as exc:       # the live account is already open: a cleanup problem must never undo or hide that
             log("demo_account_kept", actor=actor, client=client, request=request, detail=f"demo cleanup failed: {type(exc).__name__}"[:250])
     return account, created
+
+
+def demo_start_balance() -> int | float:
+    """Practice money a new demo account starts with (Settings > General). 0 = none; anything that is not a number from 0 to
+    1,000,000 falls back to the default, 10,000."""
+    from core.models import Setting
+    text = str(Setting.get("demo_start_balance") or "").strip().replace(",", "")
+    try:
+        value = float(text)
+    except ValueError:
+        return 10000
+    if not 0 <= value <= 1_000_000:
+        return 10000
+    return int(value) if value == int(value) else round(value, 2)
+
+
+def _fund_demo(account: TradingAccount, login: int, client: Client, actor, request) -> float:
+    """Give a new demo account its practice money. This is a plain MT5 balance entry, not a CRM deposit: no wallet, no deposit report,
+    no partner commission. A failure never undoes the account: it is logged and staff can add the money by hand."""
+    amount = demo_start_balance()
+    if not amount:
+        return 0.0
+    try:
+        with get_manager_service() as svc:
+            svc.balance_operation(login, float(amount), DEAL_BALANCE, "Demo starting balance")
+            state = svc.account_state(login)
+        account.last_balance, account.last_equity, account.last_credit = state.balance, state.equity, state.credit
+        account.last_synced_at = timezone.now()
+        account.save(update_fields=["last_balance", "last_equity", "last_credit", "last_synced_at"])
+        log("demo_funded", actor=actor, client=client, account=account, request=request, detail=f"demo account {login} started with {amount} {account.currency}"[:250])
+        return float(amount)
+    except Exception as exc:                          # noqa: BLE001 - the account exists; only the practice money is missing
+        log("demo_funding_failed", actor=actor, client=client, account=account, request=request,
+            detail=f"demo account {login} got no starting balance ({type(exc).__name__}: {str(exc)[:160]})"[:250])
+        return 0.0
 
 
 def open_signup_demo(client: Client, request=None):

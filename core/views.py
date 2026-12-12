@@ -88,14 +88,24 @@ def twofactor_verify(request):
 
 @role_required(ROLE_OWNER)
 def settings_general(request):
-    keys = ["company_name", "legal_name", "legal_registration", "legal_address", "legal_regulator", "legal_licence", "brand_colour", "logo_url", "support_email", "support_phone", "lead_api_key", "kyc_retention_years", "kyc_expiry_alert_days", "webterminal_url", "copy_settle_days", "auto_jobs_minutes", "auto_account_mapping", "auto_account_leverage", "demo_cleanup"]
+    keys = ["company_name", "legal_name", "legal_registration", "legal_address", "legal_regulator", "legal_licence", "brand_colour", "logo_url", "support_email", "support_phone", "lead_api_key", "kyc_retention_years", "kyc_expiry_alert_days", "webterminal_url", "copy_settle_days", "auto_jobs_minutes", "auto_account_mapping", "auto_account_leverage", "demo_cleanup", "demo_start_balance"]
     if request.method == "POST":
         url = request.POST.get("webterminal_url", "").strip()
         if url and not url.lower().startswith("https://"):
             messages.error(request, "The web terminal address must start with https://. Nothing was saved.")
             return redirect("settings_general")
+        demo_money = request.POST.get("demo_start_balance", "").strip().replace(",", "")
+        if demo_money:
+            try:
+                ok = 0 <= float(demo_money) <= 1_000_000
+            except ValueError:
+                ok = False
+            if not ok:
+                messages.error(request, "The demo starting balance must be a number from 0 to 1,000,000. Nothing was saved.")
+                return redirect("settings_general")
         for k in keys:
             Setting.set(k, request.POST.get(k, "").strip())
+
         log("settings_changed", actor=request.user, request=request, detail=", ".join(keys))
         messages.success(request, "Settings saved.")
         return redirect("settings_general")

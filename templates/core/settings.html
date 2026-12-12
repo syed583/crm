@@ -28,6 +28,7 @@
   <label>with leverage <select name="auto_account_leverage">{% for l in auto_leverages %}<option value="{{ l.pk }}" {% if vals.auto_account_leverage == l.pk|stringformat:"s" %}selected{% endif %}>1:{{ l.value }}</option>{% endfor %}</select></label>
   <h2>Demo accounts</h2>
   <label>When a client moves on to a real account <select name="demo_cleanup">{% for value, label in demo_modes %}<option value="{{ value }}" {% if demo_mode == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label>Starting balance of every new demo account, USD <input type="text" name="demo_start_balance" value="{{ vals.demo_start_balance }}" size="10"> <span class="muted small">practice money; 0 = none</span></label>
   <p class="muted small">Only that client's own demo accounts are deleted, and only if MT5 still holds them in a demo group and they are not in a competition. A demo account that cannot be deleted is kept, and the reason is written in the activity log.</p>
   <h2>Copy trading</h2>
   <label>Collect copy fees every (days) <input type="text" name="copy_settle_days" value="{{ vals.copy_settle_days }}"></label>

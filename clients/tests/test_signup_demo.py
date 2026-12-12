@@ -98,3 +98,75 @@ class SignupDemoTests(TestCase):
         except SystemExit:
             pass
         self.assertIn("A demo group is open for new accounts", out.getvalue())
+
+
+@override_settings(CRM_MT5_FAKE="1")
+class DemoStartingBalanceTests(TestCase):
+    def setUp(self):
+        import_groups(SAMPLE, "json")
+        self.lev = LeverageOption.objects.create(value=100)
+        names = [g["name"] for g in SAMPLE["groups"]]
+        self.demo_map = GroupMapping.objects.get(group__name=names[1])
+        self.live_map = GroupMapping.objects.get(group__name=names[0])
+        GroupMapping.objects.filter(pk=self.demo_map.pk).update(kind="demo", open_for_new_accounts=True)
+        GroupMapping.objects.filter(pk=self.live_map.pk).update(kind="live", open_for_new_accounts=True)
+        self.demo_map.refresh_from_db()
+        self.live_map.refresh_from_db()
+        user = get_user_model().objects.create_user("dee@x.io", password=PASSWORD, email="dee@x.io", first_name="Dee")
+        self.c = Client.objects.create(user=user, country="AE", kyc_status="approved")
+        self.addCleanup(lambda: [_FAKE_ACCOUNTS.pop(k) for k in list(_FAKE_ACCOUNTS) if k >= 900001])
+
+    def demo(self, client=None):
+        return open_account(client or self.c, self.demo_map, self.lev, "demo", actor=None)[0]
+
+    def test_a_new_demo_account_starts_with_10000_practice_money_by_default(self):
+        from clients.models import Transaction
+        acc = self.demo()
+        self.assertEqual(_FAKE_ACCOUNTS[acc.login]["balance"], 10000.0)         # on the (fake) MT5 server
+        acc.refresh_from_db()
+        self.assertEqual(acc.last_balance, 10000.0)
+        self.assertEqual(acc.demo_funded, 10000.0)
+        self.assertTrue(AuditLog.objects.filter(action="demo_funded", account=acc).exists())
+        self.assertEqual(Transaction.objects.count(), 0)                        # practice money is not a deposit: no wallet, no reports, no partner commission
+
+    def test_a_live_account_gets_no_starting_balance(self):
+        live = open_account(self.c, self.live_map, self.lev, "live", actor=None)[0]
+        self.assertEqual(_FAKE_ACCOUNTS[live.login]["balance"], 0.0)
+        self.assertEqual(live.demo_funded, 0.0)
+
+    def test_the_amount_comes_from_settings(self):
+        from core.models import Setting
+        for value, expected in (("2500", 2500.0), ("0", 0.0), ("abc", 10000.0), ("-5", 10000.0), ("5,000", 5000.0), ("99999999", 10000.0)):
+            Setting.set("demo_start_balance", value)
+            user = get_user_model().objects.create_user(f"u{value}@x.io", password=PASSWORD, email=f"u{value}@x.io")
+            client = Client.objects.create(user=user, country="AE")
+            acc = self.demo(client)
+            self.assertEqual(_FAKE_ACCOUNTS[acc.login]["balance"], expected, value)
+
+    def test_a_funding_failure_keeps_the_account_and_is_logged(self):
+        from mt5.manager_service import FakeManagerService
+        with mock.patch.object(FakeManagerService, "balance_operation", side_effect=ManagerServiceError("MT5 refused the balance operation")):
+            acc = self.demo()
+        self.assertEqual(acc.status, "active")
+        self.assertEqual(acc.demo_funded, 0.0)
+        self.assertIn("MT5 refused the balance operation", AuditLog.objects.get(action="demo_funding_failed", account=acc).detail)
+
+    def test_signing_up_says_how_much_practice_money_the_demo_has(self):
+        GroupMapping.objects.filter(pk=self.demo_map.pk).update(open_for_new_accounts=True)
+        r = self.client.post(reverse("register"), signup("rich@x.io"), follow=True)
+        self.assertContains(r, "10,000 USD of practice money")
+        acc = Client.objects.get(user__email="rich@x.io").accounts.get(kind="demo")
+        self.assertEqual(_FAKE_ACCOUNTS[acc.login]["balance"], 10000.0)
+
+    def test_the_owner_sets_the_amount_in_settings_and_a_bad_value_is_refused(self):
+        owner = make_owner(get_user_model().objects.create_user("owner", password="o" * 12, is_staff=True))
+        self.client.force_login(owner)
+        page = self.client.get(reverse("settings_general"))
+        self.assertContains(page, 'name="demo_start_balance"')
+        self.assertContains(page, 'value="10000"')
+        data = {k: page.context["vals"].get(k, "") for k in page.context["keys"]}
+        r = self.client.post(reverse("settings_general"), {**data, "demo_start_balance": "abc"}, follow=True)
+        self.assertContains(r, "must be a number from 0 to 1,000,000")
+        self.assertEqual(self.client.get(reverse("settings_general")).context["vals"]["demo_start_balance"], "10000")     # nothing saved
+        self.client.post(reverse("settings_general"), {**data, "demo_start_balance": "25000"})
+        self.assertEqual(self.client.get(reverse("settings_general")).context["vals"]["demo_start_balance"], "25000")

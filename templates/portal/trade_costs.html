@@ -11,7 +11,7 @@
   <strong style="margin-left:10px">Accounts:</strong>
   {% for key, label in type_choices %}{% if key != 'real' %}<label class="small"><input type="checkbox" name="type" value="{{ key }}" {% if key in types %}checked{% endif %}> {{ label }}</label>{% endif %}{% endfor %}
   <strong style="margin-left:10px">Group:</strong>
-  <select name="group" aria-label="MT5 group" data-ss-match="groups" style="max-width:340px"><option value="">All groups of these accounts ({{ group_choices|length }})</option>{% if group_pattern %}<option value="~{{ group_pattern }}" selected>All {{ group_matches }} group{{ group_matches|pluralize }} matching "{{ group_pattern }}"</option>{% endif %}{% for g, n in group_choices %}<option value="{{ g }}" {% if g == group %}selected{% endif %}>{{ g }} ({{ n }})</option>{% endfor %}</select>
+  <select name="group" aria-label="MT5 group" data-ss-match="groups" style="max-width:340px"><option value="">All groups ({{ group_choices|length }})</option>{% if group_pattern %}<option value="~{{ group_pattern }}" selected>All {{ group_matches }} group{{ group_matches|pluralize }} matching "{{ group_pattern }}"</option>{% endif %}{% for g, n in group_choices %}<option value="{{ g }}" {% if g == group %}selected{% endif %}>{{ g }} ({{ n }})</option>{% endfor %}</select>
   <button class="primary">Show</button>
   <span class="muted small">up to {{ max_days }} days at a time; the first read of a period takes a little while</span>
 </form>

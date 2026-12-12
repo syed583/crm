@@ -640,7 +640,7 @@ class BookProfitTests(TestCase):
         self.assertEqual((b["accounts"], b["book"], b["gross"], b["commission"], b["net"]), (1, "B", 320.0, -3.0, 317.0))
         self.assertEqual((groups[r"real\X\AA-A"]["book"], groups[r"real\X\AA-A"]["net"]), ("A", -50.0))
         self.assertEqual(r.context["group_choices"], [(r"real\X\AA-A", 1), (r"real\X\BB-B", 1)])
-        for text in ("Group by group", "Show only this group", 'name="group"', "All groups of these accounts (2)", "%5CX%5CBB-B"):
+        for text in ("Group by group", "Show only this group", 'name="group"', "All groups (2)", "%5CX%5CBB-B"):
             self.assertContains(r, text)
         # the button: only that group, the tiles, the book table and the symbols follow it
         only = self.client.get(url, {**self.dates(), "group": r"real\X\AA-A"})
@@ -701,3 +701,34 @@ class BookProfitTests(TestCase):
         exact = self.client.get(url, {**self.dates(), "group": r"real\X\BB-B"})
         self.assertEqual(exact.context["group_pattern"], "")
         self.assertContains(self.client.get(reverse("dashboard")), "searchselect.js?v=2")
+
+
+    def test_the_group_list_has_every_group_on_the_server_also_those_with_no_accounts(self):
+        empty = MT5Group.objects.create(name=r"real\X\EMPTY-A", currency="USD", present_in_last_import=True, account_count=0)
+        GroupMapping.objects.create(group=empty, kind="live", book="A")
+        demo = MT5Group.objects.create(name=r"demo\Z\DEMO1", currency="USD", present_in_last_import=True, account_count=0)
+        GroupMapping.objects.create(group=demo, kind="demo")
+        gone = MT5Group.objects.create(name=r"real\X\GONE-B", currency="USD", present_in_last_import=False, account_count=0)    # no longer on the server
+        GroupMapping.objects.create(group=gone, kind="live", book="B")
+        url = reverse("trade_costs")
+        r = self.client.get(url, self.dates())
+        names = dict(r.context["group_choices"])
+        self.assertEqual(names[r"real\X\EMPTY-A"], 0)                                   # a real group with no accounts is listed, with 0
+        self.assertEqual((names[r"real\X\AA-A"], names[r"real\X\BB-B"]), (1, 1))
+        self.assertNotIn(r"demo\Z\DEMO1", names)                                        # a demo group is not among the real ones
+        self.assertNotIn(r"real\X\GONE-B", names)                                       # and a group that left the server is not shown
+        self.assertContains(r, r"real\X\EMPTY-A (0)")
+        self.assertEqual(len(r.context["data"]["groups"]), 2)                            # nothing selected: only groups with accounts in the table
+        # with Demo ticked too, the demo group is listed
+        withdemo = self.client.get(url, {**self.dates(), "type": ["real", "demo"]})
+        self.assertIn(r"demo\Z\DEMO1", dict(withdemo.context["group_choices"]))
+        # choosing the empty group, or a text that only it matches, gives a page with that group's row at zero
+        one = self.client.get(url, {**self.dates(), "group": r"real\X\EMPTY-A"})
+        self.assertEqual(one.status_code, 200)
+        self.assertEqual([(g["group"], g["accounts"], g["deals"], g["book"]) for g in one.context["data"]["groups"]], [(r"real\X\EMPTY-A", 0, 0, "A")])
+        pat = self.client.get(url, {**self.dates(), "group": "~empty"})
+        self.assertEqual((pat.context["group_pattern"], pat.context["group_matches"]), ("empty", 1))
+        self.assertEqual([g["group"] for g in pat.context["data"]["groups"]], [r"real\X\EMPTY-A"])
+        # a text matching both live groups with accounts and the empty one counts all of them
+        allx = self.client.get(url, {**self.dates(), "group": "~real"})
+        self.assertEqual(allx.context["group_matches"], 3)

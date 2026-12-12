@@ -48,7 +48,14 @@ def compute(start: date, end: date, types: list[str], *, fresh: bool = False, gr
         counts: dict[str, int] = {}
         for r in of_types:
             counts[r["group"]] = counts.get(r["group"], 0) + 1
-        group_choices = sorted(counts.items())                # every group of the ticked account types, with its accounts
+        from mt5.models import GroupMapping
+        mapped_book: dict[str, str] = {}
+        for m in GroupMapping.objects.filter(group__present_in_last_import=True).select_related("group"):      # every group on the server,
+            pseudo = {"group": m.group.name, "kind": m.kind, "book": m.book}                                   # also those with no accounts now
+            if any(ACCOUNT_TYPES[t][1](pseudo) for t in types):
+                counts.setdefault(m.group.name, 0)
+                mapped_book[m.group.name] = "demo" if m.kind == "demo" else (m.book or "unset")
+        group_choices = sorted(counts.items())                # every group of the ticked account types, with its accounts (0 when empty)
         pattern = group[1:].strip().lower() if group.startswith("~") else ""         # "~MX": every group whose name contains MX
         matching = sorted(g for g in counts if pattern in g.lower()) if pattern else []
         if pattern:
@@ -77,11 +84,15 @@ def compute(start: date, end: date, types: list[str], *, fresh: bool = False, gr
         g["book"] = book_key(mine[0]) if mine else ""
         g["floating"] = sum(r["profit"] or 0 for r in mine)
         g["positions"] = sum(r.get("positions") or 0 for r in mine)
+    if out["group"]:                                         # a chosen group (or every match) with no accounts at all still gets its row
+        for name in (matching if pattern else [group]):
+            mine_by_group.setdefault(name, [])
     shown = {g["group"] for g in out["groups"]}              # a group whose accounts did not trade still has a row (zeros)
     for name, mine in mine_by_group.items():
         if name not in shown:
             out["groups"].append({"group": name, "deals": 0, "closing": 0, "gross": 0.0, "swap": 0.0, "commission": 0.0, "fees": 0.0, "net": 0.0,
-                                  "hedged": 0, "lp_usd": 0.0, "accounts": len(mine), "book": book_key(mine[0]), "floating": sum(r["profit"] or 0 for r in mine),
+                                  "hedged": 0, "lp_usd": 0.0, "accounts": len(mine), "book": book_key(mine[0]) if mine else mapped_book.get(name, ""),
+                                  "floating": sum(r["profit"] or 0 for r in mine),
                                   "positions": sum(r.get("positions") or 0 for r in mine)})
     for b in out["books"]:                                   # open trades now, as MT5 counts them: equity - balance - credit of each account
         mine = [r for r in chosen if book_key(r) == b["book"]]

@@ -1,10 +1,34 @@
 """SMTP backend that adds the company's reply-to address to every message that has none."""
 
+import ssl
+
 from django.conf import settings
 from django.core.mail.backends.smtp import EmailBackend
+from django.utils.functional import cached_property
+
+
+def mail_ssl_context() -> ssl.SSLContext:
+    """The secure-connection settings for the mail server: certificate and name are always checked. Trusts the operating system's list
+    of authorities AND Python's own list (certifi) when it is installed: a fresh Windows server often lacks the authority that signed
+    the mail service's certificate, which would otherwise stop every mail with 'unable to get local issuer certificate'."""
+    ctx = ssl.create_default_context()
+    try:
+        import certifi
+        ctx.load_verify_locations(cafile=certifi.where())
+    except (ImportError, OSError):
+        pass
+    return ctx
 
 
 class ReplyToSMTPBackend(EmailBackend):
+    @cached_property
+    def ssl_context(self):
+        if self.ssl_certfile or self.ssl_keyfile:
+            ctx = ssl.SSLContext(protocol=ssl.PROTOCOL_TLS_CLIENT)
+            ctx.load_cert_chain(self.ssl_certfile, self.ssl_keyfile)
+            return ctx
+        return mail_ssl_context()
+
     def send_messages(self, email_messages):
         reply_to = getattr(settings, "REPLY_TO_EMAIL", "")
         for message in email_messages or []:

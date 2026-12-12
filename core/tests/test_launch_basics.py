@@ -292,3 +292,44 @@ class CheckMailCertificateTests(TestCase):
         self.assertTrue(name_matches("smtp.sendgrid.net", ["*.sendgrid.net"]))
         self.assertFalse(name_matches("smtp.sendgrid.net", ["*.example.com"]))
         self.assertFalse(name_matches("a.b.sendgrid.net", ["*.sendgrid.net"]))
+
+
+class MailTrustedAuthoritiesTests(TestCase):
+    """The mail connection trusts Windows' list and Python's own list (certifi), and always checks the certificate and its name."""
+
+    def test_certifi_is_added_to_the_trusted_list_and_checking_stays_on(self):
+        import ssl
+        from unittest import mock
+        import certifi
+        from core.mailer import mail_ssl_context
+        with mock.patch.object(ssl.SSLContext, "load_verify_locations", autospec=True) as load:
+            ctx = mail_ssl_context()
+        self.assertTrue(any(c.kwargs.get("cafile") == certifi.where() for c in load.call_args_list))
+        self.assertEqual(ctx.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(ctx.check_hostname)
+
+    def test_without_certifi_it_still_works_with_checking_on(self):
+        import ssl
+        import sys
+        from unittest import mock
+        from core.mailer import mail_ssl_context
+        with mock.patch.dict(sys.modules, {"certifi": None}):                 # importing it now raises ImportError
+            ctx = mail_ssl_context()
+        self.assertEqual(ctx.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(ctx.check_hostname)
+
+    def test_the_smtp_backend_uses_it(self):
+        import ssl
+        from django.core import mail as django_mail
+        with override_settings(MAILERS=CheckMailTests.SMTP):
+            backend = django_mail.mailers["default"]
+            self.assertEqual(type(backend).__name__, "ReplyToSMTPBackend")
+            context = backend.ssl_context
+        self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(context.check_hostname)
+
+    def test_check_mail_says_how_to_install_certifi_when_it_is_missing(self):
+        text = CheckMailCertificateTests.run_with_cert(CheckMailCertificateTests(), {}, None)
+        self.assertIn("Python's own list of authorities (certifi) is not installed here", text)
+        self.assertIn(r".venv\Scripts\python.exe -m pip install certifi", text)
+        self.assertIn("the check stays on", text)

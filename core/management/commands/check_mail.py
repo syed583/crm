@@ -135,9 +135,14 @@ def certificate_report(host: str, port: int) -> list[str]:
         lines.append(f"   MEANING: this is not SendGrid's certificate for {host}. Something between this server and SendGrid (a network device "
                      "of the hosting provider, or security software on this server) is answering and re-signing the connection. Do NOT "
                      "switch the certificate check off: the key would go to that device. Ask BPS, or look at the security software.")
+    elif certifi_ok is None:
+        lines.append("   MEANING: the certificate is SendGrid's and looks good, but this Windows does not trust the authority that signed it, and "
+                     "Python's own list of authorities (certifi) is not installed here. Install it, then run this check again (the CRM then trusts "
+                     "both lists, the check stays on):")
+        lines.append(r"      .venv\Scripts\python.exe -m pip install certifi")
     elif certifi_ok:
         lines.append("   MEANING: the certificate is SendGrid's and is good, but this Windows does not have the authority that signed it in its "
-                     "trusted list (Windows adds those lazily). Tell Claude: the CRM can use Python's own list instead. The check stays on.")
+                     "trusted list. The CRM trusts Python's own list as well, so mail still works; restart the service so it takes effect.")
     else:
         lines.append("   MEANING: the certificate looks like SendGrid's but could not be verified by either list. Send this output to Claude.")
     return lines
@@ -180,7 +185,8 @@ class Command(BaseCommand):
             server = smtplib.SMTP(host, port, timeout=15)
             server.ehlo()
             if tls:
-                server.starttls(context=ssl.create_default_context())
+                from core.mailer import mail_ssl_context
+                server.starttls(context=mail_ssl_context())          # the same settings the CRM itself uses
                 server.ehlo()
             w("   OK: connected" + (" and secured" if tls else ""))
             if user:

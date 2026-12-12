@@ -333,3 +333,24 @@ class MailTrustedAuthoritiesTests(TestCase):
         self.assertIn("Python's own list of authorities (certifi) is not installed here", text)
         self.assertIn(r".venv\Scripts\python.exe -m pip install certifi", text)
         self.assertIn("the check stays on", text)
+
+
+class CheckMailLoginTests(TestCase):
+    def test_a_hang_up_during_login_is_explained_as_a_login_problem(self):
+        import smtplib
+        from io import StringIO
+        from unittest import mock
+        from django.core.management import call_command
+        server = mock.MagicMock()
+        server.esmtp_features = {"auth": "LOGIN PLAIN"}
+        server.login.side_effect = smtplib.SMTPServerDisconnected("Connection unexpectedly closed")
+        out = StringIO()
+        with override_settings(MAILERS=CheckMailTests.SMTP, DEFAULT_FROM_EMAIL="crm@example.com"), mock.patch("smtplib.SMTP", return_value=server):
+            call_command("check_mail", stdout=out)
+        text = out.getvalue()
+        self.assertIn("OK: connected and secured", text)
+        self.assertIn("login methods: LOGIN PLAIN", text)
+        self.assertIn("hung up on us while we were logging in (Connection unexpectedly closed)", text)
+        self.assertIn("API key", text)
+        self.assertNotIn("Could not reach the mail server", text)          # it was reached
+        self.assertNotIn("SECRET-KEY-VALUE", text)

@@ -39,6 +39,12 @@ def explain_smtp_error(exc: Exception) -> str:
     if isinstance(exc, (socket.timeout, TimeoutError)):
         return ("Timed out reaching the mail server. A firewall on this server or the network is probably blocking outgoing mail "
                 "(port %s). Allow outgoing connections to the mail host." % settings.MAILERS["default"]["OPTIONS"].get("port", "587"))
+    if isinstance(exc, smtplib.SMTPServerDisconnected):
+        return ("The mail server hung up on us while we were logging in (%s). It was reached and the secure connection worked, so this is "
+                "about the login, not the network. With SendGrid it usually means: the API key was revoked, is wrong, or is not allowed to "
+                "send mail; the SendGrid account is suspended or still under review; or SendGrid's IP access list blocks this server's "
+                "address. Check on sendgrid.com: Settings > API Keys (the key exists and has 'Mail Send'), the account status, and "
+                "Settings > IP Access Management. When in doubt make a new key and put it in CRM_SMTP_PASSWORD." % (str(exc) or "no reason given"))
     if isinstance(exc, ssl.SSLError):
         return "The secure connection failed (%s). Check CRM_SMTP_PORT and CRM_SMTP_TLS=1." % (getattr(exc, "reason", "") or type(exc).__name__)
     if isinstance(exc, (ConnectionRefusedError, socket.gaierror, OSError)):
@@ -182,13 +188,15 @@ class Command(BaseCommand):
         server = None
         try:
             w("1. Connecting to the mail server ...")
-            server = smtplib.SMTP(host, port, timeout=15)
+            server = smtplib.SMTP(host, port, timeout=30)
             server.ehlo()
             if tls:
                 from core.mailer import mail_ssl_context
                 server.starttls(context=mail_ssl_context())          # the same settings the CRM itself uses
                 server.ehlo()
             w("   OK: connected" + (" and secured" if tls else ""))
+            offered = (getattr(server, "esmtp_features", {}) or {}).get("auth", "")
+            w(f"   The server offers these login methods: {offered or 'none listed'}")
             if user:
                 w("2. Logging in ...")
                 server.login(user, password)

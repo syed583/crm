@@ -4,6 +4,7 @@ on All MT5 accounts, and setting each group's book on Group mapping."""
 import time
 from datetime import timedelta
 
+from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -284,7 +285,7 @@ class BookProfitTests(TestCase):
         dates = [{}, self.dates(), {"from": str(today - timedelta(days=100)), "to": str(today - timedelta(days=70))},
                  {"from": str(today), "to": str(today - timedelta(days=5))}, {"from": "not-a-date"}, {"to": str(today)}, {"from": "2020-01-01", "to": "2030-01-01"}]
         sorts = ["balance", "equity", "last", "registered", "login", "name", "group", "positions", "credit", "close", "money", "pl", "pl_low", "bogus"]
-        boxes = [{}, {"credit": "1"}, {"crm": "1"}, {"credmove": "1"}, {"credit": "1", "crm": "1", "credmove": "1"}]
+        boxes = [{}, {"credit": "1"}, {"crm": "1"}, {"credmove": "1"}, {"deposit": "1"}, {"credit": "1", "crm": "1", "credmove": "1", "deposit": "1"}]
         url = reverse("staff_mt5_users")
         for d, srt, box in product(dates, sorts, boxes):
             for extra in ({}, {"type": ["real_a", "demo"]}, {"view": "mt5only", "per": "all"}, {"type": "real", "group": r"real\X\AA-A", "page": "99"}):
@@ -295,6 +296,9 @@ class BookProfitTests(TestCase):
                 params = {**d, "scope": scope, "group": r"real\X\AA-A" if scope == "group" else ("real" if scope == "folder" else "")}
                 self.assertEqual(self.client.get(reverse("live_pnl"), params).status_code, 200, params)
                 self.assertEqual(self.client.get(reverse("live_pnl_json"), params).status_code, 200, params)
+        for d in dates:                                                                    # the CSV download for any dates, with every box ticked
+            for box in boxes:
+                self.assertEqual(self.client.get(url, {**d, **box, "export": "csv", "sort": "money"}).status_code, 200, (d, box))
         for q in ({}, {"kind": "live", "book": "unset"}, {"book": "A"}, {"book": "zzz"}, {"kind": "demo", "book": "B", "status": "with_accounts"}):
             self.assertEqual(self.client.get(reverse("group_mapping"), q).status_code, 200, q)
 
@@ -317,3 +321,104 @@ class BookProfitTests(TestCase):
         # with Demo as well
         r = self.client.get(url, {"type": ["real", "demo"]})
         self.assertEqual(sorted(x["login"] for x in r.context["rows"]), [60001, 60002, 60003])
+
+    def test_credit_accounts_and_deposit_accounts_boxes(self):
+        _FAKE_ACCOUNTS[60001]["credit"] = 25.0                                     # holds credit now
+        _FAKE_ACCOUNTS[60002]["credit"] = 15.0
+        _FAKE_ACCOUNTS[60003]["credit"] = 500.0                                    # demo
+        cache.clear()
+        url = reverse("staff_mt5_users")
+        r = self.client.get(url, {"type": "real"})
+        self.assertEqual(r.context["credit_box"], {"accounts": 2, "total": 40.0})     # demo left out of the real view
+        self.assertContains(r, "Credit accounts")
+        self.assertContains(r, "Deposit accounts")
+        self.assertIsNone(r.context["deposit_box"])                                  # no dates: a link to the last 30 days instead
+        self.assertIn("deposit=1", r.context["deposit_link"])
+        self.assertIn("from=", r.context["deposit_link"])
+        # with demo ticked as well: its credit is counted and added up
+        r = self.client.get(url, {"type": ["real", "demo"]})
+        self.assertEqual(r.context["credit_box"], {"accounts": 3, "total": 540.0})
+        # ticking the credit box lists only those accounts; the link then clears it
+        r = self.client.get(url, {"type": "real", "credit": "1"})
+        self.assertEqual(sorted(x["login"] for x in r.context["rows"]), [60001, 60002])
+        self.assertNotIn("credit=1", r.context["credit_link"])
+        self.assertIn("type=real", r.context["credit_link"])
+        # deposits in the dates: only 60001 deposited 1000, 60002 deposited nothing
+        r = self.client.get(url, {"type": "real", **self.dates()})
+        self.assertEqual(r.context["deposit_box"], {"accounts": 1, "total": 1000.0})
+        self.assertContains(r, "Deposit accounts")
+        self.assertIn("deposit=1", r.context["deposit_link"])
+        r = self.client.get(url, {"type": "real", "deposit": "1", **self.dates()})
+        self.assertEqual([x["login"] for x in r.context["rows"]], [60001])
+        self.assertNotIn("deposit=1", r.context["deposit_link"])
+        self.assertContains(r, 'name="deposit" value="1"')                           # kept through the filter form below
+        # both boxes at once
+        _FAKE_ACCOUNTS[60002]["credit"] = 0.0
+        cache.clear()
+        r = self.client.get(url, {"type": "real", "credit": "1", "deposit": "1", **self.dates()})
+        self.assertEqual([x["login"] for x in r.context["rows"]], [60001])
+        # a deposit tick without dates does nothing (and does not fail)
+        self.assertEqual(self.client.get(url, {"type": "real", "deposit": "1"}).status_code, 200)
+
+    def test_csv_export_for_the_finance_team(self):
+        import csv
+        from io import StringIO
+        from clients.models import AuditLog
+        _FAKE_ACCOUNTS[60001]["credit"] = 25.0
+        _FAKE_ACCOUNTS[60001]["name"] = "=cmd|calc"                                    # a name that would run as a formula in a spreadsheet
+        cache.clear()
+        url = reverse("staff_mt5_users")
+        r = self.client.get(url, {"type": "real", "export": "csv"})
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r["Content-Type"].startswith("text/csv"))
+        self.assertRegex(r["Content-Disposition"], r'attachment; filename="mt5-accounts-real-\d{4}-\d{2}-\d{2}\.csv"')
+        text = r.content.decode("utf-8")
+        self.assertTrue(text.startswith("﻿"))                                      # Excel reads it as UTF-8
+        rows = list(csv.reader(StringIO(text.lstrip("﻿"))))
+        head = rows[0]
+        self.assertEqual(head[:2], ["Login", "Name"])
+        for column in ("Balance", "Credit", "Equity", "Floating P/L", "Book", "MT5 group"):
+            self.assertIn(column, head)
+        by_login = {row[0]: dict(zip(head, row)) for row in rows[1:] if row and row[0].isdigit()}
+        self.assertEqual(sorted(by_login), ["60001", "60002"])                          # the real accounts only; the demo is not in this view
+        a = by_login["60001"]
+        self.assertEqual((a["Balance"], a["Credit"], a["Type"], a["Book"]), ("500.0", "25.0", "Real", "B-book"))
+        self.assertEqual(a["Name"], "'=cmd|calc")                                       # made safe
+        total = next(row for row in rows if row and row[0] == "TOTAL")
+        self.assertEqual(dict(zip(head, total))["Credit"], "25.0")
+        self.assertIn(["Account types", "real"], rows)
+        self.assertTrue(AuditLog.objects.filter(action="accounts_exported").exists())
+        # with dates the period columns and their totals are there
+        r = self.client.get(url, {"type": "real", "export": "csv", **self.dates()})
+        rows = list(csv.reader(StringIO(r.content.decode("utf-8").lstrip("﻿"))))
+        head = rows[0]
+        for column in ("Deposits", "Withdrawals", "Closed P/L", "Closed trades", "Credit given", "Credit removed"):
+            self.assertIn(column, head)
+        a = {row[0]: dict(zip(head, row)) for row in rows[1:] if row and row[0].isdigit()}["60001"]
+        self.assertEqual((a["Deposits"], a["Closed P/L"]), ("1000.0", "117.0"))
+        total = dict(zip(head, next(row for row in rows if row and row[0] == "TOTAL")))
+        self.assertEqual((total["Deposits"], total["Withdrawals"], total["Closed P/L"]), ("1000.0", "100.0", "67.0"))
+        # boxes and filters apply, and the download is not cut into pages
+        r = self.client.get(url, {"type": "real", "credit": "1", "export": "csv", "per": "10"})
+        logins = [row[0] for row in csv.reader(StringIO(r.content.decode("utf-8").lstrip("﻿"))) if row and row[0].isdigit()]
+        self.assertEqual(logins, ["60001"])
+
+    def test_the_export_button_is_on_the_page_and_only_money_roles_can_download(self):
+        r = self.client.get(reverse("staff_mt5_users"), {"type": "real"})
+        self.assertContains(r, "Download for finance (CSV)")
+        self.assertContains(r, "export=csv")
+        from django.contrib.auth.models import Group
+        from core.models import ensure_roles
+        ensure_roles()
+        sales = get_user_model().objects.create_user("sales", password="p" * 12, is_staff=True)           # staff without a money role
+        sales.groups.add(Group.objects.get(name="Sales"))
+        self.client.force_login(sales)
+        page = self.client.get(reverse("staff_mt5_users"))
+        self.assertEqual(page.status_code, 200)
+        self.assertNotContains(page, "Download for finance")
+        self.assertEqual(self.client.get(reverse("staff_mt5_users"), {"export": "csv"}).status_code, 403)
+        finance = get_user_model().objects.create_user("fin", password="p" * 12, is_staff=True)           # Finance may download
+        finance.groups.add(Group.objects.get(name="Finance"))
+        self.client.force_login(finance)
+        self.assertContains(self.client.get(reverse("staff_mt5_users")), "Download for finance")
+        self.assertEqual(self.client.get(reverse("staff_mt5_users"), {"export": "csv"}).status_code, 200)

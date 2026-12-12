@@ -578,7 +578,13 @@ def mt5_users(request):
         group = ""
     if group:
         rows = [r for r in rows if r["group"] == group]
-    boxes = {b: request.GET.get(b) == "1" for b in ("credit", "crm", "credmove")}   # three separate tick boxes
+    boxes = {b: request.GET.get(b) == "1" for b in ("credit", "crm", "credmove", "deposit")}   # separate tick boxes
+    # the two boxes at the top: accounts that hold credit now, and accounts that deposited in the dates (counted before their own tick)
+    with_demo = kind == "demo" or "demo" in acct_types         # demo money is only added up when demo accounts were asked for
+    in_total = lambda r: r["currency"] == "USD" and (with_demo or r["kind"] != "demo")      # noqa: E731
+    credit_rows = [r for r in rows if (r["credit"] or 0) > 0]
+    credit_box = {"accounts": len(credit_rows), "total": round(sum(r["credit"] for r in credit_rows if in_total(r)), 2)}
+    deposit_box = None
     if boxes["credit"]:
         rows = [r for r in rows if (r["credit"] or 0) > 0]
     if boxes["crm"]:
@@ -591,6 +597,10 @@ def mt5_users(request):
             r["period"] = found.get(r["login"], blank())
         if boxes["credmove"]:
             rows = [r for r in rows if r["period"]["credit_in"] or r["period"]["credit_out"]]
+        deposit_rows = [r for r in rows if r["period"]["deposits"] > 0]
+        deposit_box = {"accounts": len(deposit_rows), "total": round(sum(r["period"]["deposits"] for r in deposit_rows if in_total(r)), 2)}
+        if boxes["deposit"]:
+            rows = deposit_rows
         # each account's balance as a statement: opening balance + deposits - withdrawals + closed P/L + other = closing balance.
         # Opening and closing come from today's figures minus everything MT5 booked after that moment.
         from datetime import datetime as _dt, time as _time, timedelta as _td
@@ -671,6 +681,8 @@ def mt5_users(request):
         totals["close_later"] = sum(1 for r in usd if "close" in r and r["close"] is None)
     every = data["rows"]
     views = {"all": len(every), "crm": sum(1 for r in every if r["client"]), "mt5only": sum(1 for r in every if not r["client"])}
+    if request.GET.get("export") == "csv":
+        return _export_mt5_users(request, rows, usd, totals, period, acct_types, data, with_demo)
     per = 100_000 if request.GET.get("per") == "all" else MT5_USERS_PAGE
     page = safe_int(request.GET.get("page"), 1, 1)
     pages = max((len(rows) + per - 1) // per, 1)
@@ -686,10 +698,85 @@ def mt5_users(request):
         "account_types": [(k, label, sum(1 for r in data["rows"] if test(r))) for k, (label, test) in ACCOUNT_TYPES.items()],
         "period": period, "period_error": period_error, "date_from": request.GET.get("from", ""), "date_to": request.GET.get("to", ""),
         "type_query": _without(request.GET, "type", "page"), "boxes": boxes,
+        "export_query": _without(request.GET, "page", "export", "per"), "credit_box": credit_box, "deposit_box": deposit_box, "credit_link": _box_link(request, "credit"), "deposit_link": _deposit_link(request, period),
         "open_symbols": open_symbols, "open_list": open_list[:300], "open_total": len(open_list),
         "open_buy": round(sum(v["buy"] for v in open_symbols), 2), "open_sell": round(sum(v["sell"] for v in open_symbols), 2),
         "open_profit": round(sum(v["profit"] for v in open_symbols), 2), "with_demo": with_demo,
     })
+
+
+def _export_mt5_users(request, rows, usd, totals, period, acct_types, data, with_demo):
+    """The accounts of the current view (every filter, box and date picked, all pages) as a CSV file for the finance team: login, balance,
+    credit and the rest, a total row, and the dates and filters at the bottom. Only roles that handle money may download it."""
+    import csv
+    from django.core.exceptions import PermissionDenied
+    from django.http import HttpResponse
+    from core.models import MONEY_ROLES, has_role
+    from core.parsing import spreadsheet_row
+    if not has_role(request.user, *MONEY_ROLES):
+        raise PermissionDenied("Only staff who handle money may download this report.")
+    day = lambda d: d.strftime("%Y-%m-%d") if d else ""                                        # noqa: E731
+    kind_of = lambda r: "Real" if _is_real(r) else ("Demo" if _is_demo(r) else (r["kind"] or "Other").title())    # noqa: E731
+    book_of = lambda r: {"A": "A-book", "B": "B-book", "mixed": "Mixed A/B", "": "Book not set" if _is_real(r) else ""}.get(r["book"], r["book"])   # noqa: E731
+    head = ["Login", "Name", "CRM client ID", "Country", "MT5 group", "Type", "Book", "Product", "Currency", "Leverage", "Status", "Registered",
+            "Last login", "Balance", "Credit", "Equity", "Floating P/L", "Open positions", "Lots"]
+    if period:
+        head += [f"Balance on {period[0]:%d %b %Y}", "Deposits", "Withdrawals", "Closed P/L", "Closed trades", "Other (charges, corrections ...)",
+                 f"Balance on {period[1]:%d %b %Y}", "Credit given", "Credit removed", "Client money (deposits - withdrawals + P/L + floating)"]
+    types = [t for t in acct_types if not ("real" in acct_types and t in REAL_BOOK_TYPES)]      # "real" already means all four books
+    name = "mt5-accounts-" + ("-".join(types) if types else "all") + (f"-{period[0]:%Y-%m-%d}_to_{period[1]:%Y-%m-%d}" if period else f"-{timezone.localdate():%Y-%m-%d}") + ".csv"
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="{name}"'
+    response.write("﻿")                                    # so Excel reads names in any language correctly
+    w = csv.writer(response)
+    w.writerow(head)
+    for r in rows:
+        c = r["client"]
+        line = [r["login"], (c.full_name or c.user.username) if c else (r["name"] or ""), c.pk if c else "", (c.country if c else r.get("country")) or "",
+                r["group"], kind_of(r), book_of(r), str(r["product"] or ""), r["currency"], f"1:{r['leverage']}" if r["leverage"] else "", r["status"],
+                day(r["registration"]), day(r["last_access"]), round(r["balance"] or 0, 2), round(r["credit"] or 0, 2), round(r["equity"] or 0, 2),
+                "" if r["profit"] is None else round(r["profit"], 2), r.get("positions") or 0, round(r.get("lots") or 0, 2)]
+        if period:
+            f, cl = r.get("period") or {}, r.get("close")
+            line += ([cl["open"], f.get("deposits", 0), f.get("withdrawals", 0), f.get("pl", 0), f.get("trades", 0), cl["other"], cl["balance"],
+                      f.get("credit_in", 0), f.get("credit_out", 0), r.get("money", "")] if cl else
+                     ["opened later", f.get("deposits", 0), f.get("withdrawals", 0), f.get("pl", 0), f.get("trades", 0), "", "", f.get("credit_in", 0),
+                      f.get("credit_out", 0), r.get("money", "")])
+        w.writerow(spreadsheet_row(line))
+    total = ["TOTAL", f"{len(usd)} USD account(s)", "", "", "", "", "", "", "USD", "", "", "", "", round(totals["balance"], 2), round(totals["credit"], 2),
+             round(totals["equity"], 2), round(totals["profit"], 2), totals["usd_positions"], totals["usd_lots"]]
+    if period:
+        total += [totals.get("close_open", ""), totals["period_deposits"], totals["period_withdrawals"], totals["period_pl"], int(totals["period_trades"]),
+                  totals.get("close_other", ""), totals.get("close_balance", ""), totals["period_credit_in"], totals["period_credit_out"], totals["money"]]
+    w.writerow(total)
+    w.writerow([])
+    notes = [("Report", "All MT5 accounts, from the CRM"), ("Created", timezone.now().strftime("%Y-%m-%d %H:%M UTC")),
+             ("Balances read from MT5 at", data["at"].strftime("%Y-%m-%d %H:%M:%S UTC") if data.get("at") else ""),
+             ("Accounts shown", len(rows)), ("Account types", ", ".join(types) or "all"),
+             ("Dates", f"{period[0]:%Y-%m-%d} to {period[1]:%Y-%m-%d} (MT5 server days)" if period else "none picked"),
+             ("Totals", "USD accounts only; demo accounts are left out unless Demo was ticked; other currencies are not added.")]
+    for key, value in notes:
+        w.writerow([key, value])
+    log("accounts_exported", actor=request.user, request=request, detail=f"{len(rows)} account(s), {name}, filters: {request.GET.urlencode()}"[:250])
+    return response
+
+
+def _box_link(request, name: str) -> str:
+    """The address that ticks (or, when already ticked, clears) one box, keeping every other choice."""
+    other = _without(request.GET, name, "page")
+    if request.GET.get(name) == "1":
+        return other
+    return (other + "&" if other else "") + f"{name}=1"
+
+
+def _deposit_link(request, period) -> str:
+    """Like _box_link, and when no dates are picked it picks the last 30 days, since deposits are read for a period."""
+    if period or request.GET.get("deposit") == "1":
+        return _box_link(request, "deposit")
+    from datetime import timedelta
+    end = timezone.localdate()
+    base = _without(request.GET, "deposit", "page", "from", "to")
+    return (base + "&" if base else "") + f"from={end - timedelta(days=29)}&to={end}&deposit=1"
 
 
 def _is_real(r) -> bool:

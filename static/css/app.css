@@ -859,3 +859,8 @@ h1 .kind-badge { font-size:13px; }
 .share-box .share-row { display:flex; flex-wrap:wrap; gap:8px; }
 .share-box .share-row .btn { text-decoration:none; }
 .share-box .muted { color:rgba(255,255,255,.75); }
+
+/* the Credit accounts / Deposit accounts boxes on All MT5 accounts: clickable, and outlined while their filter is on */
+.kpi.box-link { cursor:pointer; }
+.kpi.box-link:hover { border-color:var(--brand); }
+.kpi.box-link.box-on { border-color:var(--brand); box-shadow:0 0 0 2px var(--brand-50); }

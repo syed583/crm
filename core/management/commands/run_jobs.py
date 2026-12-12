@@ -30,7 +30,7 @@ class Command(BaseCommand):
         stamp = timezone.localtime().strftime("%d %b %H:%M:%S")
         Setting.set("jobs_started_at", str(int(time.time())))
         report = []
-        for name, job in (("MT5 groups", self.mt5_groups), ("MT5 balances", self.mt5_balances), ("partners", self.partners), ("IB spreads", self.ib_spreads), ("bonuses", self.bonuses), ("copy fees", self.copy_fees), ("competitions", self.competitions), ("email statements", self.email_statements), ("team report", self.team_report), ("Telegram", self.telegram_alerts)):
+        for name, job in (("Sumsub answers", self.sumsub_answers), ("MT5 groups", self.mt5_groups), ("MT5 balances", self.mt5_balances), ("partners", self.partners), ("IB spreads", self.ib_spreads), ("bonuses", self.bonuses), ("copy fees", self.copy_fees), ("competitions", self.competitions), ("email statements", self.email_statements), ("team report", self.team_report), ("Telegram", self.telegram_alerts)):
             try:
                 report.append(f"{stamp} {name}: {job()}")
                 self.stdout.write(report[-1])
@@ -38,6 +38,10 @@ class Command(BaseCommand):
                 report.append(f"{stamp} {name} failed: {type(exc).__name__}: {exc}")
                 self.stderr.write(report[-1])
         Setting.set("jobs_report", "\n".join(report)[:2000])
+
+    def sumsub_answers(self):
+        from clients import kyc_sumsub
+        return kyc_sumsub.refresh_waiting()    # clients who started on Sumsub and have no answer yet: GREEN approves by itself
 
     def mt5_groups(self):
         from mt5.sync import sync_groups

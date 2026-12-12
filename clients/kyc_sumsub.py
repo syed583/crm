@@ -13,6 +13,7 @@ into memory and sent; no copy is written anywhere.
 from __future__ import annotations
 
 import mimetypes
+from collections import Counter
 
 from django.utils import timezone
 
@@ -182,14 +183,15 @@ def apply_review(client: Client, review_status: str, result: dict, *, request=No
     client.sumsub_checked_at = timezone.now()
     client.save(update_fields=["sumsub_review_status", "sumsub_answer", "sumsub_reject_type", "sumsub_note", "sumsub_checked_at"])
     if client.sumsub_answer == "GREEN":
-        if client.kyc_status != Client.KYC.PENDING:
+        # Sumsub's answer is the decision. A client Sumsub itself rejected earlier (nobody on staff did) is approved when Sumsub now says GREEN.
+        by_sumsub = client.kyc_status == Client.KYC.REJECTED and client.kyc_reviewed_by_id is None
+        if client.kyc_status != Client.KYC.PENDING and not by_sumsub:
             return "green"
         lacking = onboarding.missing(client)
         if lacking:
             log("sumsub_green", client=client, request=request, detail="Sumsub GREEN; CRM still needs: " + ", ".join(lacking))
             return "green, CRM checks still open"
-        review_kyc(client, approve=True, reviewer=None, reason="", request=request)
-        log("sumsub_green", client=client, request=request, detail="Sumsub GREEN: KYC approved")
+        _approve(client, request, "Sumsub GREEN: KYC approved")
         return "approved"
     if client.sumsub_answer == "RED":
         if client.kyc_status in (Client.KYC.PENDING, Client.KYC.APPROVED):
@@ -198,6 +200,67 @@ def apply_review(client: Client, review_status: str, result: dict, *, request=No
         log("sumsub_red", client=client, request=request, detail=f"Sumsub RED ({client.sumsub_reject_type or 'no type'})")
         return "rejected"
     return client.sumsub_review_status or "waiting"
+
+
+def _approve(client: Client, request, note: str) -> None:
+    """Approve on Sumsub's GREEN alone (no reviewer), then open the live account the Owner set up for new verified clients, if any."""
+    from . import onboarding
+    from .services import review_kyc
+    review_kyc(client, approve=True, reviewer=None, reason="", request=request)
+    log("sumsub_green", client=client, request=request, detail=note)
+    try:
+        onboarding.auto_open_account(client, actor=None, request=request)
+    except Exception as exc:                    # noqa: BLE001 - the approval stands; the account can be opened by hand
+        log("auto_account_failed", client=client, request=request, detail=f"{type(exc).__name__}: {str(exc)[:200]}")
+
+
+def finish_if_green(client: Client, *, request=None) -> bool:
+    """Sumsub already said GREEN but the CRM's own declarations were still open: approve as soon as they are in."""
+    from . import onboarding
+    if not enabled() or client.sumsub_answer != "GREEN" or client.kyc_status != Client.KYC.PENDING or onboarding.missing(client):
+        return False
+    _approve(client, request, "Sumsub GREEN: KYC approved (application completed)")
+    return True
+
+
+def begin(client: Client, *, request=None, send=None) -> str:
+    """Start the client's verification on Sumsub and return the address of Sumsub's own page, where the client does the whole check
+    (ID, live face check, whatever the level asks). The CRM sends and stores no documents. Raises AccountRuleError when the client may
+    not start (already approved, a final Sumsub RED, or declined by compliance) and SumsubError when Sumsub cannot be reached."""
+    from .services import AccountRuleError, _sync_stage
+    if not enabled():
+        raise AccountRuleError("Online verification is not available right now.")
+    if client.kyc_status == Client.KYC.APPROVED:
+        raise AccountRuleError("You are already verified.")
+    if client.kyc_status == Client.KYC.REJECTED and client.kyc_reviewed_by_id:
+        raise AccountRuleError("Our compliance team declined this verification. Please contact support.")
+    if client.sumsub_answer == "RED" and client.sumsub_reject_type == "FINAL":
+        raise AccountRuleError("The verification partner gave a final decision that your identity could not be verified. Please contact support.")
+    if not client.sumsub_applicant_id:
+        client.sumsub_applicant_id = sumsub.create_applicant(external_id(client), sumsub.level_name(), _info(client), send=send)
+        client.save(update_fields=["sumsub_applicant_id"])
+        log("sumsub_applicant_created", actor=client.user, client=client, request=request, detail=f"applicant {client.sumsub_applicant_id}")
+    if client.kyc_status != Client.KYC.PENDING:
+        client.kyc_status, client.kyc_submitted_at, client.kyc_reject_reason = Client.KYC.PENDING, timezone.now(), ""
+        # a new try: forget the earlier RED, so the page and the scheduled job ask Sumsub for the new answer
+        client.sumsub_answer, client.sumsub_reject_type, client.sumsub_note, client.sumsub_review_status = "", "", "", "init"
+        client.save(update_fields=["kyc_status", "kyc_submitted_at", "kyc_reject_reason", "sumsub_answer", "sumsub_reject_type", "sumsub_note",
+                                   "sumsub_review_status"])
+        log("kyc_submitted", actor=client.user, client=client, request=request, detail="verification started on Sumsub")
+        _sync_stage(client)
+    url = sumsub.websdk_link(external_id(client), sumsub.level_name(), send=send)
+    log("sumsub_verification_opened", actor=client.user, client=client, request=request)
+    return url
+
+
+def refresh_waiting(limit: int = 50) -> str:
+    """Ask Sumsub about every client who started and has no answer yet. A scheduled job, so GREEN approves even when the webhook cannot
+    reach the server and nobody opens the client's page."""
+    if not enabled():
+        return "Sumsub is off"
+    todo = list(Client.objects.filter(kyc_status=Client.KYC.PENDING).exclude(sumsub_applicant_id="").exclude(sumsub_answer__in=("GREEN", "RED"))[:limit])
+    done = Counter(refresh(c) or "none" for c in todo)
+    return f"{len(todo)} asked: " + (", ".join(f"{k} {n}" for k, n in sorted(done.items())) or "nobody waiting")
 
 
 def refresh(client: Client, *, request=None, send=None) -> str:

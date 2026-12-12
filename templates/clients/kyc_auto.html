@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Verification - {{ brand.company_name }}{% endblock %}
+{% block content %}
+<h1>Identity verification (KYC)</h1>
+
+{% if client.kyc_status == 'approved' %}
+<div class="card review-card">
+  <div class="review-ico">&#9989;</div>
+  <h2>You are verified</h2>
+  <p class="muted">You can open a real account. <a href="{% url 'client_application' %}">Keep your declarations up to date</a>.</p>
+  <a class="btn primary" href="{% url 'client_home' %}">Go to my account</a>
+</div>
+{% elif declined %}
+<div class="card review-card">
+  <div class="review-ico">&#9888;</div>
+  <h2>We could not verify you</h2>
+  <p class="muted">{% if client.kyc_reject_reason %}{{ client.kyc_reject_reason }}. {% endif %}Please contact support.</p>
+  <a class="btn" href="{% url 'client_tickets' %}">Contact support</a>
+</div>
+{% elif final %}
+<div class="card review-card">
+  <div class="review-ico">&#9888;</div>
+  <h2>Your identity could not be verified</h2>
+  <p class="muted">Our verification partner gave a final answer, so this cannot be sent again from here. Please contact support.</p>
+  <a class="btn" href="{% url 'client_tickets' %}">Contact support</a>
+</div>
+{% elif green_open %}
+<div class="card review-card">
+  <div class="review-ico">&#9989;</div>
+  <h2>Your identity is confirmed</h2>
+  <p class="muted">One last step: finish your declarations{% if missing %} ({{ missing|join:", " }}){% endif %}. Your account is approved as soon as they are in.</p>
+  <a class="btn primary" href="{% url 'client_application' %}">Complete my declarations</a>
+</div>
+{% else %}
+{% if retry %}<div class="msg error">We could not verify you yet: {{ client.kyc_reject_reason }}. Fix what is asked and send it again.</div>{% endif %}
+<div class="card review-card">
+  <div class="review-ico">{% if waiting %}&#9203;{% else %}&#128274;{% endif %}</div>
+  <h2>{% if waiting %}We are checking your identity{% elif retry %}Verify again{% else %}Verify your identity{% endif %}</h2>
+  <p class="muted">{% if waiting %}If you have not finished the check yet, continue below. Otherwise there is nothing to do: this page updates by itself when the result is in.{% else %}It takes about two minutes. You take photos of your ID and a short live selfie on our verification partner's secure page. You do not upload documents to us. The result is automatic.{% endif %}</p>
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="verify"><button class="btn primary">{% if waiting %}Continue the verification{% else %}Start the verification{% endif %}</button></form>
+</div>
+<div class="card" style="margin-top:12px">
+  <h2>Your details {% if details_done %}<span class="tag ok-tag">done</span>{% endif %}</h2>
+  <p class="muted">Your declarations (and company details, for a company) are also needed before your account is approved.{% if missing %} Still needed: {{ missing|join:", " }}.{% endif %}</p>
+  <a class="btn {% if not details_done %}primary{% endif %}" href="{% url 'client_application' %}">Declarations and company details</a>
+</div>
+{% endif %}
+{% endblock %}

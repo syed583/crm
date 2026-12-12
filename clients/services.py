@@ -226,6 +226,8 @@ def accept_documents_with_approval(client: Client, *, actor=None, request=None) 
 
 def review_kyc(client: Client, *, approve: bool, reviewer, reason: str = "", request=None) -> None:
     from . import kyc_sumsub
+    if approve and kyc_sumsub.enabled() and reviewer is not None:
+        raise AccountRuleError("KYC is approved only by Sumsub's own result. Staff cannot approve a client.")
     if approve and kyc_sumsub.enabled() and client.sumsub_answer != "GREEN":
         raise AccountRuleError("Not approved: Sumsub has not given a green result for this client yet.")
     client.kyc_status = Client.KYC.APPROVED if approve else Client.KYC.REJECTED

@@ -107,7 +107,7 @@ class SumsubKYCTests(TestCase):
         self.assertIn("selfie, proof of residence", self.amy.sumsub_note)
         self.assertFalse(AuditLog.objects.filter(action="sumsub_error").exists())
         self.client.force_login(self.amy.user)
-        self.assertContains(self.client.get(reverse("client_kyc")), "Start the live face check")
+        self.assertContains(self.client.get(reverse("client_kyc")), "Continue the verification")
 
     def test_a_failure_is_written_down_and_does_not_block_the_submission(self):
         self.submit(FakeSumsub(fail_on="/info/idDoc"))
@@ -121,7 +121,7 @@ class SumsubKYCTests(TestCase):
             review_kyc(self.amy, approve=True, reviewer=self.staff)
         self.client.force_login(self.staff)
         r = self.client.post(reverse("staff_client_detail", args=[self.amy.pk]), {"action": "review_kyc", "kyc-decision": "approve"}, follow=True)
-        self.assertContains(r, "Sumsub has not given a green result")
+        self.assertContains(r, "KYC is decided by Sumsub automatically")
         self.amy.refresh_from_db()
         self.assertEqual(self.amy.kyc_status, "pending")
         green = FakeSumsub(review={"reviewStatus": "completed", "reviewResult": {"reviewAnswer": "GREEN"}})
@@ -200,7 +200,7 @@ class SumsubKYCTests(TestCase):
     def test_the_client_starts_sumsubs_face_check_from_the_waiting_page(self):
         self.submit(FakeSumsub())
         self.client.force_login(self.amy.user)
-        self.assertContains(self.client.get(reverse("client_kyc")), "Start the live face check")
+        self.assertContains(self.client.get(reverse("client_kyc")), "Continue the verification")
 
         def link(method, uri, body, headers):
             self.assertEqual(uri, "/resources/sdkIntegrations/levels/-/websdkLink")

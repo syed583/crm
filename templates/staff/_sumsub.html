@@ -9,14 +9,13 @@
         <span class="muted small">Applicant {{ client.sumsub_applicant_id }}{% if client.sumsub_checked_at %} &middot; checked {{ client.sumsub_checked_at|date:"j M Y H:i" }}{% endif %}</span>
       </p>
     {% else %}
-      <p class="muted small">Not sent to Sumsub yet. It is sent by itself when the client's KYC is submitted.</p>
+      <p class="muted small">Not started yet. The client starts it from their Verification page; nothing is sent from here.</p>
     {% endif %}
     {% if client.sumsub_note %}<p class="small {% if client.sumsub_answer == 'RED' %}{% else %}warn-text{% endif %}">{{ client.sumsub_note }}</p>{% endif %}
-    {% if client.sumsub_answer != "GREEN" %}<p class="muted small">The client cannot be approved until Sumsub gives GREEN. Rejecting is still possible.</p>{% endif %}
+    {% if client.sumsub_answer != "GREEN" %}<p class="muted small">Approval comes only from Sumsub's GREEN. Staff cannot approve.</p>{% endif %}
     {% if may.kyc %}
     <form method="post" class="inline-form">{% csrf_token %}
       {% if client.sumsub_applicant_id %}<button class="small-btn" name="action" value="sumsub_refresh">Check Sumsub now</button>{% endif %}
-      {% if client.kyc_status == "pending" and client.sumsub_answer != "GREEN" %}<button class="small-btn" name="action" value="sumsub_start">{% if client.sumsub_applicant_id %}Send documents again{% else %}Send to Sumsub now{% endif %}</button>{% endif %}
     </form>
     {% endif %}
   {% elif sumsub.switched %}

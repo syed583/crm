@@ -126,9 +126,40 @@ def home(request):
     })
 
 
+def _kyc_automatic(request, client):
+    """Sumsub decides: the client checks in on Sumsub's own page, the CRM asks for no documents, and Sumsub's answer approves or rejects."""
+    from . import kyc_sumsub, sumsub
+    if request.method == "POST":
+        if request.POST.get("action") == "verify":
+            try:
+                return redirect(kyc_sumsub.begin(client, request=request))
+            except AccountRuleError as exc:
+                messages.error(request, str(exc))
+            except sumsub.SumsubError:
+                log("sumsub_error", actor=request.user, client=client, request=request, detail="verification link not given")
+                messages.error(request, "The verification page could not be opened. Please try again in a few minutes.")
+        return redirect("client_kyc")
+    if kyc_sumsub.needs_refresh(client):                # when the client comes back from Sumsub's page: ask for the answer at once
+        kyc_sumsub.refresh(client, request=request)
+        client.refresh_from_db()
+    kyc_sumsub.finish_if_green(client, request=request)
+    client.refresh_from_db()
+    declined = client.kyc_status == Client.KYC.REJECTED and bool(client.kyc_reviewed_by_id)       # a person on the compliance team said no
+    final = client.sumsub_answer == "RED" and client.sumsub_reject_type == "FINAL"
+    return render(request, "clients/kyc_auto.html", {
+        "client": client, "details_done": not application_missing(client), "missing": application_missing(client),
+        "declined": declined, "final": final, "retry": client.kyc_status == Client.KYC.REJECTED and not declined and not final,
+        "waiting": client.kyc_status == Client.KYC.PENDING and not (client.sumsub_answer == "GREEN"),
+        "green_open": client.kyc_status == Client.KYC.PENDING and client.sumsub_answer == "GREEN",
+    })
+
+
 @client_required
 def kyc(request):
     client = request.client
+    from . import kyc_sumsub
+    if kyc_sumsub.enabled():
+        return _kyc_automatic(request, client)
     form = KYCUploadForm(request.POST or None, request.FILES or None)
     if request.method == "POST":
         if "submit_for_review" in request.POST:

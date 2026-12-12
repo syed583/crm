@@ -151,6 +151,11 @@ def _handle(request, client: Client, *, actor) -> bool:
     else:
         return False
     log("application_updated", actor=actor, client=client, request=request, detail=action)
+    try:
+        from . import kyc_sumsub
+        kyc_sumsub.finish_if_green(client, request=request)       # Sumsub said GREEN earlier and only these details were missing
+    except Exception as exc:                                       # noqa: BLE001 - saving the application must never fail because of it
+        log("sumsub_error", client=client, request=request, detail=f"finish after declarations: {type(exc).__name__}: {str(exc)[:160]}")
     return True
 
 

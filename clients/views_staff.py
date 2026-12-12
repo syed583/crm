@@ -174,6 +174,10 @@ def client_detail(request, pk):
             if review_form.is_valid():
                 approve = review_form.cleaned_data["decision"] == "approve"
                 if approve:
+                    from . import kyc_sumsub
+                    if kyc_sumsub.enabled():
+                        messages.error(request, "KYC is decided by Sumsub automatically. Staff cannot approve a client.")
+                        return redirect("staff_client_detail", pk=pk)
                     lacking = onboarding.missing(client)
                     if lacking:
                         messages.error(request, "Not approved yet. Still needed: " + ", ".join(lacking) + ".")

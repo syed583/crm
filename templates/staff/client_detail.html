@@ -124,23 +124,33 @@
     <table class="plain">
       {% for d in documents %}
       <tr><td><a href="{% url 'staff_document' d.pk %}" target="_blank">{{ d.get_doc_type_display }}</a><br><span class="muted small">{{ d.uploaded_at|date:"j M Y H:i" }}{% if d.expires_on %} &middot; expires {{ d.expires_on }}{% endif %}</span></td>
-        <td><form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="review_document"><input type="hidden" name="doc_id" value="{{ d.pk }}">
+        {% if sumsub.on %}<td><span class="tag">{{ d.get_status_display }}</span> <span class="muted small">kept for the record; Sumsub decides</span></td></tr>
+        {% else %}<td><form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="review_document"><input type="hidden" name="doc_id" value="{{ d.pk }}">
           <select name="status">{% for v, l in doc_statuses %}<option value="{{ v }}" {% if d.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
           <input type="text" name="review_note" value="{{ d.review_note }}" placeholder="note" size="14"> <button class="small-btn">Save</button></form></td></tr>
-      <tr><td colspan="2" class="scan-row">{% if may.documents %}{% include "staff/_scan.html" with d=d %}{% else %}<span class="muted small">Scan results are shown only to staff who may open documents.</span>{% endif %}</td></tr>
+      <tr><td colspan="2" class="scan-row">{% if may.documents %}{% include "staff/_scan.html" with d=d %}{% else %}<span class="muted small">Scan results are shown only to staff who may open documents.</span>{% endif %}</td></tr>{% endif %}
       {% endfor %}
     </table>
-    {% else %}<div class="empty-state"><div class="e-ico">&#129706;</div><h3>No documents uploaded</h3><p>The client uploads ID, proof of address, a bank statement and a face check from the Verification page.</p></div>{% endif %}
+    {% else %}<div class="empty-state"><div class="e-ico">&#129706;</div><h3>No documents uploaded</h3><p>{% if sumsub.on %}The client verifies on Sumsub's own page; no documents are uploaded to the CRM.{% else %}The client uploads ID, proof of address, a bank statement and a face check from the Verification page.{% endif %}</p></div>{% endif %}
     {% if client.kyc_status == 'pending' or client.kyc_status == 'rejected' or client.kyc_status == 'approved' %}
     <p><a class="btn small-btn" href="{% url 'staff_client_files' client.pk %}">Documents</a> <a class="btn small-btn" href="{% url 'staff_client_application' client.pk %}">Application: declarations{% if client.entity_type == "company" %}, company, owners{% endif %}</a> <span class="muted small">{{ client.get_entity_type_display }}{% if client.onboarded_by %}, made by {{ client.onboarded_by }}{% endif %}</span></p>
     {% include "staff/_sumsub.html" %}
     <h3>Decision</h3>
+    {% if sumsub.on %}
+    <p class="small"><strong>Decided automatically by Sumsub.</strong> Its GREEN approves the client, its RED rejects, and nobody on staff can approve. A client who needs another try starts again on their Verification page.</p>
+    {% if not may.kyc %}<p class="muted small">Only Owner or Compliance can reject.</p>{% else %}
+    <form method="post" class="stack" data-confirm="Reject this client? They cannot be verified again from their page until you talk to them.">{% csrf_token %}<input type="hidden" name="action" value="review_kyc"><input type="hidden" name="kyc-decision" value="reject">
+      <label>Reason for rejecting {{ review_form.reason }}{{ review_form.reason.errors }}</label>
+      <button>Reject this client</button>
+    </form>{% endif %}
+    {% else %}
     {% if not may.kyc %}<p class="muted small">Only Owner or Compliance can decide.</p>{% endif %}
     <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="review_kyc">
       <label>{{ review_form.decision }}</label>
       <label>Reason (for rejection) {{ review_form.reason }}{{ review_form.reason.errors }}</label>
       <button class="primary">Record decision</button>
     </form>
+    {% endif %}
     {% if client.kyc_reviewed_at %}<p class="muted small">Last decision {{ client.kyc_reviewed_at|date:"j M Y H:i" }} by {{ client.kyc_reviewed_by|default:"-" }}.</p>{% endif %}
     {% else %}<p class="muted small">The client has not submitted documents for review yet.</p>{% endif %}
   </div>

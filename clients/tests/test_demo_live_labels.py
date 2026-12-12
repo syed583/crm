@@ -25,6 +25,7 @@ class DemoLiveLabelTests(TestCase):
         live.refresh_from_db(); demo.refresh_from_db()
         u = get_user_model().objects.create_user("tina", password="p" * 12, email="t@x.io", first_name="Tina")
         self.c = Client.objects.create(user=u, country="AE", kyc_status="approved")
+        Setting.set("demo_cleanup", "off")                     # these tests need the demo account to stay next to the live one
         self.demo, _ = open_account(self.c, demo, lev, "demo")
         self.live, _ = open_account(self.c, live, lev, "live")
         Setting.set("webterminal_url", "https://web.example.test/terminal")

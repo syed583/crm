@@ -1,8 +1,8 @@
 """A client who has moved on to a real account no longer needs the practice (demo) account: remove it, if the Owner wants that.
 
 Owner's setting "demo_cleanup" (Settings > General):
-    off            never remove them (the default: a client keeps practising on demo next to the real account)
-    live_opened    remove the client's demo accounts when they get a live account
+    off            never remove them (a client keeps practising on demo next to the real account)
+    live_opened    remove the client's demo accounts when they get a live account (the default)
     first_deposit  remove them only after the client's first real deposit
 Only the client's own demo accounts are ever touched, and only after four checks: it is a demo account on this server, MT5
 still holds it in the demo group we recorded, it is not in a competition, and MT5 agrees to delete it. If anything is

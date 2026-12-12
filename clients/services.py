@@ -89,6 +89,34 @@ def open_account(client: Client, mapping: GroupMapping, leverage: LeverageOption
     return account, created
 
 
+def open_signup_demo(client: Client, request=None):
+    """The one demo account every new client gets right at sign-up, in the first demo group open for new accounts.
+    Returns (account, one-time credentials), or None when it could not be done: no demo group is open (set one on Group mapping or run
+    manage.py open_demo_groups), MT5 did not answer, or the client already has one. Never raises: signing up must not fail because of it,
+    and the client can still open it from their home page. Every miss is logged as 'demo_not_available'."""
+    from .models import active_leverages, openable_mappings
+    try:
+        if client.accounts.filter(kind=TradingAccount.Kind.DEMO, status="active").exists():
+            return None
+        mapping = openable_mappings(TradingAccount.Kind.DEMO).first()
+        if mapping is None:
+            log("demo_not_available", client=client, detail="No demo group is open for new accounts: open one on Group mapping "
+                                                             "or run manage.py open_demo_groups --apply")
+            return None
+        levels = list(active_leverages())
+        top = mapping.product.max_leverage if mapping.product else None
+        if top:
+            levels = [lv for lv in levels if lv.value <= top]
+        leverage = mapping.default_leverage if mapping.default_leverage in levels else (levels[0] if levels else None)
+        if leverage is None:
+            log("demo_not_available", client=client, detail="No leverage is offered for the demo group")
+            return None
+        return open_account(client, mapping, leverage, TradingAccount.Kind.DEMO, actor=None, request=request)
+    except Exception as exc:                                  # noqa: BLE001 - AccountRuleError, MT5 errors, anything: the client still signs up
+        log("demo_not_available", client=client, detail=f"The demo account could not be opened ({type(exc).__name__}: {str(exc)[:160]})"[:250])
+        return None
+
+
 def referral_group(client: Client, mapping: GroupMapping, kind: str):
     """A live account of an IB's client opens in the IB's group (its own group, or the spread group it chose)."""
     ib = client.referred_by

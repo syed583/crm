@@ -23,6 +23,7 @@ PAGE_SIZE = 50
 EXTRA_EVENTS = {
     "account_created": ("New trading account opened", ROLES, "clients", True),
     "live_login_not_in_series": ("A live account got a number outside the live series", (ROLE_OWNER,), "clients", True),
+    "demo_not_available": ("A new client could not get a demo account", (ROLE_OWNER,), "clients", True),
     "demo_login_in_live_series": ("A demo account got a number inside the live series", (ROLE_OWNER,), "clients", True),
     "kyc_approved": ("Identity approved", (ROLE_OWNER, ROLE_COMPLIANCE), "kyc", False),
     "kyc_rejected": ("Identity rejected", (ROLE_OWNER, ROLE_COMPLIANCE), "kyc", False),

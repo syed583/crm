@@ -39,6 +39,7 @@ class ClientFlowTests(TestCase):
             "password1": "Very-strong-pass-123", "password2": "Very-strong-pass-123", "accept_terms": "on",
         }, follow=True)
         self.assertEqual(r.status_code, 200)
+        self.register_response = r                      # a new client lands on the page that shows the new demo account's login
         return Client.objects.get(user__email=f"{username}@example.com")
 
     def test_register_creates_client_and_logs_in(self):
@@ -57,11 +58,10 @@ class ClientFlowTests(TestCase):
 
     def test_demo_without_kyc_but_live_needs_kyc(self):
         client = self.register()
-        r = self.client.post(reverse("client_open_account", args=["demo"]),
-                             {"mapping": self.demo.pk, "leverage": self.lev500.pk}, follow=True)
-        self.assertContains(r, "Copy these details now")
+        # signing up already opened the client's one demo account and showed its login
+        self.assertContains(self.register_response, "Copy these details now")
         acc = TradingAccount.objects.get(client=client)
-        self.assertEqual((acc.kind, acc.leverage, acc.backend, acc.login >= 900001), ("demo", 500, "fake", True))
+        self.assertEqual((acc.kind, acc.backend, acc.login >= 900001), ("demo", "fake", True))
         # credentials are shown once only
         r = self.client.get(reverse("client_account_created", args=[acc.pk]), follow=True)
         self.assertContains(r, "shown once already")
@@ -146,9 +146,10 @@ class ClientFlowTests(TestCase):
         self.assertIsNotNone(acc.last_synced_at)
 
     def test_closed_group_is_refused(self):
-        client = self.register()
-        self.demo.open_for_new_accounts = False
+        self.demo.open_for_new_accounts = False                      # closed before signing up: the new client gets no demo account
         self.demo.save()
+        client = self.register()
+        self.assertFalse(client.accounts.exists())
         r = self.client.get(reverse("client_open_account", args=["demo"]))
         self.assertContains(r, "No demo account type is available")
         with self.assertRaises(AccountRuleError):

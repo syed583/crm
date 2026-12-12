@@ -58,6 +58,12 @@ class Command(BaseCommand):
                 self.line("FAIL", f"The database answers ({type(exc).__name__})", "check the CRM_DB_* lines")
         from core.mailer import mail_is_set_up
         self.line("OK" if mail_is_set_up() else "FAIL", "Email can really be sent (CRM_SMTP_*)", "fill in the CRM_SMTP_* lines, then run: python manage.py check_mail")
+        try:
+            from clients.models import openable_mappings
+            self.line("OK" if openable_mappings("demo").exists() else "WARN", "A demo group is open for new accounts (new clients get a demo account at sign-up)",
+                      "open one on Group mapping, or run: python manage.py open_demo_groups --apply")
+        except Exception:                                   # noqa: BLE001 - the database checks above say what is wrong
+            pass
         self.line("OK" if "@" in settings.DEFAULT_FROM_EMAIL and "localhost" not in settings.DEFAULT_FROM_EMAIL else "FAIL", "The sender address is set (CRM_FROM_EMAIL)", "set CRM_FROM_EMAIL")
         self.line("OK" if settings.PUBLIC_URL.startswith("https://") else "WARN", "The public address for pictures in emails is set (CRM_PUBLIC_URL)", "for example https://crm.example.com")
         live = env("CRM_MT5_FAKE", "0") != "1" and all(env(k) for k in ("MT5_MANAGER_LOGIN", "MT5_MANAGER_PASSWORD", "MT5_MANAGER_SERVER"))

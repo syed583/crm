@@ -82,6 +82,14 @@ def register(request):
         except Exception:
             pass
         login(request, user, backend="core.backends.EmailOrUsernameBackend")
+        from .services import open_signup_demo
+        demo = open_signup_demo(user.client, request)         # one demo account straight away; None if it could not be opened
+        if demo:
+            account, created = demo
+            request.session[ONE_TIME_KEY] = sealed_for_session({"account_id": account.pk, "login": created.login,
+                                                                "master": created.master_password, "investor": created.investor_password})
+            messages.success(request, "Welcome. Your demo account is ready: keep the login and passwords below. Next step: complete KYC to open a real account.")
+            return redirect("client_account_created", pk=account.pk)
         messages.success(request, "Welcome. Next step: complete KYC, or open a demo account right away.")
         return redirect("client_home")
     return render(request, "clients/register.html", {"form": form, "ref": partner.code if partner else "", "partner": partner, "ref_invalid": ref_invalid})

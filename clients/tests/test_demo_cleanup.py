@@ -37,7 +37,16 @@ class DemoCleanupTests(TestCase):
     def live(self, client=None):
         return open_account(client or self.c, self.live_map, self.lev, "live", actor=None)[0]
 
-    def test_the_default_keeps_the_demo_account_next_to_the_live_one(self):
+    def test_the_default_removes_the_demo_account_when_the_live_one_opens(self):
+        self.assertEqual(demo_cleanup.mode(), "live_opened")                      # nothing saved in Settings: the default
+        live = self.live()
+        self.assertNotIn(self.demo.login, _FAKE_ACCOUNTS)
+        self.demo.refresh_from_db()
+        self.assertEqual(self.demo.status, "disabled")
+        self.assertEqual(live.removed_demos, [self.demo.login])
+
+    def test_off_in_settings_keeps_the_demo_account_next_to_the_live_one(self):
+        Setting.set("demo_cleanup", "off")
         self.assertEqual(demo_cleanup.mode(), "off")
         live = self.live()
         self.assertIn(self.demo.login, _FAKE_ACCOUNTS)

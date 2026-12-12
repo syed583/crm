@@ -46,3 +46,13 @@ def negate(value):
         return -float(value)
     except (TypeError, ValueError):
         return value
+
+
+@register.filter
+def unixdate(value):
+    """A unix time (seconds) as '12 Dec 14:03:55' in UTC."""
+    from datetime import datetime, timezone
+    try:
+        return datetime.fromtimestamp(int(value), tz=timezone.utc).strftime("%d %b %H:%M:%S")
+    except (TypeError, ValueError, OverflowError, OSError):
+        return value

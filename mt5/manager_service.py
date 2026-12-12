@@ -125,6 +125,8 @@ class DealInfo:
     tick_size: float = 0.0        # the smallest price step, and what one step is worth for one lot in the account's currency
     tick_value: float = 0.0
     price_position: float = 0.0    # the price the position was opened at (on a deal that closes it)
+    contract_size: float = 0.0     # units per lot, and the rate that turns the symbol's profit currency into the account's currency
+    rate_profit: float = 0.0
     dealer: int = 0        # manager login that made a balance or credit entry
 
     @property
@@ -830,6 +832,7 @@ class LiveManagerService(ManagerService):
                 price_gateway=float(getattr(d, "PriceGateway", 0) or 0), digits=int(getattr(d, "Digits", 0) or 0),
                 tick_size=float(getattr(d, "TickSize", 0) or 0), tick_value=float(getattr(d, "TickValue", 0) or 0),
                 price_position=float(getattr(d, "PricePosition", 0) or 0),
+                contract_size=float(getattr(d, "ContractSize", 0) or 0), rate_profit=float(getattr(d, "RateProfit", 0) or 0),
                 dealer=int(getattr(d, "Dealer", 0) or 0)))
         return out
 

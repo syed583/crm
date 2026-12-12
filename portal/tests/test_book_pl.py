@@ -655,3 +655,25 @@ class BookProfitTests(TestCase):
         wrong = self.client.get(url, {**self.dates(), "group": "nothing"})
         self.assertEqual(wrong.context["group"], "")
         self.assertEqual(len(wrong.context["data"]["groups"]), 2)
+
+
+    def test_a_symbol_without_money_data_shows_a_dash_and_its_worst_fill_by_points(self):
+        now = int(time.time())
+        _FAKE_ACCOUNTS[60001]["deals"] += [
+            DealInfo(ticket=401, time=now - 300, action=0, entry=0, symbol="BTCUSD", volume_lots=1.0, price=65100.0, profit=0.0, swap=0.0, commission=0.0,
+                     comment="", market_bid=65000.0, market_ask=65020.0, digits=2),                                              # 8,000 points above the ask, no tick or contract data
+            DealInfo(ticket=402, time=now - 200, action=0, entry=0, symbol="EURUSD", volume_lots=2.0, price=1.10025, profit=0.0, swap=0.0, commission=0.0,
+                     comment="", market_bid=1.10000, market_ask=1.10020, digits=5, contract_size=100000.0, rate_profit=1.0),    # forex style: money from the contract size
+            DealInfo(ticket=403, time=now - 100, action=1, entry=1, symbol="EURUSD", volume_lots=2.0, price=1.10100, profit=200.0, swap=0.0, commission=0.0,
+                     comment="", market_bid=1.10090, market_ask=1.10110, digits=5, contract_size=100000.0, rate_profit=1.0, price_position=1.10000)]
+        cache.clear()
+        r = self.client.get(reverse("trade_costs"), self.dates())
+        data = r.context["data"]
+        self.assertTrue(r.context["trusted"])                                          # the contract-size formula reproduced MT5's 200
+        per = {x["symbol"]: x for x in data["symbols"]}
+        self.assertIsNone(per["BTCUSD"]["spread_usd"])
+        self.assertAlmostEqual(per["EURUSD"]["spread_usd"], 40.0, places=2)             # two quoted forex trades x $20
+        self.assertEqual(data["no_money_symbols"], ["BTCUSD"])
+        self.assertEqual([w["ticket"] for w in data["worst_no_money"]], [401])
+        for text in ("a dash means MT5 gave no tick or contract data", "Worst fills on symbols with no dollar value", "contract size and currency rate"):
+            self.assertContains(r, text)

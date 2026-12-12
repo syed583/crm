@@ -20,12 +20,20 @@ from statistics import median
 TRUST_AT = 0.90            # share of closing deals whose profit the formula must reproduce before the money figures are shown
 
 
-def _money(price_diff: float, deal) -> float:
-    return price_diff / deal.tick_size * deal.tick_value * deal.volume_lots
+def _money(price_diff: float, deal) -> float | None:
+    """A price difference on this deal in the account's currency. Two ways, whichever MT5 gave the data for: tick size and tick value (futures
+    style symbols), or contract size and the profit-currency rate (forex style symbols, where MT5 leaves the tick value empty)."""
+    if deal.volume_lots <= 0:
+        return None
+    if deal.tick_size > 0 and deal.tick_value > 0:
+        return price_diff / deal.tick_size * deal.tick_value * deal.volume_lots
+    if deal.contract_size > 0 and deal.rate_profit > 0:
+        return price_diff * deal.volume_lots * deal.contract_size * deal.rate_profit
+    return None
 
 
 def has_money(deal) -> bool:
-    return deal.tick_size > 0 and deal.tick_value > 0 and deal.volume_lots > 0
+    return _money(1.0, deal) is not None
 
 
 def costs_of(deal) -> dict | None:
@@ -62,10 +70,10 @@ def aggregate(deals, logins, *, worst: int = 10, book_of: dict | None = None, gr
     per_book = defaultdict(lambda: {"deals": 0, "closing": 0, "gross": 0.0, "swap": 0.0, "commission": 0.0, "fees": 0.0, "hedged": 0, "lp_usd": 0.0})
     per_group = defaultdict(lambda: {"deals": 0, "closing": 0, "gross": 0.0, "swap": 0.0, "commission": 0.0, "fees": 0.0, "hedged": 0, "lp_usd": 0.0})
     per = defaultdict(lambda: {"trades": 0, "quoted": 0, "spread_pts": 0.0, "slip_pts": 0.0, "slips": [], "worse": 0, "hedged": 0, "lp_pts": 0.0,
-                               "spread_usd": 0.0, "slip_usd": 0.0, "lp_usd": 0.0})
+                               "spread_usd": 0.0, "slip_usd": 0.0, "lp_usd": 0.0, "money_trades": 0, "lp_money_trades": 0})
     check = {"tested": 0, "agreed": 0}
     trades = quoted = 0
-    worst_list = []
+    worst_list, worst_nomoney = [], []
     for d in deals:
         if d.login not in logins or d.action not in (0, 1):
             continue
@@ -104,19 +112,29 @@ def aggregate(deals, logins, *, worst: int = 10, book_of: dict | None = None, gr
                 if key is not None:
                     table[key]["hedged"] += 1
                     table[key]["lp_usd"] += c["lp_usd"] or 0.0
-        for k in ("spread_usd", "slip_usd", "lp_usd"):
-            row[k] += c[k] or 0.0
-        if c["slip_usd"] is not None and c["slip_usd"] > 0:
-            worst_list.append((c["slip_usd"], d, c))
+        if c["spread_usd"] is not None:                            # money only where MT5 gave what it takes; the rest stays "no money", never 0
+            row["money_trades"] += 1
+            row["spread_usd"] += c["spread_usd"]
+            row["slip_usd"] += c["slip_usd"]
+            if c["lp_usd"] is not None:
+                row["lp_money_trades"] += 1
+                row["lp_usd"] += c["lp_usd"]
+            if c["slip_usd"] > 0:
+                worst_list.append((c["slip_usd"], d, c))
+        elif c["slip_pts"] > 0:
+            worst_nomoney.append((c["slip_pts"], d, c))
     symbols = []
     for symbol, r in per.items():
         q, h = r["quoted"], r["hedged"]
         symbols.append({"symbol": symbol, "trades": r["trades"], "quoted": q, "spread_pts": r["spread_pts"] / q if q else 0.0,
                         "slip_pts": r["slip_pts"] / q if q else 0.0, "median_slip_pts": median(r["slips"]) if r["slips"] else 0.0,
                         "worse_pct": 100.0 * r["worse"] / q if q else 0.0, "hedged": h, "lp_pts": r["lp_pts"] / h if h else 0.0,
-                        "spread_usd": r["spread_usd"], "slip_usd": r["slip_usd"], "lp_usd": r["lp_usd"]})
+                        "money_trades": r["money_trades"],
+                        "spread_usd": r["spread_usd"] if r["money_trades"] else None, "slip_usd": r["slip_usd"] if r["money_trades"] else None,
+                        "lp_usd": r["lp_usd"] if r["lp_money_trades"] else None})
     symbols.sort(key=lambda s: -s["trades"])
     worst_list.sort(key=lambda x: -x[0])
+    worst_nomoney.sort(key=lambda x: -x[0])
     ratio = check["agreed"] / check["tested"] if check["tested"] else None
     books = []
     for key, label in BOOK_LABELS:
@@ -127,7 +145,12 @@ def aggregate(deals, logins, *, worst: int = 10, book_of: dict | None = None, gr
     groups.sort(key=lambda g: -g["deals"])
     return {"trades": trades, "quoted": quoted, "symbols": symbols, "books": books if book_of is not None else [], "groups": groups, "check": {**check, "ratio": ratio},
             "money_trusted": ratio is not None and ratio >= TRUST_AT,
-            "totals": {k: sum(s[k] for s in symbols) for k in ("spread_usd", "slip_usd", "lp_usd")},
+            "totals": {k: sum(s[k] or 0.0 for s in symbols) for k in ("spread_usd", "slip_usd", "lp_usd")},
+            "money_trades": sum(s["money_trades"] for s in symbols),
+            "no_money_symbols": [s["symbol"] for s in symbols if s["quoted"] and not s["money_trades"]],
+            "worst_no_money": [{"ticket": d.ticket, "login": d.login, "symbol": d.symbol, "side": "buy" if d.action == 0 else "sell", "lots": d.volume_lots,
+                                "price": d.price, "bid": d.market_bid, "ask": d.market_ask, "slip_pts": c["slip_pts"], "time": d.time}
+                               for pts, d, c in worst_nomoney[:worst]],
             "worst": [{"ticket": d.ticket, "login": d.login, "symbol": d.symbol, "side": "buy" if d.action == 0 else "sell", "lots": d.volume_lots,
                        "price": d.price, "bid": d.market_bid, "ask": d.market_ask, "slip_pts": c["slip_pts"], "slip_usd": usd, "time": d.time}
                       for usd, d, c in worst_list[:worst]]}

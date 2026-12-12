@@ -30,19 +30,6 @@ def _ts(d: date, t: time) -> int:
     return calendar.timegm(datetime.combine(d, t, tzinfo=timezone.utc).utctimetuple())
 
 
-def costs_of(deal) -> dict | None:
-    """The spread, slippage and LP difference of one buy or sell deal in points, or None when MT5 gave no quote for it."""
-    if deal.action not in (0, 1) or deal.market_bid <= 0 or deal.market_ask <= 0 or deal.digits <= 0 or deal.price <= 0:
-        return None
-    point = 10.0 ** -deal.digits
-    buy = deal.action == 0
-    out = {"spread": (deal.market_ask - deal.market_bid) / point,
-           "slip": ((deal.price - deal.market_ask) if buy else (deal.market_bid - deal.price)) / point, "lp": None}
-    if deal.price_gateway > 0:
-        out["lp"] = ((deal.price - deal.price_gateway) if buy else (deal.price_gateway - deal.price)) / point
-    return out
-
-
 class Command(BaseCommand):
     help = "Show the spread and slippage MT5 recorded on each trade, per symbol (read only, in points)."
 
@@ -51,6 +38,7 @@ class Command(BaseCommand):
         parser.add_argument("--to", dest="end", required=True, help="last day, YYYY-MM-DD")
         parser.add_argument("--type", action="append", default=[], help="account type like the page (real, real_a, real_b, demo ...); default real")
         parser.add_argument("--top", type=int, default=15, help="how many symbols to list (most traded first)")
+        parser.add_argument("--worst", type=int, default=10, help="how many of the worst fills to list (0 for none)")
 
     def handle(self, *args, **opts):
         from clients.views_staff import ACCOUNT_TYPES, MT5_USERS_CACHE_KEY, _mt5_users_rows
@@ -75,40 +63,42 @@ class Command(BaseCommand):
         except ManagerServiceError as exc:
             raise CommandError(f"MT5 could not be read: {exc}")
 
-        per = defaultdict(lambda: {"deals": 0, "quoted": 0, "spread": 0.0, "slip": 0.0, "worse": 0, "hedged": 0, "lp": 0.0})
-        trades = quoted = 0
-        for d in deals:
-            if d.login not in logins or d.action not in (0, 1):
-                continue
-            trades += 1
-            row = per[d.symbol]
-            row["deals"] += 1
-            c = costs_of(d)
-            if c is None:
-                continue
-            quoted += 1
-            row["quoted"] += 1
-            row["spread"] += c["spread"]
-            row["slip"] += c["slip"]
-            row["worse"] += 1 if c["slip"] > 0 else 0
-            if c["lp"] is not None:
-                row["hedged"] += 1
-                row["lp"] += c["lp"]
-
+        from mt5.tradecosts import aggregate
+        data = aggregate(deals, logins, worst=max(opts["worst"], 0))
+        trades, quoted, trusted = data["trades"], data["quoted"], data["money_trusted"]
         w(f"Trade costs {start:%d %b %Y} to {end:%d %b %Y}, account types: {', '.join(types)}, {len(logins)} account(s). In points; nothing was changed.")
         w(f"Trades (buy and sell deals): {trades:,}   carrying the market quote at that moment: {quoted:,} "
           f"({(100 * quoted / trades) if trades else 0:.0f}%)")
         if trades and not quoted:
             w("MT5 gave no market quote on these deals, so the real spread and slippage cannot be shown from them.")
+        c = data["check"]
+        if c["ratio"] is None:
+            w("Dollar check: MT5 gave no tick data on closed trades, so money is not shown.")
+        else:
+            w(f"Dollar check: the money formula reproduces MT5's booked profit on {c['agreed']:,} of {c['tested']:,} closed trades ({100 * c['ratio']:.1f}%): "
+              + ("passed, dollars are shown." if trusted else "NOT passed, dollars are hidden."))
         w("")
-        w(f"{'Symbol':<14}{'Trades':>8}{'with quote':>12}{'avg spread':>12}{'avg slippage':>14}{'worse for client':>18}{'hedged':>8}{'avg vs LP':>11}")
-        for symbol, row in sorted(per.items(), key=lambda kv: -kv[1]["deals"])[:max(opts["top"], 1)]:
-            q, h = row["quoted"], row["hedged"]
-            w(f"{symbol:<14}{row['deals']:>8,}{q:>12,}{(row['spread'] / q if q else 0):>12.1f}{(row['slip'] / q if q else 0):>14.2f}"
-              f"{(100 * row['worse'] / q if q else 0):>17.0f}%{h:>8,}{(row['lp'] / h if h else 0):>11.2f}")
-        if len(per) > opts["top"]:
-            w(f"... and {len(per) - opts['top']} more symbol(s) (use --top {len(per)})")
+        head = f"{'Symbol':<14}{'Trades':>8}{'with quote':>12}{'avg spread':>12}{'avg slippage':>14}{'worse for client':>18}{'hedged':>8}{'avg vs LP':>11}{'median slip':>13}"
+        if trusted:
+            head += f"{'spread paid':>13}{'slippage':>11}{'kept vs LP':>12}"
+        w(head)
+        for sy in data["symbols"][:max(opts["top"], 1)]:
+            line = (f"{sy['symbol']:<14}{sy['trades']:>8,}{sy['quoted']:>12,}{sy['spread_pts']:>12.1f}{sy['slip_pts']:>14.2f}"
+                    f"{sy['worse_pct']:>17.0f}%{sy['hedged']:>8,}{sy['lp_pts']:>11.2f}{sy['median_slip_pts']:>13.2f}")
+            if trusted:
+                line += f"{sy['spread_usd']:>13,.0f}{sy['slip_usd']:>11,.0f}{sy['lp_usd']:>12,.0f}"
+            w(line)
+        if len(data["symbols"]) > opts["top"]:
+            w(f"... and {len(data['symbols']) - opts['top']} more symbol(s) (use --top {len(data['symbols'])})")
+        if data["worst"]:
+            w("")
+            w(f"The {len(data['worst'])} worst fills against the quote (deal | symbol | side | lots | bid / ask then | executed | slippage points | cost):")
+            for x in data["worst"]:
+                w(f"  {x['ticket']} | {x['symbol']} | {x['side']} | {x['lots']:.2f} | {x['bid']} / {x['ask']} | {x['price']} | {x['slip_pts']:.1f} | "
+                  f"{x['slip_usd']:,.2f}" if trusted else
+                  f"  {x['ticket']} | {x['symbol']} | {x['side']} | {x['lots']:.2f} | {x['bid']} / {x['ask']} | {x['price']} | {x['slip_pts']:.1f} | -")
         w("")
         w("avg spread: ask - bid at the moment of the deal.  avg slippage: executed price against that quote, positive = worse for the client.")
         w("avg vs LP: executed price against the liquidity provider's price on hedged (A-book) deals, positive = the broker kept it.")
+        w("median slip: the middle slippage; far from the average when a few large fills pull it.")
         w("Nothing was changed.")

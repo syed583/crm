@@ -545,3 +545,54 @@ class BookProfitTests(TestCase):
         self.assertEqual(gold.split()[1:3], ["1", "0"])                               # a trade without a quote is counted but not averaged
         self.assertIn("Nothing was changed.", text)
         self.assertNotIn("6000", text)                                                # no logins
+
+    def trade_cost_deals(self, profit_for_closed=200.0):
+        now = int(time.time())
+        mk = lambda n, action, price, entry=0, open_price=0.0, profit=0.0, login=60001: DealInfo(       # noqa: E731
+            ticket=n, time=now - 100 * n, action=action, entry=entry, symbol="EURUSD", volume_lots=2.0, price=price, profit=profit, swap=0.0,
+            commission=0.0, comment="", market_bid=1.10000, market_ask=1.10020, digits=5, tick_size=0.00001, tick_value=1.0, price_position=open_price)
+        _FAKE_ACCOUNTS[60001]["deals"] += [mk(301, 0, 1.10025), mk(302, 0, 1.10020), mk(303, 1, 1.10100, entry=1, open_price=1.10000, profit=profit_for_closed)]
+        cache.clear()
+
+    def test_the_trade_costs_page_shows_points_and_checked_dollars(self):
+        self.trade_cost_deals()
+        r = self.client.get(reverse("trade_costs"), {"from": self.dates()["from"], "to": self.dates()["to"]})
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.context["trusted"])
+        eur = next(s for s in r.context["data"]["symbols"] if s["symbol"] == "EURUSD" and s["quoted"] == 3)
+        self.assertAlmostEqual(eur["spread_pts"], 20.0, places=4)
+        self.assertAlmostEqual(eur["spread_usd"], 3 * 20.0, places=2)                  # 3 quoted trades, half-spread $20 each (10 ticks x $1 x 2 lots)
+        for text in ("Trade costs", "Per symbol", "Spread paid", "Worst fills", "Dollar check passed", "EURUSD"):
+            self.assertContains(r, text)
+
+    def test_the_dollars_are_hidden_when_the_formula_does_not_match_mt5s_profit(self):
+        self.trade_cost_deals(profit_for_closed=57.0)                                 # MT5 booked 57 where the formula says 200
+        r = self.client.get(reverse("trade_costs"), self.dates())
+        self.assertFalse(r.context["trusted"])
+        self.assertContains(r, "Dollar figures are hidden")
+        self.assertNotContains(r, "Spread paid</th>")
+        self.assertContains(r, "Avg spread (pts)")                                     # the points stay
+
+    def test_trade_costs_is_for_money_roles_only_and_is_in_the_menu(self):
+        from django.contrib.auth.models import Group
+        from core.models import ensure_roles
+        self.assertContains(self.client.get(reverse("live_pnl")), reverse("trade_costs"))
+        ensure_roles()
+        sales = get_user_model().objects.create_user("sales2", password="p" * 12, is_staff=True)
+        sales.groups.add(Group.objects.get(name="Sales"))
+        self.client.force_login(sales)
+        self.assertIn(self.client.get(reverse("trade_costs")).status_code, (302, 403))      # sent away, like Live P/L
+        self.assertNotContains(self.client.get(reverse("dashboard")), reverse("trade_costs"))   # and no menu link
+
+    def test_the_command_shows_the_dollar_check_the_median_and_the_worst_fills(self):
+        from io import StringIO
+        from django.core.management import call_command
+        self.trade_cost_deals()
+        out = StringIO()
+        call_command("check_trade_costs", "--from", self.dates()["from"], "--to", self.dates()["to"], stdout=out)
+        text = out.getvalue()
+        self.assertIn("Dollar check:", text)
+        self.assertIn("passed, dollars are shown.", text)
+        self.assertIn("median slip", text)
+        self.assertIn("worst fills against the quote", text)
+        self.assertNotIn("6000", text)                                                 # no logins

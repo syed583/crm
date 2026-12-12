@@ -122,6 +122,9 @@ class DealInfo:
     market_ask: float = 0.0
     price_gateway: float = 0.0    # the price the liquidity provider gave, for a hedged (A-book) deal
     digits: int = 0               # price digits of the symbol: the point is 10 ** -digits
+    tick_size: float = 0.0        # the smallest price step, and what one step is worth for one lot in the account's currency
+    tick_value: float = 0.0
+    price_position: float = 0.0    # the price the position was opened at (on a deal that closes it)
     dealer: int = 0        # manager login that made a balance or credit entry
 
     @property
@@ -825,6 +828,8 @@ class LiveManagerService(ManagerService):
                 login=int(getattr(d, "Login", 0) or 0), fee=float(getattr(d, "Fee", 0) or 0),
                 market_bid=float(getattr(d, "MarketBid", 0) or 0), market_ask=float(getattr(d, "MarketAsk", 0) or 0),
                 price_gateway=float(getattr(d, "PriceGateway", 0) or 0), digits=int(getattr(d, "Digits", 0) or 0),
+                tick_size=float(getattr(d, "TickSize", 0) or 0), tick_value=float(getattr(d, "TickValue", 0) or 0),
+                price_position=float(getattr(d, "PricePosition", 0) or 0),
                 dealer=int(getattr(d, "Dealer", 0) or 0)))
         return out
 

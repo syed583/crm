@@ -1,0 +1,44 @@
+{% extends "base.html" %}{% load humanize dict_extras %}
+{% block title %}Trade costs - {{ brand.company_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Trade costs <span class="tag big" title="dates shown">{{ start|date:"j M Y" }} to {{ end|date:"j M Y" }}</span></h1>
+<p class="muted">The real spread and slippage MT5 recorded on each trade, read from MT5's own deal records. <strong>Spread paid</strong> is what clients pay against the middle of the market (half the spread on each side of a trade). <strong>Slippage</strong> is the executed price against the market quote at that moment (positive = worse for the client). <strong>Kept vs LP</strong> is the executed price against the liquidity provider's price on A-book trades (positive = the broker kept it).</p></div></div>
+
+<form method="get" class="filters">
+  <strong>Dates:</strong>
+  <label class="small">From <input type="date" name="from" value="{{ start|date:'Y-m-d' }}"></label>
+  <label class="small">To <input type="date" name="to" value="{{ end|date:'Y-m-d' }}"></label>
+  <strong style="margin-left:10px">Accounts:</strong>
+  {% for key, label in type_choices %}{% if key != 'real' %}<label class="small"><input type="checkbox" name="type" value="{{ key }}" {% if key in types %}checked{% endif %}> {{ label }}</label>{% endif %}{% endfor %}
+  <button class="primary">Show</button>
+  <span class="muted small">up to {{ max_days }} days at a time; the first read of a period takes a little while</span>
+</form>
+
+{% if data.error %}<div class="msg error">MT5 could not be read now: {{ data.error }}</div>
+{% elif not data.trades %}<div class="empty-state"><h3>No trades</h3><p>No buy or sell deals for these accounts between these dates.</p></div>
+{% else %}
+<div class="tiles">
+  <div class="tile"><div class="lbl"><strong>Trades analysed</strong></div><div class="num">{{ data.trades|intcomma }}</div><div class="lbl">{{ data.accounts|intcomma }} account{{ data.accounts|pluralize }} &middot; {% widthratio data.quoted data.trades 100 %}% carry the market quote</div></div>
+  {% if trusted %}
+  <div class="tile"><div class="lbl"><strong>Spread paid</strong></div><div class="num">{{ data.totals.spread_usd|usd0 }}</div><div class="lbl">by clients, against the middle of the market</div></div>
+  <div class="tile"><div class="lbl"><strong>Slippage, net</strong></div><div class="num {% if data.totals.slip_usd > 0 %}bad{% elif data.totals.slip_usd < 0 %}ok{% endif %}">{{ data.totals.slip_usd|usd0 }}</div><div class="lbl">positive = clients got worse prices than the quote</div></div>
+  <div class="tile"><div class="lbl"><strong>Kept vs LP</strong></div><div class="num">{{ data.totals.lp_usd|usd0 }}</div><div class="lbl">on A-book trades: client price against the LP's price</div></div>
+  {% endif %}
+</div>
+
+{% if data.check.ratio is None %}<div class="msg">Dollar figures are not shown: MT5 gave no tick data on the closed trades of this period, so they cannot be checked. The points below are exact.</div>
+{% elif trusted %}<p class="muted small">Dollar check passed: the money formula reproduces the profit MT5 booked on {% widthratio data.check.agreed data.check.tested 100 %}% of {{ data.check.tested|intcomma }} closed trades.</p>
+{% else %}<div class="msg error"><strong>Dollar figures are hidden.</strong> The money formula reproduces MT5's own profit on only {% widthratio data.check.agreed data.check.tested 100 %}% of {{ data.check.tested|intcomma }} closed trades, so the dollars cannot be trusted. The points below are exact.</div>{% endif %}
+
+<div class="card"><h2>Per symbol <span class="muted small">(most traded first; points = the last digit of the price)</span></h2>
+<div class="table-wrap"><table class="grid"><thead><tr><th>Symbol</th><th class="r">Trades</th><th class="r">With quote</th><th class="r">Avg spread (pts)</th>{% if trusted %}<th class="r">Spread paid</th>{% endif %}<th class="r">Avg slippage (pts)</th><th class="r">Median slippage (pts)</th><th class="r">Worse for client</th><th class="r">A-book trades</th><th class="r">Avg vs LP (pts)</th>{% if trusted %}<th class="r">Slippage, net</th><th class="r">Kept vs LP</th>{% endif %}</tr></thead>
+{% for s in data.symbols %}<tr><td><strong>{{ s.symbol }}</strong></td><td class="r">{{ s.trades|intcomma }}</td><td class="r">{{ s.quoted|intcomma }}</td><td class="r">{{ s.spread_pts|floatformat:1 }}</td>{% if trusted %}<td class="r">{{ s.spread_usd|usd0 }}</td>{% endif %}<td class="r">{{ s.slip_pts|floatformat:2 }}</td><td class="r">{{ s.median_slip_pts|floatformat:2 }}</td><td class="r">{{ s.worse_pct|floatformat:0 }}%</td><td class="r">{{ s.hedged|intcomma }}</td><td class="r">{{ s.lp_pts|floatformat:2 }}</td>{% if trusted %}<td class="r {% if s.slip_usd > 0 %}bad{% elif s.slip_usd < 0 %}ok{% endif %}">{{ s.slip_usd|usd0 }}</td><td class="r">{{ s.lp_usd|usd0 }}</td>{% endif %}</tr>{% endfor %}
+</table></div>
+<p class="muted small">A big gap between the average and the median slippage means a few large fills pull the average: look at the worst fills below. "Avg vs LP" shows 0.00 for A-book trades whose LP price MT5 did not record.</p></div>
+
+{% if data.worst %}<div class="card" style="margin-top:12px"><h2>Worst fills <span class="muted small">(the {{ data.worst|length }} trades where clients got the worst price against the quote{% if trusted %}, in money{% endif %})</span></h2>
+<div class="table-wrap"><table class="grid"><thead><tr><th>When (UTC)</th><th>Account</th><th>Deal</th><th>Symbol</th><th>Side</th><th class="r">Lots</th><th class="r">Bid / ask then</th><th class="r">Executed</th><th class="r">Slippage (pts)</th>{% if trusted %}<th class="r">Cost to client</th>{% endif %}</tr></thead>
+{% for w in data.worst %}<tr><td class="muted nowrap">{{ w.when|date:"j M H:i:s" }}</td><td><a href="{% url 'account_desk' w.login %}">{{ w.login }}</a></td><td class="muted small">{{ w.ticket }}</td><td>{{ w.symbol }}</td><td>{{ w.side }}</td><td class="r">{{ w.lots|floatformat:2 }}</td><td class="r small">{{ w.bid }} / {{ w.ask }}</td><td class="r">{{ w.price }}</td><td class="r bad">{{ w.slip_pts|floatformat:1 }}</td>{% if trusted %}<td class="r bad">{{ w.slip_usd|usd0 }}</td>{% endif %}</tr>{% endfor %}
+</table></div></div>{% endif %}
+{% endif %}
+{% endblock %}

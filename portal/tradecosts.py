@@ -33,22 +33,55 @@ def _ts(d: date, t: time) -> int:
     return calendar.timegm(datetime.combine(d, t, tzinfo=dt_timezone.utc).utctimetuple())
 
 
-def compute(start: date, end: date, types: list[str]) -> dict:
-    """The aggregate for these dates and account types, or {"error": text}."""
+def compute(start: date, end: date, types: list[str], *, fresh: bool = False, group: str = "") -> dict:
+    """The aggregate for these dates and account types, or {"error": text}. fresh reads MT5 again instead of using the five-minute copy."""
     from clients.views_staff import ACCOUNT_TYPES, MT5_USERS_CACHE_KEY, _mt5_users_rows
-    key = f"mt5.tradecosts.{start}.{end}.{'-'.join(sorted(types))}"
-    cached = cache.get(key)
+    key = f"mt5.tradecosts.{start}.{end}.{'-'.join(sorted(types))}.{group}"
+    cached = None if fresh else cache.get(key)
     if cached is not None:
         return cached
     try:
+        if fresh:
+            cache.delete(MT5_USERS_CACHE_KEY)
         rows = _mt5_users_rows()["rows"]
-        logins = {r["login"] for r in rows if any(ACCOUNT_TYPES[t][1](r) for t in types)}
+        of_types = [r for r in rows if any(ACCOUNT_TYPES[t][1](r) for t in types)]
+        counts: dict[str, int] = {}
+        for r in of_types:
+            counts[r["group"]] = counts.get(r["group"], 0) + 1
+        group_choices = sorted(counts.items())                # every group of the ticked account types, with its accounts
+        chosen = [r for r in of_types if r["group"] == group] if group in counts else of_types
+        logins = {r["login"] for r in chosen}
+        book_key = lambda r: "demo" if ACCOUNT_TYPES["demo"][1](r) else (r["book"] or "unset")      # noqa: E731
+        book_of = {r["login"]: book_key(r) for r in chosen}
         with get_manager_service() as svc:
             deals = svc.deals_in_group("*", _ts(start, time.min), _ts(end, time.max), strict=True)
     except ManagerServiceError as exc:
         return {"error": str(exc)}
-    out = aggregate(deals, logins, worst=10)
+    out = aggregate(deals, logins, worst=10, book_of=book_of, group_of={r["login"]: r["group"] for r in chosen})
     out["accounts"] = len(logins)
+    out["group_choices"] = group_choices
+    out["group"] = group if group in counts else ""
+    mine_by_group: dict[str, list] = {}
+    for r in chosen:
+        mine_by_group.setdefault(r["group"], []).append(r)
+    for g in out["groups"]:                                  # the group's book and its open trades now
+        mine = mine_by_group.get(g["group"], [])
+        g["accounts"] = len(mine)
+        g["book"] = book_key(mine[0]) if mine else ""
+        g["floating"] = sum(r["profit"] or 0 for r in mine)
+        g["positions"] = sum(r.get("positions") or 0 for r in mine)
+    shown = {g["group"] for g in out["groups"]}              # a group whose accounts did not trade still has a row (zeros)
+    for name, mine in mine_by_group.items():
+        if name not in shown:
+            out["groups"].append({"group": name, "deals": 0, "closing": 0, "gross": 0.0, "swap": 0.0, "commission": 0.0, "fees": 0.0, "net": 0.0,
+                                  "hedged": 0, "lp_usd": 0.0, "accounts": len(mine), "book": book_key(mine[0]), "floating": sum(r["profit"] or 0 for r in mine),
+                                  "positions": sum(r.get("positions") or 0 for r in mine)})
+    for b in out["books"]:                                   # open trades now, as MT5 counts them: equity - balance - credit of each account
+        mine = [r for r in chosen if book_key(r) == b["book"]]
+        b["accounts"] = len(mine)
+        b["floating"] = sum(r["profit"] or 0 for r in mine)
+        b["positions"] = sum(r.get("positions") or 0 for r in mine)
+    out["read_at"] = timezone.now()
     cache.set(key, out, CACHE_SECONDS)
     return out
 
@@ -69,9 +102,11 @@ def trade_costs(request):
     elif types and all(b in types for b in REAL_BOOK_TYPES):
         types.insert(0, "real")
     types = types or ["real"] + list(REAL_BOOK_TYPES)
-    data = compute(start, end, types)
+    group = (request.GET.get("group") or "").strip()
+    data = compute(start, end, types, fresh=request.GET.get("refresh") == "1", group=group)
+    group = data.get("group", "")                          # a group that is not among the ticked types is dropped
     for w in data.get("worst", []):
         w["when"] = datetime.fromtimestamp(w["time"], tz=dt_timezone.utc)
     return render(request, "portal/trade_costs.html", {
         "data": data, "start": start, "end": end, "types": types, "type_choices": [(k, label) for k, (label, _) in ACCOUNT_TYPES.items()],
-        "trusted": data.get("money_trusted"), "max_days": MAX_DAYS})
+        "trusted": data.get("money_trusted"), "max_days": MAX_DAYS, "group": group, "group_choices": data.get("group_choices", [])})

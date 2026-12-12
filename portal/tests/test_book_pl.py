@@ -315,6 +315,9 @@ class BookProfitTests(TestCase):
         for d in dates:                                                                    # the CSV download for any dates, with every box ticked
             for box in boxes:
                 self.assertEqual(self.client.get(url, {**d, **box, "export": "csv", "sort": "money"}).status_code, 200, (d, box))
+        for d in dates:                                                                    # the Trade costs page: any dates, types, group and refresh
+            for extra in ({}, {"group": r"real\X\AA-A"}, {"group": "nothing"}, {"type": ["real_a", "demo"]}, {"type": "bogus"}, {"refresh": "1"}):
+                self.assertEqual(self.client.get(reverse("trade_costs"), {**d, **extra}).status_code, 200, (d, extra))
         for q in ({}, {"kind": "live", "book": "unset"}, {"book": "A"}, {"book": "zzz"}, {"kind": "demo", "book": "B", "status": "with_accounts"}):
             self.assertEqual(self.client.get(reverse("group_mapping"), q).status_code, 200, q)
 
@@ -596,3 +599,59 @@ class BookProfitTests(TestCase):
         self.assertIn("median slip", text)
         self.assertIn("worst fills against the quote", text)
         self.assertNotIn("6000", text)                                                 # no logins
+
+    def test_the_trade_costs_page_shows_where_the_b_book_money_is(self):
+        self.trade_cost_deals()
+        r = self.client.get(reverse("trade_costs"), self.dates())
+        books = {b["book"]: b for b in r.context["data"]["books"]}
+        b = books["B"]                                                    # 60001 is B-book: profit 120 and 200, commission -3
+        self.assertEqual((b["gross"], b["swap"], b["commission"], b["fees"], b["net"]), (320.0, 0.0, -3.0, 0.0, 317.0))
+        self.assertEqual((b["accounts"], b["closing"]), (1, 2))
+        self.assertEqual(books["A"]["net"], -50.0)                        # 60002 is A-book: one closed trade of -50
+        for text in ("B-book: the broker", "Where the money is, by book", "booked by MT5", "calculated", "Kept vs LP (A-book only)",
+                     "−$317.00", "Read from MT5 at", "nothing is sampled, extrapolated or estimated", "Read from MT5 again now"):
+            self.assertContains(r, text)
+        self.assertContains(r, "$320.00")                                 # to the cent
+
+    def test_read_from_mt5_again_bypasses_the_five_minute_copy(self):
+        self.trade_cost_deals()
+        url = reverse("trade_costs")
+        first = self.client.get(url, self.dates())
+        before = {b["book"]: b["gross"] for b in first.context["data"]["books"]}["B"]
+        _FAKE_ACCOUNTS[60001]["deals"].append(DealInfo(ticket=399, time=int(time.time()) - 60, action=1, entry=1, symbol="EURUSD", volume_lots=1.0,
+                                                       price=1.1, profit=1000.0, swap=0.0, commission=0.0, comment=""))
+        again = self.client.get(url, self.dates())
+        self.assertEqual({b["book"]: b["gross"] for b in again.context["data"]["books"]}["B"], before)             # the copy from a moment ago
+        fresh = self.client.get(url, {**self.dates(), "refresh": "1"})
+        self.assertEqual({b["book"]: b["gross"] for b in fresh.context["data"]["books"]}["B"], before + 1000.0)    # read again from MT5
+
+    def test_dollars_to_the_cent_and_the_opposite_sign(self):
+        from trading.templatetags.dict_extras import negate, usd2
+        self.assertEqual([usd2(x) for x in (-1234.5, 0, 317, 0.004, -0.005)], ["−$1,234.50", "$0.00", "$317.00", "$0.00", "−$0.01"])
+        self.assertEqual(negate(317.0), -317.0)
+
+    def test_the_trade_costs_page_is_group_by_group_with_a_button_for_each_group(self):
+        self.trade_cost_deals()
+        url = reverse("trade_costs")
+        r = self.client.get(url, self.dates())
+        groups = {g["group"]: g for g in r.context["data"]["groups"]}
+        self.assertEqual(set(groups), {r"real\X\BB-B", r"real\X\AA-A"})
+        b = groups[r"real\X\BB-B"]
+        self.assertEqual((b["accounts"], b["book"], b["gross"], b["commission"], b["net"]), (1, "B", 320.0, -3.0, 317.0))
+        self.assertEqual((groups[r"real\X\AA-A"]["book"], groups[r"real\X\AA-A"]["net"]), ("A", -50.0))
+        self.assertEqual(r.context["group_choices"], [(r"real\X\AA-A", 1), (r"real\X\BB-B", 1)])
+        for text in ("Group by group", "Show only this group", 'name="group"', "All groups of these accounts (2)", "%5CX%5CBB-B"):
+            self.assertContains(r, text)
+        # the button: only that group, the tiles, the book table and the symbols follow it
+        only = self.client.get(url, {**self.dates(), "group": r"real\X\AA-A"})
+        self.assertEqual(only.context["group"], r"real\X\AA-A")
+        self.assertEqual([g["group"] for g in only.context["data"]["groups"]], [r"real\X\AA-A"])
+        self.assertEqual(only.context["data"]["accounts"], 1)
+        self.assertEqual({bk["book"]: bk["net"] for bk in only.context["data"]["books"]}["B"], 0.0)       # the B-book group is out of this view
+        self.assertContains(only, "Showing only the group")
+        self.assertContains(only, "Show all groups")
+        self.assertContains(only, 'value="real\\X\\AA-A" selected')
+        # a group that does not exist (or is not among the ticked account types) is dropped
+        wrong = self.client.get(url, {**self.dates(), "group": "nothing"})
+        self.assertEqual(wrong.context["group"], "")
+        self.assertEqual(len(wrong.context["data"]["groups"]), 2)

@@ -62,3 +62,42 @@ class TradeCostMathTests(SimpleTestCase):
         self.assertAlmostEqual(eur["worse_pct"], 100 / 3, places=4)
         self.assertEqual([w["ticket"] for w in data["worst"]], [72])
         self.assertAlmostEqual(data["worst"][0]["slip_usd"], 1000.0, places=3)      # 500 ticks x $1 x 2 lots
+
+
+class PerBookTests(SimpleTestCase):
+    def test_each_book_adds_up_what_mt5_booked_and_the_broker_result_is_the_opposite(self):
+        def booked(n, login, action, entry, profit, swap=0.0, commission=0.0, fee=0.0, gateway=0.0, price=1.10025):
+            d = deal(n, action, price, entry=entry, login=login, profit=profit, gateway=gateway)
+            d.swap, d.commission, d.fee = swap, commission, fee
+            return d
+        deals = [booked(1, 10, 0, 0, 0.0, commission=-3.0), booked(2, 10, 1, 1, -120.0, swap=-1.5, commission=-3.0, fee=-0.5),     # B-book client loses
+                 booked(3, 20, 0, 0, 0.0, commission=-2.0, gateway=1.10010), booked(4, 20, 1, 1, 40.0, commission=-2.0),          # A-book client wins
+                 booked(5, 30, 2, 0, 500.0)]                                                                                      # a deposit: not a trade
+        data = aggregate(deals, {10, 20, 30}, book_of={10: "B", 20: "A", 30: "mixed"})
+        per = {b["book"]: b for b in data["books"]}
+        b = per["B"]
+        self.assertEqual((b["deals"], b["closing"], b["gross"], b["swap"], b["commission"], b["fees"]), (2, 1, -120.0, -1.5, -6.0, -0.5))
+        self.assertEqual(b["net"], -128.0)                                # the clients' closed result; the broker holds the other side: +128
+        a = per["A"]
+        self.assertEqual((a["deals"], a["closing"], a["gross"], a["commission"], a["net"]), (2, 1, 40.0, -4.0, 36.0))
+        self.assertEqual(a["hedged"], 1)
+        self.assertAlmostEqual(a["lp_usd"], 30.0, places=4)               # the one hedged deal: 15 ticks x $1 x 2 lots
+        self.assertEqual(per["mixed"]["deals"], 0)                        # the deposit is not a buy or sell
+        self.assertEqual([x["book"] for x in data["books"]], ["A", "B", "mixed", "unset", "demo"])
+        self.assertEqual(aggregate(deals, {10})["books"], [])             # without a book map there is no per-book list
+
+
+class PerGroupTests(SimpleTestCase):
+    def test_each_group_adds_up_what_mt5_booked(self):
+        def booked(n, login, action, entry, profit, commission=0.0):
+            d = deal(n, action, 1.10025, entry=entry, login=login, profit=profit)
+            d.commission = commission
+            return d
+        deals = [booked(1, 10, 0, 0, 0.0, -3.0), booked(2, 10, 1, 1, -120.0, -3.0), booked(3, 11, 1, 1, 15.0, -1.0), booked(4, 20, 1, 1, 40.0, -2.0)]
+        data = aggregate(deals, {10, 11, 20}, group_of={10: r"real\B\GroupX", 11: r"real\B\GroupX", 20: r"real\A\GroupY"})
+        per = {g["group"]: g for g in data["groups"]}
+        x = per[r"real\B\GroupX"]
+        self.assertEqual((x["deals"], x["closing"], x["gross"], x["commission"], x["net"]), (3, 2, -105.0, -7.0, -112.0))
+        self.assertEqual(per[r"real\A\GroupY"]["net"], 38.0)
+        self.assertEqual([g["group"] for g in data["groups"]], [r"real\B\GroupX", r"real\A\GroupY"])        # the busiest group first
+        self.assertEqual(aggregate(deals, {10})["groups"], [])

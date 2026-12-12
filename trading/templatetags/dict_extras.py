@@ -26,3 +26,23 @@ def usd0(value):
         return value
     text = f"${abs(v):,.0f}"
     return ("−" + text) if v < 0 else text
+
+
+@register.filter
+def usd2(value):
+    """Dollars to the cent with the sign in front: -1234.5 -> "−$1,234.50"."""
+    from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+    try:
+        v = Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    except (InvalidOperation, ValueError):
+        return value
+    text = f"${abs(v):,.2f}"
+    return ("\u2212" + text) if v < 0 else text
+
+
+@register.filter
+def negate(value):
+    try:
+        return -float(value)
+    except (TypeError, ValueError):
+        return value

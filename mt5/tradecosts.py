@@ -53,8 +53,14 @@ def formula_check(deal) -> bool | None:
     return abs(expected - deal.profit) <= max(0.05, 0.01 * abs(deal.profit))
 
 
-def aggregate(deals, logins, *, worst: int = 10) -> dict:
-    """Per symbol and in total, for the buy and sell deals of these accounts."""
+BOOK_LABELS = (("A", "A-book"), ("B", "B-book"), ("mixed", "Mixed A/B"), ("unset", "Book not set"), ("demo", "Demo (practice money)"))
+
+
+def aggregate(deals, logins, *, worst: int = 10, book_of: dict | None = None, group_of: dict | None = None) -> dict:
+    """Per symbol and in total, for the buy and sell deals of these accounts. book_of ({login: "A" / "B" / "mixed" / "unset"}) also gives, per
+    book, the amounts MT5 itself booked on those deals (trade profit, swap, commission, fees): exact sums of the deals, nothing estimated."""
+    per_book = defaultdict(lambda: {"deals": 0, "closing": 0, "gross": 0.0, "swap": 0.0, "commission": 0.0, "fees": 0.0, "hedged": 0, "lp_usd": 0.0})
+    per_group = defaultdict(lambda: {"deals": 0, "closing": 0, "gross": 0.0, "swap": 0.0, "commission": 0.0, "fees": 0.0, "hedged": 0, "lp_usd": 0.0})
     per = defaultdict(lambda: {"trades": 0, "quoted": 0, "spread_pts": 0.0, "slip_pts": 0.0, "slips": [], "worse": 0, "hedged": 0, "lp_pts": 0.0,
                                "spread_usd": 0.0, "slip_usd": 0.0, "lp_usd": 0.0})
     check = {"tested": 0, "agreed": 0}
@@ -66,6 +72,17 @@ def aggregate(deals, logins, *, worst: int = 10) -> dict:
         trades += 1
         row = per[d.symbol]
         row["trades"] += 1
+        for table, key in ((per_book, book_of.get(d.login, "unset") if book_of is not None else None),
+                           (per_group, group_of.get(d.login, "") if group_of is not None else None)):
+            if key is None:                                        # what MT5 booked on this deal: exact amounts, added up as they are
+                continue
+            b = table[key]
+            b["deals"] += 1
+            b["closing"] += 1 if d.entry in (1, 2, 3) else 0
+            b["gross"] += d.profit
+            b["swap"] += d.swap
+            b["commission"] += d.commission
+            b["fees"] += d.fee
         ok = formula_check(d)
         if ok is not None:
             check["tested"] += 1
@@ -82,6 +99,11 @@ def aggregate(deals, logins, *, worst: int = 10) -> dict:
         if c["lp_pts"] is not None:
             row["hedged"] += 1
             row["lp_pts"] += c["lp_pts"]
+            for table, key in ((per_book, book_of.get(d.login, "unset") if book_of is not None else None),
+                               (per_group, group_of.get(d.login, "") if group_of is not None else None)):
+                if key is not None:
+                    table[key]["hedged"] += 1
+                    table[key]["lp_usd"] += c["lp_usd"] or 0.0
         for k in ("spread_usd", "slip_usd", "lp_usd"):
             row[k] += c[k] or 0.0
         if c["slip_usd"] is not None and c["slip_usd"] > 0:
@@ -96,7 +118,14 @@ def aggregate(deals, logins, *, worst: int = 10) -> dict:
     symbols.sort(key=lambda s: -s["trades"])
     worst_list.sort(key=lambda x: -x[0])
     ratio = check["agreed"] / check["tested"] if check["tested"] else None
-    return {"trades": trades, "quoted": quoted, "symbols": symbols, "check": {**check, "ratio": ratio},
+    books = []
+    for key, label in BOOK_LABELS:
+        b = per_book[key]
+        net = b["gross"] + b["swap"] + b["commission"] + b["fees"]
+        books.append({"book": key, "label": label, **b, "net": net})
+    groups = [{"group": g, **b, "net": b["gross"] + b["swap"] + b["commission"] + b["fees"]} for g, b in per_group.items()] if group_of is not None else []
+    groups.sort(key=lambda g: -g["deals"])
+    return {"trades": trades, "quoted": quoted, "symbols": symbols, "books": books if book_of is not None else [], "groups": groups, "check": {**check, "ratio": ratio},
             "money_trusted": ratio is not None and ratio >= TRUST_AT,
             "totals": {k: sum(s[k] for s in symbols) for k in ("spread_usd", "slip_usd", "lp_usd")},
             "worst": [{"ticket": d.ticket, "login": d.login, "symbol": d.symbol, "side": "buy" if d.action == 0 else "sell", "lots": d.volume_lots,

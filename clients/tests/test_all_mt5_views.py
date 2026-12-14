@@ -375,29 +375,44 @@ class AccountTypeGroupAndPeriodTests(TestCase):
     def test_one_group(self):
         self.assertEqual(self.logins(group=r"real\X\AA-A"), [60002])
 
-    def test_with_dates_the_biggest_loser_is_on_top_and_credit_is_in_the_balance_line(self):
-        import time
+    def test_with_dates_the_biggest_loser_is_on_top(self):
         from datetime import timedelta
         from django.utils import timezone
-        from mt5.manager_service import DealInfo
-        for n, amount in ((1, 200.0), (2, -30.0)):              # credit given, then part of it taken back
-            _FAKE_ACCOUNTS[60002]["deals"].append(DealInfo(ticket=7000 + n, time=int(time.time()) - 3600, action=3, entry=0, symbol="", volume_lots=0.0,
-                                                           price=0.0, profit=amount, swap=0.0, commission=0.0, comment=""))
-        held = _FAKE_ACCOUNTS[60002]["credit"] = 170.0
         today = timezone.localdate()
         url, days = reverse("staff_mt5_users"), {"type": "real", "from": str(today - timedelta(days=7)), "to": str(today)}
         for more in ({}, {"sort": "balance"}, {"sort": "pl_low"}):          # older links carry these two
             r = self.client.get(url, {**days, **more})
             self.assertEqual(([x["login"] for x in r.context["rows"]], r.context["sort"]), ([60002, 60001], ""), more)
-        t = r.context["totals"]
-        self.assertEqual((t["close_credit_in"], t["close_credit_out"], t["close_credit"]), (200.0, 30.0, held))
-        self.assertAlmostEqual(t["start_total"] + t["close_deposits"] - t["close_withdrawals"] + t["close_pl"] + t["close_credit_in"]
-                               - t["close_credit_out"] + t["end_other"], t["end_total"], places=2)
-        self.assertAlmostEqual(t["end_total"], t["close_balance"] + held, places=2)
-        self.assertContains(r, "CR given")
         self.assertContains(r, "Biggest loss first")
+        self.assertContains(r, "Credit (bonus) in the dates")                    # credit has its own box, not in the balance line
         by_balance = [x["balance"] for x in self.client.get(url, {**days, "sort": "top_balance"}).context["rows"]]
         self.assertEqual(by_balance, sorted(by_balance, reverse=True))
+
+    def test_by_group_lists_every_group_with_its_totals_and_a_group_opens_its_clients(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from mt5.models import MT5Group
+        GroupMapping.objects.create(group=MT5Group.objects.create(name=r"demo\Practice", currency="USD", present_in_last_import=True), kind="demo")
+        cache.clear()
+        today = timezone.localdate()
+        url, days = reverse("staff_mt5_users"), {"from": str(today - timedelta(days=7)), "to": str(today)}
+        r = self.client.get(url, {**days, "by": "group"})
+        groups = r.context["group_rows"]
+        # with dates the group that lost most is on top; A-book, B-book and demo groups are all listed
+        self.assertEqual([g["group"] for g in groups], [r"real\X\AA-A", r"real\X\BB-B", r"demo\Practice"])
+        self.assertEqual([(g["book"], g["accounts"], g["pl"]) for g in groups[:2]], [("A", 1, -50.0), ("B", 1, 117.0)])
+        t = r.context["totals"]
+        for key, total in (("balance", "balance"), ("pl", "period_pl"), ("deposits", "period_deposits"), ("money", "money")):
+            self.assertAlmostEqual(sum(g[key] for g in groups if not g["demo"]), t[total], places=2, msg=key)     # demo is not in the total
+        self.assertContains(r, 'id="groups"')
+        self.assertNotContains(r, 'id="accounts"')
+        self.assertContains(r, "group=real%5CX%5CAA-A")
+        # the tab starts with every group, whatever box was ticked before
+        ticked = self.client.get(url, {"type": "real_a"})
+        self.assertNotIn("type=", ticked.context["by_group_query"])
+        opened = self.client.get(url, {**days, "group": r"real\X\AA-A"})
+        self.assertEqual([x["login"] for x in opened.context["rows"]], [60002])
+        self.assertContains(opened, 'id="accounts"')
 
     def test_pl_of_a_date_range(self):
         from datetime import timedelta

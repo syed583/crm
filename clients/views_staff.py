@@ -634,8 +634,7 @@ def mt5_users(request):
                 r["close"] = None                                   # the account was opened after the last day
                 continue
             opening, close, other = found_one
-            r["close"] = {"balance": close, "credit": round((r["credit"] or 0) - ch["credit"], 2), "open": opening, "other": other,
-                          "open_credit": round((r["credit"] or 0) - op["credit"], 2)}
+            r["close"] = {"balance": close, "credit": round((r["credit"] or 0) - ch["credit"], 2), "open": opening, "other": other}
     keys = {"balance": lambda r: -(r["balance"] or 0), "top_balance": lambda r: -(r["balance"] or 0), "equity": lambda r: -(r["equity"] or 0), "login": lambda r: r["login"],
             "name": lambda r: (r["name"] or "").lower(), "group": lambda r: r["group"], "last": lambda r: -(r["last_access"].timestamp() if r["last_access"] else 0),
             "registered": lambda r: -(r["registration"].timestamp() if r["registration"] else 0),
@@ -692,16 +691,7 @@ def mt5_users(request):
             totals["close_" + k] = round(sum(r["close"][k] for r in closed_rows), 2)
         for k in ("deposits", "withdrawals", "pl"):
             totals["close_" + k] = round(sum(r["period"][k] for r in closed_rows), 2)
-        totals["close_pl_abs"] = abs(totals["close_pl"])                    # shown after a + or - sign
-        # the top line of the card holds balance and credit (CR) together: trading lost on credit would otherwise leave it below zero
-        totals["close_open_credit"] = round(sum(r["close"]["open_credit"] for r in closed_rows), 2)
-        for k in ("credit_in", "credit_out"):
-            totals["close_" + k] = round(sum(r["period"][k] for r in closed_rows), 2)
-        totals["start_total"] = round(totals["close_open"] + totals["close_open_credit"], 2)
-        totals["end_total"] = round(totals["close_balance"] + totals["close_credit"], 2)
-        totals["end_other"] = round(totals["end_total"] - totals["start_total"] - totals["close_deposits"] + totals["close_withdrawals"]
-                                    - totals["close_pl"] - totals["close_credit_in"] + totals["close_credit_out"], 2)
-        totals["end_other_abs"] = abs(totals["end_other"])
+        totals["close_pl_abs"], totals["close_other_abs"] = abs(totals["close_pl"]), abs(totals["close_other"])   # shown after a + or - sign
         totals["close_accounts"] = len(closed_rows)
         totals["close_is_now"] = period[1] >= timezone.localdate()          # the last day is today: the closing balance is the balance now
         totals["close_later"] = sum(1 for r in usd if "close" in r and r["close"] is None)
@@ -718,9 +708,17 @@ def mt5_users(request):
     pages = max((len(rows) + per - 1) // per, 1)
     page = min(page, pages)
     query = request.GET.copy(); query.pop("page", None)
+    by_group = request.GET.get("by") == "group"                  # the "By group" tab: one line a group instead of one a login
+    group_rows = _group_rows(rows, period) if by_group else []
+    every_group = request.GET.copy()
+    for name in ("by", "type", "group", "page"):                 # that tab starts with every group, whatever book boxes were ticked
+        every_group.pop(name, None)
+    every_group["by"] = "group"
     return render(request, "staff/mt5_users.html", {
+        "by_group": by_group, "group_rows": group_rows, "by_group_query": every_group.urlencode(),
+        "group_query": _without(request.GET, "by", "group", "page"), "client_count": len({r["client"].pk for r in rows if r["client"]}),
         "rows": rows[(page - 1) * per: page * per], "totals": totals, "views": views, "view": view, "mapped": mapped, "status": status,
-        "per_all": per != MT5_USERS_PAGE, "view_query": _without(request.GET, "view", "linked", "page"), "all_count": len(data["rows"]), "at": data["at"], "error": error,
+        "per_all": per != MT5_USERS_PAGE, "view_query": _without(request.GET, "view", "linked", "page", "by"), "all_count": len(data["rows"]), "at": data["at"], "error": error,
         "folders": folders, "q": request.GET.get("q", ""), "folder": folder, "kind": kind, "linked": linked, "sort": sort,
         "page": page, "pages": pages, "page_range": range(1, pages + 1), "base_query": query.urlencode(),
         "crm_total": Client.objects.count(),
@@ -766,13 +764,14 @@ def _book_split(rows, counted, period, server_now) -> dict:
     unknown, others = False, 0
     counted_logins = {r["login"] for r in counted}
     for r in rows:
-        r["ab"] = None
+        r["ab"], r["ab_unknown"] = None, False
         f = found.get(r["login"])
         if not f or not f["lots"]:
             continue
         lots, priced = f["lots"], f["a_lots"]
         a_lots = lots if r["book"] == "A" else 0.0 if r["book"] == "B" else priced if recorded else None
         odd = lots - priced if r["book"] == "A" and recorded else 0.0                                    # A-book, but no provider price
+        r["ab_unknown"] = a_lots is None
         if a_lots is not None:
             r["ab"] = {**_shares(a_lots, lots), "by_group": r["book"] in ("A", "B"), "odd": round(odd, 2)}
         if r["currency"] != "USD":       # cent and other-currency accounts have smaller lots: shown on their row, not added to the total
@@ -784,6 +783,39 @@ def _book_split(rows, counted, period, server_now) -> dict:
             a_without_price += odd
     return {"start": start, "end": end, "picked": period is not None, "error": error, "unknown": unknown, "others": others,
             "a_without_price": round(a_without_price, 2), **_shares(a_total, lots_total)}
+
+
+def _group_rows(rows, period) -> list[dict]:
+    """The accounts in view added up for each MT5 group, every book together. With dates the group whose clients lost most is on top,
+    without dates the one holding the most balance."""
+    out = {}
+    for r in rows:
+        g = out.get(r["group"])
+        if g is None:
+            g = out[r["group"]] = {"group": r["group"], "book": r["book"], "currency": r["currency"], "demo": _is_demo(r), "accounts": 0,
+                                   "people": set(), "positions": 0, "balance": 0.0, "credit": 0.0, "equity": 0.0, "profit": 0.0,
+                                   "deposits": 0.0, "withdrawals": 0.0, "pl": 0.0, "money": 0.0, "a_lots": 0.0, "lots": 0.0, "unknown": False}
+        g["accounts"] += 1
+        if r["client"]:
+            g["people"].add(r["client"].pk)
+        for key in ("positions", "balance", "credit", "equity", "profit"):
+            g[key] += r.get(key) or 0
+        if period:
+            for key in ("deposits", "withdrawals", "pl"):
+                g[key] += r["period"][key]
+            g["money"] += r["money"]
+        split = r.get("ab")
+        if split:
+            g["a_lots"] += split["a_lots"]
+            g["lots"] += split["lots"]
+        g["unknown"] = g["unknown"] or r.get("ab_unknown", False)
+    for g in out.values():
+        g["clients"] = len(g.pop("people"))
+        for key in ("balance", "credit", "equity", "profit", "deposits", "withdrawals", "pl", "money"):
+            g[key] = round(g[key], 2) + 0.0
+        g["ab"] = _shares(g["a_lots"], g["lots"]) if g["lots"] and not g["unknown"] else None
+    order = (lambda g: (g["pl"], g["group"])) if period else (lambda g: (-g["balance"], g["group"]))
+    return sorted(out.values(), key=order)
 
 
 def _book_money(closed, usd, unknown) -> dict:

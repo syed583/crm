@@ -1,7 +1,8 @@
 """What happened on each MT5 account between two dates, read from MT5's own deal records (read only).
 
 Per login: closed P/L (profit, swap, commission and fees of the trade deals in the period), number of closed trades,
-deposits and withdrawals (balance entries), credit given and taken back (credit entries). Cached for five minutes per
+deposits and withdrawals (balance entries), credit given and taken back (credit entries), and the spread paid on the trades
+(from the market quote MT5 recorded on each deal). Cached for five minutes per
 date range, so changing other filters does not read MT5 again.
 """
 
@@ -26,6 +27,8 @@ def blank() -> dict:
             "lots": 0.0, "a_lots": 0.0,                 # lots traded, and those MT5 recorded a liquidity provider price on (A-book)
             "a_gross": 0.0, "a_swap": 0.0, "a_commission": 0.0,     # of those A-book deals: trade profit, swap, commission with fees
             "a_kept": 0.0,                              # client price against the provider's price, in money (plus = stayed with the broker)
+            # spread paid: half of (ask - bid) on each deal. It is inside the price, so already inside "gross": never add it to "pl".
+            "spread": 0.0, "a_spread": 0.0, "spread_lots": 0.0,     # all deals, the A-book ones, and the lots it could be worked out for
             "tested": 0, "agreed": 0}                   # closing deals on which that money formula could be checked against MT5's profit
 
 
@@ -60,12 +63,17 @@ def figures(start: date, end: date, until: int | None = None) -> tuple[dict[int,
             row["commission"] += d.commission
             row["fees"] += d.fee
             row["lots"] += d.volume_lots
+            costs = costs_of(d)                                    # None when MT5 gave no quote with the deal
+            spread = (costs or {}).get("spread_usd")
+            if spread is not None:
+                row["spread"] += spread
+                row["spread_lots"] += d.volume_lots
+                row["a_spread"] += spread if d.price_gateway > 0 else 0.0
             if d.price_gateway > 0:
                 row["a_lots"] += d.volume_lots
                 row["a_gross"] += d.profit
                 row["a_swap"] += d.swap
                 row["a_commission"] += d.commission + d.fee
-                costs = costs_of(d)
                 row["a_kept"] += (costs or {}).get("lp_usd") or 0.0
             ok = formula_check(d)
             if ok is not None:

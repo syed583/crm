@@ -213,6 +213,9 @@ class AllGroupsAndAccountsTests(TestCase):
         self.assertEqual((m["b"]["gross"], m["b"]["commission"], m["b"]["net"], m["yours"]), (-40.0, -3.0, -43.0, 43.0))
         self.assertEqual((m["trusted"], m["kept"], m["with_lp"]), (True, 5.0, 105.0))
         self.assertEqual(round(m["a"]["net"] + m["b"]["net"], 2), page.context["totals"]["close_pl"])
+        # spread: half of 20 points on 1 lot is 10 a deal, on the book of the deal; it is beside the sum, not added to it
+        self.assertEqual((m["a"]["spread"], m["b"]["spread"], m["spread_share"]), (10.0, 10.0, 100.0))
+        self.assertContains(page, "already inside trade profit", count=2)
         self.assertContains(page, "Take from your LP, about")
         self.assertContains(page, "You keep from the clients")
         for book, a_net, b_net in (("B", 0.0, 52.0), ("A", 52.0, 0.0)):                             # Group mapping decides these

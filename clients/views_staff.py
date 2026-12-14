@@ -857,6 +857,7 @@ def _book_money(closed, usd, unknown) -> dict:
     keys = ("lots", "gross", "swap", "commission")
     a, b = dict.fromkeys(keys, 0.0), dict.fromkeys(keys, 0.0)
     kept = 0.0
+    spread_a = spread_b = spread_lots = lots = 0.0          # spread paid: shown beside the sum, not in it (it is inside the trade profit)
     tested = agreed = 0
     for r in closed:
         f, book = r["period"], r["book"]
@@ -866,18 +867,23 @@ def _book_money(closed, usd, unknown) -> dict:
             a[key] += part
             b[key] += whole - part
         kept += 0.0 if book == "B" else f["a_kept"]
+        on_a = f["spread"] if book == "A" else 0.0 if book == "B" else f["a_spread"]
+        spread_a, spread_b = spread_a + on_a, spread_b + f["spread"] - on_a
+        spread_lots, lots = spread_lots + f["spread_lots"], lots + f["lots"]
         tested, agreed = tested + f["tested"], agreed + f["agreed"]
     for side in (a, b):
         side["net"] = side["gross"] + side["swap"] + side["commission"]
         for key in (*keys, "net"):
             side[key] = round(side[key], 2) + 0.0
     trusted = bool(tested) and agreed / tested >= TRUST_AT
+    a["spread"], b["spread"] = round(spread_a, 2) + 0.0, round(spread_b, 2) + 0.0
+    spread_share = 100.0 * spread_lots / lots if lots else 100.0        # how much of the lots had a quote to work it out from
     # the provider's side of the A-book trades: what the clients made, plus the difference between their price and the provider's
     with_lp = round(a["gross"] + (kept if trusted else 0.0), 2) + 0.0
     floating = {"a": 0.0, "b": 0.0, "mixed": 0.0}
     for r in usd:
         floating["a" if r["book"] == "A" else "b" if r["book"] == "B" else "mixed"] += r.get("profit") or 0.0
-    return {"a": a, "b": b, "unknown": unknown, "trusted": trusted, "kept": round(kept, 2) + 0.0, "with_lp": with_lp, "with_lp_abs": abs(with_lp),
+    return {"a": a, "b": b, "unknown": unknown, "trusted": trusted, "spread_share": spread_share, "kept": round(kept, 2) + 0.0, "with_lp": with_lp, "with_lp_abs": abs(with_lp),
             "yours": -b["net"] + 0.0, "yours_abs": abs(b["net"]), "floating": {k: round(v, 2) + 0.0 for k, v in floating.items()}}
 
 

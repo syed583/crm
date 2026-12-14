@@ -71,6 +71,18 @@ def figures(start: date, end: date, until: int | None = None) -> tuple[dict[int,
     return out, ""
 
 
+def balance_statement(balance_now: float, registration, after_end: float, after_open: float, figures_: dict, day_start, day_end):
+    """One account's balance as a statement for some days: (opening, closing, other), where opening + deposits - withdrawals + closed P/L +
+    other = closing. after_end and after_open are how much the balance moved after the last day and after the day before the first one
+    (changes_after). None for an account opened after the last day; an account opened during the days started at 0."""
+    if registration and registration > day_end:
+        return None
+    closing = round((balance_now or 0) - after_end, 2)
+    opening = 0.0 if (registration and registration >= day_start) else round((balance_now or 0) - after_open, 2)
+    other = round(closing - opening - figures_["deposits"] + figures_["withdrawals"] - figures_["pl"], 2)   # charges, corrections, bonus ...
+    return opening, closing, other
+
+
 CREDIT_ACTIONS = (3, 20)       # credit given or taken back, and stop-out compensation paid as credit
 
 

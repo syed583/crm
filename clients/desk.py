@@ -33,8 +33,12 @@ METHODS = [m for m in Transaction.Method.choices]
 NONCE = "desk_nonce"
 
 
-def move_money(login: int, action: str, amount: Decimal, *, reference: str, note: str, method: str, actor, request=None) -> str:
-    """Do one movement and return a sentence saying what happened."""
+def move_money(login: int, action: str, amount: Decimal, *, reference: str, note: str, method: str, actor, request=None,
+               comment: str = "", record: str = "") -> str:
+    """Do one movement and return a sentence saying what happened.
+
+    comment replaces the comment written on the MT5 deal. record keeps a ServerOperation row under that action name for every movement, a
+    CRM client's too; it is saved before MT5 is asked, so a movement cut off half way still leaves a trace."""
     if action not in ACTIONS:
         raise AccountRuleError("Choose what to do.")
     label, tx_type, deal_type, sign = ACTIONS[action]
@@ -56,19 +60,32 @@ def move_money(login: int, action: str, amount: Decimal, *, reference: str, note
             raise AccountRuleError(f"Only {free} can be taken out now (balance {state.balance:.2f}, free margin {state.margin_free:.2f}).")
     if action == "remove_credit" and amount > Decimal(str(round(state.credit, 2))):
         raise AccountRuleError(f"The account holds only {state.credit:.2f} of credit.")
+    op = ServerOperation(login=login, action=record or action, amount=amount, reference=reference[:120], note=note[:255], actor=actor)
+    if record:
+        op.ok, op.error = False, "Started, no answer recorded: check MT5 before doing it again."
+        op.save()
     if account is not None:
-        tx = staff_post_transaction(account, tx_type, amount, method=method if method in dict(METHODS) else "internal",
-                                    reference=reference, note=note, actor=actor, request=request)
+        try:
+            tx = staff_post_transaction(account, tx_type, amount, method=method if method in dict(METHODS) else "internal",
+                                        reference=reference, note=note, actor=actor, request=request, comment=comment)
+        except (ManagerServiceError, AccountRuleError) as exc:
+            if record:
+                op.error = str(exc)[:255]
+                op.save()
+            raise
+        if record:
+            op.ok, op.error, op.ticket = True, "", tx.mt5_deal
+            op.save()
         return f"{label} of {amount} {tx.currency} done on {login} (MT5 deal {tx.mt5_deal})."
-    op = ServerOperation(login=login, action=action, amount=amount, reference=reference[:120], note=note[:255], actor=actor)
     try:
         with get_manager_service() as svc:
-            op.ticket = svc.balance_operation(login, float(amount) * sign, deal_type, f"CRM {reference}"[:31]) or None
+            op.ticket = svc.balance_operation(login, float(amount) * sign, deal_type, (comment or f"CRM {reference}")[:31]) or None
     except ManagerServiceError as exc:
         op.ok, op.error = False, str(exc)[:255]
         op.save()
         log("mt5_operation_failed", actor=actor, request=request, detail=f"{login} {action} {amount}: {exc}")
         raise
+    op.ok, op.error = True, ""
     op.save()
     log("mt5_operation", actor=actor, request=request, detail=f"{login} {action} {amount} ref {reference} deal {op.ticket}")
     return f"{label} of {amount} done on {login} (MT5 deal {op.ticket})."

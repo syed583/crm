@@ -440,6 +440,25 @@ class ServerOperation(models.Model):
         return f"{self.login} {self.action} {self.amount}"
 
 
+class BookSheet(models.Model):
+    """A saved A-book / B-book settlement sheet: the accounts, their balance tally and the split, as the figures were when it was saved."""
+
+    start = models.DateField()
+    end = models.DateField()
+    rows = models.JSONField(default=list)
+    reference = models.CharField(max_length=80, blank=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    at = models.DateTimeField(auto_now_add=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancelled_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["-end", "-at"]
+
+    def __str__(self) -> str:
+        return f"Sheet {self.pk}: {self.start} to {self.end}"
+
+
 class GatewayPayment(models.Model):
     """One payment a gateway told us about; the unique payment id stops it being credited twice."""
 

@@ -620,6 +620,22 @@ class BookProfitTests(TestCase):
         self.assertIn("real\\X\\AA-A", text)
         self.assertNotIn("6000", text)                                                   # no logins
 
+    def test_the_command_shows_full_group_names_and_kept_vs_lp_for_every_hedged_book(self):
+        long_name = "real\\X\\A-VERY-LONG-GROUP-NAME-THAT-GOES-PAST-THE-COLUMN-USD-1"
+        _FAKE_ACCOUNTS[60001]["group"] = long_name                                        # still the B-book account
+        g = MT5Group.objects.create(name=long_name, present_in_last_import=True)
+        GroupMapping.objects.create(group=g, kind="live", book="B")
+        self.trade_cost_deals()
+        _FAKE_ACCOUNTS[60001]["deals"].append(DealInfo(                                   # one hedged deal on the B-book account
+            ticket=398, time=int(time.time()) - 60, action=0, entry=0, symbol="EURUSD", volume_lots=1.0, price=1.10025, profit=0.0, swap=0.0,
+            commission=0.0, comment="", market_bid=1.10000, market_ask=1.10020, price_gateway=1.10010, digits=5, tick_size=0.00001, tick_value=1.0))
+        cache.clear()
+        text = self.trade_cost_text()
+        row = next(line for line in text.splitlines() if line.startswith(long_name))      # the whole name, not cut
+        self.assertIn("15.00", row)                                                      # 15 ticks x $1 x 1 lot kept
+        b_line = next(line for line in text.splitlines() if line.startswith("B-book "))
+        self.assertIn("15.00", b_line)                                                   # the B-book row shows it too
+
     def test_the_command_can_be_limited_to_one_group_or_to_groups_containing_text(self):
         from django.core.management.base import CommandError
         self.trade_cost_deals()

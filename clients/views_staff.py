@@ -604,7 +604,7 @@ def mt5_users(request):
         # each account's balance as a statement: opening balance + deposits - withdrawals + closed P/L + other = closing balance.
         # Opening and closing come from today's figures minus everything MT5 booked after that moment.
         from datetime import datetime as _dt, time as _time, timedelta as _td
-        from mt5.period import changes_after
+        from mt5.period import balance_statement, changes_after
         until = data.get("server_now")                    # deals up to the moment these balances were read, no later
         after_end, err1 = changes_after(period[1], until)
         after_open, err2 = changes_after(period[0] - _td(days=1), until)
@@ -613,15 +613,12 @@ def mt5_users(request):
         day_end = _dt.combine(period[1], _time.max, tzinfo=dt_timezone.utc)
         zero = {"balance": 0.0, "credit": 0.0}
         for r in rows:
-            reg = r["registration"]
-            if reg and reg > day_end:
+            ch, op = after_end.get(r["login"], zero), after_open.get(r["login"], zero)
+            found_one = balance_statement(r["balance"], r["registration"], ch["balance"], op["balance"], r["period"], day_start, day_end)
+            if found_one is None:
                 r["close"] = None                                   # the account was opened after the last day
                 continue
-            ch, op = after_end.get(r["login"], zero), after_open.get(r["login"], zero)
-            close = round((r["balance"] or 0) - ch["balance"], 2)
-            opening = 0.0 if (reg and reg >= day_start) else round((r["balance"] or 0) - op["balance"], 2)   # opened during the dates: started at 0
-            f = r["period"]
-            other = round(close - opening - f["deposits"] + f["withdrawals"] - f["pl"], 2)   # charges, corrections, bonus, daily commission ...
+            opening, close, other = found_one
             r["close"] = {"balance": close, "credit": round((r["credit"] or 0) - ch["credit"], 2), "open": opening, "other": other}
     keys = {"balance": lambda r: -(r["balance"] or 0), "equity": lambda r: -(r["equity"] or 0), "login": lambda r: r["login"],
             "name": lambda r: (r["name"] or "").lower(), "group": lambda r: r["group"], "last": lambda r: -(r["last_access"].timestamp() if r["last_access"] else 0),

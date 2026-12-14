@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Settlement{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Settlement</h1>
+  <p class="muted">Add or withdraw a client's funds. Your admin number is <b>#{{ user.pk }}</b>: it is written in the reference of everything you do here.</p></div></div>
+
+<form method="get" class="card filters">
+  <label>MT5 account number <input type="text" name="login" inputmode="numeric" value="{{ login }}" required></label>
+  <button class="primary">Find account</button>
+</form>
+
+{% if account.error %}<div class="msg error">{{ account.error }}</div>{% elif account %}
+<div class="card" style="margin-top:12px">
+  <h2>{{ login }} {{ account.info.name }}</h2>
+  <p class="muted">{{ account.info.group }}{% if account.client %} &middot; CRM client {{ account.client }}{% else %} &middot; not linked to a CRM client{% endif %}</p>
+  {% if account.demo %}<div class="msg error">This is a demo account: the money on it is practice money.</div>{% endif %}
+  <div class="kpi-row">
+    <div class="kpi"><div><div class="num">{{ account.state.balance|floatformat:2|intcomma }}</div><div class="lbl">Balance</div></div></div>
+    <div class="kpi"><div><div class="num">{{ account.state.equity|floatformat:2|intcomma }}</div><div class="lbl">Equity</div></div></div>
+    <div class="kpi"><div><div class="num">{{ account.free|floatformat:2|intcomma }}</div><div class="lbl">Can be withdrawn now</div></div></div>
+  </div>
+</div>
+<form method="post" class="card stack" style="margin-top:12px" data-confirm="Do this settlement on MT5 account {{ login }} ({{ account.info.name }}) now? It cannot be undone, only reversed.">{% csrf_token %}
+  <input type="hidden" name="nonce" value="{{ nonce }}"><input type="hidden" name="login" value="{{ login }}">
+  <h2>New settlement on {{ login }}</h2>
+  <label>What to do <select name="way" required><option value="">Choose</option>{% for k, label in ways %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></label>
+  <label>Amount <input type="text" name="amount" inputmode="decimal" required placeholder="0.00"></label>
+  <label>Settlement reference <input type="text" name="reference" maxlength="{{ most_reference }}" required placeholder="e.g. slip or ticket number">
+    <span class="helptext">Saved as "Settlement CR by #{{ user.pk }} ..." (DR for a withdrawal). The MT5 deal keeps the first 31 characters; the CRM keeps all of it.</span></label>
+  <label>Note (optional, not written on MT5) <input type="text" name="note" maxlength="255"></label>
+  <button class="primary">Do the settlement</button>
+</form>
+{% endif %}
+
+<div class="card" style="margin-top:12px">
+  <h2>Settlement history</h2>
+  <form method="get" class="filters">
+    <label>From <input type="date" name="from" value="{{ history.start|date:'Y-m-d' }}"></label>
+    <label>To <input type="date" name="to" value="{{ history.end|date:'Y-m-d' }}"></label>
+    <label>Account <input type="text" name="find" inputmode="numeric" value="{{ history.find }}"></label>
+    <label>Admin <select name="by"><option value="">All</option>{% for a in history.admins %}<option value="{{ a.pk }}" {% if a.pk == history.by %}selected{% endif %}>#{{ a.pk }} {{ a.get_full_name|default:a.username }}</option>{% endfor %}</select></label>
+    <button>Show</button>
+  </form>
+  <p>Added (CR): <b>{{ history.total_cr|floatformat:2|intcomma }}</b> &middot; Withdrawn (DR): <b>{{ history.total_dr|floatformat:2|intcomma }}</b> &middot; Net: <b>{{ history.net|floatformat:2|intcomma }}</b></p>
+  {% if history.rows %}<table class="grid"><thead><tr><th>When</th><th>Account</th><th>Client</th><th>CR / DR</th><th class="r">Amount</th><th>Reference</th><th>Note</th><th>Admin</th><th>Result</th></tr></thead>
+    {% for o in history.rows %}<tr><td class="nowrap">{{ o.at|date:"j M Y H:i" }}</td><td><a href="{% url 'settlement' %}?login={{ o.login }}">{{ o.login }}</a></td><td>{{ o.client|default:"-" }}</td>
+      <td><span class="tag {% if o.way == 'DR' %}warn{% endif %}">{{ o.way }}</span></td><td class="r">{{ o.amount|floatformat:2|intcomma }}</td><td>{{ o.reference }}</td><td class="muted">{{ o.note }}</td>
+      <td class="nowrap">#{{ o.actor.pk|default:"?" }} {{ o.actor.get_full_name|default:o.actor.username }}</td>
+      <td>{% if o.ok %}MT5 deal {{ o.ticket|default:"-" }}{% else %}<span class="bad">Not done: {{ o.error }}</span>{% endif %}</td></tr>{% endfor %}
+  </table>
+  {% if history.count > shown_limit %}<p class="muted small">The newest {{ shown_limit }} of {{ history.count }} are listed; the totals count all of them. Narrow the dates to see the rest.</p>{% endif %}
+  {% else %}<p class="empty">No settlements{% if history.start or history.end or history.find or history.by %} for this choice{% endif %} yet.</p>{% endif %}
+</div>
+{% endblock %}

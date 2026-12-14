@@ -1,4 +1,4 @@
-from .models import MONEY_ROLES, Setting, has_role, user_roles
+from .models import MONEY_ROLES, Setting, can_settle, has_role, user_roles
 
 
 def _role_title(user) -> str:
@@ -10,14 +10,16 @@ def _role_title(user) -> str:
         return "Super admin"
     if "Admin" in set(user.groups.values_list("name", flat=True)):
         return "Admin"
-    return ", ".join(sorted(roles)) or "Staff"
+    return ", ".join(sorted(roles)) or ("Settlement" if can_settle(user) else "Staff")
 
 
 def crm(request):
     user = getattr(request, "user", None)
     vals = Setting.all_values()
     waiting, can_see, unread = 0, {}, 0
-    if user and user.is_authenticated and user.is_staff:
+    settles = bool(user and can_settle(user))
+    only_settles = settles and not user_roles(user)        # nothing else in the menu, and no background checks
+    if user and user.is_authenticated and user.is_staff and not only_settles:
         from support.waiting import waiting_count
 
         from .access import levels
@@ -27,6 +29,8 @@ def crm(request):
         unread = unread_count(user)
     return {
         "brand": vals,
+        "can_settle": settles,
+        "settlement_only": only_settles,
         "can_see": can_see,
         "support_waiting": waiting,
         "notif_unread": unread,

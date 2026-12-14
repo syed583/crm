@@ -132,14 +132,15 @@ class Command(BaseCommand):
         w("Where the money is, by book. What MT5 booked on these deals, summed to the cent, from the clients' side (minus = the clients lost):")
         w(f"{'Book':<24}{'Accounts':>9}{'Deals':>8}{'Closing':>9}{'Trade profit':>15}{'Swap':>11}{'Commission':>12}{'Fees':>10}{'Net booked':>15}{'Kept vs LP':>12}{'Open now':>12}")
         for b in books:
-            kept = f"{b['lp_usd']:>12,.2f}" if (trusted and b["book"] == "A") else f"{'-':>12}"
+            kept = f"{b['lp_usd']:>12,.2f}" if (trusted and b["hedged"]) else f"{'-':>12}"
             w(f"{b['label']:<24}{b['accounts']:>9,}{b['deals']:>8,}{b['closing']:>9,}{b['gross']:>15,.2f}{b['swap']:>11,.2f}{b['commission']:>12,.2f}"
               f"{b['fees']:>10,.2f}{b['net']:>15,.2f}{kept}{b['floating']:>12,.2f}")
         bb = next((b for b in books if b["book"] == "B"), None)
         if bb:
             w(f"B-book, the broker's result on these deals = minus the clients' net booked = {-bb['net']:,.2f}  "
               f"(trades closed in the dates and costs booked in them; open trades are in 'Open now', not here).")
-        w("Kept vs LP is for A-book only: the markup over the liquidity provider's price (calculated, not booked by MT5).")
+        w("Kept vs LP: the markup over the liquidity provider's price on the hedged deals of that row (calculated, not booked by MT5); "
+          "a dash means none of its deals were hedged.")
 
     def _groups(self, data, trusted, top):
         w = self.stdout.write
@@ -147,13 +148,14 @@ class Command(BaseCommand):
         if not groups:
             return
         labels = {k: v for k, v in BOOK_LABELS}
+        width = max([30] + [len(g["group"]) + 2 for g in groups[:top]])            # full names: cut ones can look like each other
         w("")
         w(f"Group by group ({len(groups)} group(s), most deals first):")
-        w(f"{'Group':<30}{'Book':<12}{'Accounts':>9}{'Deals':>8}{'Trade profit':>15}{'Swap':>11}{'Commission':>12}{'Fees':>10}{'Net booked':>15}{'Kept vs LP':>12}{'Open now':>12}")
+        w(f"{'Group':<{width}}{'Book':<12}{'Accounts':>9}{'Deals':>8}{'Trade profit':>15}{'Swap':>11}{'Commission':>12}{'Fees':>10}{'Net booked':>15}{'Kept vs LP':>12}{'Open now':>12}")
         for g in groups[:top]:
             kept = f"{g['lp_usd']:>12,.2f}" if (trusted and g["hedged"]) else f"{'-':>12}"
             book = labels.get(g["book"], g["book"] or "-").replace("-book", "")
-            w(f"{g['group'][:29]:<30}{book[:11]:<12}{g['accounts']:>9,}{g['deals']:>8,}{g['gross']:>15,.2f}{g['swap']:>11,.2f}"
+            w(f"{g['group']:<{width}}{book[:11]:<12}{g['accounts']:>9,}{g['deals']:>8,}{g['gross']:>15,.2f}{g['swap']:>11,.2f}"
               f"{g['commission']:>12,.2f}{g['fees']:>10,.2f}{g['net']:>15,.2f}{kept}{g['floating']:>12,.2f}")
         if len(groups) > top:
             w(f"... and {len(groups) - top} more group(s) (use --groups-top {len(groups)})")

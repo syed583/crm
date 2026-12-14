@@ -18,6 +18,9 @@ ADMIN_INCLUDES = (ROLE_COMPLIANCE, ROLE_FINANCE, ROLE_SALES, ROLE_SUPPORT)
 ROLE_LABELS = {ROLE_OWNER: "Super admin (Owner)", ROLE_ADMIN: "Admin (all work, no owner settings)"}
 # roles that may see coverage / LP / A-book-B-book views and approve money
 MONEY_ROLES = (ROLE_OWNER, ROLE_FINANCE)
+# A special permission, not a work role: it opens the Settlement page (add or withdraw client funds) and nothing else. It is deliberately not
+# in ROLES, so a login that holds only this gets no other staff page, menu item or notification.
+ROLE_SETTLEMENT = "Settlement"
 
 
 def user_roles(user) -> set[str]:
@@ -35,8 +38,15 @@ def has_role(user, *roles) -> bool:
     return bool(user_roles(user) & set(roles))
 
 
+def can_settle(user) -> bool:
+    """May add or withdraw client funds on the Settlement page: the Owner, and the people the Owner ticked."""
+    if not (user.is_authenticated and user.is_staff and user.is_active):
+        return False
+    return user.is_superuser or user.groups.filter(name__in=(ROLE_OWNER, ROLE_SETTLEMENT)).exists()
+
+
 def ensure_roles() -> None:
-    for name in ROLES:
+    for name in ROLES + (ROLE_SETTLEMENT,):
         Group.objects.get_or_create(name=name)
 
 

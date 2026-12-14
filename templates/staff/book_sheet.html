@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}A / B book sheet{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>A-book / B-book sheet</h1>
+  <p class="muted">Pick the days, show the accounts, write the A-book % for each (the rest is B-book), then save the sheet. This is a report: no money is moved.</p></div>
+  <div><a class="btn" href="{% url 'settlement' %}">Settlement</a></div></div>
+
+<form method="get" class="card filters">
+  <input type="hidden" name="show" value="1">
+  <label>From <input type="date" name="from" value="{{ start|date:'Y-m-d' }}" required></label>
+  <label>Settle up to <input type="date" name="to" value="{{ end|date:'Y-m-d' }}" required></label>
+  <label>Group name contains <input type="text" name="group" value="{{ group }}" placeholder="e.g. MX-10A90B, BB"></label>
+  <label>Account numbers <input type="text" name="accounts" value="{{ accounts }}" placeholder="e.g. 700101, 700102"></label>
+  <button class="primary">Show accounts</button>
+  <p class="muted small" style="width:100%">Leave the last two empty for every real account.{% if last %} The last saved sheet ends on {{ last.end|date:"j M Y" }}.{% endif %}</p>
+</form>
+
+{% if error %}<div class="msg error">{{ error }}</div>{% endif %}
+{% if rows is not None and not rows and not error %}<p class="empty">No real account matches.</p>{% endif %}
+
+{% if rows %}
+<form method="post" id="sheet-form" class="card" style="margin-top:12px" data-confirm="Save this sheet for {{ start|date:'j M Y' }} to {{ end|date:'j M Y' }}?">{% csrf_token %}
+  <input type="hidden" name="from" value="{{ start|date:'Y-m-d' }}"><input type="hidden" name="to" value="{{ end|date:'Y-m-d' }}">
+  <h2>{{ totals.accounts }} account(s), {{ start|date:"j M Y" }} to {{ end|date:"j M Y" }}</h2>
+  <div class="filters">
+    <label class="small nowrap"><input type="checkbox" id="tick-all"> Tick all</label>
+    <label>A-book % for the ticked <input type="text" id="bulk-pct" inputmode="decimal" style="width:90px"></label>
+    <button type="button" id="bulk-set">Put it on the ticked</button>
+  </div>
+  <p>Accounts with a %: <b id="chosen">0</b> &middot; A-book P/L: <b id="a-sum">0.00</b> &middot; B-book P/L: <b id="b-sum">0.00</b> &middot; <b>B-book, we have: <span id="we-have">0.00</span></b></p>
+  <div style="overflow-x:auto"><table class="grid"><thead><tr><th></th><th>Account</th><th class="r">Closed P/L</th><th>A-book %</th><th class="r">B-book %</th><th class="r">A-book P/L</th><th class="r">B-book P/L</th><th class="r">Start balance</th><th class="r">Deposits</th><th class="r">Withdrawals</th><th class="r">Settlements in these</th><th class="r">Other</th><th class="r">End balance</th></tr></thead>
+    <tbody>{% for r in rows %}<tr data-pl="{{ r.pl|stringformat:'.2f' }}"><td><input type="checkbox" class="tick"></td><td style="min-width:230px">{{ r.login }} <span class="muted small">{{ r.name }}</span><br><span class="muted small">{{ r.group }}</span></td>
+      <td class="r {% if r.pl < 0 %}bad{% elif r.pl > 0 %}ok{% endif %}">{{ r.pl|floatformat:2|intcomma }}</td>
+      <td><input type="text" class="pct" name="a_{{ r.login }}" value="{{ r.a_pct }}" inputmode="decimal" style="width:70px" aria-label="A-book % of {{ r.login }}"></td>
+      <td class="r b-pct">-</td><td class="r a-part">-</td><td class="r b-part">-</td>
+      <td class="r">{{ r.opening|floatformat:2|intcomma }}</td><td class="r">{{ r.deposits|floatformat:2|intcomma }}</td><td class="r">{{ r.withdrawals|floatformat:2|intcomma }}</td><td class="r">{{ r.settled|floatformat:2|intcomma }}</td><td class="r">{{ r.other|floatformat:2|intcomma }}</td><td class="r"><b>{{ r.closing|floatformat:2|intcomma }}</b></td></tr>{% endfor %}</tbody>
+    <tfoot><tr><th></th><th>Total of the accounts listed</th><th class="r">{{ totals.pl|floatformat:2|intcomma }}</th><th></th><th></th><th class="r" id="a-total">-</th><th class="r" id="b-total">-</th><th class="r">{{ totals.opening|floatformat:2|intcomma }}</th><th class="r">{{ totals.deposits|floatformat:2|intcomma }}</th><th class="r">{{ totals.withdrawals|floatformat:2|intcomma }}</th><th class="r">{{ totals.settled|floatformat:2|intcomma }}</th><th class="r">{{ totals.other|floatformat:2|intcomma }}</th><th class="r">{{ totals.closing|floatformat:2|intcomma }}</th></tr></tfoot>
+  </table></div>
+  <p class="muted small">P/L is the clients' side: minus means the client lost. "We have" is the B-book part with the sign turned round. Only accounts with a % are saved.</p>
+  <label>Settlement reference (optional) <input type="text" name="reference" maxlength="80"></label>
+  <button class="primary">Save the sheet</button>
+</form>
+<script>
+(function () {
+  var form = document.getElementById('sheet-form'), rows = [].slice.call(form.querySelectorAll('tbody tr'));
+  function money(n) { return n.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+  function work() {
+    var a = 0, b = 0, count = 0;
+    rows.forEach(function (tr) {
+      var text = tr.querySelector('.pct').value.trim().replace('%', ''), pct = Number(text);
+      var good = text !== '' && pct >= 0 && pct <= 100;
+      var whole = Math.round(Number(tr.dataset.pl) * 100), mine = good ? Math.round(whole * pct / 100) : 0;
+      tr.querySelector('.b-pct').textContent = good ? String(Math.round((100 - pct) * 100) / 100) : (text === '' ? '-' : '?');
+      tr.querySelector('.a-part').textContent = good ? money(mine / 100) : '-';
+      tr.querySelector('.b-part').textContent = good ? money((whole - mine) / 100) : '-';
+      if (good) { a += mine; b += whole - mine; count += 1; }
+    });
+    document.getElementById('a-total').textContent = document.getElementById('a-sum').textContent = money(a / 100);
+    document.getElementById('b-total').textContent = document.getElementById('b-sum').textContent = money(b / 100);
+    document.getElementById('we-have').textContent = money((0 - b) / 100);
+    document.getElementById('chosen').textContent = count;
+  }
+  form.addEventListener('input', work);
+  document.getElementById('tick-all').addEventListener('change', function () {
+    var on = this.checked; rows.forEach(function (tr) { tr.querySelector('.tick').checked = on; });
+  });
+  document.getElementById('bulk-set').addEventListener('click', function () {
+    var value = document.getElementById('bulk-pct').value;
+    rows.forEach(function (tr) { if (tr.querySelector('.tick').checked) { tr.querySelector('.pct').value = value; } });
+    work();
+  });
+  /* only the accounts with a % are sent, so a long list never goes over the form's size limit */
+  form.addEventListener('submit', function (e) {
+    if (form.dataset.confirmed !== '1') { return; }
+    rows.forEach(function (tr) { var box = tr.querySelector('.pct'); box.disabled = box.value.trim() === ''; });
+  });
+  work();
+})();
+</script>
+{% endif %}
+
+<div class="card" style="margin-top:12px"><h2>Saved sheets</h2>
+  {% if saved %}<table class="grid"><thead><tr><th>Sheet</th><th>Days</th><th class="r">Accounts</th><th class="r">A-book P/L</th><th class="r">B-book P/L</th><th class="r">B-book, we have</th><th>Reference</th><th>Admin</th><th></th></tr></thead>
+    {% for s in saved %}<tr><td><a href="{% url 'book_sheet_saved' s.sheet.pk %}">#{{ s.sheet.pk }}</a></td><td class="nowrap">{{ s.sheet.start|date:"j M" }} to {{ s.sheet.end|date:"j M Y" }}</td><td class="r">{{ s.totals.accounts }}</td>
+      <td class="r">{{ s.totals.a_part|floatformat:2|intcomma }}</td><td class="r">{{ s.totals.b_part|floatformat:2|intcomma }}</td><td class="r"><b>{{ s.totals.we_have|floatformat:2|intcomma }}</b></td><td>{{ s.sheet.reference }}</td>
+      <td class="nowrap">#{{ s.sheet.actor.pk|default:"?" }} {{ s.sheet.actor.get_full_name|default:s.sheet.actor.username }}</td><td>{% if s.sheet.cancelled_at %}<span class="tag bad">cancelled</span>{% endif %}</td></tr>{% endfor %}
+  </table>{% else %}<p class="empty">No sheet saved yet.</p>{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block title %}Sheet #{{ sheet.pk }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>A-book / B-book sheet #{{ sheet.pk }} {% if sheet.cancelled_at %}<span class="tag bad">cancelled</span>{% endif %}</h1>
+  <p class="muted">{{ sheet.start|date:"j M Y" }} to {{ sheet.end|date:"j M Y" }}{% if sheet.reference %} &middot; {{ sheet.reference }}{% endif %} &middot; saved {{ sheet.at|date:"j M Y H:i" }} by admin #{{ sheet.actor.pk|default:"?" }} {{ sheet.actor.get_full_name|default:sheet.actor.username }}{% if sheet.cancelled_at %} &middot; cancelled by admin #{{ sheet.cancelled_by.pk|default:"?" }}{% endif %}</p></div>
+  <div><a class="btn" href="{% url 'book_sheet' %}">All sheets</a> <a class="btn primary" href="?csv=1">Download for Excel</a></div></div>
+
+<div class="kpi-row">
+  <div class="kpi"><div><div class="num">{{ totals.a_part|floatformat:2|intcomma }}</div><div class="lbl">A-book P/L (clients' side)</div></div></div>
+  <div class="kpi"><div><div class="num">{{ totals.b_part|floatformat:2|intcomma }}</div><div class="lbl">B-book P/L (clients' side)</div></div></div>
+  <div class="kpi"><div><div class="num">{{ totals.we_have|floatformat:2|intcomma }}</div><div class="lbl">B-book, we have</div></div></div>
+  <div class="kpi"><div><div class="num">{{ totals.closing|floatformat:2|intcomma }}</div><div class="lbl">End balance of {{ totals.accounts }} account(s)</div></div></div>
+</div>
+
+<div class="card" style="margin-top:12px; overflow-x:auto"><table class="grid"><thead><tr><th>Account</th><th class="r">Closed P/L</th><th class="r">A %</th><th class="r">B %</th><th class="r">A-book P/L</th><th class="r">B-book P/L</th><th class="r">Start balance</th><th class="r">Deposits</th><th class="r">Withdrawals</th><th class="r">Settlements in these</th><th class="r">Other</th><th class="r">End balance</th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td style="min-width:230px">{{ r.login }} <span class="muted small">{{ r.name }}</span><br><span class="muted small">{{ r.group }}</span></td>
+    <td class="r">{{ r.pl|floatformat:2|intcomma }}</td><td class="r">{{ r.a_pct|floatformat:"-2" }}</td><td class="r">{{ r.b_pct|floatformat:"-2" }}</td><td class="r">{{ r.a_part|floatformat:2|intcomma }}</td><td class="r">{{ r.b_part|floatformat:2|intcomma }}</td>
+    <td class="r">{{ r.opening|floatformat:2|intcomma }}</td><td class="r">{{ r.deposits|floatformat:2|intcomma }}</td><td class="r">{{ r.withdrawals|floatformat:2|intcomma }}</td><td class="r">{{ r.settled|floatformat:2|intcomma }}</td><td class="r">{{ r.other|floatformat:2|intcomma }}</td><td class="r"><b>{{ r.closing|floatformat:2|intcomma }}</b></td></tr>{% endfor %}</tbody>
+  <tfoot><tr><th>Total</th><th class="r">{{ totals.pl|floatformat:2|intcomma }}</th><th></th><th></th><th class="r">{{ totals.a_part|floatformat:2|intcomma }}</th><th class="r">{{ totals.b_part|floatformat:2|intcomma }}</th><th class="r">{{ totals.opening|floatformat:2|intcomma }}</th><th class="r">{{ totals.deposits|floatformat:2|intcomma }}</th><th class="r">{{ totals.withdrawals|floatformat:2|intcomma }}</th><th class="r">{{ totals.settled|floatformat:2|intcomma }}</th><th class="r">{{ totals.other|floatformat:2|intcomma }}</th><th class="r">{{ totals.closing|floatformat:2|intcomma }}</th></tr></tfoot>
+</table></div>
+
+{% if not sheet.cancelled_at %}<form method="post" style="margin-top:12px" data-confirm="Cancel sheet #{{ sheet.pk }}? It stays in the list, marked cancelled, and its days can be settled again.">{% csrf_token %}<input type="hidden" name="do" value="cancel"><button class="small-btn">Cancel this sheet</button></form>{% endif %}
+{% endblock %}

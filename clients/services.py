@@ -315,15 +315,18 @@ def request_transaction(client: Client, account: TradingAccount, type_: str, amo
     return tx
 
 
-def execute_transaction(tx: Transaction, *, actor, note: str = "", request=None) -> Transaction:
+def execute_transaction(tx: Transaction, *, actor, note: str = "", request=None, comment: str = "") -> Transaction:
     """Staff approve: perform the balance operation on MT5 and record the deal ticket."""
     if tx.status != Transaction.Status.PENDING:
         raise AccountRuleError("This transaction was already processed.")
     account = tx.account
     amount = tx.signed_amount
+    wanted_comment = comment
     comment = f"CRM {tx.get_type_display()} #{tx.pk}"
     if tx.reference and tx.type in (Transaction.Type.CREDIT_IN, Transaction.Type.CREDIT_OUT, Transaction.Type.BONUS):
         comment = f"CRM#{tx.pk} {tx.reference}"[:31]      # the reference shows in MT5 too
+    if wanted_comment:                                     # a settlement writes its own MT5 comment
+        comment = wanted_comment[:31]
     from trading import pamm_guard
     try:
         pamm = pamm_guard.before(tx)   # a PAMM manager can never take investors' money
@@ -414,7 +417,7 @@ def reject_transaction(tx: Transaction, *, actor, note: str, request=None) -> Tr
 
 
 def staff_post_transaction(account: TradingAccount, type_: str, amount: Decimal, *, method: str, reference: str,
-                           note: str, actor, request=None) -> Transaction:
+                           note: str, actor, request=None, comment: str = "") -> Transaction:
     """Staff record and execute a movement in one step (e.g. a bank deposit that arrived)."""
     if amount <= 0:
         raise AccountRuleError("Amount must be greater than zero.")
@@ -426,7 +429,7 @@ def staff_post_transaction(account: TradingAccount, type_: str, amount: Decimal,
     log(f"{type_}_posted", actor=actor, client=account.client, account=account, request=request,
         detail=f"{amount} {account.currency} via {method} {reference}".strip())
     try:
-        return execute_transaction(tx, actor=actor, note=note, request=request)
+        return execute_transaction(tx, actor=actor, note=note, request=request, comment=comment)
     except AccountRuleError as exc:
         # a rule refused it before MT5 was touched: do not leave it waiting in the approval queue
         tx.status, tx.mt5_error = Transaction.Status.FAILED, str(exc)[:255]

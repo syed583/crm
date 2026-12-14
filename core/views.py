@@ -17,7 +17,7 @@ from clients.models import log
 from . import totp
 from .access import AREAS, LEVELS, levels
 from .decorators import role_required
-from .models import ROLE_COMPLIANCE, ROLE_LABELS, ROLE_OWNER, ROLES, Setting, StaffAccess, TwoFactor, ensure_roles, user_roles
+from .models import ROLE_COMPLIANCE, ROLE_LABELS, ROLE_OWNER, ROLE_SETTLEMENT, ROLES, Setting, StaffAccess, TwoFactor, ensure_roles, user_roles
 
 User = get_user_model()
 
@@ -131,14 +131,18 @@ def staff_users(request):
                 temp = secrets.token_urlsafe(10)
                 u = User.objects.create_user(username=username, email=email, password=temp, is_staff=True,
                                              first_name=request.POST.get("first_name", ""), last_name=request.POST.get("last_name", ""))
-                u.groups.add(Group.objects.get(name=request.POST.get("role", "Sales")))
-                log("staff_created", actor=request.user, request=request, detail=f"{username} as {request.POST.get('role')}")
+                role = request.POST.get("role", "Sales")
+                role = role if role in ROLES or role == ROLE_SETTLEMENT else "Sales"
+                u.groups.add(Group.objects.get(name=role))
+                log("staff_created", actor=request.user, request=request, detail=f"{username} as {role}")
                 from .crypto import sealed_for_session
                 request.session["new_staff_password"] = sealed_for_session({"username": username, "password": temp})
                 messages.success(request, f"Staff user {username} created. The temporary password is shown once below.")
         elif action == "roles":
             u = get_object_or_404(User, pk=safe_int(request.POST.get("user_id"), 0), is_staff=True)
             wanted = set(request.POST.getlist("roles")) & set(ROLES)
+            if request.POST.get("settlement") == "on":
+                wanted.add(ROLE_SETTLEMENT)
             u.groups.set(Group.objects.filter(name__in=wanted))
             u.is_active = request.POST.get("active") == "on"
             u.save(update_fields=["is_active"])
@@ -168,8 +172,9 @@ def staff_users(request):
         last = AuditLog.objects.filter(action="staff_login", actor=u).order_by("-at").first()
         last_login = {"at": last.at, "ip": last.ip, **ipcountry.describe(last.ip)} if last else None
         owner = ROLE_OWNER in roles
+        settles = u.groups.filter(name=ROLE_SETTLEMENT).exists()
         areas = [] if owner else [{"key": key, "name": name, "level": have[key]} for key, name, may, _ in AREAS if roles & set(may)]
-        rows.append({"user": u, "roles": roles, "raw_roles": raw_roles, "last_login": last_login, "tf": getattr(u, "twofactor", None), "owner": owner, "areas": areas,
+        rows.append({"settles": settles, "user": u, "roles": roles, "raw_roles": raw_roles, "last_login": last_login, "tf": getattr(u, "twofactor", None), "owner": owner, "areas": areas,
                      "limited": sum(1 for a in areas if a["level"] != "full")})
     return render(request, "core/users.html", {"rows": rows, "all_roles": [(r, ROLE_LABELS.get(r, r)) for r in ROLES], "levels": LEVELS, "new_pw": _from_session(request.session.pop("new_staff_password", None))})
 

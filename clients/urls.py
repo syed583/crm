@@ -1,7 +1,7 @@
 from django.urls import path
 
 from . import views_client as c
-from . import desk, documents, onboarding, payments, statement_views
+from . import booksheet, desk, documents, onboarding, payments, settlement, statement_views
 from . import views_mt5check as m
 from . import views_staff as s
 from . import views_sumsub
@@ -32,6 +32,9 @@ urlpatterns = [
     path("clients/new/", onboarding.new_client, name="staff_new_client"),
     path("clients/<int:pk>/application/", onboarding.client_application_staff, name="staff_client_application"),
     path("mt5/account/<int:login>/", desk.account_desk, name="account_desk"),
+    path("settlement/", settlement.settlement, name="settlement"),
+    path("settlement/book-sheet/", booksheet.book_sheet, name="book_sheet"),
+    path("settlement/book-sheet/<int:pk>/", booksheet.saved_sheet, name="book_sheet_saved"),
     path("api/payments/notify/", payments.gateway_notify, name="gateway_notify"),
     path("api/sumsub/webhook/", views_sumsub.webhook, name="sumsub_webhook"),
     path("client/kyc/face-check/", views_sumsub.face_check, name="client_sumsub_face_check"),

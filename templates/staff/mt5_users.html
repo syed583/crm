@@ -132,6 +132,7 @@
     <div class="step"><div class="lbl">Commission</div><div class="val {% if money.a.commission < 0 %}bad{% elif money.a.commission > 0 %}ok{% endif %}" title="{{ money.a.commission|floatformat:2|intcomma }}">{% if money.a.commission > 0 %}+{% endif %}{{ money.a.commission|usd0 }}</div><div class="sub">fees included</div></div>
     <div class="op">=</div>
     <div class="step end"><div class="lbl">Total A-book</div><div class="val {% if money.a.net < 0 %}bad{% elif money.a.net > 0 %}ok{% endif %}" title="{{ money.a.net|floatformat:2|intcomma }}">{% if money.a.net > 0 %}+{% endif %}{{ money.a.net|usd0 }}</div><div class="sub">{% if money.a.net < 0 %}clients lost{% else %}clients won{% endif %}</div></div>
+    <div class="step extra" id="spread-a"><div class="lbl">Spread (memo)</div><div class="val" title="{{ money.a.spread|floatformat:2|intcomma }}">{% if money.trusted %}{{ money.a.spread|usd0 }}{% else %}&ndash;{% endif %}</div><div class="sub">{% if money.trusted %}approximate, already inside trade profit{% else %}MT5 did not give enough to work it out{% endif %}</div></div>
   </div>
   <div class="book-h"><strong>B-book</strong> <span class="muted small">you take the other side &middot; {{ money.b.lots|floatformat:2|intcomma }} lots</span></div>
   <div class="flow" id="book-b">
@@ -142,19 +143,15 @@
     <div class="step"><div class="lbl">Commission</div><div class="val {% if money.b.commission < 0 %}bad{% elif money.b.commission > 0 %}ok{% endif %}" title="{{ money.b.commission|floatformat:2|intcomma }}">{% if money.b.commission > 0 %}+{% endif %}{{ money.b.commission|usd0 }}</div><div class="sub">fees included</div></div>
     <div class="op">=</div>
     <div class="step end"><div class="lbl">Total B-book</div><div class="val {% if money.b.net < 0 %}bad{% elif money.b.net > 0 %}ok{% endif %}" title="{{ money.b.net|floatformat:2|intcomma }}">{% if money.b.net > 0 %}+{% endif %}{{ money.b.net|usd0 }}</div><div class="sub">{% if money.b.net < 0 %}clients lost{% else %}clients won{% endif %}</div></div>
+    <div class="step extra" id="spread-b"><div class="lbl">Spread (memo)</div><div class="val" title="{{ money.b.spread|floatformat:2|intcomma }}">{% if money.trusted %}{{ money.b.spread|usd0 }}{% else %}&ndash;{% endif %}</div><div class="sub">{% if money.trusted %}approximate, already inside trade profit{% else %}MT5 did not give enough to work it out{% endif %}</div></div>
   </div>
   <div class="flow" id="combined" style="margin-top:10px">
     <div class="step end"><div class="lbl">Combined total: A-book + B-book</div><div class="val {% if money.combined < 0 %}bad{% elif money.combined > 0 %}ok{% endif %}" title="{{ money.combined|floatformat:2|intcomma }}">{% if money.combined > 0 %}+{% endif %}{{ money.combined|usd0 }}</div><div class="sub">the trading result in the top row</div></div>
   </div>
   <div class="flow" style="margin-top:10px">
-    <div class="step extra" id="spread-memo"><div class="lbl">Spread (memo, approximate, already inside trade profit)</div>
-      {% if money.trusted %}<div class="val" title="{{ money.a.spread|floatformat:2|intcomma }}">A-book {{ money.a.spread|usd0 }}</div><div class="val" title="{{ money.b.spread|floatformat:2|intcomma }}">B-book {{ money.b.spread|usd0 }}</div>
-      {% else %}<div class="val">&ndash;</div><div class="sub">MT5 did not give enough to work it out</div>{% endif %}
-      <div class="sub">Half the bid-ask gap per deal. Covers deals in the period only.</div>
-      {% if money.trusted and money.spread_share < 99.5 %}<div class="sub">MT5 recorded a market quote for {{ money.spread_share|floatformat:0 }}% of the lots.</div>{% endif %}</div>
     <div class="step extra" id="slippage-memo"><div class="lbl">Slippage (memo)</div><div class="sub">No requested-price data in MT5 export</div></div>
   </div>
-  <div class="muted small" style="margin-top:8px">In mixed accounts a trade counts as A-book when MT5 recorded a provider price on it.</div>
+  <div class="muted small" style="margin-top:8px"><strong>Spread</strong> is not added to any total. Half the bid-ask gap per deal. Covers deals in the period only.{% if money.trusted and money.spread_share < 99.5 %} MT5 recorded a market quote for {{ money.spread_share|floatformat:0 }}% of the lots.{% endif %} In mixed accounts a trade counts as A-book when MT5 recorded a provider price on it.</div>
   {% endif %}{% endif %}
   <div class="flow-h">Not yet counted</div>
   <div class="flow" id="not-counted">
@@ -170,7 +167,7 @@
 .flow { display:flex; flex-wrap:wrap; align-items:stretch; gap:6px; }
 .flow .step { flex:1 1 150px; border:1px solid var(--line); border-radius:12px; padding:12px 14px; background:#fff; }
 .flow .step.end { border:2px solid var(--ink); }
-.flow .step.extra { border-style:dashed; }      /* a memo or not yet counted: part of no total */
+.flow .step.extra { border-style:dashed; border-color:var(--muted); }      /* a memo or not yet counted: part of no total */
 .flow .step .lbl { font-size:12px; color:var(--muted); }
 .flow .step .val { font-weight:700; margin:4px 0 2px; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .flow .step .sub { font-size:12px; color:var(--muted); }

@@ -225,7 +225,11 @@ class AllGroupsAndAccountsTests(TestCase):
         m = page.context["money"]
         self.assertEqual((m["a"]["spread"], m["b"]["spread"], m["spread_share"]), (10.0, 10.0, 100.0))   # half of 20 points on 1 lot, each deal
         self.assertEqual((m["a"]["net"], m["b"]["net"], m["combined"], page.context["totals"]["close_pl"]), (95.0, -44.0, 51.0, 51.0))
-        for text in ("Spread (memo, approximate, already inside trade profit)", "Half the bid-ask gap per deal. Covers deals in the period only.",
+        html = page.content.decode()
+        for book in ("a", "b"):              # the spread is a box of each book's own row, after its total
+            row = html.index(f'id="book-{book}"')
+            self.assertLess(html.index(f"Total {book.upper()}-book", row), html.index(f'id="spread-{book}"', row))
+        for text in ("Spread (memo)", "approximate, already inside trade profit", "Half the bid-ask gap per deal. Covers deals in the period only.",
                      "Slippage (memo)", "No requested-price data in MT5 export", "Not yet counted", "of which A-book groups"):
             self.assertContains(page, text)
 

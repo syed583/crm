@@ -634,7 +634,8 @@ def mt5_users(request):
                 r["close"] = None                                   # the account was opened after the last day
                 continue
             opening, close, other = found_one
-            r["close"] = {"balance": close, "credit": round((r["credit"] or 0) - ch["credit"], 2), "open": opening, "other": other}
+            r["close"] = {"balance": close, "credit": round((r["credit"] or 0) - ch["credit"], 2), "open": opening, "other": other,
+                          "open_credit": round((r["credit"] or 0) - op["credit"], 2)}
     keys = {"balance": lambda r: -(r["balance"] or 0), "top_balance": lambda r: -(r["balance"] or 0), "equity": lambda r: -(r["equity"] or 0), "login": lambda r: r["login"],
             "name": lambda r: (r["name"] or "").lower(), "group": lambda r: r["group"], "last": lambda r: -(r["last_access"].timestamp() if r["last_access"] else 0),
             "registered": lambda r: -(r["registration"].timestamp() if r["registration"] else 0),
@@ -692,6 +693,11 @@ def mt5_users(request):
         for k in ("deposits", "withdrawals", "pl"):
             totals["close_" + k] = round(sum(r["period"][k] for r in closed_rows), 2)
         totals["close_pl_abs"], totals["close_other_abs"] = abs(totals["close_pl"]), abs(totals["close_other"])   # shown after a + or - sign
+        # the credit box adds up: held at the start + given - removed + what else moved it (stop-outs) = held at the end
+        totals["close_open_credit"] = round(sum(r["close"]["open_credit"] for r in closed_rows), 2)
+        moved = totals["close_credit"] - totals["close_open_credit"] - totals["period_credit_in"] + totals["period_credit_out"]
+        totals["close_credit_other"] = round(moved, 2) + 0.0
+        totals["close_credit_other_abs"] = abs(totals["close_credit_other"])
         totals["close_accounts"] = len(closed_rows)
         totals["close_is_now"] = period[1] >= timezone.localdate()          # the last day is today: the closing balance is the balance now
         totals["close_later"] = sum(1 for r in usd if "close" in r and r["close"] is None)
@@ -845,7 +851,10 @@ def _book_money(closed, usd, unknown) -> dict:
     floating = {"a": 0.0, "b": 0.0, "mixed": 0.0}
     for r in usd:
         floating["a" if r["book"] == "A" else "b" if r["book"] == "B" else "mixed"] += r.get("profit") or 0.0
-    return {"a": a, "b": b, "unknown": unknown, "trusted": trusted, "kept": round(kept, 2) + 0.0, "with_lp": with_lp, "with_lp_abs": abs(with_lp),
+    # what stays with the broker on the A-book: what the clients lost less what goes to the provider (commission, swap and the price markup)
+    a_yours = round(with_lp - a["net"], 2) + 0.0
+    return {"a_yours": a_yours, "a_yours_abs": abs(a_yours), "a_commission_kept": -a["commission"] + 0.0, "a_swap_kept": -a["swap"] + 0.0,
+            "a": a, "b": b, "unknown": unknown, "trusted": trusted, "kept": round(kept, 2) + 0.0, "with_lp": with_lp, "with_lp_abs": abs(with_lp),
             "yours": -b["net"] + 0.0, "yours_abs": abs(b["net"]), "floating": {k: round(v, 2) + 0.0 for k, v in floating.items()}}
 
 

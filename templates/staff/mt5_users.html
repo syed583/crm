@@ -118,7 +118,7 @@
   <div class="flow-h">Also</div>
   <div class="flow">
     <div class="step"><div class="lbl">Open trades now: floating P/L</div><div class="val {% if totals.profit < 0 %}bad{% elif totals.profit > 0 %}ok{% endif %}" title="{{ totals.profit|floatformat:2|intcomma }}">{{ totals.profit|usd0 }}</div><div class="sub">{{ totals.usd_positions|intcomma }} open position{{ totals.usd_positions|pluralize }} &middot; equity now {{ totals.equity|usd0 }}</div></div>
-    <div class="step"><div class="lbl">Credit (bonus) in the dates</div><div class="val" title="given {{ totals.period_credit_in|floatformat:2|intcomma }}, removed {{ totals.period_credit_out|floatformat:2|intcomma }}">{{ totals.period_credit_in|usd0 }} given</div><div class="sub">{{ totals.period_credit_out|usd0 }} removed &middot; {{ totals.close_credit|usd0 }} held on {{ period.1|date:"j M" }}</div></div>
+    <div class="step"><div class="lbl">Credit (bonus) in the dates</div><div class="val" title="given {{ totals.period_credit_in|floatformat:2|intcomma }}, removed {{ totals.period_credit_out|floatformat:2|intcomma }}">{{ totals.period_credit_in|usd0 }} given</div><div class="sub">{{ totals.close_open_credit|usd0 }} held on {{ period.0|date:"j M" }} + {{ totals.period_credit_in|usd0 }} given &minus; {{ totals.period_credit_out|usd0 }} removed{% if totals.close_credit_other %} {% if totals.close_credit_other < 0 %}&minus;{% else %}+{% endif %} {{ totals.close_credit_other_abs|usd0 }} other (such as stop-outs){% endif %} = <strong>{{ totals.close_credit|usd0 }} held on {{ period.1|date:"j M" }}</strong></div></div>
     <div class="step"><div class="lbl">Client money</div><div class="val {% if totals.money < 0 %}bad{% endif %}" title="{{ totals.money|floatformat:2|intcomma }}">{{ totals.money|usd0 }}</div><div class="sub">deposits &minus; withdrawals + trading + floating now</div></div>
   </div>
   {% if money %}<div class="flow-h">A-book and B-book: who pays whom</div>
@@ -135,6 +135,8 @@
     <div class="step"><div class="lbl">{% if money.a.net < 0 %}Clients lost{% else %}Clients won{% endif %}</div><div class="val {% if money.a.net < 0 %}bad{% elif money.a.net > 0 %}ok{% endif %}" title="{{ money.a.net|floatformat:2|intcomma }}">{{ money.a.net|usd0 }}</div><div class="sub">between you and the client</div></div>
     <div class="op">&rarr;</div>
     <div class="step end"><div class="lbl">{% if money.with_lp < 0 %}Pay your LP, about{% else %}Take from your LP, about{% endif %}</div><div class="val" title="{{ money.with_lp|floatformat:2|intcomma }}">{{ money.with_lp_abs|usd0 }}</div><div class="sub">{% if money.trusted %}clients' trade profit plus your price markup of {{ money.kept|usd0 }}{% else %}clients' trade profit; your price markup is not included{% endif %}</div></div>
+    <div class="op">&rarr;</div>
+    <div class="step end"><div class="lbl">{% if money.a_yours < 0 %}You pay, about{% else %}You keep, about{% endif %}</div><div class="val {% if money.a_yours < 0 %}bad{% else %}ok{% endif %}" title="{{ money.a_yours|floatformat:2|intcomma }}">{{ money.a_yours_abs|usd0 }}</div><div class="sub">commission and fees {{ money.a_commission_kept|usd0 }} &middot; swap {{ money.a_swap_kept|usd0 }}{% if money.trusted %} &middot; markup {{ money.kept|usd0 }}{% endif %}; your LP's own charges come out of this</div></div>
   </div>
   <div class="book-h"><strong>B-book</strong> <span class="muted small">you take the other side &middot; {{ money.b.lots|floatformat:2|intcomma }} lots</span></div>
   <div class="flow">

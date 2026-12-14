@@ -212,6 +212,9 @@ class AllGroupsAndAccountsTests(TestCase):
         self.assertEqual((m["a"]["gross"], m["a"]["swap"], m["a"]["commission"], m["a"]["net"]), (100.0, -2.0, -3.0, 95.0))
         self.assertEqual((m["b"]["gross"], m["b"]["commission"], m["b"]["net"], m["yours"]), (-40.0, -3.0, -43.0, 43.0))
         self.assertEqual((m["trusted"], m["kept"], m["with_lp"]), (True, 5.0, 105.0))
+        # what is left for the broker on the A-book: the markup 5, less the swap -2 and commission -3 the client paid = 10
+        self.assertEqual((m["a_yours"], m["a_commission_kept"], m["a_swap_kept"]), (10.0, 3.0, 2.0))
+        self.assertContains(page, "You keep, about")
         self.assertEqual(round(m["a"]["net"] + m["b"]["net"], 2), page.context["totals"]["close_pl"])
         self.assertContains(page, "Take from your LP, about")
         self.assertContains(page, "You keep from the clients")
@@ -387,6 +390,24 @@ class AccountTypeGroupAndPeriodTests(TestCase):
         self.assertContains(r, "Credit (bonus) in the dates")                    # credit has its own box, not in the balance line
         by_balance = [x["balance"] for x in self.client.get(url, {**days, "sort": "top_balance"}).context["rows"]]
         self.assertEqual(by_balance, sorted(by_balance, reverse=True))
+
+    def test_the_credit_box_adds_up_from_the_start_to_the_end(self):
+        import time
+        from datetime import timedelta
+        from django.utils import timezone
+        from mt5.manager_service import DealInfo
+        now = int(time.time())
+        # 100 held before the dates; in them 200 given, 30 removed and 10 taken by a stop-out (action 20)
+        for n, (when, action, amount) in enumerate(((now - 40 * 86400, 3, 100.0), (now - 3600, 3, 200.0), (now - 3600, 3, -30.0), (now - 3600, 20, -10.0))):
+            _FAKE_ACCOUNTS[60002]["deals"].append(DealInfo(ticket=7100 + n, time=when, action=action, entry=0, symbol="", volume_lots=0.0,
+                                                           price=0.0, profit=amount, swap=0.0, commission=0.0, comment=""))
+        _FAKE_ACCOUNTS[60002]["credit"] = 260.0
+        today = timezone.localdate()
+        r = self.client.get(reverse("staff_mt5_users"), {"type": "real", "from": str(today - timedelta(days=7)), "to": str(today)})
+        t = r.context["totals"]
+        self.assertEqual((t["close_open_credit"], t["period_credit_in"], t["period_credit_out"], t["close_credit_other"], t["close_credit"]),
+                         (100.0, 200.0, 30.0, -10.0, 260.0))
+        self.assertContains(r, "other (such as stop-outs)")
 
     def test_by_group_lists_every_group_with_its_totals_and_a_group_opens_its_clients(self):
         from datetime import timedelta

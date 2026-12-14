@@ -34,3 +34,4 @@ testsite/data/
 backups/
 local-import/
 staticfiles/
+logs/bridge-*

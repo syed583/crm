@@ -123,6 +123,8 @@ _running_tests = _sys.argv[1:2] == ['test']
 if _running_tests:     # the automatic tests never reach the real Sumsub account
     for _k in ('SUMSUB_APP_TOKEN', 'SUMSUB_SECRET_KEY', 'SUMSUB_LEVEL_NAME', 'SUMSUB_WEBHOOK_SECRET'):
         os.environ[_k] = ''
+    for _k in ('TP_API_URL', 'TP_USERNAME', 'TP_PASSWORD'):     # nor the real trade bridge
+        os.environ[_k] = ''
 if os.environ.get('CRM_DB_ENGINE', 'sqlite').lower() in ('postgres', 'postgresql') and not _db_placeholder and not _running_tests:
     _pg = {'NAME': os.environ.get('CRM_DB_NAME', 'crm'), 'USER': os.environ.get('CRM_DB_USER', ''), 'PASSWORD': os.environ.get('CRM_DB_PASSWORD', ''),
            'HOST': os.environ.get('CRM_DB_HOST', 'localhost'), 'PORT': os.environ.get('CRM_DB_PORT', '5432')}
@@ -208,6 +210,11 @@ MEDIA_URL = '/media/'
 
 # 1 = use the in-memory fake MT5 backend (local development and tests). 0 = real Manager API.
 CRM_MT5_FAKE = os.environ.get('CRM_MT5_FAKE', '0')
+# The trade bridge (TFB Trade Processor), read only: portal/bridge.py. Empty = not connected.
+TP_API_URL = os.environ.get('TP_API_URL', '').strip()
+TP_USERNAME = os.environ.get('TP_USERNAME', '').strip()
+TP_PASSWORD = os.environ.get('TP_PASSWORD', '')
+TP_PLATFORM_NAME = os.environ.get('TP_PLATFORM_NAME', '').strip()
 # The server name clients type into the MT5 terminal (shown with their login details).
 CRM_MT5_SERVER_NAME = os.environ.get('CRM_MT5_SERVER_NAME', '')  # empty = use the name from the last live sync
 # The server name shown with DEMO accounts. Fill it in only when the MT5 provider has set up a separate demo server (or a

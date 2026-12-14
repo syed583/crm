@@ -144,6 +144,28 @@ class AllGroupsAndAccountsTests(TestCase):
         self.client.get(reverse("group_mapping"), {"user": "bob"})
         self.assertEqual(calls, [])
 
+    def test_ticked_accounts_can_be_shown_alone_or_left_out(self):
+        url = reverse("staff_mt5_users")
+        every = self.client.get(url)
+        self.assertContains(every, 'class="pick" value="881001"')
+        self.assertContains(every, 'class="pick" value="881002"')
+        only = self.client.get(url, {"pickmode": "only", "pick": "881001"})
+        self.assertEqual([r["login"] for r in only.context["rows"]], [881001])
+        self.assertEqual((only.context["totals"]["accounts"], only.context["totals"]["balance"], only.context["totals"]["positions"]), (1, 1000.0, 1))
+        self.assertContains(only, "only the 1 account you ticked")
+        self.assertContains(only, '<input type="hidden" name="pick" value="881001">', count=2)      # both filter forms keep the ticks
+        hidden = self.client.get(url, {"pickmode": "hide", "pick": "881002"})
+        logins = [r["login"] for r in hidden.context["rows"]]
+        self.assertIn(881001, logins)
+        self.assertNotIn(881002, logins)
+        csv_file = self.client.get(url, {"pickmode": "only", "pick": "881001,881002", "q": "walk", "export": "csv"}).content.decode("utf-8-sig")
+        self.assertIn("881002,Walk In", csv_file)                                                   # ticks and the search both apply
+        self.assertNotIn("881001,Bob", csv_file)
+        self.assertIn("only the 2 ticked", csv_file)
+        junk = self.client.get(url, {"pickmode": "only", "pick": "abc,,-5,²"})                        # nothing usable: no filter
+        self.assertEqual(junk.context["pickmode"], "")
+        self.assertGreaterEqual(junk.context["totals"]["accounts"], 2)
+
 
 @override_settings(CRM_MT5_FAKE="1", CRM_REQUIRE_2FA=False)
 class AccountTypeGroupAndPeriodTests(TestCase):

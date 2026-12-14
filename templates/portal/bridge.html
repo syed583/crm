@@ -1,0 +1,55 @@
+{% extends "base.html" %}{% load humanize %}
+{% block title %}Bridge - {{ brand.company_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Bridge (A-book)</h1>
+  <p class="muted">How much of the trading went to your liquidity provider (A-book) and how much stayed with you (B-book). Read only.</p></div></div>
+
+<div class="card">
+  <h2 style="margin-top:0">A-book and B-book <span class="muted small">{{ start|date:"j M Y" }} to {{ end|date:"j M Y" }} &middot; from MT5's own trade records</span></h2>
+  <form method="get" class="filters">
+    <label>From <input type="date" name="from" value="{{ start|date:'Y-m-d' }}"></label>
+    <label>To <input type="date" name="to" value="{{ end|date:'Y-m-d' }}"></label>
+    <button>Show</button>
+  </form>
+  {% if figures.error %}<div class="msg error">Could not read MT5: {{ figures.error }}</div>
+  {% elif not figures.lots %}<div class="msg">No real account traded in these dates.</div>
+  {% elif not figures.a.deals %}<div class="msg error">MT5 recorded no liquidity provider price on any of the {{ figures.lots|floatformat:2|intcomma }} lots traded in these dates. Either nothing went to the provider, or your bridge does not write its price into MT5, so the split cannot be shown from MT5.{% if figures.a_group_lots %} By your Group mapping, {{ figures.a_group_lots|floatformat:2|intcomma }} lots were on A-book groups.{% endif %}</div>
+  {% else %}
+  <div class="table-wrap"><table class="grid">
+    <thead><tr><th>Book</th><th class="r">Lots</th><th class="r">Share</th><th class="r">Deals</th><th class="r">Clients' trade profit</th><th class="r">Commission</th><th class="r">Swap</th>{% if figures.money_trusted %}<th class="r">Spread paid</th><th class="r">Slippage</th><th class="r">Kept vs LP price</th>{% endif %}</tr></thead>
+    <tr><td><strong>A-book</strong> <span class="muted small">went to the LP</span></td><td class="r">{{ figures.a.lots|floatformat:2|intcomma }}</td><td class="r"><strong>{{ figures.a_pct|floatformat:1 }}%</strong></td><td class="r">{{ figures.a.deals|intcomma }}</td><td class="r">{{ figures.a.gross|floatformat:2|intcomma }}</td><td class="r">{{ figures.a.commission|floatformat:2|intcomma }}</td><td class="r">{{ figures.a.swap|floatformat:2|intcomma }}</td>{% if figures.money_trusted %}<td class="r">{{ figures.a.spread|floatformat:2|intcomma }}</td><td class="r">{{ figures.a.slip|floatformat:2|intcomma }}</td><td class="r"><strong>{{ figures.a.kept|floatformat:2|intcomma }}</strong></td>{% endif %}</tr>
+    <tr><td><strong>B-book</strong> <span class="muted small">stayed with you</span></td><td class="r">{{ figures.b.lots|floatformat:2|intcomma }}</td><td class="r"><strong>{{ figures.b_pct|floatformat:1 }}%</strong></td><td class="r">{{ figures.b.deals|intcomma }}</td><td class="r">{{ figures.b.gross|floatformat:2|intcomma }}</td><td class="r">{{ figures.b.commission|floatformat:2|intcomma }}</td><td class="r">{{ figures.b.swap|floatformat:2|intcomma }}</td>{% if figures.money_trusted %}<td class="r">{{ figures.b.spread|floatformat:2|intcomma }}</td><td class="r">{{ figures.b.slip|floatformat:2|intcomma }}</td><td class="r muted">no LP</td>{% endif %}</tr>
+  </table></div>
+  <h3>Symbol by symbol</h3>
+  <div class="table-wrap"><table class="grid">
+    <thead><tr><th>Symbol</th><th class="r">Lots</th><th class="r">A-book lots</th><th class="r">A-book share</th><th class="r">B-book lots</th><th class="r">A-book commission</th><th class="r">A-book swap</th>{% if figures.money_trusted %}<th class="r">A-book spread</th><th class="r">A-book slippage</th><th class="r">Kept vs LP price</th>{% endif %}</tr></thead>
+    {% for s in figures.symbols %}<tr><td><strong>{{ s.symbol }}</strong></td><td class="r">{{ s.lots|floatformat:2|intcomma }}</td><td class="r">{{ s.a.lots|floatformat:2|intcomma }}</td><td class="r"><strong>{{ s.a_pct|floatformat:1 }}%</strong></td><td class="r">{{ s.b.lots|floatformat:2|intcomma }}</td><td class="r">{{ s.a.commission|floatformat:2|intcomma }}</td><td class="r">{{ s.a.swap|floatformat:2|intcomma }}</td>{% if figures.money_trusted %}<td class="r">{{ s.a.spread|floatformat:2|intcomma }}</td><td class="r">{{ s.a.slip|floatformat:2|intcomma }}</td><td class="r">{{ s.a.kept|floatformat:2|intcomma }}</td>{% endif %}</tr>{% endfor %}
+  </table></div>
+  <p class="muted small">Lots count every buy and sell deal, so opening and closing a trade both count. Commission, swap and trade profit are what MT5 booked on the client's account: a minus is money the client paid or lost. Spread paid and slippage are what the trade cost the client against the market price. Kept vs LP price is the difference between the client's price and the provider's price: a plus stayed with you. What the provider charges you (its own commission and swap) is not in MT5.{% if not figures.money_trusted %} Spread, slippage and the LP difference are hidden because the formula could not be checked against MT5's profit on these trades.{% endif %}</p>
+  <p class="muted small">{{ figures.accounts|intcomma }} real USD account{{ figures.accounts|pluralize }}{% if figures.left_out %}; {{ figures.left_out }} in another currency left out{% endif %}. By your Group mapping, {{ figures.a_group_lots|floatformat:2|intcomma }} lots were on A-book groups.</p>
+  {% endif %}
+</div>
+
+<h2>Bridge connection</h2>
+<div class="card" style="max-width:760px">
+  <table class="grid">
+    <tr><th>Address</th><td>{{ url|default:"not set" }}</td></tr>
+    <tr><th>Username</th><td>{{ username|default:"not set" }}</td></tr>
+    <tr><th>Password</th><td>{% if has_password %}set in .env (never shown){% else %}not set{% endif %}</td></tr>
+    <tr><th>Platform</th><td>{{ platform|default:"not set" }}</td></tr>
+  </table>
+  {% if missing %}<div class="msg error">Put {{ missing|join:", " }} in the .env file on the server, then restart the CRM.</div>
+  {% else %}<form method="post" style="margin-top:12px">{% csrf_token %}<button class="btn primary">Check connection</button>
+    <span class="muted small">Signs in to the bridge once and lists what it offers.</span></form>{% endif %}
+  {% if wait %}<div class="msg">A check ran a moment ago. Wait {{ wait_seconds }} seconds and press it again.</div>{% endif %}
+</div>
+
+{% if result %}<div class="card" style="max-width:760px">
+  {% if result.signed_in %}<div class="msg ok"><strong>Connected.</strong> The bridge accepted the sign-in.</div>
+  {% if not result.calls and not result.found %}<p>The bridge does not say where its figures are. Ask your bridge provider for the list of API addresses.</p>{% endif %}
+  {% else %}<div class="msg error"><strong>Not connected.</strong> {{ result.message }}</div>{% endif %}
+  <h2>Report</h2>
+  <p class="muted small">It holds no password, token or account figures. Copy it and send it to the person setting up the bridge page.</p>
+  <textarea readonly rows="14" style="width:100%;box-sizing:border-box;font-family:monospace" onclick="this.select()">{{ report }}</textarea>
+</div>{% endif %}
+{% endblock %}

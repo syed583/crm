@@ -522,6 +522,15 @@ def _mt5_users_rows():
     return data
 
 
+MT5_PICK_MAX = 1000          # the ticked accounts travel in the address, which cannot grow without end
+
+
+def _picked_logins(text) -> list[int]:
+    """The account numbers ticked on the All MT5 accounts page, from ?pick=1001,1002."""
+    parts = (p.strip() for p in (text or "").split(","))
+    return list(dict.fromkeys(int(p) for p in parts if p.isascii() and p.isdigit() and len(p) <= 18))[:MT5_PICK_MAX]
+
+
 def _without(params, *names):
     q = params.copy()
     for n in names:
@@ -578,6 +587,12 @@ def mt5_users(request):
         group = ""
     if group:
         rows = [r for r in rows if r["group"] == group]
+    # accounts ticked on the list: show only those, or leave those out. Everything below (totals, open positions, CSV) follows.
+    picked = _picked_logins(request.GET.get("pick"))
+    pickmode = request.GET.get("pickmode", "") if picked and request.GET.get("pickmode") in ("only", "hide") else ""
+    if pickmode:
+        chosen = set(picked)
+        rows = [r for r in rows if (r["login"] in chosen) == (pickmode == "only")]
     boxes = {b: request.GET.get(b) == "1" for b in ("credit", "crm", "credmove", "deposit")}   # separate tick boxes
     # the two boxes at the top: accounts that hold credit now, and accounts that deposited in the dates (counted before their own tick)
     with_demo = kind == "demo" or "demo" in acct_types         # demo money is only added up when demo accounts were asked for
@@ -699,6 +714,8 @@ def mt5_users(request):
         "open_symbols": open_symbols, "open_list": open_list[:300], "open_total": len(open_list),
         "open_buy": round(sum(v["buy"] for v in open_symbols), 2), "open_sell": round(sum(v["sell"] for v in open_symbols), 2),
         "open_profit": round(sum(v["profit"] for v in open_symbols), 2), "with_demo": with_demo,
+        "pickmode": pickmode, "pick": ",".join(map(str, picked)) if pickmode else "", "picked_count": len(picked) if pickmode else 0,
+        "unpick_query": _without(request.GET, "pick", "pickmode", "page"), "pick_max": MT5_PICK_MAX,
     })
 
 
@@ -752,13 +769,21 @@ def _export_mt5_users(request, rows, usd, totals, period, acct_types, data, with
     w.writerow([])
     notes = [("Report", "All MT5 accounts, from the CRM"), ("Created", timezone.now().strftime("%Y-%m-%d %H:%M UTC")),
              ("Balances read from MT5 at", data["at"].strftime("%Y-%m-%d %H:%M:%S UTC") if data.get("at") else ""),
-             ("Accounts shown", len(rows)), ("Account types", ", ".join(types) or "all"),
+             ("Accounts shown", len(rows)), ("Account types", ", ".join(types) or "all"), ("Ticked accounts", _pick_note(request)),
              ("Dates", f"{period[0]:%Y-%m-%d} to {period[1]:%Y-%m-%d} (MT5 server days)" if period else "none picked"),
              ("Totals", "USD accounts only; demo accounts are left out unless Demo was ticked; other currencies are not added.")]
     for key, value in notes:
         w.writerow([key, value])
     log("accounts_exported", actor=request.user, request=request, detail=f"{len(rows)} account(s), {name}, filters: {request.GET.urlencode()}"[:250])
     return response
+
+
+def _pick_note(request) -> str:
+    """One line for the CSV: whether ticked accounts narrowed it."""
+    picked, mode = _picked_logins(request.GET.get("pick")), request.GET.get("pickmode")
+    if not picked or mode not in ("only", "hide"):
+        return "not used"
+    return f"only the {len(picked)} ticked" if mode == "only" else f"the {len(picked)} ticked left out"
 
 
 def _box_link(request, name: str) -> str:

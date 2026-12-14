@@ -432,6 +432,10 @@ class ServerOperation(models.Model):
     error = models.CharField(max_length=255, blank=True)
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     at = models.DateTimeField(auto_now_add=True)
+    # settlements only: the A-book % typed for it (the rest is B-book), and the account's balance just before and just after
+    a_pct = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    balance_before = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
+    balance_after = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
 
     class Meta:
         ordering = ["-at"]

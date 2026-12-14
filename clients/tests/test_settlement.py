@@ -30,9 +30,9 @@ class SettlementTests(Base):
         self.client.force_login(self.settler)
         self.url = reverse("settlement")
 
-    def send(self, login, way, amount, reference="slip 9", **extra):
+    def send(self, login, way, amount, reference="slip 9", a_pct="10", **extra):
         nonce = self.client.get(self.url, {"login": login}).context["nonce"]
-        data = {"nonce": nonce, "login": login, "way": way, "amount": amount, "reference": reference, **extra}
+        data = {"nonce": nonce, "login": login, "way": way, "amount": amount, "reference": reference, "a_pct": a_pct, **extra}
         return self.client.post(self.url, data, follow=True), data
 
     def test_add_and_withdraw_on_a_client_account_with_the_reference_and_admin_number(self):
@@ -68,6 +68,10 @@ class SettlementTests(Base):
             page, _ = self.send(555, way, amount, reference)
             self.assertContains(page, why)
         self.assertEqual(_FAKE_ACCOUNTS[555]["balance"], 100.0)
+        for a_pct, why in (("", "Write the A-book %"), ("101", "from 0 to 100"), ("x", "not a percentage")):
+            page, _ = self.send(555, "cr", "5", a_pct=a_pct)
+            self.assertContains(page, why)
+        self.assertEqual(_FAKE_ACCOUNTS[555]["balance"], 100.0)
         self.assertContains(self.client.get(self.url, {"login": 999}), "no account 999")
 
     def test_one_form_does_one_movement_and_only_for_the_login_on_the_screen(self):
@@ -75,9 +79,9 @@ class SettlementTests(Base):
         self.client.post(self.url, data)                                       # refresh / double click
         self.assertEqual(_FAKE_ACCOUNTS[555]["balance"], 110.0)
         nonce = self.client.get(self.url, {"login": 555}).context["nonce"]
-        self.client.post(self.url, {"nonce": nonce, "login": 777, "way": "cr", "amount": "10", "reference": "r"})
+        self.client.post(self.url, {"nonce": nonce, "login": 777, "way": "cr", "amount": "10", "reference": "r", "a_pct": "0"})
         self.assertEqual(_FAKE_ACCOUNTS[777]["balance"], 100.0)
-        self.client.post(self.url, {"login": 555, "way": "cr", "amount": "10", "reference": "r"})      # no form at all
+        self.client.post(self.url, {"login": 555, "way": "cr", "amount": "10", "reference": "r", "a_pct": "0"})      # no form at all
         self.assertEqual(_FAKE_ACCOUNTS[555]["balance"], 110.0)
 
     def test_an_mt5_refusal_is_kept_in_the_history_as_not_done(self):

@@ -3,7 +3,8 @@
 {% block title %}Settlement{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Settlement</h1>
-  <p class="muted">Add or withdraw a client's funds. Your admin number is <b>#{{ user.pk }}</b>: it is written in the reference of everything you do here.</p></div></div>
+  <p class="muted">Add or withdraw a client's funds. Your admin number is <b>#{{ user.pk }}</b>: it is written in the reference of everything you do here.</p></div>
+  <div><a class="btn primary" href="{% url 'book_sheet' %}">A / B balance sheet</a></div></div>
 
 <form method="get" class="card filters">
   <label>MT5 account number <input type="text" name="login" inputmode="numeric" value="{{ login }}" required></label>
@@ -26,11 +27,27 @@
   <h2>New settlement on {{ login }}</h2>
   <label>What to do <select name="way" required><option value="">Choose</option>{% for k, label in ways %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></label>
   <label>Amount <input type="text" name="amount" inputmode="decimal" required placeholder="0.00"></label>
+  <div class="two">
+    <label>A-book % <input type="text" name="a_pct" id="a-pct" inputmode="decimal" required placeholder="0 to 100"></label>
+    <label>B-book % <input type="text" id="b-pct" inputmode="decimal" placeholder="the rest"></label>
+  </div>
   <label>Settlement reference <input type="text" name="reference" maxlength="{{ most_reference }}" required placeholder="e.g. slip or ticket number">
     <span class="helptext">Saved as "Settlement CR by #{{ user.pk }} ..." (DR for a withdrawal). The MT5 deal keeps the first 31 characters; the CRM keeps all of it.</span></label>
   <label>Note (optional, not written on MT5) <input type="text" name="note" maxlength="255"></label>
   <button class="primary">Do the settlement</button>
 </form>
+<script>
+/* A and B always make 100: typing one fills the other */
+(function () {
+  var a = document.getElementById('a-pct'), b = document.getElementById('b-pct');
+  function rest(from, to) {
+    var text = from.value.trim().replace('%', ''), n = Number(text);
+    to.value = text !== '' && n >= 0 && n <= 100 ? String(Math.round((100 - n) * 100) / 100) : '';
+  }
+  a.addEventListener('input', function () { rest(a, b); });
+  b.addEventListener('input', function () { rest(b, a); });
+})();
+</script>
 {% endif %}
 
 <div class="card" style="margin-top:12px">

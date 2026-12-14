@@ -11,8 +11,8 @@ from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from clients.booksheet import split
 from clients.models import BookSheet, ServerOperation
+from clients.settlement import split
 from clients.tests.test_desk import Base
 from clients.tests.test_settlement import person
 from mt5.manager_service import DealInfo, _FAKE_ACCOUNTS
@@ -40,7 +40,7 @@ class BookSheetTests(Base):
         _FAKE_ACCOUNTS[555]["deals"] = [deal(4, noon, 1, 40.0)]
         self.settler = person("sam", "Settlement")
         self.client.force_login(self.settler)
-        self.url = reverse("book_sheet")
+        self.url = reverse("pl_sheet")
         self.days = {"from": yesterday().isoformat(), "to": yesterday().isoformat()}
 
     def rows(self, **extra):
@@ -71,7 +71,7 @@ class BookSheetTests(Base):
     def test_saving_splits_by_the_typed_percent_and_keeps_the_admin(self):
         page = self.save({777: "10", 555: "0"}, reference="week 1")
         sheet = BookSheet.objects.get()
-        self.assertRedirects(page, reverse("book_sheet_saved", args=[sheet.pk]))
+        self.assertRedirects(page, reverse("pl_sheet_saved", args=[sheet.pk]))
         self.assertEqual((sheet.actor, sheet.reference, sheet.start, sheet.end), (self.settler, "week 1", yesterday(), yesterday()))
         by = {r["login"]: r for r in sheet.rows}
         self.assertEqual((by[777]["a_pct"], by[777]["b_pct"], by[777]["a_part"], by[777]["b_part"]), (10.0, 90.0, -10.5, -94.5))
@@ -81,7 +81,7 @@ class BookSheetTests(Base):
         self.assertContains(page, f"by admin #{self.settler.pk}")
         self.assertEqual(_FAKE_ACCOUNTS[777]["balance"], 107.0)                       # a report: nothing moved
 
-        got = self.client.get(reverse("book_sheet_saved", args=[sheet.pk]) + "?csv=1")
+        got = self.client.get(reverse("pl_sheet_saved", args=[sheet.pk]) + "?csv=1")
         self.assertIn("ab-book-sheet-", got["Content-Disposition"])
         lines = list(csv.reader(StringIO(got.content.decode("utf-8").lstrip("﻿"))))
         self.assertEqual(lines[0][:4], ["Login", "Name", "MT5 group", "Start balance"])
@@ -104,7 +104,7 @@ class BookSheetTests(Base):
         self.save({555: "0"})                                                          # another account may still take these days
         self.assertEqual(BookSheet.objects.count(), 2)
         first = BookSheet.objects.order_by("pk").first()
-        self.client.post(reverse("book_sheet_saved", args=[first.pk]), {"do": "cancel"})
+        self.client.post(reverse("pl_sheet_saved", args=[first.pk]), {"do": "cancel"})
         first.refresh_from_db()
         self.assertEqual((first.cancelled_by, bool(first.cancelled_at)), (self.settler, True))
         self.save({777: "20"})
@@ -129,9 +129,9 @@ class BookSheetTests(Base):
         self.save({777: "10"})
         pk = BookSheet.objects.get().pk
         self.client.force_login(person("fin", "Finance"))
-        for url in (self.url, reverse("book_sheet_saved", args=[pk])):
+        for url in (self.url, reverse("pl_sheet_saved", args=[pk])):
             self.assertEqual(self.client.get(url).status_code, 403)
-        self.client.post(reverse("book_sheet_saved", args=[pk]), {"do": "cancel"})
+        self.client.post(reverse("pl_sheet_saved", args=[pk]), {"do": "cancel"})
         self.assertIsNone(BookSheet.objects.get().cancelled_at)
         self.client.force_login(self.owner)
         self.assertContains(self.client.get(self.url), f"#{pk}")

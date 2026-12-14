@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import secrets
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from functools import wraps
 
 from django.contrib import messages
@@ -48,20 +48,43 @@ def settlement_required(view):
     return inner
 
 
-def settle(login: int, way: str, amount: Decimal, *, reference: str, note: str, actor, request=None) -> str:
-    """Add (cr) or withdraw (dr) funds on one MT5 login and record who did it. Returns a sentence saying what happened."""
+def percent(text: str):
+    """0 to 100 with up to two decimals, or None for an empty box."""
+    text = (text or "").strip().replace("%", "")
+    if not text:
+        return None
+    try:
+        value = Decimal(text).quantize(Decimal("0.01"))
+    except (InvalidOperation, ValueError):
+        raise AccountRuleError(f"'{text[:20]}' is not a percentage. Write a number from 0 to 100.")
+    if not value.is_finite() or not 0 <= value <= 100:
+        raise AccountRuleError("A percentage is from 0 to 100.")
+    return value
+
+
+def split(amount, a_pct: Decimal) -> tuple[float, float]:
+    """(A-book part, B-book part) of an amount. The two always add up to it, to the cent."""
+    whole = Decimal(str(round(float(amount), 2))).quantize(Decimal("0.01"))
+    a = (whole * a_pct / 100).quantize(Decimal("0.01"))
+    return float(a), float(whole - a)
+
+
+def settle(login: int, way: str, amount: Decimal, *, a_pct: Decimal | None, reference: str, note: str, actor, request=None) -> str:
+    """Add (cr) or withdraw (dr) funds on one MT5 login, keep its A-book % and record who did it. Returns a sentence saying what happened."""
     if way not in WAYS:
         raise AccountRuleError("Choose whether to add or withdraw.")
     action, code, _ = WAYS[way]
     reference = " ".join(reference.split())[:MOST_REFERENCE]
     if not reference:
         raise AccountRuleError("Write the settlement reference.")
+    if a_pct is None:
+        raise AccountRuleError("Write the A-book % (0 when all of it is B-book).")
     text = f"Settlement {code} by #{actor.pk} {reference}"
     with only_one(f"settle-{login}"):                        # two withdrawals at once must not both pass the balance check
         done = move_money(login, action, amount, reference=text, note=note, method="internal", actor=actor, request=request,
-                          comment=text[:31], record=f"settle_{way}")
-    log("settlement", actor=actor, request=request, detail=f"{login} {code} {amount} ref {reference}"[:255])
-    return f"{done} Reference on it: {text}"
+                          comment=text[:31], record=f"settle_{way}", a_pct=a_pct)
+    log("settlement", actor=actor, request=request, detail=f"{login} {code} {amount} A {a_pct}% ref {reference}"[:255])
+    return f"{done} Reference on it: {text}. It is on the A / B balance sheet."
 
 
 def _day(text):
@@ -118,7 +141,7 @@ def settlement(request):
             return back
         try:
             messages.success(request, settle(login, request.POST.get("way", ""), _amount(request.POST.get("amount", "")),
-                                             reference=request.POST.get("reference", ""), note=request.POST.get("note", ""),
+                                             a_pct=percent(request.POST.get("a_pct", "")), reference=request.POST.get("reference", ""), note=request.POST.get("note", ""),
                                              actor=request.user, request=request))
         except (AccountRuleError, ValueError) as exc:
             messages.error(request, str(exc))

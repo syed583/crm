@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% load humanize %}
-{% block title %}A / B book sheet{% endblock %}
+{% block title %}P/L sheet by dates{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>A-book / B-book sheet</h1>
+<div class="page-head"><div><h1>P/L sheet by dates</h1>
   <p class="muted">Pick the days, show the accounts, write the A-book % for each (the rest is B-book), then save the sheet. This is a report: no money is moved.</p></div>
-  <div><a class="btn" href="{% url 'settlement' %}">Settlement</a></div></div>
+  <div><a class="btn" href="{% url 'book_sheet' %}">A / B balance sheet</a> <a class="btn" href="{% url 'settlement' %}">Settlement</a></div></div>
 
 <form method="get" class="card filters">
   <input type="hidden" name="show" value="1">
@@ -82,7 +82,7 @@
 
 <div class="card" style="margin-top:12px"><h2>Saved sheets</h2>
   {% if saved %}<table class="grid"><thead><tr><th>Sheet</th><th>Days</th><th class="r">Accounts</th><th class="r">A-book P/L</th><th class="r">B-book P/L</th><th class="r">B-book, we have</th><th>Reference</th><th>Admin</th><th></th></tr></thead>
-    {% for s in saved %}<tr><td><a href="{% url 'book_sheet_saved' s.sheet.pk %}">#{{ s.sheet.pk }}</a></td><td class="nowrap">{{ s.sheet.start|date:"j M" }} to {{ s.sheet.end|date:"j M Y" }}</td><td class="r">{{ s.totals.accounts }}</td>
+    {% for s in saved %}<tr><td><a href="{% url 'pl_sheet_saved' s.sheet.pk %}">#{{ s.sheet.pk }}</a></td><td class="nowrap">{{ s.sheet.start|date:"j M" }} to {{ s.sheet.end|date:"j M Y" }}</td><td class="r">{{ s.totals.accounts }}</td>
       <td class="r">{{ s.totals.a_part|floatformat:2|intcomma }}</td><td class="r">{{ s.totals.b_part|floatformat:2|intcomma }}</td><td class="r"><b>{{ s.totals.we_have|floatformat:2|intcomma }}</b></td><td>{{ s.sheet.reference }}</td>
       <td class="nowrap">#{{ s.sheet.actor.pk|default:"?" }} {{ s.sheet.actor.get_full_name|default:s.sheet.actor.username }}</td><td>{% if s.sheet.cancelled_at %}<span class="tag bad">cancelled</span>{% endif %}</td></tr>{% endfor %}
   </table>{% else %}<p class="empty">No sheet saved yet.</p>{% endif %}

@@ -19,7 +19,7 @@
   <nav>
     {% if can_settle %}<div class="nav-group">Funds</div>
     <a href="{% url 'settlement' %}" class="{% if n == 'settlement' %}active{% endif %}"><i class="ic ic-money"></i>Settlement</a>
-    <a href="{% url 'book_sheet' %}" class="{% if n == 'book_sheet' or n == 'book_sheet_saved' %}active{% endif %}"><i class="ic ic-chart"></i>A / B book sheet</a>{% endif %}
+    <a href="{% url 'book_sheet' %}" class="{% if n == 'book_sheet' or n == 'pl_sheet' or n == 'pl_sheet_saved' %}active{% endif %}"><i class="ic ic-chart"></i>A / B balance sheet</a>{% endif %}
     {% if not settlement_only %}<div class="nav-group">Overview</div>
     <a href="{% url 'dashboard' %}" class="{% if n == 'dashboard' %}active{% endif %}"><i class="ic ic-home"></i>Dashboard</a>
     {% if can_see.reports %}<a href="{% url 'reports' %}" class="{% if n == 'reports' or n == 'reports_sales' or n == 'reports_money' or n == 'client_accounts' %}active{% endif %}"><i class="ic ic-chart"></i>Reports</a>{% endif %}

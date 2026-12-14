@@ -1,4 +1,4 @@
-"""The A-book / B-book settlement sheet, for the people who do settlements.
+"""The P/L sheet by dates, for the people who do settlements (the everyday sheet is clients/balancesheet.py).
 
 For the days picked, each account's balance is tallied (opening + deposits - withdrawals + closed P/L + other = closing, the same figures as
 All MT5 accounts) and its closed P/L is divided by the A-book percentage typed for it; the rest is B-book. A saved sheet keeps the figures as
@@ -11,7 +11,7 @@ import csv
 import re
 import time as clock
 from datetime import date, datetime, time, timedelta, timezone as dt_timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 from django.contrib import messages
 from django.http import HttpResponse
@@ -24,7 +24,7 @@ from mt5.manager_service import ManagerServiceError
 from mt5.period import MAX_DAYS, balance_statement, blank, changes_after, figures
 
 from .models import BookSheet, ServerOperation, log
-from .settlement import RECORDS, settlement_required
+from .settlement import RECORDS, percent, settlement_required, split
 from .services import AccountRuleError
 
 # the money columns of a sheet, in order: key and heading
@@ -43,27 +43,6 @@ def _day(text):
 def _server_day(server_now) -> date:
     """Today on MT5's clock (the day deal times are written in)."""
     return datetime.fromtimestamp(server_now or clock.time(), tz=dt_timezone.utc).date()
-
-
-def _percent(text: str):
-    """0 to 100 with up to two decimals, or None for an empty box."""
-    text = (text or "").strip().replace("%", "")
-    if not text:
-        return None
-    try:
-        value = Decimal(text).quantize(Decimal("0.01"))
-    except (InvalidOperation, ValueError):
-        raise AccountRuleError(f"'{text[:20]}' is not a percentage. Write a number from 0 to 100.")
-    if not value.is_finite() or not 0 <= value <= 100:
-        raise AccountRuleError("A percentage is from 0 to 100.")
-    return value
-
-
-def split(pl: float, a_pct: Decimal) -> tuple[float, float]:
-    """(A-book part, B-book part) of a P/L. The two always add up to it, to the cent."""
-    whole = Decimal(str(round(pl, 2)))
-    a = (whole * a_pct / 100).quantize(Decimal("0.01"))
-    return float(a), float(whole - a)
 
 
 def account_rows(start: date, end: date, *, words=(), logins=(), fresh: bool = False) -> list[dict]:
@@ -151,7 +130,7 @@ def save_sheet(start: date, end: date, percents: dict[int, Decimal], *, referenc
 
 
 @settlement_required
-def book_sheet(request):
+def pl_sheet(request):
     params = request.POST if request.method == "POST" else request.GET
     yesterday = _server_day(None) - timedelta(days=1)          # MT5 deal days are not ours; account_rows checks its clock
     last = _live_sheets().order_by("-end").first()
@@ -165,11 +144,11 @@ def book_sheet(request):
         try:
             percents = {}
             for name, value in request.POST.items():
-                if name.startswith("a_") and name[2:].isdigit() and (pct := _percent(value)) is not None:
+                if name.startswith("a_") and name[2:].isdigit() and (pct := percent(value)) is not None:
                     percents[int(name[2:])] = pct
             sheet = save_sheet(start, end, percents, reference=request.POST.get("reference", ""), actor=request.user, request=request)
             messages.success(request, f"Sheet #{sheet.pk} saved.")
-            return redirect("book_sheet_saved", pk=sheet.pk)
+            return redirect("pl_sheet_saved", pk=sheet.pk)
         except (AccountRuleError, ManagerServiceError) as exc:
             messages.error(request, str(exc))
             return redirect(request.get_full_path())
@@ -189,7 +168,7 @@ def book_sheet(request):
         for r in rows:
             r["a_pct"] = before.get(r["login"], "")
     saved = [{"sheet": s, "totals": totals_of(s.rows)} for s in BookSheet.objects.select_related("actor", "cancelled_by")[:50]]
-    return render(request, "staff/book_sheet.html", {
+    return render(request, "staff/pl_sheet.html", {
         "start": start, "end": end, "group": group, "accounts": numbers, "rows": rows, "totals": totals_of(rows) if rows else None,
         "error": error, "saved": saved, "last": last})
 
@@ -221,8 +200,8 @@ def saved_sheet(request, pk: int):
             sheet.save(update_fields=["cancelled_at", "cancelled_by"])
             log("book_sheet_cancelled", actor=request.user, request=request, detail=f"#{sheet.pk} {sheet.start} to {sheet.end}")
             messages.success(request, f"Sheet #{sheet.pk} is cancelled. Its days can be settled again.")
-        return redirect("book_sheet_saved", pk=sheet.pk)
+        return redirect("pl_sheet_saved", pk=sheet.pk)
     if request.GET.get("csv"):
         log("book_sheet_exported", actor=request.user, request=request, detail=f"#{sheet.pk}")
         return _csv(sheet)
-    return render(request, "staff/book_sheet_saved.html", {"sheet": sheet, "rows": sheet.rows, "totals": totals_of(sheet.rows)})
+    return render(request, "staff/pl_sheet_saved.html", {"sheet": sheet, "rows": sheet.rows, "totals": totals_of(sheet.rows)})

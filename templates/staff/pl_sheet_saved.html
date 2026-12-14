@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head"><div><h1>A-book / B-book sheet #{{ sheet.pk }} {% if sheet.cancelled_at %}<span class="tag bad">cancelled</span>{% endif %}</h1>
   <p class="muted">{{ sheet.start|date:"j M Y" }} to {{ sheet.end|date:"j M Y" }}{% if sheet.reference %} &middot; {{ sheet.reference }}{% endif %} &middot; saved {{ sheet.at|date:"j M Y H:i" }} by admin #{{ sheet.actor.pk|default:"?" }} {{ sheet.actor.get_full_name|default:sheet.actor.username }}{% if sheet.cancelled_at %} &middot; cancelled by admin #{{ sheet.cancelled_by.pk|default:"?" }}{% endif %}</p></div>
-  <div><a class="btn" href="{% url 'book_sheet' %}">All sheets</a> <a class="btn primary" href="?csv=1">Download for Excel</a></div></div>
+  <div><a class="btn" href="{% url 'pl_sheet' %}">All sheets</a> <a class="btn primary" href="?csv=1">Download for Excel</a></div></div>
 
 <div class="kpi-row">
   <div class="kpi"><div><div class="num">{{ totals.a_part|floatformat:2|intcomma }}</div><div class="lbl">A-book P/L (clients' side)</div></div></div>

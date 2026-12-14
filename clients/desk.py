@@ -34,11 +34,12 @@ NONCE = "desk_nonce"
 
 
 def move_money(login: int, action: str, amount: Decimal, *, reference: str, note: str, method: str, actor, request=None,
-               comment: str = "", record: str = "") -> str:
+               comment: str = "", record: str = "", a_pct: Decimal | None = None) -> str:
     """Do one movement and return a sentence saying what happened.
 
     comment replaces the comment written on the MT5 deal. record keeps a ServerOperation row under that action name for every movement, a
-    CRM client's too; it is saved before MT5 is asked, so a movement cut off half way still leaves a trace."""
+    CRM client's too; it is saved before MT5 is asked, so a movement cut off half way still leaves a trace.
+    With record, the row also keeps a_pct and the account's balance before and after."""
     if action not in ACTIONS:
         raise AccountRuleError("Choose what to do.")
     label, tx_type, deal_type, sign = ACTIONS[action]
@@ -63,6 +64,7 @@ def move_money(login: int, action: str, amount: Decimal, *, reference: str, note
     op = ServerOperation(login=login, action=record or action, amount=amount, reference=reference[:120], note=note[:255], actor=actor)
     if record:
         op.ok, op.error = False, "Started, no answer recorded: check MT5 before doing it again."
+        op.a_pct, op.balance_before = a_pct, Decimal(str(round(state.balance, 2)))
         op.save()
     if account is not None:
         try:
@@ -75,6 +77,7 @@ def move_money(login: int, action: str, amount: Decimal, *, reference: str, note
             raise
         if record:
             op.ok, op.error, op.ticket = True, "", tx.mt5_deal
+            op.balance_after = _balance(login)
             op.save()
         return f"{label} of {amount} {tx.currency} done on {login} (MT5 deal {tx.mt5_deal})."
     try:
@@ -86,9 +89,20 @@ def move_money(login: int, action: str, amount: Decimal, *, reference: str, note
         log("mt5_operation_failed", actor=actor, request=request, detail=f"{login} {action} {amount}: {exc}")
         raise
     op.ok, op.error = True, ""
+    if record:
+        op.balance_after = _balance(login)
     op.save()
     log("mt5_operation", actor=actor, request=request, detail=f"{login} {action} {amount} ref {reference} deal {op.ticket}")
     return f"{label} of {amount} done on {login} (MT5 deal {op.ticket})."
+
+
+def _balance(login: int) -> Decimal | None:
+    """The balance just after a movement; None when it cannot be read (the money has moved: that must not look like a failure)."""
+    try:
+        with get_manager_service() as svc:
+            return Decimal(str(round(svc.account_state(login).balance, 2)))
+    except ManagerServiceError:
+        return None
 
 
 def _amount(text: str) -> Decimal:

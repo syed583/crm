@@ -1,0 +1,100 @@
+{% extends "desk/base.html" %}
+{% block title %}Partner settlement{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Partner settlement</h1>
+  <p class="muted">One partner ID, one period: the trading result divided between the partner, the LP (A-book) and our pocket (B-book). This is a record: no money is moved.</p></div></div>
+
+<form method="get" class="card filters">
+  <label>Partner ID <input type="text" name="partner" value="{{ typed }}" list="partner-ids" autocomplete="off" required></label>
+  <datalist id="partner-ids">{% for code in codes %}<option value="{{ code }}">{% endfor %}</datalist>
+  <button class="primary">Open</button>
+  {% if partner %}<a href="{% url 'partner_settlement' %}">All partner IDs</a>{% endif %}
+  {% if not codes %}<p class="muted small" style="width:100%">There is no partner in the CRM yet. Partners are made under IB partners.</p>{% endif %}
+</form>
+
+{% if error %}<div class="msg error">{{ error }}</div>{% endif %}
+
+{% if partner %}
+<div class="card" style="margin-top:12px"><h2>MT5 accounts of {{ partner.code }}</h2>
+  {% if accounts %}<p>{% for login in accounts %}<form method="post" class="inline-form" data-confirm="Remove account {{ login }} from {{ partner.code }}?">{% csrf_token %}<input type="hidden" name="do" value="unlink"><input type="hidden" name="partner" value="{{ partner.code }}"><input type="hidden" name="login" value="{{ login }}"><button class="btn small-btn" title="Remove">{{ login }} &times;</button></form> {% endfor %}</p>
+  {% else %}<p class="muted">No account linked yet.</p>{% endif %}
+  <form method="post" class="filters">{% csrf_token %}<input type="hidden" name="do" value="link"><input type="hidden" name="partner" value="{{ partner.code }}">
+    <label>Add account numbers <input type="text" name="accounts" placeholder="e.g. 700101, 700102" required></label><button>Add</button>
+    <span class="muted small">Enter them once: they are kept for this partner ID.</span></form>
+</div>
+
+<form method="get" class="card" style="margin-top:12px" id="run-form">
+  <h2>{% if boxes.corrects %}Correction of run #{{ boxes.corrects }}{% else %}New run{% endif %}</h2>
+  <input type="hidden" name="partner" value="{{ partner.code }}"><input type="hidden" name="calc" value="1"><input type="hidden" name="corrects" value="{{ boxes.corrects }}">
+  <div class="filters">
+    <label>From <input type="date" name="from" value="{{ boxes.from }}" required></label>
+    <label>To <input type="date" name="to" value="{{ boxes.to }}" required></label>
+  </div>
+  <div class="filters">
+    <label>Partner share % <input type="text" name="c" class="pct" value="{{ boxes.c }}" inputmode="decimal" style="width:90px" required></label>
+    <label>A-book % (LP) <input type="text" name="a" class="pct" value="{{ boxes.a }}" inputmode="decimal" style="width:90px" required></label>
+    <label>B-book % (our pocket) <input type="text" name="b" class="pct" value="{{ boxes.b }}" inputmode="decimal" style="width:90px" required></label>
+    <span id="total" class="small"></span>
+  </div>
+  <div class="filters">
+    <label class="nowrap"><input type="radio" name="source" value="mt5" {% if boxes.source == "mt5" %}checked{% endif %}> Read it from the MT5 accounts</label>
+    <label class="nowrap"><input type="radio" name="source" value="manual" {% if boxes.source != "mt5" %}checked{% endif %}> Type it</label>
+    <label>Net trading result, USD <input type="text" name="t" value="{{ boxes.t }}" placeholder="minus when their side lost"></label>
+  </div>
+  <div class="filters">
+    <label>USD to INR rate (optional) <input type="text" name="rate" value="{{ boxes.rate }}" inputmode="decimal" style="width:110px"></label>
+    <label>Note (optional) <input type="text" name="note" value="{{ boxes.note }}" maxlength="120"></label>
+    <button class="primary">Calculate</button>
+  </div>
+</form>
+
+{% if result %}
+<div class="card" style="margin-top:12px"><h2>Result, not saved yet</h2>
+  {% include "staff/_partner_result.html" %}
+  <form method="post" data-confirm="Save this run for {{ partner.code }}? A saved run cannot be edited.">{% csrf_token %}
+    <input type="hidden" name="do" value="save"><input type="hidden" name="partner" value="{{ partner.code }}">
+    <input type="hidden" name="from" value="{{ boxes.from }}"><input type="hidden" name="to" value="{{ boxes.to }}">
+    <input type="hidden" name="c" value="{{ boxes.c }}"><input type="hidden" name="a" value="{{ boxes.a }}"><input type="hidden" name="b" value="{{ boxes.b }}">
+    <input type="hidden" name="source" value="{{ boxes.source }}"><input type="hidden" name="t" value="{{ boxes.t }}">
+    <input type="hidden" name="rate" value="{{ boxes.rate }}"><input type="hidden" name="note" value="{{ boxes.note }}">
+    <input type="hidden" name="corrects" value="{{ boxes.corrects }}"><input type="hidden" name="seen" value="{{ result.run.t_usd }}">
+    <button class="primary">Save run</button>
+  </form>
+</div>
+{% endif %}
+
+<script>
+(function () {
+  var form = document.getElementById('run-form'), boxes = [].slice.call(form.querySelectorAll('.pct')), out = document.getElementById('total');
+  function work() {
+    var sum = 0, filled = 0;
+    boxes.forEach(function (box) {
+      var text = box.value.trim().replace('%', '');
+      if (text !== '') { filled += 1; sum += Math.round(Number(text) * 100); }
+    });
+    var good = filled === 3 && sum === 10000;
+    out.textContent = filled ? 'Total: ' + (isNaN(sum) ? '?' : sum / 100) + '%' + (good ? '' : ' (must be 100%)') : '';
+    out.className = 'small ' + (good ? 'ok' : 'bad');
+  }
+  form.addEventListener('input', work);
+  form.querySelector('[name=t]').addEventListener('input', function () { form.querySelector('[value=manual]').checked = true; });
+  work();
+})();
+</script>
+{% endif %}
+
+<div class="card" style="margin-top:12px"><h2>Saved runs{% if partner %} of {{ partner.code }}{% endif %}</h2>
+  {% if runs %}
+  <p><a class="btn small-btn" href="?{{ export }}&amp;export=csv">Download CSV</a> <a class="btn small-btn" href="?{{ export }}&amp;export=pdf">Download PDF</a></p>
+  <div style="overflow-x:auto"><table class="grid"><thead><tr><th>Run</th><th>Partner ID</th><th>Period</th><th class="r">T (USD)</th><th class="r">Partner share</th><th class="r">A-book (LP)</th><th class="r">B-book</th><th class="r">Check total</th><th></th></tr></thead>
+    <tbody>{% for p in runs %}<tr{% if p.newer %} style="opacity:.55"{% endif %}><td><a href="{% url 'partner_settlement_run' p.run.pk %}">#{{ p.run.pk }}</a></td><td>{{ p.run.partner_code }}</td>
+      <td class="nowrap">{{ p.run.start|date:"j M" }} to {{ p.run.end|date:"j M Y" }}</td><td class="r">{{ p.t }}</td><td class="r">{{ p.partner }}</td>
+      <td class="r">{{ p.a }}<br><span class="muted small">{{ p.text.a }}</span></td><td class="r">{{ p.b }}<br><span class="muted small">{{ p.text.b }}</span></td>
+      <td class="r">{{ p.total }} {% if p.sheet.ok %}<span class="tag ok-tag">OK</span>{% else %}<span class="tag bad">WRONG</span>{% endif %}</td>
+      <td class="small">{% if p.newer %}<span class="tag warn">replaced by #{{ p.newer }}</span>{% elif p.run.corrects_id %}corrects #{{ p.run.corrects_id }}{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <h2 style="margin-top:16px">Balance sheet{% if partner %} of {{ partner.code }}{% endif %} <span class="muted small">all saved runs, replaced ones left out</span></h2>
+  {% include "staff/_partner_sheet.html" %}
+  {% else %}<p class="empty">No run saved yet.</p>{% endif %}
+</div>
+{% endblock %}

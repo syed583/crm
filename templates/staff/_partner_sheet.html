@@ -1,0 +1,8 @@
+<div style="display:flex;gap:12px;flex-wrap:wrap">
+  <div class="card" style="flex:1;min-width:220px;margin:0"><b>A-book (with LP)</b><br>
+    Receivable from LP: {{ sheet.receivable }}<br>Payable to LP: {{ sheet.payable }}<br>Net: <b>{{ sheet.a_net }}</b></div>
+  <div class="card" style="flex:1;min-width:220px;margin:0"><b>B-book (our pocket)</b><br>
+    B-book amount: {{ sheet.b_net }}<br>Our own net P&amp;L: <b>{{ sheet.ours }}</b></div>
+  <div class="card" style="flex:1;min-width:220px;margin:0"><b>Partner</b><br>Partner's net P&amp;L: <b>{{ sheet.partner }}</b></div>
+</div>
+<p class="small {% if sheet.ok %}ok{% else %}bad{% endif %}">Check: A-book {{ sheet.a_net }} + B-book {{ sheet.b_net }} + partner {{ sheet.partner }} = {{ sheet.total }}, result {{ sheet.result }}: {% if sheet.ok %}adds up{% else %}DOES NOT ADD UP{% endif %}</p>

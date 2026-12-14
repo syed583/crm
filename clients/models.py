@@ -613,3 +613,73 @@ class XLinkOrder(models.Model):
 
     def __str__(self) -> str:
         return f"{self.operation_number}: {self.local_amount} {self.currency} for {self.usd_amount} USD"
+
+
+class PartnerAccount(models.Model):
+    """An MT5 account whose trading result belongs to a partner's settlement. An account is linked to one partner only."""
+
+    partner = models.ForeignKey("ib.IBProfile", on_delete=models.CASCADE, related_name="settlement_accounts")
+    login = models.BigIntegerField(unique=True)
+    added_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["login"]
+
+    def __str__(self) -> str:
+        return f"{self.partner_id}: {self.login}"
+
+
+class SavedRunError(Exception):
+    """A saved settlement run was about to be changed or removed."""
+
+
+class SavedRuns(models.QuerySet):
+    def update(self, **kwargs):
+        raise SavedRunError("A saved settlement run cannot be changed. Save a correction instead.")
+
+    def delete(self):
+        raise SavedRunError("A saved settlement run cannot be removed.")
+
+
+class PartnerSettlement(models.Model):
+    """One saved partner settlement run, as the figures were. It is never edited: a correction is a new run that points at it.
+
+    Amounts are in USD, signed from the partner's side (plus = their side won). No money is moved by saving one."""
+
+    partner = models.ForeignKey("ib.IBProfile", on_delete=models.PROTECT, related_name="settlements")
+    partner_code = models.CharField(max_length=16)
+    start = models.DateField()
+    end = models.DateField()
+    c_pct = models.DecimalField(max_digits=5, decimal_places=2)
+    a_pct = models.DecimalField(max_digits=5, decimal_places=2)
+    b_pct = models.DecimalField(max_digits=5, decimal_places=2)
+    t_usd = models.DecimalField(max_digits=16, decimal_places=2)
+    partner_usd = models.DecimalField(max_digits=16, decimal_places=2)
+    a_usd = models.DecimalField(max_digits=16, decimal_places=2)
+    b_usd = models.DecimalField(max_digits=16, decimal_places=2)
+    check_ok = models.BooleanField()
+    source = models.CharField(max_length=6, choices=[("mt5", "MT5 accounts"), ("manual", "Typed")])
+    accounts = models.JSONField(default=list, blank=True)        # each account's figures, when the result came from MT5
+    inr_rate = models.DecimalField(max_digits=12, decimal_places=4, null=True, blank=True)
+    note = models.CharField(max_length=120, blank=True)
+    corrects = models.OneToOneField("self", null=True, blank=True, on_delete=models.PROTECT, related_name="corrected_by")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    at = models.DateTimeField(auto_now_add=True)
+
+    objects = SavedRuns.as_manager()
+
+    class Meta:
+        ordering = ["-at", "-pk"]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise SavedRunError("A saved settlement run cannot be changed. Save a correction instead.")
+        kwargs["force_insert"] = True                            # so a run built with an existing number never overwrites it
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise SavedRunError("A saved settlement run cannot be removed.")
+
+    def __str__(self) -> str:
+        return f"#{self.pk} {self.partner_code} {self.start} to {self.end}"

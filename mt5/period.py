@@ -14,6 +14,7 @@ from datetime import date, datetime, time, timezone
 from django.core.cache import cache
 
 from .manager_service import ManagerServiceError, get_manager_service
+from .tradecosts import costs_of, formula_check
 
 CACHE_SECONDS = 300
 MAX_DAYS = 366
@@ -22,7 +23,10 @@ MAX_DAYS = 366
 def blank() -> dict:
     return {"pl": 0.0, "trades": 0, "deposits": 0.0, "withdrawals": 0.0, "credit_in": 0.0, "credit_out": 0.0,
             "gross": 0.0, "swap": 0.0, "commission": 0.0, "fees": 0.0,
-            "lots": 0.0, "a_lots": 0.0}                # lots traded, and those MT5 recorded a liquidity provider price on (A-book)
+            "lots": 0.0, "a_lots": 0.0,                 # lots traded, and those MT5 recorded a liquidity provider price on (A-book)
+            "a_gross": 0.0, "a_swap": 0.0, "a_commission": 0.0,     # of those A-book deals: trade profit, swap, commission with fees
+            "a_kept": 0.0,                              # client price against the provider's price, in money (plus = stayed with the broker)
+            "tested": 0, "agreed": 0}                   # closing deals on which that money formula could be checked against MT5's profit
 
 
 def figures(start: date, end: date, until: int | None = None) -> tuple[dict[int, dict], str]:
@@ -58,6 +62,15 @@ def figures(start: date, end: date, until: int | None = None) -> tuple[dict[int,
             row["lots"] += d.volume_lots
             if d.price_gateway > 0:
                 row["a_lots"] += d.volume_lots
+                row["a_gross"] += d.profit
+                row["a_swap"] += d.swap
+                row["a_commission"] += d.commission + d.fee
+                costs = costs_of(d)
+                row["a_kept"] += (costs or {}).get("lp_usd") or 0.0
+            ok = formula_check(d)
+            if ok is not None:
+                row["tested"] += 1
+                row["agreed"] += 1 if ok else 0
             if d.entry in (1, 2, 3):                               # a deal that closes a position
                 row["trades"] += 1
         elif d.action == 2:                                        # balance: deposit or withdrawal

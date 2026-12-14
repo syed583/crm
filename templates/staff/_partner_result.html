@@ -1,0 +1,21 @@
+<div style="overflow-x:auto"><table class="grid">
+  <thead><tr><th>Partner ID</th><th>Period</th><th class="r">Result T (USD)</th><th class="r">Partner share {{ result.c_pct }}%</th><th class="r">A-book {{ result.a_pct }}% (LP)</th><th class="r">B-book {{ result.b_pct }}% (our pocket)</th><th>Check</th></tr></thead>
+  <tbody><tr><td>{{ result.run.partner_code }}</td><td class="nowrap">{{ result.run.start|date:"j M Y" }} to {{ result.run.end|date:"j M Y" }}</td>
+    <td class="r"><b>{{ result.t }}</b>{% if result.inr %}<br><span class="muted small">₹ {{ result.inr.t }}</span>{% endif %}</td>
+    <td class="r"><b>{{ result.partner }}</b><br><span class="muted small">{{ result.text.partner }}</span>{% if result.inr %}<br><span class="muted small">₹ {{ result.inr.partner }}</span>{% endif %}</td>
+    <td class="r"><b>{{ result.a }}</b><br><span class="muted small">{{ result.text.a }}</span>{% if result.inr %}<br><span class="muted small">₹ {{ result.inr.a }}</span>{% endif %}</td>
+    <td class="r"><b>{{ result.b }}</b><br><span class="muted small">{{ result.text.b }}</span>{% if result.inr %}<br><span class="muted small">₹ {{ result.inr.b }}</span>{% endif %}</td>
+    <td>{% if result.sheet.ok %}<span class="tag ok-tag">adds up</span>{% else %}<span class="tag bad">does not add up</span>{% endif %}</td></tr></tbody>
+</table></div>
+
+<p style="font-size:1.1rem"><b>{{ result.text.settle }}{% if result.text.settle_amount %}: {{ result.settle_amount }} USD{% if result.inr %} <span class="muted">(₹ {{ result.inr.settle }} at {{ result.rate }})</span>{% endif %}{% endif %}</b></p>
+
+{% include "staff/_partner_sheet.html" with sheet=result.sheet %}
+
+{% if result.accounts %}
+<details style="margin-top:10px"><summary>Accounts counted ({{ result.accounts|length }})</summary>
+  <div style="overflow-x:auto"><table class="grid"><thead><tr><th>Account</th><th class="r">Start balance</th><th class="r">Deposits</th><th class="r">Withdrawals</th><th class="r">Closed P/L</th><th class="r">End balance</th></tr></thead>
+    <tbody>{% for a in result.accounts %}<tr><td>{{ a.login }}{% if a.absent %} <span class="muted small">did not exist yet</span>{% endif %}</td><td class="r">{{ a.shown.opening }}</td><td class="r">{{ a.shown.deposits }}</td><td class="r">{{ a.shown.withdrawals }}</td><td class="r"><b>{{ a.shown.pl }}</b></td><td class="r">{{ a.shown.closing }}</td></tr>{% endfor %}</tbody></table></div>
+  <p class="muted small">Closed trading with swap and commission. Deposits, withdrawals and trades still open are not part of the result.</p>
+</details>
+{% endif %}

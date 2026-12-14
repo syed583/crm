@@ -100,9 +100,9 @@
 {% if period %}<div class="card period-card" style="margin-bottom:10px">
   <div><strong>{{ period.0|date:"j M Y" }} to {{ period.1|date:"j M Y" }}</strong> <span class="muted small">&middot; {{ totals.close_accounts|intcomma }} USD account{{ totals.close_accounts|pluralize }}{% if not with_demo %}, demo left out{% endif %} &middot; from MT5's own records</span></div>
   {% if period_error %}<div class="msg error">Could not read MT5's deal records now: {{ period_error }}</div>{% else %}
-  <div class="flow-h">How the clients' balance moved</div>
+  <div class="flow-h">How the clients' balance and credit (CR) moved</div>
   <div class="flow">
-    <div class="step"><div class="lbl">Balance on {{ period.0|date:"j M" }}</div><div class="val" title="{{ totals.close_open|floatformat:2|intcomma }}">{{ totals.close_open|usd0 }}</div><div class="sub">at the start</div></div>
+    <div class="step"><div class="lbl">Balance + CR on {{ period.0|date:"j M" }}</div><div class="val" title="{{ totals.start_total|floatformat:2|intcomma }}">{{ totals.start_total|usd0 }}</div><div class="sub">balance {{ totals.close_open|usd0 }} &middot; CR {{ totals.close_open_credit|usd0 }}</div></div>
     <div class="op">+</div>
     <div class="step"><div class="lbl">Deposits</div><div class="val ok" title="{{ totals.close_deposits|floatformat:2|intcomma }}">{{ totals.close_deposits|usd0 }}</div><div class="sub">money in</div></div>
     <div class="op">&minus;</div>
@@ -110,18 +110,51 @@
     <div class="op">{% if totals.close_pl < 0 %}&minus;{% else %}+{% endif %}</div>
     <div class="step"><div class="lbl">{% if totals.close_pl < 0 %}Clients lost in trading{% else %}Clients won in trading{% endif %}</div><div class="val {% if totals.close_pl < 0 %}bad{% elif totals.close_pl > 0 %}ok{% endif %}" title="{{ totals.close_pl|floatformat:2|intcomma }}">{{ totals.close_pl_abs|usd0 }}</div><div class="sub">{{ totals.period_trades|floatformat:0|intcomma }} trades closed</div>
       <div class="sub" title="Trade profit {{ totals.period_gross|floatformat:2|intcomma }}, swap {{ totals.period_swap|floatformat:2|intcomma }}, commission {{ totals.period_commission|floatformat:2|intcomma }}, fees {{ totals.period_fees|floatformat:2|intcomma }}">profit {{ totals.period_gross|usd0 }} &middot; swap {{ totals.period_swap|usd0 }} &middot; commission {{ totals.period_commission|usd0 }}{% if totals.period_fees %} &middot; fees {{ totals.period_fees|usd0 }}{% endif %}</div></div>
-    {% if totals.close_other %}<div class="op">{% if totals.close_other < 0 %}&minus;{% else %}+{% endif %}</div>
-    <div class="step"><div class="lbl">Other</div><div class="val" title="{{ totals.close_other|floatformat:2|intcomma }}">{{ totals.close_other_abs|usd0 }}</div><div class="sub">charges, corrections, bonus</div></div>{% endif %}
+    <div class="op">+</div>
+    <div class="step"><div class="lbl">CR given</div><div class="val ok" title="{{ totals.close_credit_in|floatformat:2|intcomma }}">{{ totals.close_credit_in|usd0 }}</div><div class="sub">credit (bonus) in</div></div>
+    <div class="op">&minus;</div>
+    <div class="step"><div class="lbl">CR removed</div><div class="val bad" title="{{ totals.close_credit_out|floatformat:2|intcomma }}">{{ totals.close_credit_out|usd0 }}</div><div class="sub">credit taken back</div></div>
+    {% if totals.end_other %}<div class="op">{% if totals.end_other < 0 %}&minus;{% else %}+{% endif %}</div>
+    <div class="step"><div class="lbl">Other</div><div class="val" title="{{ totals.end_other|floatformat:2|intcomma }}">{{ totals.end_other_abs|usd0 }}</div><div class="sub">charges, corrections, bonus</div></div>{% endif %}
     <div class="op">=</div>
-    <div class="step end"><div class="lbl">Balance on {{ period.1|date:"j M" }}</div><div class="val" title="{{ totals.close_balance|floatformat:2|intcomma }}">{{ totals.close_balance|usd0 }}</div><div class="sub">at the end</div></div>
+    <div class="step end"><div class="lbl">Balance + CR on {{ period.1|date:"j M" }}</div><div class="val" title="{{ totals.end_total|floatformat:2|intcomma }}">{{ totals.end_total|usd0 }}</div><div class="sub">balance {{ totals.close_balance|usd0 }} &middot; CR {{ totals.close_credit|usd0 }}</div></div>
   </div>
   <div class="flow-h">Also</div>
   <div class="flow">
     <div class="step"><div class="lbl">Open trades now: floating P/L</div><div class="val {% if totals.profit < 0 %}bad{% elif totals.profit > 0 %}ok{% endif %}" title="{{ totals.profit|floatformat:2|intcomma }}">{{ totals.profit|usd0 }}</div><div class="sub">{{ totals.usd_positions|intcomma }} open position{{ totals.usd_positions|pluralize }} &middot; equity now {{ totals.equity|usd0 }}</div></div>
-    <div class="step"><div class="lbl">Credit (bonus) in the dates</div><div class="val" title="given {{ totals.period_credit_in|floatformat:2|intcomma }}, removed {{ totals.period_credit_out|floatformat:2|intcomma }}">{{ totals.period_credit_in|usd0 }} given</div><div class="sub">{{ totals.period_credit_out|usd0 }} removed &middot; {{ totals.close_credit|usd0 }} held on {{ period.1|date:"j M" }}</div></div>
     <div class="step"><div class="lbl">Client money</div><div class="val {% if totals.money < 0 %}bad{% endif %}" title="{{ totals.money|floatformat:2|intcomma }}">{{ totals.money|usd0 }}</div><div class="sub">deposits &minus; withdrawals + trading + floating now</div></div>
   </div>
-  <div class="muted small" style="margin-top:8px">Days end at midnight on the MT5 server's clock, as in MT5's own reports. Credit is not part of the balance.{% if totals.close_later %} {{ totals.close_later }} account{{ totals.close_later|pluralize }} opened after {{ period.1|date:"j M" }} {% if totals.close_later == 1 %}is{% else %}are{% endif %} left out of the balance.{% endif %} Point at a number for the cents.</div>
+  {% if money %}<div class="flow-h">A-book and B-book: who pays whom</div>
+  {% if money.unknown %}<div class="msg">MT5 recorded no liquidity provider price on any trade in these dates, so the mixed accounts cannot be split into A-book and B-book.</div>
+  {% else %}
+  <div class="book-h"><strong>A-book</strong> <span class="muted small">your liquidity provider takes the other side &middot; {{ money.a.lots|floatformat:2|intcomma }} lots</span></div>
+  <div class="flow">
+    <div class="step"><div class="lbl">Clients' trade profit</div><div class="val {% if money.a.gross < 0 %}bad{% elif money.a.gross > 0 %}ok{% endif %}" title="{{ money.a.gross|floatformat:2|intcomma }}">{{ money.a.gross|usd0 }}</div></div>
+    <div class="op">+</div>
+    <div class="step"><div class="lbl">Swap</div><div class="val" title="{{ money.a.swap|floatformat:2|intcomma }}">{{ money.a.swap|usd0 }}</div></div>
+    <div class="op">+</div>
+    <div class="step"><div class="lbl">Commission and fees</div><div class="val" title="{{ money.a.commission|floatformat:2|intcomma }}">{{ money.a.commission|usd0 }}</div></div>
+    <div class="op">=</div>
+    <div class="step"><div class="lbl">{% if money.a.net < 0 %}Clients lost{% else %}Clients won{% endif %}</div><div class="val {% if money.a.net < 0 %}bad{% elif money.a.net > 0 %}ok{% endif %}" title="{{ money.a.net|floatformat:2|intcomma }}">{{ money.a.net|usd0 }}</div><div class="sub">between you and the client</div></div>
+    <div class="op">&rarr;</div>
+    <div class="step end"><div class="lbl">{% if money.with_lp < 0 %}Pay your LP, about{% else %}Take from your LP, about{% endif %}</div><div class="val" title="{{ money.with_lp|floatformat:2|intcomma }}">{{ money.with_lp_abs|usd0 }}</div><div class="sub">{% if money.trusted %}clients' trade profit plus your price markup of {{ money.kept|usd0 }}{% else %}clients' trade profit; your price markup is not included{% endif %}</div></div>
+  </div>
+  <div class="book-h"><strong>B-book</strong> <span class="muted small">you take the other side &middot; {{ money.b.lots|floatformat:2|intcomma }} lots</span></div>
+  <div class="flow">
+    <div class="step"><div class="lbl">Clients' trade profit</div><div class="val {% if money.b.gross < 0 %}bad{% elif money.b.gross > 0 %}ok{% endif %}" title="{{ money.b.gross|floatformat:2|intcomma }}">{{ money.b.gross|usd0 }}</div></div>
+    <div class="op">+</div>
+    <div class="step"><div class="lbl">Swap</div><div class="val" title="{{ money.b.swap|floatformat:2|intcomma }}">{{ money.b.swap|usd0 }}</div></div>
+    <div class="op">+</div>
+    <div class="step"><div class="lbl">Commission and fees</div><div class="val" title="{{ money.b.commission|floatformat:2|intcomma }}">{{ money.b.commission|usd0 }}</div></div>
+    <div class="op">=</div>
+    <div class="step"><div class="lbl">{% if money.b.net < 0 %}Clients lost{% else %}Clients won{% endif %}</div><div class="val {% if money.b.net < 0 %}bad{% elif money.b.net > 0 %}ok{% endif %}" title="{{ money.b.net|floatformat:2|intcomma }}">{{ money.b.net|usd0 }}</div><div class="sub">between you and the client</div></div>
+    <div class="op">&rarr;</div>
+    <div class="step end"><div class="lbl">{% if money.yours < 0 %}You pay the clients{% else %}You keep from the clients{% endif %}</div><div class="val {% if money.yours < 0 %}bad{% else %}ok{% endif %}" title="{{ money.yours|floatformat:2|intcomma }}">{{ money.yours_abs|usd0 }}</div><div class="sub">nothing goes to the LP</div></div>
+  </div>
+  <div class="muted small" style="margin-top:8px">A-book plus B-book is the trading result in the top row. Open trades now, not yet counted: A-book groups {{ money.floating.a|usd0 }}, B-book groups {{ money.floating.b|usd0 }}, mixed and unmapped {{ money.floating.mixed|usd0 }}.</div>
+  <div class="msg" style="margin-top:8px"><strong>Check against your LP statement before paying.</strong> The LP's own commission and swap are not in MT5. In mixed accounts a trade counts as A-book when MT5 recorded a provider price on it.</div>
+  {% endif %}{% endif %}
+  <div class="muted small" style="margin-top:8px">Days end at midnight on the MT5 server's clock, as in MT5's own reports. MT5 keeps balance and credit (CR) apart; the top line adds them, so a loss taken from credit does not look like money owed.{% if totals.close_later %} {{ totals.close_later }} account{{ totals.close_later|pluralize }} opened after {{ period.1|date:"j M" }} {% if totals.close_later == 1 %}is{% else %}are{% endif %} left out of the balance.{% endif %} Point at a number for the cents.</div>
   {% endif %}</div>
 <style>
 .flow-h { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:600; margin:14px 0 6px; }
@@ -131,6 +164,7 @@
 .flow .step .lbl { font-size:12px; color:var(--muted); }
 .flow .step .val { font-weight:700; margin:4px 0 2px; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .flow .step .sub { font-size:12px; color:var(--muted); }
+.book-h { margin:10px 0 6px; }
 .flow .op { align-self:center; font-size:22px; font-weight:700; color:var(--muted); padding:0 2px; }
 </style>{% endif %}
 <form method="get" class="filters">{% if pickmode %}<input type="hidden" name="pickmode" value="{{ pickmode }}"><input type="hidden" name="pick" value="{{ pick }}">{% endif %}{% if view %}<input type="hidden" name="view" value="{{ view }}">{% endif %}{% if per_all %}<input type="hidden" name="per" value="all">{% endif %}{% for t in acct_types %}<input type="hidden" name="type" value="{{ t }}">{% endfor %}{% if boxes.credit %}<input type="hidden" name="credit" value="1">{% endif %}{% if boxes.crm %}<input type="hidden" name="crm" value="1">{% endif %}{% if boxes.credmove %}<input type="hidden" name="credmove" value="1">{% endif %}{% if boxes.deposit %}<input type="hidden" name="deposit" value="1">{% endif %}
@@ -140,7 +174,7 @@
   <select name="kind"><option value="">Real and demo</option><option value="live" {% if kind == 'live' %}selected{% endif %}>Real only</option><option value="demo" {% if kind == 'demo' %}selected{% endif %}>Demo only</option><option value="internal" {% if kind == 'internal' %}selected{% endif %}>Internal / test</option><option value="coverage" {% if kind == 'coverage' %}selected{% endif %}>Coverage / LP</option></select>
   <select name="mapped"><option value="">Mapped and no product</option><option value="yes" {% if mapped == 'yes' %}selected{% endif %}>Group mapped to a product</option><option value="no" {% if mapped == 'no' %}selected{% endif %}>Group has no product</option></select>
   <select name="status"><option value="">Active and disabled</option><option value="active" {% if status == 'active' %}selected{% endif %}>Active</option><option value="disabled" {% if status == 'disabled' %}selected{% endif %}>Disabled</option></select>
-  <select name="sort"><option value="balance" {% if sort == 'balance' %}selected{% endif %}>Highest balance</option><option value="equity" {% if sort == 'equity' %}selected{% endif %}>Highest equity</option><option value="last" {% if sort == 'last' %}selected{% endif %}>Last login</option><option value="registered" {% if sort == 'registered' %}selected{% endif %}>Newest</option><option value="login" {% if sort == 'login' %}selected{% endif %}>Login number</option><option value="name" {% if sort == 'name' %}selected{% endif %}>Name</option><option value="group" {% if sort == 'group' %}selected{% endif %}>Group</option><option value="positions" {% if sort == 'positions' %}selected{% endif %}>Most open positions</option><option value="credit" {% if sort == 'credit' %}selected{% endif %}>Most credit</option>{% if period %}<option value="close" {% if sort == 'close' %}selected{% endif %}>Highest closing balance</option><option value="money" {% if sort == 'money' %}selected{% endif %}>Highest client money</option><option value="pl" {% if sort == 'pl' %}selected{% endif %}>Highest P/L in period</option><option value="pl_low" {% if sort == 'pl_low' %}selected{% endif %}>Lowest P/L in period</option>{% endif %}</select>
+  <select name="sort"><option value="" {% if not sort %}selected{% endif %}>{% if period %}Biggest loss first{% else %}Highest balance{% endif %}</option>{% if period %}<option value="top_balance" {% if sort == 'top_balance' %}selected{% endif %}>Highest balance</option>{% endif %}<option value="equity" {% if sort == 'equity' %}selected{% endif %}>Highest equity</option><option value="last" {% if sort == 'last' %}selected{% endif %}>Last login</option><option value="registered" {% if sort == 'registered' %}selected{% endif %}>Newest</option><option value="login" {% if sort == 'login' %}selected{% endif %}>Login number</option><option value="name" {% if sort == 'name' %}selected{% endif %}>Name</option><option value="group" {% if sort == 'group' %}selected{% endif %}>Group</option><option value="positions" {% if sort == 'positions' %}selected{% endif %}>Most open positions</option><option value="credit" {% if sort == 'credit' %}selected{% endif %}>Most credit</option>{% if period %}<option value="close" {% if sort == 'close' %}selected{% endif %}>Highest closing balance</option><option value="money" {% if sort == 'money' %}selected{% endif %}>Highest client money</option><option value="pl" {% if sort == 'pl' %}selected{% endif %}>Biggest profit first</option>{% endif %}</select>
   <button>Filter</button> <a href="{% url 'staff_mt5_users' %}" class="muted">clear</a>
   {% if can_money %}<a class="btn primary small-btn" href="?{{ export_query }}{% if export_query %}&{% endif %}export=csv" title="Download every account of this view (all pages, with the dates, boxes and filters you picked) as a CSV file that opens in Excel, for the finance team">Download for finance (CSV)</a>{% endif %}
   <span class="count">{{ totals.accounts }} account{{ totals.accounts|pluralize }}{% if pages > 1 %}, page {{ page }} of {{ pages }} &middot; <a href="?{{ base_query }}&per=all">show all on one page</a>{% elif per_all %}, all on this page{% endif %}</span>
@@ -152,7 +186,7 @@
   {% for r in rows %}
   <tr class="{% if not r.enabled %}muted{% endif %}">
     <td data-label="Tick"><input type="checkbox" class="pick" value="{{ r.login }}" aria-label="Tick account {{ r.login }}"></td>
-    <td data-label="Login">{% if can_money %}<a href="{% url 'account_desk' r.login %}"><strong>{{ r.login }}</strong></a>{% else %}<strong>{{ r.login }}</strong>{% endif %}</td>
+    <td data-label="Login">{% if can_money %}<a href="{% url 'account_desk' r.login %}"><strong>{{ r.login }}</strong></a>{% else %}<strong>{{ r.login }}</strong>{% endif %}{% if period %}<br><span class="small nowrap {% if r.period.pl < 0 %}bad{% elif r.period.pl > 0 %}ok{% else %}muted{% endif %}" title="Closed profit or loss in the dates">P/L {{ r.period.pl|floatformat:2|intcomma }}</span>{% endif %}</td>
     <td class="small full" data-label="{% if r.client %}CRM client{% else %}MT5 only{% endif %}">{% if r.client %}<a href="{% url 'staff_client_detail' r.client.pk %}"><strong>{{ r.client.full_name|default:r.client.user.username }}</strong></a>
         <br>{{ r.client.user.email|default:"" }}
         <br><span class="muted">User ID {{ r.client.user_id }} &middot; client {{ r.client.pk }}{% if r.client.phone %} &middot; {{ r.client.phone }}{% endif %}{% if r.client.country %} &middot; {{ r.client.country }}{% endif %} &middot; KYC {{ r.client.get_kyc_status_display|lower }}</span>

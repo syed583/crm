@@ -17,6 +17,7 @@
   {% if can_settle %}<div>
     <a class="btn small-btn {% if n == 'settlement' %}primary{% endif %}" href="{% url 'settlement' %}">Settlement</a>
     <a class="btn small-btn {% if n == 'book_sheet' or n == 'pl_sheet' or n == 'pl_sheet_saved' %}primary{% endif %}" href="{% url 'book_sheet' %}">A / B balance sheet</a>
+    <a class="btn small-btn {% if n == 'partner_settlement' or n == 'partner_settlement_run' %}primary{% endif %}" href="{% url 'partner_settlement' %}">Partner settlement</a>
     <span class="muted small">{{ user.username }}</span>
     <a class="btn small-btn" href="{% url 'password_change' %}">Password</a>
     <form method="post" action="{% url 'settlement_logout' %}" class="inline-form">{% csrf_token %}<button class="btn small-btn">Log out</button></form>

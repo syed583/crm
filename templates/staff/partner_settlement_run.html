@@ -1,0 +1,14 @@
+{% extends "desk/base.html" %}
+{% block title %}Partner settlement run #{{ result.run.pk }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Run #{{ result.run.pk }}</h1>
+  <p class="muted">Saved {{ result.run.at|date:"j M Y H:i" }} UTC{% if result.run.actor %} by admin #{{ result.run.actor.pk }}{% endif %} &middot; result {% if result.run.source == "mt5" %}read from MT5{% else %}typed{% endif %}{% if result.run.note %} &middot; {{ result.run.note }}{% endif %}</p></div>
+  <div><a class="btn" href="{% url 'partner_settlement' %}?partner={{ result.run.partner_code|urlencode }}">All runs of {{ result.run.partner_code }}</a>
+    <a class="btn" href="?export=csv">CSV</a> <a class="btn" href="?export=pdf">PDF</a>
+    {% if not result.newer %}<a class="btn primary" href="{% url 'partner_settlement' %}?{{ correct }}">Correct this run</a>{% endif %}</div></div>
+
+{% if result.newer %}<div class="msg">This run was replaced by <a href="{% url 'partner_settlement_run' result.newer %}">run #{{ result.newer }}</a> and no longer counts.</div>{% endif %}
+{% if result.run.corrects_id %}<div class="msg">This run corrects <a href="{% url 'partner_settlement_run' result.run.corrects_id %}">run #{{ result.run.corrects_id }}</a>.</div>{% endif %}
+
+<div class="card">{% include "staff/_partner_result.html" %}</div>
+{% endblock %}

@@ -549,7 +549,7 @@ def mt5_users(request):
     rows = data["rows"]
     folders = sorted({r["folder"] for r in rows})
     q = (request.GET.get("q") or "").strip().lower()
-    folder, kind, linked, sort = request.GET.get("folder", ""), request.GET.get("kind", ""), request.GET.get("linked", ""), request.GET.get("sort", "balance")
+    folder, kind, linked, sort = request.GET.get("folder", ""), request.GET.get("kind", ""), request.GET.get("linked", ""), request.GET.get("sort", "")
     view, mapped, status = request.GET.get("view", ""), request.GET.get("mapped", ""), request.GET.get("status", "")
     acct_types = [t for t in dict.fromkeys(request.GET.getlist("type")) if t in ACCOUNT_TYPES]     # one or more ticked boxes
     # "Real" is the four book boxes together: Real ticks all four, and all four ticked is Real
@@ -634,13 +634,18 @@ def mt5_users(request):
                 r["close"] = None                                   # the account was opened after the last day
                 continue
             opening, close, other = found_one
-            r["close"] = {"balance": close, "credit": round((r["credit"] or 0) - ch["credit"], 2), "open": opening, "other": other}
-    keys = {"balance": lambda r: -(r["balance"] or 0), "equity": lambda r: -(r["equity"] or 0), "login": lambda r: r["login"],
+            r["close"] = {"balance": close, "credit": round((r["credit"] or 0) - ch["credit"], 2), "open": opening, "other": other,
+                          "open_credit": round((r["credit"] or 0) - op["credit"], 2)}
+    keys = {"balance": lambda r: -(r["balance"] or 0), "top_balance": lambda r: -(r["balance"] or 0), "equity": lambda r: -(r["equity"] or 0), "login": lambda r: r["login"],
             "name": lambda r: (r["name"] or "").lower(), "group": lambda r: r["group"], "last": lambda r: -(r["last_access"].timestamp() if r["last_access"] else 0),
             "registered": lambda r: -(r["registration"].timestamp() if r["registration"] else 0),
             "positions": lambda r: (-(r.get("positions") or 0), -(r.get("lots") or 0)), "credit": lambda r: -(r["credit"] or 0),
             "money": lambda r: -(r.get("money") or 0), "close": lambda r: (r.get("close") is None, -((r.get("close") or {}).get("balance") or 0)), "pl": lambda r: -(r.get("period", {}).get("pl") or 0), "pl_low": lambda r: (r.get("period", {}).get("pl") or 0)}
-    rows.sort(key=keys.get(sort, keys["balance"]))
+    # nothing picked: with dates the biggest loser is on top and the biggest winner at the bottom, without dates the highest balance.
+    # "balance" and "pl_low" are those same orders (older links carry them); "top_balance" keeps the balance order with dates.
+    if sort == "balance" or sort not in keys or (period and sort == "pl_low"):
+        sort = ""
+    rows.sort(key=keys[sort or ("pl_low" if period else "balance")])
     with_demo = kind == "demo" or "demo" in acct_types         # demo money is only added up when demo accounts were asked for
     usd = [r for r in rows if r["currency"] == "USD" and (with_demo or r["kind"] != "demo")]
     totals = {"accounts": len(rows), "linked": sum(1 for r in rows if r["client"]), "balance": sum(r["balance"] or 0 for r in usd),
@@ -687,12 +692,23 @@ def mt5_users(request):
             totals["close_" + k] = round(sum(r["close"][k] for r in closed_rows), 2)
         for k in ("deposits", "withdrawals", "pl"):
             totals["close_" + k] = round(sum(r["period"][k] for r in closed_rows), 2)
-        totals["close_pl_abs"], totals["close_other_abs"] = abs(totals["close_pl"]), abs(totals["close_other"])   # shown after a + or - sign
+        totals["close_pl_abs"] = abs(totals["close_pl"])                    # shown after a + or - sign
+        # the top line of the card holds balance and credit (CR) together: trading lost on credit would otherwise leave it below zero
+        totals["close_open_credit"] = round(sum(r["close"]["open_credit"] for r in closed_rows), 2)
+        for k in ("credit_in", "credit_out"):
+            totals["close_" + k] = round(sum(r["period"][k] for r in closed_rows), 2)
+        totals["start_total"] = round(totals["close_open"] + totals["close_open_credit"], 2)
+        totals["end_total"] = round(totals["close_balance"] + totals["close_credit"], 2)
+        totals["end_other"] = round(totals["end_total"] - totals["start_total"] - totals["close_deposits"] + totals["close_withdrawals"]
+                                    - totals["close_pl"] - totals["close_credit_in"] + totals["close_credit_out"], 2)
+        totals["end_other_abs"] = abs(totals["end_other"])
         totals["close_accounts"] = len(closed_rows)
         totals["close_is_now"] = period[1] >= timezone.localdate()          # the last day is today: the closing balance is the balance now
         totals["close_later"] = sum(1 for r in usd if "close" in r and r["close"] is None)
     # A-book / B-book % of each account, when dates are picked or the mixed A/B box is ticked
     ab = _book_split(rows, usd, period, data.get("server_now")) if period or "real_mixed" in acct_types else None
+    # the closed trading of the dates, split by book: what to settle with the liquidity provider and what is the broker's own
+    money = _book_money([r for r in usd if r.get("close")], usd, ab["unknown"]) if period and not ab["error"] else None
     every = data["rows"]
     views = {"all": len(every), "crm": sum(1 for r in every if r["client"]), "mt5only": sum(1 for r in every if not r["client"])}
     if request.GET.get("export") == "csv":
@@ -715,7 +731,7 @@ def mt5_users(request):
         "export_query": _without(request.GET, "page", "export", "per"), "credit_box": credit_box, "deposit_box": deposit_box, "credit_link": _box_link(request, "credit"), "deposit_link": _deposit_link(request, period),
         "open_symbols": open_symbols, "open_list": open_list[:300], "open_total": len(open_list),
         "open_buy": round(sum(v["buy"] for v in open_symbols), 2), "open_sell": round(sum(v["sell"] for v in open_symbols), 2),
-        "open_profit": round(sum(v["profit"] for v in open_symbols), 2), "with_demo": with_demo, "ab": ab,
+        "open_profit": round(sum(v["profit"] for v in open_symbols), 2), "with_demo": with_demo, "ab": ab, "money": money,
         "pickmode": pickmode, "pick": ",".join(map(str, picked)) if pickmode else "", "picked_count": len(picked) if pickmode else 0,
         "unpick_query": _without(request.GET, "pick", "pickmode", "page"), "pick_max": MT5_PICK_MAX,
     })
@@ -768,6 +784,37 @@ def _book_split(rows, counted, period, server_now) -> dict:
             a_without_price += odd if r["book"] == "A" else 0.0
     return {"start": start, "end": end, "picked": period is not None, "error": error, "unknown": unknown, "others": others,
             "b_with_price": round(b_with_price, 2), "a_without_price": round(a_without_price, 2), **_shares(a_total, lots_total)}
+
+
+def _book_money(closed, usd, unknown) -> dict:
+    """The dates' closed trading of these accounts split into A-book and B-book, the same way as the %: Group mapping decides A-book and B-book
+    accounts, a mixed one is split deal by deal. A-book plus B-book is exactly the trading result of the balance card above."""
+    from mt5.tradecosts import TRUST_AT
+    keys = ("lots", "gross", "swap", "commission")
+    a, b = dict.fromkeys(keys, 0.0), dict.fromkeys(keys, 0.0)
+    kept = 0.0
+    tested = agreed = 0
+    for r in closed:
+        f, book = r["period"], r["book"]
+        everything = (f["lots"], f["gross"], f["swap"], f["commission"] + f["fees"])
+        covered = everything if book == "A" else (0.0,) * 4 if book == "B" else (f["a_lots"], f["a_gross"], f["a_swap"], f["a_commission"])
+        for key, part, whole in zip(keys, covered, everything):
+            a[key] += part
+            b[key] += whole - part
+        kept += 0.0 if book == "B" else f["a_kept"]
+        tested, agreed = tested + f["tested"], agreed + f["agreed"]
+    for side in (a, b):
+        side["net"] = side["gross"] + side["swap"] + side["commission"]
+        for key in (*keys, "net"):
+            side[key] = round(side[key], 2) + 0.0
+    trusted = bool(tested) and agreed / tested >= TRUST_AT
+    # the provider's side of the A-book trades: what the clients made, plus the difference between their price and the provider's
+    with_lp = round(a["gross"] + (kept if trusted else 0.0), 2) + 0.0
+    floating = {"a": 0.0, "b": 0.0, "mixed": 0.0}
+    for r in usd:
+        floating["a" if r["book"] == "A" else "b" if r["book"] == "B" else "mixed"] += r.get("profit") or 0.0
+    return {"a": a, "b": b, "unknown": unknown, "trusted": trusted, "kept": round(kept, 2) + 0.0, "with_lp": with_lp, "with_lp_abs": abs(with_lp),
+            "yours": -b["net"] + 0.0, "yours_abs": abs(b["net"]), "floating": {k: round(v, 2) + 0.0 for k, v in floating.items()}}
 
 
 def _export_mt5_users(request, rows, usd, totals, period, acct_types, data, with_demo, ab=None):

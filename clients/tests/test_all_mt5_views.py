@@ -192,6 +192,35 @@ class AllGroupsAndAccountsTests(TestCase):
             self.assertContains(page, "by its group")
             self.assertContains(page, "Check your bridge")
 
+    def test_the_balance_card_splits_trading_into_a_book_and_b_book(self):
+        import time
+        from mt5.manager_service import DealInfo
+
+        def deal(ticket, profit, gateway, price, **more):     # a closing sell of 1 lot opened at 1.10000: MT5's profit = price moved x 100000
+            return DealInfo(ticket=ticket, time=int(time.time()) - 3600, action=1, entry=1, symbol="EURUSD", volume_lots=1.0, price=price, profit=profit,
+                            comment="", price_gateway=gateway, price_position=1.1, digits=5, contract_size=100000.0, rate_profit=1.0, market_bid=price, market_ask=price + 0.0002, **more)
+
+        self.mapped.book = "mixed"
+        self.mapped.save()
+        _FAKE_ACCOUNTS[881001]["deals"] += [deal(1, 100.0, 1.10105, 1.101, swap=-2.0, commission=-3.0),     # covered: the LP paid 5 more
+                                            deal(2, -40.0, 0.0, 1.0996, swap=0.0, commission=-3.0)]          # not covered
+        url = reverse("staff_mt5_users")
+        day = time.strftime("%Y-%m-%d", time.gmtime())
+        page = self.client.get(url, {"type": "real_mixed", "from": day, "to": day})
+        m = page.context["money"]
+        self.assertEqual((m["a"]["gross"], m["a"]["swap"], m["a"]["commission"], m["a"]["net"]), (100.0, -2.0, -3.0, 95.0))
+        self.assertEqual((m["b"]["gross"], m["b"]["commission"], m["b"]["net"], m["yours"]), (-40.0, -3.0, -43.0, 43.0))
+        self.assertEqual((m["trusted"], m["kept"], m["with_lp"]), (True, 5.0, 105.0))
+        self.assertEqual(round(m["a"]["net"] + m["b"]["net"], 2), page.context["totals"]["close_pl"])
+        self.assertContains(page, "Take from your LP, about")
+        self.assertContains(page, "You keep from the clients")
+        for book, a_net, b_net in (("B", 0.0, 52.0), ("A", 52.0, 0.0)):                             # Group mapping decides these
+            cache.clear()
+            self.mapped.book = book
+            self.mapped.save()
+            m = self.client.get(url, {"type": "real", "from": day, "to": day, "q": "bob"}).context["money"]
+            self.assertEqual((m["a"]["net"], m["b"]["net"]), (a_net, b_net), book)
+
     def test_check_abook_prints_each_mark_by_book(self):
         import time
         from io import StringIO
@@ -344,6 +373,30 @@ class AccountTypeGroupAndPeriodTests(TestCase):
 
     def test_one_group(self):
         self.assertEqual(self.logins(group=r"real\X\AA-A"), [60002])
+
+    def test_with_dates_the_biggest_loser_is_on_top_and_credit_is_in_the_balance_line(self):
+        import time
+        from datetime import timedelta
+        from django.utils import timezone
+        from mt5.manager_service import DealInfo
+        for n, amount in ((1, 200.0), (2, -30.0)):              # credit given, then part of it taken back
+            _FAKE_ACCOUNTS[60002]["deals"].append(DealInfo(ticket=7000 + n, time=int(time.time()) - 3600, action=3, entry=0, symbol="", volume_lots=0.0,
+                                                           price=0.0, profit=amount, swap=0.0, commission=0.0, comment=""))
+        held = _FAKE_ACCOUNTS[60002]["credit"] = 170.0
+        today = timezone.localdate()
+        url, days = reverse("staff_mt5_users"), {"type": "real", "from": str(today - timedelta(days=7)), "to": str(today)}
+        for more in ({}, {"sort": "balance"}, {"sort": "pl_low"}):          # older links carry these two
+            r = self.client.get(url, {**days, **more})
+            self.assertEqual(([x["login"] for x in r.context["rows"]], r.context["sort"]), ([60002, 60001], ""), more)
+        t = r.context["totals"]
+        self.assertEqual((t["close_credit_in"], t["close_credit_out"], t["close_credit"]), (200.0, 30.0, held))
+        self.assertAlmostEqual(t["start_total"] + t["close_deposits"] - t["close_withdrawals"] + t["close_pl"] + t["close_credit_in"]
+                               - t["close_credit_out"] + t["end_other"], t["end_total"], places=2)
+        self.assertAlmostEqual(t["end_total"], t["close_balance"] + held, places=2)
+        self.assertContains(r, "CR given")
+        self.assertContains(r, "Biggest loss first")
+        by_balance = [x["balance"] for x in self.client.get(url, {**days, "sort": "top_balance"}).context["rows"]]
+        self.assertEqual(by_balance, sorted(by_balance, reverse=True))
 
     def test_pl_of_a_date_range(self):
         from datetime import timedelta

@@ -358,6 +358,20 @@ class AccountTypeGroupAndPeriodTests(TestCase):
         r = self.client.get(reverse("staff_mt5_users"), {"type": "real_a", "group": r"real\X\BB-B"})
         self.assertEqual(r.context["group"], "")                                   # a group outside the ticked boxes is dropped
 
+    def test_a_group_with_no_accounts_is_still_in_the_group_list(self):
+        from mt5.models import MT5Group
+        name = r"real\STG-CNT\STG-CNT-RAW-USD-B"
+        GroupMapping.objects.create(group=MT5Group.objects.create(name=name, currency="CNT", present_in_last_import=True), kind="live", book="B")
+        url = reverse("staff_mt5_users")
+        r = self.client.get(url, {"type": "real_b"})
+        self.assertEqual(r.context["groups"], [name, r"real\X\BB-B"])
+        self.assertContains(r, "B-book &middot; no accounts</option>")
+        self.assertNotIn(name, self.client.get(url, {"type": "real_a"}).context["groups"])       # it follows the ticked boxes
+        self.assertNotIn(name, self.client.get(url, {"status": "active"}).context["groups"])     # an account filter: none of its accounts fit
+        chosen = self.client.get(url, {"group": name})
+        self.assertEqual((chosen.context["group"], chosen.context["rows"]), (name, []))
+        self.assertContains(chosen, "is on MT5 but has no accounts")
+
     def test_the_check_command_agrees_with_mt5(self):
         from datetime import timedelta
         from io import StringIO

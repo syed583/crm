@@ -35,7 +35,7 @@
       {% if boxes.credmove and not period %}<span class="msg error small" style="padding:4px 8px;margin:0">Pick the dates below for this box.</span>{% endif %}</div>
     <div class="qb-row">
       <span class="qb-label">Group</span>
-      <select name="group" aria-label="MT5 group"><option value="">All groups{% if acct_types %} of the ticked boxes ({{ groups|length }}){% endif %}</option>{% for g in groups %}<option value="{{ g }}" {% if g == group %}selected{% endif %}>{{ g }}{% with b=group_books|get_item:g %} &middot; {% if b == "A" %}A-book{% elif b == "B" %}B-book{% elif b == "mixed" %}mixed{% else %}book not set{% endif %}{% endwith %}</option>{% endfor %}</select>
+      <select name="group" aria-label="MT5 group"><option value="">All groups{% if acct_types %} of the ticked boxes ({{ groups|length }}){% endif %}</option>{% for g in groups %}<option value="{{ g }}" {% if g == group %}selected{% endif %}>{{ g }}{% with b=group_books|get_item:g %} &middot; {% if b == "A" %}A-book{% elif b == "B" %}B-book{% elif b == "mixed" %}mixed{% else %}book not set{% endif %}{% endwith %}{% if g in empty_groups %} &middot; no accounts{% endif %}</option>{% endfor %}</select>
       <span class="qb-label">P/L from</span><input type="date" name="from" value="{{ date_from }}">
       <span class="qb-label">to</span><input type="date" name="to" value="{{ date_to }}">
       <button class="primary">Show</button>{% if period or group %} <a class="muted small" href="?{{ type_query|default:'' }}">clear dates and group</a>{% endif %}
@@ -247,7 +247,7 @@
     <td class="muted small nowrap" data-label="Last login">{{ r.last_access|date:"j M Y H:i"|default:"never" }}</td>
     <td class="nowrap">{% if can_money %}<a class="btn small-btn primary" href="{% url 'account_desk' r.login %}">Open</a> {% endif %}<a class="btn small-btn" href="{% url 'staff_mt5_check' %}?login={{ r.login }}">{% if r.client %}Check{% else %}Check / attach{% endif %}</a>{% if is_owner %} <a class="btn small-btn" href="{% url 'mt5_account_move' r.login %}">Move</a>{% endif %}</td>
   </tr>
-  {% empty %}<tr><td colspan="22" class="empty-row">{% if error %}The server could not be read.{% else %}No account matches this filter.{% endif %}</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="22" class="empty-row">{% if error %}The server could not be read.{% elif group_empty %}The group {{ group }} is on MT5 but has no accounts.{% else %}No account matches this filter.{% endif %}</td></tr>{% endfor %}
 </table></div>
 <div class="pick-bar" id="pick-bar" hidden data-applied="{{ pick }}" data-max="{{ pick_max }}">
   <strong><span id="pick-count">0</span> ticked</strong>

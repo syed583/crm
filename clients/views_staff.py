@@ -582,7 +582,8 @@ def mt5_users(request):
         rows = [r for r in rows if r["status"] == status]
     if acct_types:          # every account that fits any ticked box (for example A-book and demo together)
         rows = [r for r in rows if any(ACCOUNT_TYPES[t][1](r) for t in acct_types)]
-    groups = sorted({r["group"] for r in rows})     # the group list shows only the groups of the ticked boxes
+    empty = {} if error or linked or status else _empty_groups(data["rows"], acct_types, q, folder, kind, mapped)
+    groups = sorted({r["group"] for r in rows} | set(empty))     # the group list shows only the groups of the ticked boxes
     if group and group not in groups:
         group = ""
     if group:
@@ -722,7 +723,7 @@ def mt5_users(request):
         "folders": folders, "q": request.GET.get("q", ""), "folder": folder, "kind": kind, "linked": linked, "sort": sort,
         "page": page, "pages": pages, "page_range": range(1, pages + 1), "base_query": query.urlencode(),
         "crm_total": Client.objects.count(),
-        "acct_types": acct_types, "group": group, "groups": groups, "group_books": {r["group"]: r["book"] for r in data["rows"]},
+        "acct_types": acct_types, "group": group, "groups": groups, "group_books": {**{r["group"]: r["book"] for r in data["rows"]}, **empty}, "empty_groups": empty, "group_empty": group in empty,
         "account_types": [(k, label, sum(1 for r in data["rows"] if test(r))) for k, (label, test) in ACCOUNT_TYPES.items()],
         "period": period, "period_error": period_error, "date_from": request.GET.get("from", ""), "date_to": request.GET.get("to", ""),
         "type_query": _without(request.GET, "type", "page"), "boxes": boxes,
@@ -733,6 +734,23 @@ def mt5_users(request):
         "pickmode": pickmode, "pick": ",".join(map(str, picked)) if pickmode else "", "picked_count": len(picked) if pickmode else 0,
         "unpick_query": _without(request.GET, "pick", "pickmode", "page"), "pick_max": MT5_PICK_MAX,
     })
+
+
+def _empty_groups(all_rows, acct_types, q, folder, kind, mapped) -> dict:
+    """{name: book} of the groups on the server that hold no account, narrowed like the accounts are. They are in the group list too:
+    looking for one must not read as if it did not exist."""
+    from mt5.models import GroupMapping
+    occupied = {r["group"] for r in all_rows}
+    out = {}
+    for m in GroupMapping.objects.filter(group__present_in_last_import=True).select_related("group", "product"):
+        name = m.group.name
+        like_an_account = {"group": name, "kind": m.kind, "book": m.book}
+        if (name in occupied or (q and q not in name.lower()) or (folder and name.split("\\")[0] != folder) or (kind and m.kind != kind)
+                or (mapped == "yes" and not m.product) or (mapped == "no" and m.product)
+                or (acct_types and not any(ACCOUNT_TYPES[t][1](like_an_account) for t in acct_types))):
+            continue
+        out[name] = m.book
+    return out
 
 
 AB_DEFAULT_DAYS = 30

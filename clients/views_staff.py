@@ -23,7 +23,7 @@ from .services import AccountRuleError, open_account, refresh_account, reset_pas
 from django.core.exceptions import PermissionDenied
 
 from core.access import allowed, is_blocked, permissions_of, refusal
-from . import onboarding
+from . import onboarding, summary_check
 from .symbols import symbols_of, symbol_sets
 
 STAFF_ONE_TIME_KEY = "staff_one_time_credentials"
@@ -541,6 +541,14 @@ def _without(params, *names):
 @staff_required
 def mt5_users(request):
     from mt5.manager_service import ManagerServiceError
+    # a picked MT5 Summary report (read only, not kept). The page then shows the report's own dates, so both sides are the same days.
+    report, report_error = None, ""
+    if request.method == "POST":
+        report, report_error = summary_check.open_report(request.FILES.get("summary"))
+        if report:
+            get = request.GET.copy()
+            get["from"], get["to"] = report["start"].isoformat(), report["end"].isoformat()
+            request.GET = get
     error = ""
     try:
         data = _mt5_users_rows()
@@ -708,6 +716,12 @@ def mt5_users(request):
     page = safe_int(request.GET.get("page"), 1, 1)
     pages = max((len(rows) + per - 1) // per, 1)
     page = min(page, pages)
+    # commission, swap and fees against the report: differences are flagged, no figure on the page is moved or changed
+    summary, other_notes = None, []
+    if request.method == "POST":
+        summary = {"error": report_error or error} if report_error or error else summary_check.check(report, data)
+        if period and not period_error and "rows" in summary:
+            other_notes = summary_check.other_notes(summary, {r["login"] for r in usd if r.get("close")})
     query = request.GET.copy(); query.pop("page", None)
     by_group = request.GET.get("by") == "group"                  # the "By group" tab: one line a group instead of one a login
     group_rows = _group_rows(rows, period) if by_group else []
@@ -731,7 +745,7 @@ def mt5_users(request):
         "open_symbols": open_symbols, "open_list": open_list[:300], "open_total": len(open_list),
         "open_buy": round(sum(v["buy"] for v in open_symbols), 2), "open_sell": round(sum(v["sell"] for v in open_symbols), 2),
         "open_profit": round(sum(v["profit"] for v in open_symbols), 2), "with_demo": with_demo, "ab": ab, "money": money,
-        "pickmode": pickmode, "pick": ",".join(map(str, picked)) if pickmode else "", "picked_count": len(picked) if pickmode else 0,
+        "summary": summary, "other_notes": other_notes, "pickmode": pickmode, "pick": ",".join(map(str, picked)) if pickmode else "", "picked_count": len(picked) if pickmode else 0,
         "unpick_query": _without(request.GET, "pick", "pickmode", "page"), "pick_max": MT5_PICK_MAX,
     })
 

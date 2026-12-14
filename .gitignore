@@ -35,3 +35,6 @@ backups/
 local-import/
 staticfiles/
 logs/bridge-*
+
+# reconciliation inputs and reports: they hold client names
+reconcile/

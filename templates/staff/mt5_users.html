@@ -110,8 +110,8 @@
     <div class="op">{% if totals.close_pl < 0 %}&minus;{% else %}+{% endif %}</div>
     <div class="step"><div class="lbl">{% if totals.close_pl < 0 %}Clients lost in trading{% else %}Clients won in trading{% endif %}</div><div class="val {% if totals.close_pl < 0 %}bad{% elif totals.close_pl > 0 %}ok{% endif %}" title="{{ totals.close_pl|floatformat:2|intcomma }}">{{ totals.close_pl_abs|usd0 }}</div><div class="sub">{{ totals.period_trades|floatformat:0|intcomma }} trades closed</div>
       <div class="sub" title="Trade profit {{ totals.period_gross|floatformat:2|intcomma }}, swap {{ totals.period_swap|floatformat:2|intcomma }}, commission {{ totals.period_commission|floatformat:2|intcomma }}, fees {{ totals.period_fees|floatformat:2|intcomma }}">profit {{ totals.period_gross|usd0 }} &middot; swap {{ totals.period_swap|usd0 }} &middot; commission {{ totals.period_commission|usd0 }}{% if totals.period_fees %} &middot; fees {{ totals.period_fees|usd0 }}{% endif %}</div></div>
-    {% if totals.close_other %}<div class="op">{% if totals.close_other < 0 %}&minus;{% else %}+{% endif %}</div>
-    <div class="step"><div class="lbl">Other</div><div class="val" title="{{ totals.close_other|floatformat:2|intcomma }}">{{ totals.close_other_abs|usd0 }}</div><div class="sub">charges, corrections, bonus</div></div>{% endif %}
+    {% if totals.close_other or other_notes %}<div class="op">{% if totals.close_other < 0 %}&minus;{% else %}+{% endif %}</div>
+    <div class="step" id="other-total"><div class="lbl">Other</div><div class="val" title="{{ totals.close_other|floatformat:2|intcomma }}">{{ totals.close_other_abs|usd0 }}</div><div class="sub">charges, corrections, bonus</div>{% for note in other_notes %}<div class="sub"><strong>{{ note }}</strong></div>{% endfor %}</div>{% endif %}
     <div class="op">=</div>
     <div class="step end"><div class="lbl">Balance on {{ period.1|date:"j M" }}</div><div class="val" title="{{ totals.close_balance|floatformat:2|intcomma }}">{{ totals.close_balance|usd0 }}</div><div class="sub">at the end</div></div>
   </div>
@@ -164,6 +164,29 @@
 .book-h { margin:10px 0 6px; }
 .flow .op { align-self:center; font-size:22px; font-weight:700; color:var(--muted); padding:0 2px; }
 </style>{% endif %}
+<details class="card" id="summary-check" style="margin-bottom:10px" {% if summary %}open{% endif %}>
+  <summary><strong>Commission reconciliation</strong> <span class="muted small">compare with MT5's Summary report (also swap and fees)</span></summary>
+  <form method="post" enctype="multipart/form-data" action="?{{ base_query }}#summary-check" class="filters" style="margin-top:10px">{% csrf_token %}
+    <label class="muted small">Summary report (.xlsx) from MT5 Manager <input type="file" name="summary" accept=".xlsx" required></label>
+    <button>Check</button> <span class="muted small">Read only. The file is not kept. The page switches to the report's dates.</span>
+  </form>
+  {% if summary.error %}<div class="msg error">{{ summary.error }}</div>{% elif summary %}
+  <div class="muted small" style="margin:8px 0"><strong>{{ summary.file }}</strong> &middot; {{ summary.start|date:"j M Y" }} to {{ summary.end|date:"j M Y" }} &middot; groups {{ summary.mask }} &middot; {{ summary.accounts|intcomma }} account{{ summary.accounts|pluralize }} compared</div>
+  <div class="table-wrap"><table class="grid" id="summary-totals">
+    <thead><tr><th></th>{% for t in summary.totals %}<th class="r">{{ t.what }}</th>{% endfor %}</tr></thead>
+    <tbody>
+      <tr><td>MT5 accounts export</td>{% for t in summary.totals %}<td class="r">{{ t.mt5|floatformat:2|intcomma }}</td>{% endfor %}</tr>
+      <tr><td>MT5 summary report</td>{% for t in summary.totals %}<td class="r">{{ t.summary|floatformat:2|intcomma }}</td>{% endfor %}</tr>
+      <tr><td><strong>Difference</strong></td>{% for t in summary.totals %}<td class="r"><strong {% if t.diff %}class="bad"{% endif %}>{{ t.diff|floatformat:2|intcomma }}</strong></td>{% endfor %}</tr>
+    </tbody>
+  </table></div>
+  {% if summary.rows %}<div class="table-wrap" style="margin-top:10px"><table class="grid stack-mobile" id="summary-differences">
+    <thead><tr><th>Flag</th><th>Login</th><th>Name</th><th class="r">Accounts export</th><th class="r">Summary report</th><th class="r">Difference</th></tr></thead>
+    <tbody>{% for r in summary.rows %}<tr><td data-label="Flag"><strong>{{ r.flag }}</strong>{% if r.note %}<br><span class="muted small">{{ r.note }}</span>{% endif %}</td><td data-label="Login">{{ r.login }}</td><td data-label="Name">{{ r.name }}</td><td class="r" data-label="Accounts export">{{ r.mt5|floatformat:2|intcomma }}</td><td class="r" data-label="Summary report">{{ r.summary|floatformat:2|intcomma }}</td><td class="r" data-label="Difference"><strong>{{ r.diff|floatformat:2|intcomma }}</strong></td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<div class="msg" style="margin-top:8px">No account differs by more than {{ summary.threshold|floatformat:2 }}.</div>{% endif %}
+  {% for t in summary.totals %}{% if t.rest %}<div class="muted small">{{ t.what }}: {{ t.flagged|floatformat:2|intcomma }} of the difference is in the flagged accounts, {{ t.rest|floatformat:2|intcomma }} is in differences of {{ summary.threshold|floatformat:2 }} or less.</div>{% endif %}{% endfor %}{% endif %}
+</details>
 <form method="get" class="filters">{% if by_group %}<input type="hidden" name="by" value="group">{% endif %}{% if pickmode %}<input type="hidden" name="pickmode" value="{{ pickmode }}"><input type="hidden" name="pick" value="{{ pick }}">{% endif %}{% if view %}<input type="hidden" name="view" value="{{ view }}">{% endif %}{% if per_all %}<input type="hidden" name="per" value="all">{% endif %}{% for t in acct_types %}<input type="hidden" name="type" value="{{ t }}">{% endfor %}{% if boxes.credit %}<input type="hidden" name="credit" value="1">{% endif %}{% if boxes.crm %}<input type="hidden" name="crm" value="1">{% endif %}{% if boxes.credmove %}<input type="hidden" name="credmove" value="1">{% endif %}{% if boxes.deposit %}<input type="hidden" name="deposit" value="1">{% endif %}
   <input type="text" name="q" value="{{ q }}" placeholder="user name, login, email or group">
   {% if group %}<input type="hidden" name="group" value="{{ group }}">{% endif %}{% if date_from %}<input type="hidden" name="from" value="{{ date_from }}">{% endif %}{% if date_to %}<input type="hidden" name="to" value="{{ date_to }}">{% endif %}

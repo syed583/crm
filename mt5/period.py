@@ -21,7 +21,8 @@ MAX_DAYS = 366
 
 def blank() -> dict:
     return {"pl": 0.0, "trades": 0, "deposits": 0.0, "withdrawals": 0.0, "credit_in": 0.0, "credit_out": 0.0,
-            "gross": 0.0, "swap": 0.0, "commission": 0.0, "fees": 0.0}
+            "gross": 0.0, "swap": 0.0, "commission": 0.0, "fees": 0.0,
+            "lots": 0.0, "a_lots": 0.0}                # lots traded, and those MT5 recorded a liquidity provider price on (A-book)
 
 
 def figures(start: date, end: date, until: int | None = None) -> tuple[dict[int, dict], str]:
@@ -54,6 +55,9 @@ def figures(start: date, end: date, until: int | None = None) -> tuple[dict[int,
             row["swap"] += d.swap
             row["commission"] += d.commission
             row["fees"] += d.fee
+            row["lots"] += d.volume_lots
+            if d.price_gateway > 0:
+                row["a_lots"] += d.volume_lots
             if d.entry in (1, 2, 3):                               # a deal that closes a position
                 row["trades"] += 1
         elif d.action == 2:                                        # balance: deposit or withdrawal

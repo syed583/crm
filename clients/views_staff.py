@@ -691,10 +691,12 @@ def mt5_users(request):
         totals["close_accounts"] = len(closed_rows)
         totals["close_is_now"] = period[1] >= timezone.localdate()          # the last day is today: the closing balance is the balance now
         totals["close_later"] = sum(1 for r in usd if "close" in r and r["close"] is None)
+    # A-book / B-book % of each account, when dates are picked or the mixed A/B box is ticked
+    ab = _book_split(rows, usd, period, data.get("server_now")) if period or "real_mixed" in acct_types else None
     every = data["rows"]
     views = {"all": len(every), "crm": sum(1 for r in every if r["client"]), "mt5only": sum(1 for r in every if not r["client"])}
     if request.GET.get("export") == "csv":
-        return _export_mt5_users(request, rows, usd, totals, period, acct_types, data, with_demo)
+        return _export_mt5_users(request, rows, usd, totals, period, acct_types, data, with_demo, ab)
     per = 100_000 if request.GET.get("per") == "all" else MT5_USERS_PAGE
     page = safe_int(request.GET.get("page"), 1, 1)
     pages = max((len(rows) + per - 1) // per, 1)
@@ -713,13 +715,45 @@ def mt5_users(request):
         "export_query": _without(request.GET, "page", "export", "per"), "credit_box": credit_box, "deposit_box": deposit_box, "credit_link": _box_link(request, "credit"), "deposit_link": _deposit_link(request, period),
         "open_symbols": open_symbols, "open_list": open_list[:300], "open_total": len(open_list),
         "open_buy": round(sum(v["buy"] for v in open_symbols), 2), "open_sell": round(sum(v["sell"] for v in open_symbols), 2),
-        "open_profit": round(sum(v["profit"] for v in open_symbols), 2), "with_demo": with_demo,
+        "open_profit": round(sum(v["profit"] for v in open_symbols), 2), "with_demo": with_demo, "ab": ab,
         "pickmode": pickmode, "pick": ",".join(map(str, picked)) if pickmode else "", "picked_count": len(picked) if pickmode else 0,
         "unpick_query": _without(request.GET, "pick", "pickmode", "page"), "pick_max": MT5_PICK_MAX,
     })
 
 
-def _export_mt5_users(request, rows, usd, totals, period, acct_types, data, with_demo):
+AB_DEFAULT_DAYS = 30
+
+
+def _shares(a_lots: float, lots: float) -> dict:
+    a_pct = 100.0 * a_lots / lots if lots else 0.0
+    return {"a_lots": round(a_lots, 2), "b_lots": round(lots - a_lots, 2), "lots": round(lots, 2), "a_pct": a_pct, "b_pct": 100.0 - a_pct if lots else 0.0}
+
+
+def _book_split(rows, counted, period, server_now) -> dict:
+    """Give each row r["ab"], the share of its lots that went to the liquidity provider (A-book) and the share that did not (B-book), and
+    return the same for the counted rows together. A deal counts as A-book when MT5 recorded the provider's price on it; the bridge itself
+    gives the CRM no figures. Dates: the picked ones, else the last 30 days."""
+    from datetime import timedelta
+    from mt5.period import figures
+    if period:
+        start, end = period
+    else:
+        end = timezone.localdate()
+        start = end - timedelta(days=AB_DEFAULT_DAYS - 1)
+    found, error = figures(start, end, until=server_now)
+    # no provider price on any deal at all: MT5 cannot tell the books apart, so nothing is shown rather than "100% B-book"
+    recorded = any(f["a_lots"] for f in found.values())
+    for r in rows:
+        f = found.get(r["login"])
+        r["ab"] = _shares(f["a_lots"], f["lots"]) if recorded and f and f["lots"] else None
+    mine = [found[r["login"]] for r in counted if r["login"] in found]
+    total = _shares(sum(f["a_lots"] for f in mine), sum(f["lots"] for f in mine))
+    # cent and other-currency accounts have smaller lots, so they are not added to the total; their rows still show their own %
+    others = sum(1 for r in rows if r["ab"] and r["currency"] != "USD")
+    return {"start": start, "end": end, "picked": period is not None, "error": error, "recorded": recorded, "others": others, **total}
+
+
+def _export_mt5_users(request, rows, usd, totals, period, acct_types, data, with_demo, ab=None):
     """The accounts of the current view (every filter, box and date picked, all pages) as a CSV file for the finance team: login, balance,
     credit and the rest, a total row, and the dates and filters at the bottom. Only roles that handle money may download it."""
     import csv
@@ -738,6 +772,9 @@ def _export_mt5_users(request, rows, usd, totals, period, acct_types, data, with
         head += [f"Balance on {period[0]:%d %b %Y}", "Deposits", "Withdrawals", "Closed P/L (net)", "of which trade profit", "of which swap", "of which commission", "of which fees", "Closed trades",
                  "Other (charges, corrections ...)",
                  f"Balance on {period[1]:%d %b %Y}", "Credit given", "Credit removed", "Client money (deposits - withdrawals + P/L + floating)"]
+    if ab:
+        head += ["A-book lots", "B-book lots", "A-book %", "B-book %"]
+    split_cells = lambda s: [s["a_lots"], s["b_lots"], round(s["a_pct"], 1), round(s["b_pct"], 1)] if s else ["", "", "", ""]    # noqa: E731
     types = [t for t in acct_types if not ("real" in acct_types and t in REAL_BOOK_TYPES)]      # "real" already means all four books
     name = "mt5-accounts-" + ("-".join(types) if types else "all") + (f"-{period[0]:%Y-%m-%d}_to_{period[1]:%Y-%m-%d}" if period else f"-{timezone.localdate():%Y-%m-%d}") + ".csv"
     response = HttpResponse(content_type="text/csv; charset=utf-8")
@@ -758,6 +795,8 @@ def _export_mt5_users(request, rows, usd, totals, period, acct_types, data, with
                       f.get("credit_in", 0), f.get("credit_out", 0), r.get("money", "")] if cl else
                      ["opened later", f.get("deposits", 0), f.get("withdrawals", 0), f.get("pl", 0), *split, f.get("trades", 0), "", "", f.get("credit_in", 0),
                       f.get("credit_out", 0), r.get("money", "")])
+        if ab:
+            line += split_cells(r.get("ab"))
         w.writerow(spreadsheet_row(line))
     total = ["TOTAL", f"{len(usd)} USD account(s)", "", "", "", "", "", "", "USD", "", "", "", "", round(totals["balance"], 2), round(totals["credit"], 2),
              round(totals["equity"], 2), round(totals["profit"], 2), totals["usd_positions"], totals["usd_lots"]]
@@ -765,6 +804,8 @@ def _export_mt5_users(request, rows, usd, totals, period, acct_types, data, with
         total += [totals.get("close_open", ""), totals["period_deposits"], totals["period_withdrawals"], totals["period_pl"], totals["period_gross"],
                   totals["period_swap"], totals["period_commission"], totals["period_fees"], int(totals["period_trades"]),
                   totals.get("close_other", ""), totals.get("close_balance", ""), totals["period_credit_in"], totals["period_credit_out"], totals["money"]]
+    if ab:
+        total += split_cells(ab if ab["recorded"] else None)
     w.writerow(total)
     w.writerow([])
     notes = [("Report", "All MT5 accounts, from the CRM"), ("Created", timezone.now().strftime("%Y-%m-%d %H:%M UTC")),
@@ -772,6 +813,8 @@ def _export_mt5_users(request, rows, usd, totals, period, acct_types, data, with
              ("Accounts shown", len(rows)), ("Account types", ", ".join(types) or "all"), ("Ticked accounts", _pick_note(request)),
              ("Dates", f"{period[0]:%Y-%m-%d} to {period[1]:%Y-%m-%d} (MT5 server days)" if period else "none picked"),
              ("Totals", "USD accounts only; demo accounts are left out unless Demo was ticked; other currencies are not added.")]
+    if ab:
+        notes.append(("A-book / B-book", f"lots of buy and sell deals {ab['start']:%Y-%m-%d} to {ab['end']:%Y-%m-%d}; A-book = MT5 recorded the liquidity provider's price on the deal"))
     for key, value in notes:
         w.writerow([key, value])
     log("accounts_exported", actor=request.user, request=request, detail=f"{len(rows)} account(s), {name}, filters: {request.GET.urlencode()}"[:250])

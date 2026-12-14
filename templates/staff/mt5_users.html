@@ -15,7 +15,7 @@
     <div class="qb-row"><span class="qb-label">Show</span>
       <a class="chip {% if not acct_types %}on{% endif %}" href="?{{ type_query }}">All accounts</a>
       {% for key, label, count in account_types %}<label class="chip {% if key in acct_types %}on{% endif %}"><input type="checkbox" name="type" value="{{ key }}" {% if key in acct_types %}checked{% endif %} class="typebox"> {{ label }} <span class="chip-n">{{ count }}</span></label>{% endfor %}
-      <span class="muted small">tick one or more. "Real" is the four books together: untick a book to leave it out. The book of each group is set on <a href="{% url 'group_mapping' %}">Group mapping</a>.</span></div>
+      <span class="muted small">tick one or more. "Real" is the four books together: untick a book to leave it out. The book of each group is set on <a href="{% url 'group_mapping' %}">Group mapping</a>. Tick "Real, mixed A/B" or pick dates to see each account's A-book and B-book %.</span></div>
     <script>
     (function(){
       var boxes = document.querySelectorAll('input.typebox'), real = null, books = [];
@@ -42,6 +42,17 @@
     </div>
   </form>
 </div>
+
+{% if ab %}<div class="card" style="margin-bottom:12px">
+  <h2 style="margin-top:0">A-book and B-book <span class="muted small">accounts in this view &middot; {{ ab.start|date:"j M Y" }} to {{ ab.end|date:"j M Y" }}{% if not ab.picked %} (last 30 days; pick the dates above for others){% endif %} &middot; from MT5's records</span></h2>
+  {% if ab.error %}<div class="msg error">Could not read MT5's deal records: {{ ab.error }}</div>
+  {% elif not ab.recorded %}<div class="msg">MT5 recorded no liquidity provider price on any trade in these dates, so the A-book and B-book % cannot be worked out.</div>
+  {% elif not ab.lots and not ab.others %}<div class="muted">None of these accounts traded in these dates.</div>
+  {% elif not ab.lots %}<div class="muted">Only accounts in another currency (such as cent accounts) traded in these dates. Their lots are smaller, so they are not added up: see the % on each account below.</div>
+  {% else %}<div style="display:flex;flex-wrap:wrap;gap:24px;font-size:20px">
+    <div><strong>A-book {{ ab.a_pct|floatformat:1 }}%</strong> <span class="muted small">{{ ab.a_lots|floatformat:2|intcomma }} lots</span></div>
+    <div><strong>B-book {{ ab.b_pct|floatformat:1 }}%</strong> <span class="muted small">{{ ab.b_lots|floatformat:2|intcomma }} lots</span></div></div>{% if ab.others %}<p class="muted small">{{ ab.others }} account{{ ab.others|pluralize }} in another currency (such as cent accounts) {{ ab.others|pluralize:"is,are" }} not in this total; the % is on each row.</p>{% endif %}{% endif %}
+</div>{% endif %}
 
 <div class="kpi-row tight">
   <a href="?{{ credit_link }}" class="kpi box-link {% if boxes.credit %}box-on{% endif %}" style="text-decoration:none;color:inherit" title="{% if boxes.credit %}Showing only these accounts. Click to show all again.{% else %}Click to list only the accounts that hold credit now{% endif %}">
@@ -135,7 +146,7 @@
 
 {% if pickmode %}<div class="msg pick-on">{% if pickmode == "only" %}Showing <strong>only the {{ picked_count }} account{{ picked_count|pluralize }} you ticked</strong>.{% else %}<strong>{{ picked_count }} ticked account{{ picked_count|pluralize }}</strong> left out.{% endif %} The totals above and the download follow this. <a href="?{{ unpick_query }}">Show all accounts again</a></div>{% endif %}
 <div class="table-wrap"><table class="grid stack-mobile" id="accounts">
-  <thead><tr><th><input type="checkbox" id="pick-all" title="Tick or untick every account on this page" aria-label="Tick every account on this page"></th><th>Login</th><th>{% if view == 'mt5only' %}Name on MT5{% else %}Owner{% endif %}</th><th>Group</th><th>Product / kind</th><th>Lev.</th><th class="r">Balance</th><th class="r">Credit</th><th class="r">Equity</th><th class="r">Floating P/L</th><th class="r">Open positions</th>{% if period %}<th class="r">Opening {{ period.0|date:"j M" }}</th><th class="r">+ Deposits</th><th class="r">&minus; Withdrawals</th><th class="r">+ P/L in period</th><th class="r">+ Other</th><th class="r">= Closing {{ period.1|date:"j M" }}</th><th class="r" title="deposits - withdrawals + closed P/L + live floating P/L">Client money</th>{% endif %}<th>Status</th><th>Last login</th><th></th></tr></thead>
+  <thead><tr><th><input type="checkbox" id="pick-all" title="Tick or untick every account on this page" aria-label="Tick every account on this page"></th><th>Login</th><th>{% if view == 'mt5only' %}Name on MT5{% else %}Owner{% endif %}</th><th>Group</th><th>Product / kind</th><th>Lev.</th><th class="r">Balance</th><th class="r">Credit</th><th class="r">Equity</th><th class="r">Floating P/L</th><th class="r">Open positions</th>{% if ab %}<th class="r" title="Share of the lots traded that went to the liquidity provider">A-book %</th><th class="r" title="Share of the lots traded that stayed with you">B-book %</th>{% endif %}{% if period %}<th class="r">Opening {{ period.0|date:"j M" }}</th><th class="r">+ Deposits</th><th class="r">&minus; Withdrawals</th><th class="r">+ P/L in period</th><th class="r">+ Other</th><th class="r">= Closing {{ period.1|date:"j M" }}</th><th class="r" title="deposits - withdrawals + closed P/L + live floating P/L">Client money</th>{% endif %}<th>Status</th><th>Last login</th><th></th></tr></thead>
   {% for r in rows %}
   <tr class="{% if not r.enabled %}muted{% endif %}">
     <td data-label="Tick"><input type="checkbox" class="pick" value="{{ r.login }}" aria-label="Tick account {{ r.login }}"></td>
@@ -155,6 +166,8 @@
     <td class="r" data-label="Equity">{{ r.equity|floatformat:2|intcomma }}</td>
     <td data-label="Floating P/L" class="r {% if r.profit < 0 %}bad{% elif r.profit > 0 %}ok{% endif %}">{% if r.profit is None %}-{% else %}{{ r.profit|floatformat:2|intcomma }}{% endif %}</td>
     <td data-label="Open positions" class="r">{% if r.positions %}<strong>{{ r.positions }}</strong> <span class="muted small">({{ r.lots|floatformat:2 }} lots)</span>{% else %}<span class="muted">0</span>{% endif %}</td>
+    {% if ab %}<td data-label="A-book %" class="r">{% if r.ab %}<strong>{{ r.ab.a_pct|floatformat:1 }}%</strong><br><span class="muted small">{{ r.ab.a_lots|floatformat:2 }} of {{ r.ab.lots|floatformat:2 }} lots</span>{% else %}<span class="muted">&ndash;</span>{% endif %}</td>
+    <td data-label="B-book %" class="r">{% if r.ab %}<strong>{{ r.ab.b_pct|floatformat:1 }}%</strong><br><span class="muted small">{{ r.ab.b_lots|floatformat:2 }} lots</span>{% else %}<span class="muted">&ndash;</span>{% endif %}</td>{% endif %}
     {% if period %}{% if r.close %}<td data-label="Opening" class="r">{{ r.close.open|floatformat:2|intcomma }}</td>
     <td data-label="+ Deposits" class="r ok">{{ r.period.deposits|floatformat:2|intcomma }}</td>
     <td data-label="- Withdrawals" class="r bad">{{ r.period.withdrawals|floatformat:2|intcomma }}</td>
@@ -167,7 +180,7 @@
     <td class="muted small nowrap" data-label="Last login">{{ r.last_access|date:"j M Y H:i"|default:"never" }}</td>
     <td class="nowrap">{% if can_money %}<a class="btn small-btn primary" href="{% url 'account_desk' r.login %}">Open</a> {% endif %}<a class="btn small-btn" href="{% url 'staff_mt5_check' %}?login={{ r.login }}">{% if r.client %}Check{% else %}Check / attach{% endif %}</a>{% if is_owner %} <a class="btn small-btn" href="{% url 'mt5_account_move' r.login %}">Move</a>{% endif %}</td>
   </tr>
-  {% empty %}<tr><td colspan="20" class="empty-row">{% if error %}The server could not be read.{% else %}No account matches this filter.{% endif %}</td></tr>{% endfor %}
+  {% empty %}<tr><td colspan="22" class="empty-row">{% if error %}The server could not be read.{% else %}No account matches this filter.{% endif %}</td></tr>{% endfor %}
 </table></div>
 <div class="pick-bar" id="pick-bar" hidden data-applied="{{ pick }}" data-max="{{ pick_max }}">
   <strong><span id="pick-count">0</span> ticked</strong>

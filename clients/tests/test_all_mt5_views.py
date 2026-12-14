@@ -144,6 +144,59 @@ class AllGroupsAndAccountsTests(TestCase):
         self.client.get(reverse("group_mapping"), {"user": "bob"})
         self.assertEqual(calls, [])
 
+    def test_a_book_and_b_book_percent_of_each_mixed_account(self):
+        import time
+        from mt5.manager_service import DealInfo
+
+        def deal(ticket, lots, gateway):
+            return DealInfo(ticket=ticket, time=int(time.time()) - 3600, action=0, entry=0, symbol="EURUSD", volume_lots=lots, price=1.1, profit=0.0,
+                            swap=0.0, commission=0.0, comment="", price_gateway=gateway)
+
+        self.mapped.book = "mixed"
+        self.mapped.save()
+        _FAKE_ACCOUNTS[881001]["deals"] += [deal(1, 3.0, 1.1), deal(2, 1.0, 0.0)]
+        url = reverse("staff_mt5_users")
+        page = self.client.get(url, {"type": "real_mixed"})                                       # no dates: the last 30 days
+        row = next(r for r in page.context["rows"] if r["login"] == 881001)
+        self.assertEqual((row["ab"]["a_pct"], row["ab"]["b_pct"], row["ab"]["a_lots"], row["ab"]["lots"]), (75.0, 25.0, 3.0, 4.0))
+        self.assertEqual((page.context["ab"]["a_pct"], page.context["ab"]["b_pct"]), (75.0, 25.0))
+        self.assertContains(page, "A-book 75.0%")
+        self.assertContains(page, "last 30 days")
+        day = time.strftime("%Y-%m-%d", time.gmtime())
+        dated = self.client.get(url, {"from": day, "to": day, "q": "bob"})
+        self.assertContains(dated, "B-book 25.0%")
+        csv_file = self.client.get(url, {"type": "real_mixed", "export": "csv"}).content.decode("utf-8-sig")
+        self.assertIn("A-book lots,B-book lots,A-book %,B-book %", csv_file)
+        self.assertIn(",3.0,1.0,75.0,25.0", csv_file)
+        self.assertIsNone(self.client.get(url).context["ab"])                                     # neither: nothing is read for it
+
+    def test_cent_accounts_show_their_own_percent_but_are_not_added_to_the_total(self):
+        import time
+        from mt5.manager_service import DealInfo
+        self.mapped.book = "mixed"
+        self.mapped.save()
+        self.mapped.group.currency = "CNT"
+        self.mapped.group.save()
+        _FAKE_ACCOUNTS[881001]["deals"].append(DealInfo(ticket=1, time=int(time.time()) - 3600, action=0, entry=0, symbol="EURUSD", volume_lots=2.0,
+                                                        price=1.1, profit=0.0, swap=0.0, commission=0.0, comment="", price_gateway=1.1))
+        page = self.client.get(reverse("staff_mt5_users"), {"type": "real_mixed"})
+        self.assertEqual(next(r for r in page.context["rows"] if r["login"] == 881001)["ab"]["a_pct"], 100.0)
+        self.assertEqual((page.context["ab"]["lots"], page.context["ab"]["others"]), (0, 1))
+        self.assertContains(page, "Only accounts in another currency")
+        self.assertNotContains(page, "None of these accounts traded")
+
+    def test_no_provider_price_at_all_shows_no_percent(self):
+        import time
+        from mt5.manager_service import DealInfo
+        _FAKE_ACCOUNTS[881001]["deals"].append(DealInfo(ticket=1, time=int(time.time()) - 3600, action=0, entry=0, symbol="EURUSD", volume_lots=1.0,
+                                                        price=1.1, profit=0.0, swap=0.0, commission=0.0, comment=""))
+        self.mapped.book = "mixed"
+        self.mapped.save()
+        page = self.client.get(reverse("staff_mt5_users"), {"type": "real_mixed"})
+        self.assertContains(page, "cannot be worked out")
+        self.assertNotContains(page, "B-book 100.0%")
+        self.assertIsNone(next(r for r in page.context["rows"] if r["login"] == 881001)["ab"])
+
     def test_ticked_accounts_can_be_shown_alone_or_left_out(self):
         url = reverse("staff_mt5_users")
         every = self.client.get(url)

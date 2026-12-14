@@ -21,7 +21,7 @@ def split(deals, logins, books: dict | None = None) -> dict:
     tested = agreed = 0
     books = books or {}
     recorded = unsure = False
-    b_with_price = a_without_price = 0.0
+    a_without_price = 0.0
     for d in deals:
         if d.login not in logins or d.action not in (0, 1):
             continue
@@ -33,7 +33,6 @@ def split(deals, logins, books: dict | None = None) -> dict:
         side = book if book in ("A", "B") else "A" if priced else "B"
         recorded = recorded or priced
         unsure = unsure or book not in ("A", "B")
-        b_with_price += d.volume_lots if book == "B" and priced else 0.0
         a_without_price += d.volume_lots if book == "A" and not priced else 0.0
         costs = costs_of(d)
         symbol = per.setdefault(d.symbol, {"A": _blank(), "B": _blank()})
@@ -57,4 +56,4 @@ def split(deals, logins, books: dict | None = None) -> dict:
     return {"a": a, "b": b, "lots": a["lots"] + b["lots"], "a_pct": share(a, b), "b_pct": 100.0 - share(a, b) if a["lots"] + b["lots"] else 0.0,
             "symbols": symbols, "money_trusted": bool(tested) and agreed / tested >= TRUST_AT,
             "unknown": unsure and not recorded,            # no price on any deal: the mixed accounts cannot be told apart
-            "b_with_price": b_with_price, "a_without_price": a_without_price if recorded else 0.0}
+            "a_without_price": a_without_price if recorded else 0.0}

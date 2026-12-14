@@ -181,7 +181,7 @@ class AllGroupsAndAccountsTests(TestCase):
         _FAKE_ACCOUNTS[881001]["deals"] += [deal(1, 3.0, 1.1), deal(2, 1.0, 0.0)]       # MT5 has a provider price on 3 of 4 lots
         url = reverse("staff_mt5_users")
         day = time.strftime("%Y-%m-%d", time.gmtime())
-        for book, type_, a_pct, odd in (("B", "real_b", 0.0, 3.0), ("A", "real_a", 100.0, 1.0)):
+        for book, type_, a_pct, odd in (("B", "real_b", 0.0, 0.0), ("A", "real_a", 100.0, 1.0)):
             cache.clear()
             self.mapped.book = book
             self.mapped.save()
@@ -190,7 +190,8 @@ class AllGroupsAndAccountsTests(TestCase):
             self.assertEqual((row["ab"]["a_pct"], row["ab"]["b_pct"], row["ab"]["odd"]), (a_pct, 100.0 - a_pct, odd), book)
             self.assertEqual((page.context["ab"]["a_pct"], page.context["ab"]["lots"]), (a_pct, 4.0), book)
             self.assertContains(page, "by its group")
-            self.assertContains(page, "Check your bridge")
+            # a B-book account is never flagged; an A-book one without a provider price still is
+            (self.assertContains if odd else self.assertNotContains)(page, "Check your bridge")
 
     def test_the_balance_card_splits_trading_into_a_book_and_b_book(self):
         import time

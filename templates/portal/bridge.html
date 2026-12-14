@@ -27,7 +27,6 @@
   </table></div>
   <p class="muted small">Lots count every buy and sell deal, so opening and closing a trade both count. Commission, swap and trade profit are what MT5 booked on the client's account: a minus is money the client paid or lost. Spread paid and slippage are what the trade cost the client against the market price. Kept vs LP price is the difference between the client's price and the provider's price: a plus stayed with you. What the provider charges you (its own commission and swap) is not in MT5.{% if not figures.money_trusted %} Spread, slippage and the LP difference are hidden because the formula could not be checked against MT5's profit on these trades.{% endif %}</p>
   <p class="muted small">{{ figures.accounts|intcomma }} real USD account{{ figures.accounts|pluralize }}{% if figures.left_out %}; {{ figures.left_out }} in another currency left out{% endif %}.</p>
-  {% if figures.b_with_price %}<div class="msg">Check your bridge: MT5 also recorded a liquidity provider price on <strong>{{ figures.b_with_price|floatformat:2|intcomma }} lots</strong> of B-book accounts. They are counted as B-book here.</div>{% endif %}
   {% if figures.a_without_price %}<div class="msg">Check your bridge: MT5 recorded no liquidity provider price on <strong>{{ figures.a_without_price|floatformat:2|intcomma }} lots</strong> of A-book accounts. They are counted as A-book here.</div>{% endif %}
   {% endif %}
 </div>

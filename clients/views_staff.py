@@ -748,9 +748,10 @@ def _shares(a_lots: float, lots: float) -> dict:
 def _book_split(rows, counted, period, server_now) -> dict:
     """Give each row r["ab"], its A-book and B-book share of the lots traded, and return the same for the counted rows together.
 
-    Group mapping decides an A-book account (100% A) and a B-book account (100% B). A mixed or unmapped account is measured: a deal counts as
-    A-book when MT5 recorded the liquidity provider's price on it (the bridge itself gives the CRM no figures). Where MT5's records say
-    otherwise than the mapping, the lots are reported so the bridge's rules can be checked. Dates: the picked ones, else the last 30 days."""
+    Group mapping decides an A-book account (100% A) and a B-book account (100% B, and nothing about it is flagged: the broker's B-book groups
+    never go to the provider, whatever price MT5 wrote on the deal). A mixed or unmapped account is measured: a deal counts as
+    A-book when MT5 recorded the liquidity provider's price on it (the bridge itself gives the CRM no figures). A-book lots without that price
+    are reported so the bridge's rules can be checked. Dates: the picked ones, else the last 30 days."""
     from datetime import timedelta
     from mt5.period import figures
     if period:
@@ -761,7 +762,7 @@ def _book_split(rows, counted, period, server_now) -> dict:
     found, error = figures(start, end, until=server_now)
     # no provider price on any deal at all: a mixed account cannot be measured, so nothing is shown rather than "100% B-book"
     recorded = any(f["a_lots"] for f in found.values())
-    a_total = lots_total = b_with_price = a_without_price = 0.0
+    a_total = lots_total = a_without_price = 0.0
     unknown, others = False, 0
     counted_logins = {r["login"] for r in counted}
     for r in rows:
@@ -771,7 +772,7 @@ def _book_split(rows, counted, period, server_now) -> dict:
             continue
         lots, priced = f["lots"], f["a_lots"]
         a_lots = lots if r["book"] == "A" else 0.0 if r["book"] == "B" else priced if recorded else None
-        odd = priced if r["book"] == "B" else lots - priced if r["book"] == "A" and recorded else 0.0      # against the mapping
+        odd = lots - priced if r["book"] == "A" and recorded else 0.0                                    # A-book, but no provider price
         if a_lots is not None:
             r["ab"] = {**_shares(a_lots, lots), "by_group": r["book"] in ("A", "B"), "odd": round(odd, 2)}
         if r["currency"] != "USD":       # cent and other-currency accounts have smaller lots: shown on their row, not added to the total
@@ -780,10 +781,9 @@ def _book_split(rows, counted, period, server_now) -> dict:
             unknown = unknown or a_lots is None
             a_total += a_lots or 0.0
             lots_total += lots
-            b_with_price += odd if r["book"] == "B" else 0.0
-            a_without_price += odd if r["book"] == "A" else 0.0
+            a_without_price += odd
     return {"start": start, "end": end, "picked": period is not None, "error": error, "unknown": unknown, "others": others,
-            "b_with_price": round(b_with_price, 2), "a_without_price": round(a_without_price, 2), **_shares(a_total, lots_total)}
+            "a_without_price": round(a_without_price, 2), **_shares(a_total, lots_total)}
 
 
 def _book_money(closed, usd, unknown) -> dict:

@@ -165,7 +165,7 @@ class BridgeTests(TestCase):
                             commission=0.0, comment="", price_gateway=gateway)
 
         out = split([deal(1, 1.1), deal(2, 0.0), deal(3, 1.1), deal(3, 0.0)], {1, 2, 3}, {1: "B", 2: "A", 3: "mixed"})
-        self.assertEqual((out["a"]["lots"], out["b"]["lots"], out["b_with_price"], out["a_without_price"]), (2.0, 2.0, 1.0, 1.0))
+        self.assertEqual((out["a"]["lots"], out["b"]["lots"], out["a_without_price"]), (2.0, 2.0, 1.0))
         self.assertFalse(out["unknown"])
 
     def test_no_lp_price_at_all_says_so_instead_of_showing_zero_percent(self):

@@ -52,7 +52,6 @@
   {% else %}<div style="display:flex;flex-wrap:wrap;gap:24px;font-size:20px">
     <div><strong>A-book {{ ab.a_pct|floatformat:1 }}%</strong> <span class="muted small">{{ ab.a_lots|floatformat:2|intcomma }} lots</span></div>
     <div><strong>B-book {{ ab.b_pct|floatformat:1 }}%</strong> <span class="muted small">{{ ab.b_lots|floatformat:2|intcomma }} lots</span></div></div>{% if ab.others %}<p class="muted small">{{ ab.others }} account{{ ab.others|pluralize }} in another currency (such as cent accounts) {{ ab.others|pluralize:"is,are" }} not in this total; the % is on each row.</p>{% endif %}{% endif %}
-  {% if ab.b_with_price %}<div class="msg">Check your bridge: MT5 also recorded a liquidity provider price on <strong>{{ ab.b_with_price|floatformat:2|intcomma }} lots</strong> of B-book accounts. They are counted as B-book here; the accounts are marked in the list.</div>{% endif %}
   {% if ab.a_without_price %}<div class="msg">Check your bridge: MT5 recorded no liquidity provider price on <strong>{{ ab.a_without_price|floatformat:2|intcomma }} lots</strong> of A-book accounts. They are counted as A-book here; the accounts are marked in the list.</div>{% endif %}
 </div>{% endif %}
 

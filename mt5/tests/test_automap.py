@@ -62,6 +62,17 @@ class AutoMapTests(TestCase):
             call_command("auto_map_groups", self.names[2], "--apply", stdout=StringIO())
         self.assertTrue(GroupMapping.objects.get(group__name=self.names[2]).is_mapped)
 
+    def test_a_group_in_the_mx_b_folder_is_b_book_and_a_chosen_book_is_never_changed(self):
+        jain, chosen = g("real", "MX", "MX-B", "MX-30-STD-USD-B_Jain"), g("real", "MX", "MX-B", "MX-30-USD-B-CME_LM Jain")
+        import_groups({"groups": [{"name": n, "currency": "USD"} for n in self.names + [jain, chosen]], "total_accounts": 0}, "json")
+        self.assertEqual(GroupMapping.objects.get(group__name=jain).book, "B")
+        # what the name itself says still wins over the folder
+        self.assertEqual(GroupMapping.suggest_book(g("real", "MX", "MX-B", "MX-STD-USD-70A30B")), "mixed")
+        self.assertEqual(GroupMapping.suggest_book(g("real", "MX", "MX-S", "MX-30-STD-USD-B_Jain")), "")
+        GroupMapping.objects.filter(group__name=chosen).update(book="mixed")          # the Owner's own choice
+        automap.apply(automap.choose(chosen))
+        self.assertEqual(GroupMapping.objects.get(group__name=chosen).book, "mixed")
+
     def test_the_daily_check_sets_up_new_groups_by_itself(self):
         from mt5 import sync
         new = g("real", "MX", "MX-B", "MX-STD-USD-B")

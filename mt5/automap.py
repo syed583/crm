@@ -117,7 +117,7 @@ def apply(choice: Choice, user=None) -> bool:
     m = GroupMapping.objects.select_related("group").get(group__name=choice.group)
     if m.is_mapped:
         return False
-    m.kind, m.book = choice.kind, choice.book or m.book
+    m.kind, m.book = choice.kind, m.book or choice.book          # a book already chosen is kept
     if choice.product:
         m.product = choice.product
     if choice.leverage:

@@ -158,15 +158,16 @@ class GroupMapping(models.Model):
 
     @staticmethod
     def suggest_book(group_name: str) -> str:
-        """Brokers often encode the book in the name: ...-A, ...-B, ...-10A90B."""
+        """Brokers often encode the book in the name: ...-A, ...-B, ...-10A90B. A group in an MX-B folder is B-book when its own name
+        says nothing (the managers' groups there end in _Jain, _VR and so on)."""
         import re
 
-        last = group_name.split(BACKSLASH)[-1].upper()
+        *folders, last = group_name.upper().split(BACKSLASH)
         if re.search(r"\d+A\d+B", last):
             return GroupMapping.Book.MIXED
         if last.endswith("-A") or last.endswith("_A"):
             return GroupMapping.Book.A
-        if last.endswith("-B") or last.endswith("_B"):
+        if last.endswith("-B") or last.endswith("_B") or "MX-B" in folders:
             return GroupMapping.Book.B
         return GroupMapping.Book.UNSET
 

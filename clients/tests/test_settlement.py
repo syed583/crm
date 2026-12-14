@@ -1,16 +1,18 @@
-"""Settlement: only the ticked people, a reference with CR / DR and the admin's number, never more out than is free."""
+"""Settlement: only the desk's own login, a reference with CR / DR and the admin's number, never more out than is free."""
 
 from decimal import Decimal
+from io import StringIO
 from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
+from django.core.management import CommandError, call_command
 from django.test import override_settings
 from django.urls import reverse
 
 from clients.models import ServerOperation, Transaction
 from clients.tests.test_desk import Base
-from core.models import ensure_roles
+from core.models import ROLE_SETTLEMENT, TwoFactor, ensure_roles
 from mt5.manager_service import FakeManagerService, ManagerServiceError, _FAKE_ACCOUNTS
 
 
@@ -26,7 +28,7 @@ def person(username, *groups):
 class SettlementTests(Base):
     def setUp(self):
         super().setUp()
-        self.settler = person("sam", "Settlement")
+        self.settler = person("sam", ROLE_SETTLEMENT)
         self.client.force_login(self.settler)
         self.url = reverse("settlement")
 
@@ -93,18 +95,73 @@ class SettlementTests(Base):
         self.assertEqual([(o.ok, o.ticket, "server said no" in o.error) for o in rows], [(False, None, True), (False, None, True)])
         self.assertEqual(self.client.get(self.url).context["history"]["total_cr"], 0)
 
-    def test_only_the_owner_and_the_ticked_people_get_in(self):
-        for who in (person("fin", "Finance"), person("adm", "Admin"), person("sup", "Support")):
+    def test_no_crm_login_gets_in_not_even_the_owner(self):
+        ask = reverse("settlement_login")
+        for who in (self.owner, person("fin", "Finance"), person("adm", "Admin"), person("sup", "Support"), self.amy.user):
             self.client.force_login(who)
-            self.assertEqual(self.client.get(self.url).status_code, 403, who.username)
-            self.assertNotContains(self.client.get(reverse("dashboard")), self.url)
-            self.client.post(self.url, {"login": 555, "way": "cr", "amount": "10", "reference": "r"})
-        self.client.force_login(self.amy.user)
-        self.assertEqual(self.client.get(self.url).status_code, 302)
+            for url in (self.url, reverse("book_sheet"), reverse("pl_sheet")):
+                got = self.client.get(url)
+                self.assertEqual((got.status_code, got["Location"].split("?")[0]), (302, ask), who.username)
+            self.client.post(self.url, {"login": 555, "way": "cr", "amount": "10", "reference": "r", "a_pct": "0"})
+            if who.is_staff:
+                self.assertNotContains(self.client.get(reverse("dashboard")), f'href="{self.url}"')
+        self.client.logout()
+        self.assertEqual(self.client.get(self.url)["Location"], f"{ask}?next={self.url}")
         self.assertEqual(_FAKE_ACCOUNTS[555]["balance"], 100.0)
+
+    def test_the_desk_login_page(self):
+        self.client.logout()
+        ask = reverse("settlement_login")
+        self.assertContains(self.client.get(ask), "Settlement desk")
+        got = self.client.post(ask, {"username": "sam", "password": "wrong-one"})
+        self.assertContains(got, "Wrong username or password")
+        fin = person("fin", "Finance")
+        got = self.client.post(ask, {"username": "fin", "password": "p" * 12})       # a correct CRM login is not a desk login
+        self.assertContains(got, "Wrong username or password")
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertRedirects(self.client.post(ask, {"username": "sam", "password": "p" * 12, "next": "/clients/"}), self.url)
+        self.assertEqual(int(self.client.session["_auth_user_id"]), self.settler.pk)
+        page = self.client.get(self.url)
+        self.assertContains(page, "Settlement desk")
+        self.assertNotContains(page, 'class="sidebar"')
+        self.assertRedirects(self.client.post(reverse("settlement_logout")), ask)
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertTrue(fin.pk)
+
+    def test_team_and_access_does_not_show_or_change_the_desk_login(self):
         self.client.force_login(self.owner)
-        self.assertEqual(self.client.get(self.url).status_code, 200)
-        self.assertContains(self.client.get(reverse("dashboard")), self.url)
+        url = reverse("staff_users")
+        TwoFactor.objects.create(user=self.settler, secret="JBSWY3DPEHPK3PXP")
+        page = self.client.get(url)
+        self.assertNotIn("sam", [r["user"].username for r in page.context["rows"]])
+        self.assertNotContains(page, "Settlement only")
+        for action in ("roles", "limits", "reset_2fa"):
+            self.assertEqual(self.client.post(url, {"action": action, "user_id": self.settler.pk, "roles": ["Finance"], "active": "on"}).status_code, 404)
+        self.assertEqual(list(self.settler.groups.values_list("name", flat=True)), [ROLE_SETTLEMENT])
+        self.assertTrue(TwoFactor.objects.filter(user=self.settler).exists())
+        self.client.post(url, {"action": "create", "username": "new1", "role": ROLE_SETTLEMENT})
+        self.assertEqual(list(get_user_model().objects.get(username="new1").groups.values_list("name", flat=True)), ["Sales"])
+
+    def run_command(self, *passwords, **options):
+        with mock.patch("getpass.getpass", side_effect=list(passwords)):
+            call_command("create_settlement_login", stdout=StringIO(), **options)
+
+    def test_the_server_command_makes_the_one_desk_login(self):
+        User = get_user_model()
+        for typed, why in ((("Long-Desk-Pass-1", "Long-Desk-Pass-2"), "not the same"), (("12345678", "12345678"), "Choose another password")):
+            with self.assertRaisesMessage(CommandError, why):
+                self.run_command(*typed)
+        self.assertFalse(User.objects.filter(username="STGmarketowner").exists())
+        self.run_command("Long-Desk-Pass-1", "Long-Desk-Pass-1")
+        desk = User.objects.get(username="STGmarketowner")
+        self.assertEqual((desk.is_staff, desk.is_superuser, desk.check_password("Long-Desk-Pass-1")), (True, False, True))
+        self.assertEqual(list(desk.groups.values_list("name", flat=True)), [ROLE_SETTLEMENT])
+        self.assertFalse(self.settler.groups.exists())                          # there is one desk login
+        self.run_command("Another-Desk-Pass-9", "Another-Desk-Pass-9")          # a new password for the same login
+        desk.refresh_from_db()
+        self.assertTrue(desk.check_password("Another-Desk-Pass-9"))
+        with self.assertRaisesMessage(CommandError, "already a CRM or client login"):
+            self.run_command("x", "x", username=self.owner.username)
 
     def test_a_settlement_only_login_reaches_that_page_and_nothing_else(self):
         for name in ("dashboard", "staff_clients", "staff_mt5_users", "staff_transactions", "live_pnl", "trade_costs", "notifications"):
@@ -118,24 +175,3 @@ class SettlementTests(Base):
         for name in ("dashboard", "staff_clients", "telegram_page", "staff_search", "notifications"):
             self.assertNotContains(page, f'href="{reverse(name)}"')
         self.assertNotContains(page, reverse("notifications_count"))
-
-    def test_a_finance_person_who_is_also_ticked_keeps_their_other_pages(self):
-        both = person("both", "Finance", "Settlement")
-        self.client.force_login(both)
-        self.assertEqual(self.client.get(self.url).status_code, 200)
-        dash = self.client.get(reverse("dashboard"))
-        self.assertEqual(dash.status_code, 200)
-        self.assertContains(dash, self.url)
-
-    def test_the_owner_gives_and_takes_the_permission_in_team_and_access(self):
-        sam = person("fay", "Finance")
-        self.client.force_login(self.owner)
-        url = reverse("staff_users")
-        self.client.post(url, {"action": "roles", "user_id": sam.pk, "roles": ["Finance"], "settlement": "on", "active": "on"})
-        self.assertEqual(sorted(sam.groups.values_list("name", flat=True)), ["Finance", "Settlement"])
-        self.client.post(url, {"action": "roles", "user_id": sam.pk, "roles": ["Finance"], "active": "on"})
-        self.assertEqual(list(sam.groups.values_list("name", flat=True)), ["Finance"])
-        self.client.post(url, {"action": "create", "username": "new1", "role": "Settlement"})
-        made = get_user_model().objects.get(username="new1")
-        self.assertEqual(list(made.groups.values_list("name", flat=True)), ["Settlement"])
-        self.assertContains(self.client.get(url), "can use the Settlement page and nothing else")

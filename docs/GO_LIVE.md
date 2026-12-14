@@ -58,7 +58,7 @@ Copy `.env.example` to `.env` and fill it in. These lines at least: `CRM_DEBUG=0
    - **STG-CRM-Jobs**: `run_jobs --every 300`, which records partner commissions, releases bonuses, collects copy-trading fees, updates competitions and sends statements and Telegram alerts;
    - **STG-Caddy**: HTTPS. The certificate is made and renewed by itself the first time the address works.
 3. Start them: `nssm start STG-CRM`, `nssm start STG-CRM-Jobs`, `nssm start STG-Caddy`. Each is set to start by itself after a reboot.
-4. **Copy trading:** only when the Owner switches it on, add the service `STG-CRM-Copier` (`manage.py run_copier --execute`). The command is in the script as a comment.
+4. **Copy trading:** add the service `STG-CRM-Copier` (`manage.py run_copier`); without it *Turn copying on* copies nothing. The commands are in the script as a comment. It follows the on/off button.
 5. After https works, add `CRM_HSTS_SECONDS=31536000` to `.env` and restart STG-CRM.
 6. The development server starts the jobs by itself, but the live server does not. That is why the Jobs service is needed.
 

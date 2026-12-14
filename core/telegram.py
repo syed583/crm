@@ -64,16 +64,17 @@ STAFF_EVENTS = {
     "bonus_release_failed": ("A bonus could not be released", ("Owner", "Finance")),
     "contest_prize_failed": ("A competition prize was not paid", ("Owner", "Finance")),
     "copy_fee_owner_unpaid": ("A trader's copy fee was not paid", ("Owner", "Finance")),
+    "copy_trade_failed": ("A trade could not be copied or closed", ("Owner", "Finance")),
     "pamm_refund_failed": ("A PAMM refund failed", ("Owner", "Finance")),
     "pamm_payout_failed": ("A PAMM payout failed", ("Owner", "Finance")),
 }
 # which part of the admin each event belongs to; anything not listed is about money
 EVENT_AREAS = {"client_registered": "clients", "auto_account_failed": "clients", "kyc_submitted": "kyc", "ticket_opened": "support",
                "complaint_opened": "support", "ticket_escalated": "support", "ib_applied": "ib", "ib_payout_requested": "ib",
-               "ib_payout_failed": "ib", "strategy_created": "trading", "pamm_applied": "trading", "copy_fee_owner_unpaid": "trading",
+               "ib_payout_failed": "ib", "strategy_created": "trading", "pamm_applied": "trading", "copy_fee_owner_unpaid": "trading", "copy_trade_failed": "trading",
                "pamm_refund_failed": "trading", "pamm_payout_failed": "trading", "login_locked": "security"}
 CLIENT_EVENTS = ("account_created", "kyc_approved", "kyc_rejected", "password_reset", "deposit_requested",
-                 "withdrawal_requested", "transaction_rejected", "wallet_credit")
+                 "withdrawal_requested", "transaction_rejected", "wallet_credit", "copy_notice")
 
 
 class TelegramError(RuntimeError):
@@ -327,6 +328,10 @@ def _event_text(e) -> str:
     account = e.account
     if e.action == "account_created" and account:
         return f"Your {account.get_kind_display().lower()} account {account.login} is ready. Leverage 1:{account.leverage}.\nLog in to the CRM for the server and passwords."
+    if e.action == "copy_notice":
+        return e.detail
+    if e.action == "copy_trade":
+        return e.detail + (f"\nAccount {account.login}" if account else "")
     if e.action == "kyc_approved":
         return "Your identity verification is approved."
     if e.action == "kyc_rejected":

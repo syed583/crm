@@ -18,9 +18,9 @@ ADMIN_INCLUDES = (ROLE_COMPLIANCE, ROLE_FINANCE, ROLE_SALES, ROLE_SUPPORT)
 ROLE_LABELS = {ROLE_OWNER: "Super admin (Owner)", ROLE_ADMIN: "Admin (all work, no owner settings)"}
 # roles that may see coverage / LP / A-book-B-book views and approve money
 MONEY_ROLES = (ROLE_OWNER, ROLE_FINANCE)
-# A special permission, not a work role: it opens the Settlement page (add or withdraw client funds) and nothing else. It is deliberately not
-# in ROLES, so a login that holds only this gets no other staff page, menu item or notification.
-ROLE_SETTLEMENT = "Settlement"
+# The settlement desk is outside the CRM: its own page, and its own login made on the server (create_settlement_login). This group marks that
+# login. No CRM role opens the desk, not even Owner, and the desk login gets no CRM page: it is not in ROLES.
+ROLE_SETTLEMENT = "Settlement desk"
 
 
 def user_roles(user) -> set[str]:
@@ -39,10 +39,10 @@ def has_role(user, *roles) -> bool:
 
 
 def can_settle(user) -> bool:
-    """May add or withdraw client funds on the Settlement page: the Owner, and the people the Owner ticked."""
+    """Is this the settlement desk's own login? Only it adds or withdraws funds there."""
     if not (user.is_authenticated and user.is_staff and user.is_active):
         return False
-    return user.is_superuser or user.groups.filter(name__in=(ROLE_OWNER, ROLE_SETTLEMENT)).exists()
+    return user.groups.filter(name=ROLE_SETTLEMENT).exists()
 
 
 def ensure_roles() -> None:

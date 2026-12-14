@@ -29,8 +29,10 @@ Remove-Variable c
 & $nssm install STG-Caddy $caddy "run --config C:\caddy\Caddyfile"
 & $nssm set STG-Caddy Start SERVICE_AUTO_START
 
-# Copy trading runs its own service. Add it ONLY when the Owner has switched copy trading on:
-#   nssm install STG-CRM-Copier "$python\python.exe" "manage.py run_copier --execute"
+# Copy trading runs its own service (without it, "Turn copying on" copies nothing). Add it when the Owner wants copy trading:
+#   nssm install STG-CRM-Copier "$python\python.exe" "manage.py run_copier"
+#   nssm set STG-CRM-Copier AppDirectory $app
+#   then "nssm edit STG-CRM-Copier": on the Log on tab give it the same Windows user as STG-CRM.
 
 New-Item -ItemType Directory -Force "$app\logs" | Out-Null
 Write-Host "Services made. Start them with: nssm start STG-CRM ; nssm start STG-Caddy"

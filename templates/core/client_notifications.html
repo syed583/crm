@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Alerts - {{ brand.company_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Alerts</h1><p class="muted">Copy trading, your accounts, identity check, deposits and withdrawals.</p></div>
+  <div><a class="btn" href="{% url 'telegram_page' %}">Get them on Telegram</a></div></div>
+<div class="card" style="padding:0">
+  {% if rows %}<ul class="notif-list">
+  {% for n in rows %}<li class="notif {% if n.new %}new{% endif %}"><span class="dot"></span>
+    <div class="body"><div class="title">{{ n.text|linebreaksbr }}{% if n.new %} <span class="tag ok-tag">new</span>{% endif %}</div></div>
+    <div class="when" title="{{ n.at|date:'j M Y H:i' }} UTC">{{ n.at|timesince }} ago<br>{{ n.at|date:"j M H:i" }}</div></li>{% endfor %}
+  </ul>
+  {% else %}<p class="muted" style="padding:16px">No alerts yet.</p>{% endif %}
+</div>
+{% endblock %}

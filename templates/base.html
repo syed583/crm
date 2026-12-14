@@ -6,7 +6,7 @@
 <title>{% block title %}{{ brand.company_name }}{% endblock %}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'css/app.css' %}?v=33">
+<link rel="stylesheet" href="{% static 'css/app.css' %}?v=34">
 <style>:root { --brand: {{ brand.brand_colour|default:"#2563eb" }}; }</style>
 </head>
 <body class="{% if user.is_authenticated %}with-sidebar{% else %}public{% endif %}">
@@ -88,6 +88,7 @@
   <div class="top-right">
     {% if user.is_staff %}{% if not settlement_only %}<a class="top-icon bell" href="{% url 'notifications' %}" title="Notifications" aria-label="Notifications"><i class="ic ic-bell"></i><span class="bell-count" id="notif-badge" {% if not notif_unread %}hidden{% endif %}>{% if notif_unread > 99 %}99+{% else %}{{ notif_unread }}{% endif %}</span></a>{% endif %}{% if can_see.sales %}<a class="btn small-btn" href="{% url 'lead_new' %}">+ Lead</a>{% endif %}<span class="top-avatar" title="{{ user.get_full_name|default:user.username }}">{{ user.first_name|default:user.username|slice:":1"|upper }}</span>
     {% else %}{% if request.client %}{% if request.client.kyc_status == 'approved' %}<span class="top-pill ok">Verified</span>{% else %}<a class="top-pill warn" href="{% url 'client_kyc' %}">Verify identity</a>{% endif %}{% endif %}
+    {% if request.client %}<a class="top-icon bell" href="{% url 'client_notifications' %}" title="Alerts" aria-label="Alerts"><i class="ic ic-bell"></i>{% if client_unread %}<span class="bell-count">{% if client_unread > 99 %}99+{% else %}{{ client_unread }}{% endif %}</span>{% endif %}</a>{% endif %}
     <a class="top-icon" href="{% url 'client_tickets' %}" title="Support"><i class="ic ic-chat"></i></a>
     <a class="btn primary small-btn" href="{% url 'client_money' %}">Deposit</a>
     <a class="top-avatar" href="{% url 'client_profile' %}" title="Profile">{{ user.first_name|default:user.username|slice:":1"|upper }}</a>{% endif %}
@@ -108,28 +109,7 @@
   {% block content %}{% endblock %}
   <footer>{{ brand.company_name }} &middot; <a href="{% url 'legal_page' 'terms' %}">Client agreement</a> &middot; <a href="{% url 'legal_page' 'risk' %}">Risk disclosure</a> &middot; <a href="{% url 'legal_page' 'privacy' %}">Privacy policy</a></footer>
 </main>
-<script>
-/* "Are you sure?" shown inside the page: some embedded browsers answer the built-in pop-up with No without showing it. */
-document.addEventListener('submit', function (e) {
-  var form = e.target, question = form.getAttribute('data-confirm');
-  if (!question || form.dataset.confirmed === '1') { return; }
-  e.preventDefault();
-  var button = e.submitter;
-  var box = document.createElement('div'); box.className = 'confirm-back';
-  box.innerHTML = '<div class="confirm-box" role="dialog" aria-modal="true"><p></p><div><button type="button" class="btn">Cancel</button><button type="button" class="btn primary">Yes, continue</button></div></div>';
-  box.querySelector('p').textContent = question;
-  var buttons = box.querySelectorAll('button');
-  function close() { box.remove(); }
-  buttons[0].addEventListener('click', close);
-  buttons[1].addEventListener('click', function () {
-    close(); form.dataset.confirmed = '1';
-    if (button) { form.requestSubmit(button); } else { form.requestSubmit(); }
-    form.dataset.confirmed = '';
-  });
-  box.addEventListener('keydown', function (k) { if (k.key === 'Escape') { close(); } });
-  document.body.appendChild(box); buttons[0].focus();
-});
-</script>
+{% include "_confirm.html" %}
 {% if user.is_staff and not settlement_only %}<script>
 setInterval(function () {
   fetch('{% url 'support_waiting' %}', {credentials: 'same-origin'}).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {

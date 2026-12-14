@@ -27,6 +27,10 @@ def crm(request):
         waiting = waiting_count() if can_see["support"] else 0
         from .notifications import unread_count
         unread = unread_count(user)
+    client_new = 0
+    if user and user.is_authenticated and not user.is_staff and getattr(user, "client", None):
+        from .notifications import client_unread
+        client_new = client_unread(user.client, user)
     return {
         "brand": vals,
         "can_settle": settles,
@@ -34,6 +38,7 @@ def crm(request):
         "can_see": can_see,
         "support_waiting": waiting,
         "notif_unread": unread,
+        "client_unread": client_new,
         "roles": user_roles(user) if user else set(),
         "role_title": _role_title(user),
         "can_money": has_role(user, *MONEY_ROLES) if user and user.is_authenticated else False,

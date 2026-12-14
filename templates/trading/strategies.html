@@ -6,6 +6,8 @@
   <button type="button" class="st-become" id="become-btn">Become a Social Trader</button>
 </div>
 
+{% if copying_off %}<div class="msg error">Copying is switched off by the broker at the moment, so no new trades are copied.</div>{% endif %}
+
 <div class="card st-card">
   <div class="st-list-head">
     <div><h2>Social Traders</h2><p class="muted small">Discover and follow traders that match your investment style</p></div>
@@ -61,28 +63,37 @@
 
 <div class="cols" style="margin-top:14px">
   <div class="card"><h2>Your copy trading</h2>{% if my_subs %}<table class="plain small">{% for sub in my_subs %}<tr><td>{{ sub.account.login }} copies <strong>{{ sub.strategy.name }}</strong></td><td>{{ sub.get_mode_display }}{% if sub.mode == 'ratio' %} x{{ sub.ratio }}{% endif %}, max {{ sub.max_lot }} lot</td><td>{% if sub.max_drawdown_pct > 0 %}stops at -{{ sub.max_drawdown_pct }}%{% else %}no loss limit{% endif %}</td><td>{% if sub.status == 'active' %}<form method="post" class="inline-form" data-confirm="Stop copying? Open positions stay open.">{% csrf_token %}<input type="hidden" name="action" value="unfollow"><input type="hidden" name="subscription_id" value="{{ sub.pk }}"><button class="small-btn">Stop</button></form>{% else %}<span class="muted">stopped{% if sub.stop_reason %}: {{ sub.stop_reason }}{% endif %}</span>{% endif %}</td></tr>{% endfor %}</table>{% else %}<p class="empty">You are not copying anyone. Press Unlock on a trader above.</p>{% endif %}</div>
-  <div class="card" id="become" hidden><h2>Become a social trader</h2>
-    <p class="muted small">Others copy your trades and you get a commission on their profit only. Your trades are read from your MT5 account, so there is nothing to upload. Prefer to talk first? <a href="{% url 'client_tickets' %}?subject=I+want+to+be+a+social+trader">Contact us</a>.</p>
-    {% if my_strategies %}<table class="plain small">{% for s in my_strategies %}<tr><td>{{ s.name }} ({{ s.account.login }})</td><td>{{ s.get_status_display }}</td><td>{{ s.stat_followers }} followers</td><td>{{ s.performance_fee_pct }}% of profit</td></tr>{% endfor %}</table>{% endif %}
-    <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="create">
-      <label>Account <select name="account_id">{% for a in accounts %}<option value="{{ a.pk }}">{{ a.login }}</option>{% endfor %}</select></label>
-      <label>Strategy name <input type="text" name="name" required maxlength="60"></label>
-      <div class="two"><label>Name shown to others (optional) <input type="text" name="display_name" maxlength="40" placeholder="first name and last initial if empty"></label><label>Trading style <select name="style"><option value="">Not stated</option><option value="scalper">Scalper</option><option value="day">Day Trader</option><option value="swing">Swing Trader</option><option value="position">Position Trader</option></select></label></div>
-      <label>Description <textarea name="description" rows="2"></textarea></label>
-      <div class="two"><label>Your commission on followers' profit % <input type="text" name="fee" value="20"></label><label>Minimum equity to follow <input type="text" name="min_follow_equity" value="100"></label></div>
-      <div class="two"><label>Max followers (0 = unlimited) <input type="text" name="max_followers" value="0"></label><label>Risk level <select name="risk_level"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label></div>
-      <label>Terms for followers (optional) <input type="text" name="terms" maxlength="500"></label>
-      <button>Submit for approval</button></form>
-    <p class="muted small">Our team checks it and your commission before it is listed. The broker may keep a share of the commission.</p>
-  </div>
+  {% if my_strategies %}<div class="card"><h2>Your strategy</h2><table class="plain small">{% for s in my_strategies %}<tr><td><strong>{{ s.name }}</strong> ({{ s.account.login }})</td><td><span class="tag {% if s.status == 'active' %}ok-tag{% else %}warn{% endif %}">{{ s.get_status_display }}</span></td><td>{{ s.stat_followers }} follower{{ s.stat_followers|pluralize }}</td><td>{{ s.performance_fee_pct }}% of profit</td></tr>{% endfor %}</table>
+    <p class="muted small">Trade on that account in MT5 as usual: followers copy it. Your commission comes only from their profit.</p></div>{% endif %}
 </div>
+
+<dialog id="become" class="st-dialog st-wide">
+  <h2>Become a social trader</h2>
+  <p class="muted small">Others copy your trades and you get a commission on their profit only. Your trades are read from your MT5 account, so there is nothing to upload. Prefer to talk first? <a href="{% url 'client_tickets' %}?subject=I+want+to+be+a+social+trader">Contact us</a>.</p>
+  {% if free_accounts %}
+  <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="create">
+    <label>Account <select name="account_id">{% for a in free_accounts %}<option value="{{ a.pk }}">{{ a.login }}</option>{% endfor %}</select></label>
+    <label>Strategy name <input type="text" name="name" required maxlength="60"></label>
+    <div class="two"><label>Name shown to others (optional) <input type="text" name="display_name" maxlength="40" placeholder="first name and last initial if empty"></label><label>Trading style <select name="style"><option value="">Not stated</option><option value="scalper">Scalper</option><option value="day">Day Trader</option><option value="swing">Swing Trader</option><option value="position">Position Trader</option></select></label></div>
+    <label>Description <textarea name="description" rows="2"></textarea></label>
+    <div class="two"><label>Your commission on followers' profit % <input type="text" name="fee" value="20" inputmode="decimal"></label><label>Minimum equity to follow <input type="text" name="min_follow_equity" value="100" inputmode="decimal"></label></div>
+    <div class="two"><label>Max followers (0 = unlimited) <input type="text" name="max_followers" value="0" inputmode="numeric"></label><label>Risk level <select name="risk_level"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label></div>
+    <label>Terms for followers (optional) <input type="text" name="terms" maxlength="500"></label>
+    <p class="muted small">Our team checks it and your commission before it is listed. The broker may keep a share of the commission.</p>
+    <div class="st-dialog-actions"><button type="button" class="btn" data-close>Cancel</button><button class="primary">Submit for approval</button></div>
+  </form>
+  {% else %}
+  <p class="empty">{% if accounts %}Your real accounts are already used here: one is a strategy or copies another trader.{% else %}You need a real trading account first.{% if not verified %} <a href="{% url 'client_kyc' %}">Verify your identity</a>, then open one.{% else %} <a href="{% url 'client_home' %}">Open one from Overview</a>.{% endif %}{% endif %}</p>
+  <div class="st-dialog-actions"><button type="button" class="btn" data-close>Close</button></div>
+  {% endif %}
+</dialog>
 {% include "trading/_follow_dialog.html" %}
 <script>
 (function () {
   var become = document.getElementById('become');
-  function showBecome() { become.hidden = false; become.scrollIntoView({behavior: 'smooth', block: 'start'}); }
-  document.getElementById('become-btn').addEventListener('click', showBecome);
-  if (location.hash === '#become' {% if my_strategies %}|| true{% endif %}) { become.hidden = false; }
+  document.getElementById('become-btn').addEventListener('click', function () { become.showModal(); });
+  become.querySelector('[data-close]').addEventListener('click', function () { become.close(); });
+  if (location.hash === '#become') { become.showModal(); }
   var rows = Array.prototype.slice.call(document.querySelectorAll('.st-row')), box = document.getElementById('st-rows');
   var q = document.getElementById('st-q'), risk = document.getElementById('st-risk'), sort = document.getElementById('st-sort');
   document.getElementById('st-filter-btn').addEventListener('click', function () { var f = document.getElementById('st-filters'); f.hidden = !f.hidden; });

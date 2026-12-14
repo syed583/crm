@@ -38,7 +38,7 @@ class BookSheetTests(Base):
         _FAKE_ACCOUNTS[777]["deals"] = [deal(1, noon, 0, -100.0, -2.0, -3.0), deal(2, noon, 2, 50.0), deal(3, int(time.time()), 0, 7.0)]
         _FAKE_ACCOUNTS[777]["balance"] = 107.0
         _FAKE_ACCOUNTS[555]["deals"] = [deal(4, noon, 1, 40.0)]
-        self.settler = person("sam", "Settlement")
+        self.settler = person("sam", "Settlement desk")
         self.client.force_login(self.settler)
         self.url = reverse("pl_sheet")
         self.days = {"from": yesterday().isoformat(), "to": yesterday().isoformat()}
@@ -130,8 +130,10 @@ class BookSheetTests(Base):
         pk = BookSheet.objects.get().pk
         self.client.force_login(person("fin", "Finance"))
         for url in (self.url, reverse("pl_sheet_saved", args=[pk])):
-            self.assertEqual(self.client.get(url).status_code, 403)
+            self.assertEqual(self.client.get(url).status_code, 302)
         self.client.post(reverse("pl_sheet_saved", args=[pk]), {"do": "cancel"})
         self.assertIsNone(BookSheet.objects.get().cancelled_at)
-        self.client.force_login(self.owner)
+        self.client.force_login(self.owner)                                     # nor the CRM owner: the desk has its own login
+        self.assertEqual(self.client.get(self.url).status_code, 302)
+        self.client.force_login(self.settler)
         self.assertContains(self.client.get(self.url), f"#{pk}")

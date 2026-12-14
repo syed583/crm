@@ -15,14 +15,27 @@ from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
 from core.models import Setting
+from core.parsing import safe_int
 from core.scheduler import take_lock
 from mt5.manager_service import ManagerServiceError, get_manager_service
 
+from . import alerts
 from .models import CopyEvent, Strategy, Subscription
 
 
 def switched_on() -> bool:
     return os.environ.get("CRM_COPIER_EXECUTE", "0") == "1" or Setting.get("copier_on") == "1"
+
+
+def running() -> bool:
+    """Has the engine made a pass lately? On the live server it is its own service, which may be missing or stopped."""
+    return time.time() - safe_int(Setting.get("copier_seen"), 0, 0) < 120
+
+
+def _beat() -> None:
+    now = int(time.time())
+    if now - safe_int(Setting.get("copier_seen"), 0, 0) >= 30:
+        Setting.set("copier_seen", str(now))
 
 
 def open_copies() -> bool:
@@ -71,13 +84,19 @@ MAX_OPEN_AGE = 300       # an open older than this is not copied: the price has 
 
 
 def _close(svc, sub: Subscription, ev: CopyEvent, opener: CopyEvent, out: dict) -> None:
+    first = not ev.result           # a close that keeps failing is reported once
     try:
         ok = svc.close_position(sub.account.login, opener.follower_ticket, comment=f"copy close:{ev.master_deal}")
         ev.executed, ev.result = ok, "closed" if ok else "follower position not found"
         out["closed" if ok else "skipped"] += 1
+        if ok:
+            alerts.trade(sub.client, f"Closed the trade copied from {sub.strategy.name}: {ev.symbol}.", sub.account)
     except ManagerServiceError as exc:
         ev.result = str(exc)[:255]       # tried again on the next pass
         out["errors"] += 1
+        if first:
+            alerts.notice(sub.client, f"A trade copied from {sub.strategy.name} ({ev.symbol}) could not be closed yet. We keep trying; you can also close it yourself in MT5.", sub.account)
+            alerts.failed(sub, f"Close of {ev.symbol} failed: {ev.result}")
     ev.save()
 
 
@@ -89,6 +108,7 @@ def run_once(execute: bool | None = None) -> dict:
     """Process new master deals for every active subscription. Returns counters.
 
     execute None follows the owner's switch: off means no new copies, but open copies are still closed."""
+    _beat()
     opens = switched_on() if execute is None else execute
     closes = opens or (execute is None and open_copies())
     out = {"strategies": 0, "subscriptions": 0, "opened": 0, "closed": 0, "skipped": 0, "errors": 0, "dry_run": not opens}
@@ -140,8 +160,14 @@ def _copy(out: dict, opens: bool, closes: bool, followed: list) -> None:
                             lots = _follower_lots(sub, d.volume_lots, master_state.equity, f_state.equity)
                             ev, created = CopyEvent.objects.get_or_create(subscription=sub, master_deal=d.ticket, action="open", defaults={
                                 "symbol": d.symbol, "side": side, "master_lots": d.volume_lots, "follower_lots": lots, "master_position": d.position_id})
-                            if not created or lots <= 0:
+                            if not created:
                                 out["skipped"] += 1
+                            elif lots <= 0:
+                                ev.result = "size below 0.01 lot"
+                                ev.save()
+                                out["skipped"] += 1
+                                if may_open:
+                                    alerts.notice(sub.client, f"A {d.symbol} trade from {strategy.name} was not copied: at your settings and equity its size is below 0.01 lot.", sub.account)
                             elif server_now - d.time > MAX_OPEN_AGE:
                                 ev.result = "too old to copy"
                                 ev.save()
@@ -154,11 +180,15 @@ def _copy(out: dict, opens: bool, closes: bool, followed: list) -> None:
                                         ev.follower_ticket = svc.open_position(sub.account.login, symbol, side, lots, comment=f"copy:{d.position_id or d.ticket}")
                                         ev.executed, ev.result = True, "opened" + named
                                         out["opened"] += 1
+                                        alerts.trade(sub.client, f"Copied from {strategy.name}: {side.upper()} {lots:g} {symbol}.", sub.account)
                                     else:
                                         ev.result = ("trader paused" if opens else "copying is off") + named
                                 except ManagerServiceError as exc:
                                     ev.result = str(exc)[:255]
                                     out["errors"] += 1
+                                    if may_open:
+                                        alerts.notice(sub.client, f"A {side.upper()} {d.symbol} trade from {strategy.name} could not be copied to your account.", sub.account)
+                                        alerts.failed(sub, f"{side.upper()} {lots:g} {d.symbol} from {strategy.name}: {ev.result}")
                                 ev.save()
                         else:  # master closed (fully or partly): close the follower position opened for that master position
                             opener = _opener(sub, d.position_id)

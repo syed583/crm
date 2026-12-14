@@ -119,6 +119,8 @@ def settings_general(request):
 @role_required(ROLE_OWNER)
 def staff_users(request):
     ensure_roles()
+    # the settlement desk's login is not a CRM login: it is made and changed only on the server (create_settlement_login)
+    crm_staff = User.objects.filter(is_staff=True).exclude(groups__name=ROLE_SETTLEMENT)
     if request.method == "POST":
         action = request.POST.get("action")
         if action == "create":
@@ -132,24 +134,22 @@ def staff_users(request):
                 u = User.objects.create_user(username=username, email=email, password=temp, is_staff=True,
                                              first_name=request.POST.get("first_name", ""), last_name=request.POST.get("last_name", ""))
                 role = request.POST.get("role", "Sales")
-                role = role if role in ROLES or role == ROLE_SETTLEMENT else "Sales"
+                role = role if role in ROLES else "Sales"
                 u.groups.add(Group.objects.get(name=role))
                 log("staff_created", actor=request.user, request=request, detail=f"{username} as {role}")
                 from .crypto import sealed_for_session
                 request.session["new_staff_password"] = sealed_for_session({"username": username, "password": temp})
                 messages.success(request, f"Staff user {username} created. The temporary password is shown once below.")
         elif action == "roles":
-            u = get_object_or_404(User, pk=safe_int(request.POST.get("user_id"), 0), is_staff=True)
+            u = get_object_or_404(crm_staff, pk=safe_int(request.POST.get("user_id"), 0))
             wanted = set(request.POST.getlist("roles")) & set(ROLES)
-            if request.POST.get("settlement") == "on":
-                wanted.add(ROLE_SETTLEMENT)
             u.groups.set(Group.objects.filter(name__in=wanted))
             u.is_active = request.POST.get("active") == "on"
             u.save(update_fields=["is_active"])
             log("staff_roles_changed", actor=request.user, request=request, detail=f"{u.username}: {', '.join(sorted(wanted))}, active={u.is_active}")
             messages.success(request, f"Roles for {u.username} saved.")
         elif action == "limits":
-            u = get_object_or_404(User, pk=safe_int(request.POST.get("user_id"), 0), is_staff=True)
+            u = get_object_or_404(crm_staff, pk=safe_int(request.POST.get("user_id"), 0))
             chosen = {key: request.POST.get(f"area_{key}") for key, *_ in AREAS}
             limits = {key: v for key, v in chosen.items() if v in ("view", "none")}
             StaffAccess.objects.update_or_create(user=u, defaults={"limits": limits})
@@ -157,12 +157,12 @@ def staff_users(request):
                 detail=f"{u.username}: " + (", ".join(f"{k}={v}" for k, v in limits.items()) or "no limits")[:200])
             messages.success(request, f"Access for {u.username} saved.")
         elif action == "reset_2fa":
-            u = get_object_or_404(User, pk=safe_int(request.POST.get("user_id"), 0))
+            u = get_object_or_404(User.objects.exclude(groups__name=ROLE_SETTLEMENT), pk=safe_int(request.POST.get("user_id"), 0))
             TwoFactor.objects.filter(user=u).delete()
             log("twofactor_reset_by_owner", actor=request.user, request=request, detail=u.username)
             messages.success(request, f"2FA reset for {u.username}; they will set it up again at next login.")
         return redirect("staff_users")
-    users = User.objects.filter(is_staff=True).prefetch_related("groups").order_by("username")
+    users = crm_staff.prefetch_related("groups").order_by("username")
     rows = []
     for u in users:
         roles, have = user_roles(u), levels(u)
@@ -172,9 +172,8 @@ def staff_users(request):
         last = AuditLog.objects.filter(action="staff_login", actor=u).order_by("-at").first()
         last_login = {"at": last.at, "ip": last.ip, **ipcountry.describe(last.ip)} if last else None
         owner = ROLE_OWNER in roles
-        settles = u.groups.filter(name=ROLE_SETTLEMENT).exists()
         areas = [] if owner else [{"key": key, "name": name, "level": have[key]} for key, name, may, _ in AREAS if roles & set(may)]
-        rows.append({"settles": settles, "user": u, "roles": roles, "raw_roles": raw_roles, "last_login": last_login, "tf": getattr(u, "twofactor", None), "owner": owner, "areas": areas,
+        rows.append({"user": u, "roles": roles, "raw_roles": raw_roles, "last_login": last_login, "tf": getattr(u, "twofactor", None), "owner": owner, "areas": areas,
                      "limited": sum(1 for a in areas if a["level"] != "full")})
     return render(request, "core/users.html", {"rows": rows, "all_roles": [(r, ROLE_LABELS.get(r, r)) for r in ROLES], "levels": LEVELS, "new_pw": _from_session(request.session.pop("new_staff_password", None))})
 
@@ -379,7 +378,14 @@ def sumsub_page(request):
 
 # ---------------------------------------------------------------- staff notifications (the bell)
 
-from clients.decorators import staff_required  # noqa: E402
+from clients.decorators import client_required, staff_required  # noqa: E402
+
+
+@client_required
+def client_notifications(request):
+    """The client's own alerts. Opening the page marks them as read."""
+    from .notifications import client_page
+    return render(request, "core/client_notifications.html", {"rows": client_page(request.client, request.user)})
 
 
 @staff_required

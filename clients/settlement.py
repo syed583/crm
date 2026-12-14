@@ -13,8 +13,7 @@ from decimal import Decimal, InvalidOperation
 from functools import wraps
 
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
+from django.contrib.auth.views import redirect_to_login
 from django.db.models import Sum
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -37,13 +36,11 @@ SHOWN = 500
 
 
 def settlement_required(view):
-    @login_required
+    """Only the desk's own login. Anyone else, also a logged-in CRM user, is shown the desk's login page and nothing is done."""
     @wraps(view)
     def inner(request, *args, **kwargs):
-        if not request.user.is_staff:
-            return redirect("client_home")
         if not can_settle(request.user):
-            raise PermissionDenied("Settlement is only for the people the Owner has ticked in Team & access.")
+            return redirect_to_login(request.get_full_path(), reverse("settlement_login"))
         return view(request, *args, **kwargs)
     return inner
 

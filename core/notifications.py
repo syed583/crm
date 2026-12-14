@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from .access import levels
 from .models import ROLE_COMPLIANCE, ROLE_FINANCE, ROLE_OWNER, ROLE_SALES, ROLE_SUPPORT, ROLES, Setting, user_roles
-from .telegram import EVENT_AREAS, STAFF_EVENTS, _staff_event_text
+from .telegram import CLIENT_EVENTS, EVENT_AREAS, STAFF_EVENTS, _event_text, _staff_event_text
 
 FIRST_LOOK_DAYS = 7          # someone who never opened the page: events of the last week count as new
 PAGE_SIZE = 50
@@ -34,6 +34,8 @@ EXTRA_EVENTS = {
     "deposit_posted": ("Deposit posted by staff", (ROLE_OWNER, ROLE_FINANCE), "money", False),
     "withdrawal_posted": ("Withdrawal posted by staff", (ROLE_OWNER, ROLE_FINANCE), "money", False),
     "lead_created": ("New lead", (ROLE_OWNER, ROLE_SALES), "sales", True),
+    "strategy_followed": ("A client started copying a trader", (ROLE_OWNER, ROLE_FINANCE), "trading", True),
+    "strategy_unfollowed": ("A client stopped copying a trader", (ROLE_OWNER, ROLE_FINANCE), "trading", True),
     "ib_approved": ("Partner approved", (ROLE_OWNER, ROLE_SALES), "ib", False),
     "ticket_closed": ("Support ticket closed", (ROLE_OWNER, ROLE_SUPPORT), "support", False),
     "staff_created": ("New staff login", (ROLE_OWNER,), "security", True),
@@ -51,7 +53,8 @@ _LINKS = {"kyc_submitted": "staff_kyc_queue", "deposit_requested": "staff_transa
           "transaction_failed": "staff_transactions", "transfer_stuck": "staff_transactions", "gateway_payment_held": "staff_transactions",
           "wallet_transfer_failed": "staff_wallets", "ticket_opened": "staff_tickets", "complaint_opened": "staff_tickets",
           "ticket_escalated": "staff_tickets", "ticket_closed": "staff_tickets", "ib_applied": "staff_ibs", "ib_payout_requested": "staff_ib_payouts",
-          "ib_payout_failed": "staff_ib_payouts", "ib_approved": "staff_ibs", "strategy_created": "staff_strategies", "pamm_applied": "staff_pamm",
+          "ib_payout_failed": "staff_ib_payouts", "ib_approved": "staff_ibs", "strategy_created": "staff_strategies",
+          "strategy_followed": "staff_strategies", "strategy_unfollowed": "staff_strategies", "copy_trade_failed": "staff_strategies", "pamm_applied": "staff_pamm",
           "lead_created": "leads", "login_locked": "login_history", "staff_created": "staff_users", "staff_roles_changed": "staff_users",
           "staff_limits_changed": "staff_users", "settings_changed": "settings_general"}
 
@@ -154,3 +157,38 @@ def page(user, category: str = "", number: int = 1) -> dict:
         row["new"] = (e.pk > mark) if mark is not None else (e.at >= since)
         rows.append(row)
     return {"rows": rows, "total": total, "page": number, "pages": pages}
+
+
+# ------------------------------------------------------------------ the client's own bell
+
+# what the client bot is told, plus the copied trades (the bot announces those from MT5 itself)
+CLIENT_BELL = CLIENT_EVENTS + ("copy_trade",)
+
+
+def _client_events(client):
+    from clients.models import AuditLog
+    return AuditLog.objects.filter(client=client, action__in=CLIENT_BELL)
+
+
+def _client_new(client, user):
+    qs = _client_events(client)
+    mark = seen_mark(user)
+    return qs.filter(at__gte=timezone.now() - timezone.timedelta(days=FIRST_LOOK_DAYS)) if mark is None else qs.filter(id__gt=mark)
+
+
+def client_unread(client, user) -> int:
+    return _client_new(client, user).count()
+
+
+def client_page(client, user) -> list[dict]:
+    """The newest alerts, marked new or not; opening the page marks them as read."""
+    new = set(_client_new(client, user).values_list("id", flat=True))
+    rows = []
+    for e in _client_events(client).select_related("account").order_by("-id")[:PAGE_SIZE]:
+        text = _event_text(e)
+        if text:
+            rows.append({"at": e.at, "text": text, "new": e.pk in new})
+    newest = _client_events(client).aggregate(m=Max("id"))["m"]
+    if newest is not None:
+        Setting.set(_seen_key(user), str(newest))
+    return rows

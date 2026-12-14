@@ -14,7 +14,8 @@ from mt5.manager_service import ManagerServiceError, get_manager_service
 
 from core.models import Setting
 
-from .copier import switched_on
+from . import alerts
+from .copier import running, switched_on
 from .models import Contest, ContestEntry, CopyEvent, PammFund, PammInvestment, Strategy, Subscription, FeeSettlement
 from .services import (create_strategy, follow, invest, join_contest, pay_prizes, redeem, refresh_contest, refresh_strategy_stats, settle_fees,
                        unfollow, update_nav)
@@ -154,11 +155,17 @@ def strategies(request):
             messages.error(request, str(exc))
         return redirect("client_strategies")
     my_subs = client.subscriptions.select_related("strategy", "account").order_by("-started_at")
+    accounts = client.accounts.filter(kind="live", status="active")
+    mine = client.strategies.select_related("account")
     return render(request, "trading/strategies.html", {
+        # an account that is a strategy, or copies someone, cannot be offered
+        "free_accounts": accounts.filter(strategy__isnull=True).exclude(subscriptions__status="active"),
+        "verified": client.kyc_approved,
+        "copying_off": not switched_on() and (bool(mine) or any(s.status == "active" for s in my_subs)),
         "strategies": _cards(Strategy.objects.filter(status="active", public=True).select_related("account", "client__user"), client, my_subs),
         "my_subs": my_subs,
-        "my_strategies": client.strategies.select_related("account"),
-        "accounts": client.accounts.filter(kind="live", status="active"),
+        "my_strategies": mine,
+        "accounts": accounts,
         "updated": Strategy.objects.exclude(stats_updated=None).order_by("-stats_updated").values_list("stats_updated", flat=True).first(),
     })
 
@@ -205,11 +212,19 @@ def staff_strategies(request):
         action = request.POST.get("action")
         if action in ("approve", "pause"):
             s = get_object_or_404(Strategy, pk=safe_int(request.POST.get("strategy_id"), 0))
+            before = s.status
             s.status = Strategy.Status.ACTIVE if action == "approve" else Strategy.Status.PAUSED
             s.save(update_fields=["status"])
+            if s.status != before:
+                log("strategy_" + ("approved" if action == "approve" else "paused"), actor=request.user, client=s.client, account=s.account, request=request, detail=s.name)
+                alerts.notice(s.client, f"Your strategy {s.name} is approved and listed for others to copy." if action == "approve"
+                              else f"Your strategy {s.name} is paused: no new trades are copied from it.", s.account)
+            if action == "approve":
+                refresh_strategy_stats()        # the list shows its figures at once
             messages.success(request, f"{s.name}: {s.get_status_display()}.")
         elif action == "terms":
             s = get_object_or_404(Strategy, pk=safe_int(request.POST.get("strategy_id"), 0))
+            old_fee = s.performance_fee_pct
             try:
                 s.performance_fee_pct = _commission(request.POST.get("fee"), str(s.performance_fee_pct))
             except AccountRuleError as exc:
@@ -220,6 +235,12 @@ def staff_strategies(request):
             s.risk_level = request.POST.get("risk_level") if request.POST.get("risk_level") in ("low", "medium", "high") else s.risk_level
             s.public = request.POST.get("public") == "on"; s.terms = request.POST.get("terms", "")[:500]
             s.save()
+            log("strategy_terms_changed", actor=request.user, client=s.client, account=s.account, request=request, detail=f"{s.name}: commission {s.performance_fee_pct}%")
+            if s.performance_fee_pct != old_fee:
+                text = f"The commission of {s.name} is now {s.performance_fee_pct}% of profit (it was {old_fee}%), from the next collection."
+                alerts.notice(s.client, text, s.account)
+                for sub in s.subscriptions.filter(status="active").select_related("client", "account"):
+                    alerts.notice(sub.client, text, sub.account)
             messages.success(request, f"{s.name}: terms saved.")
         elif action in ("copying_on", "copying_off"):
             Setting.set("copier_on", "1" if action == "copying_on" else "0")
@@ -237,7 +258,7 @@ def staff_strategies(request):
         "subs": Subscription.objects.select_related("strategy", "account", "client__user")[:200],
         "events": CopyEvent.objects.select_related("subscription__account")[:100],
         "problems": FeeSettlement.objects.exclude(error="").select_related("subscription__account", "subscription__strategy").order_by("-created_at")[:20],
-        "on": switched_on(), "forced": switched_on() and Setting.get("copier_on") != "1",
+        "on": switched_on(), "forced": switched_on() and Setting.get("copier_on") != "1", "engine_missing": switched_on() and not running(),
     })
 
 

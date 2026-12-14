@@ -14,6 +14,7 @@ urlpatterns = [
     path("settings/email-templates/<int:pk>/", views.email_template_edit, name="email_template_edit"),
     path("legal/<slug:slug>/", legal.page, name="legal_page"),
     path("notifications/", views.notifications_page, name="notifications"),
+    path("client/notifications/", views.client_notifications, name="client_notifications"),
     path("notifications/count.json", views.notifications_count, name="notifications_count"),
     path("telegram/", telegram_views.telegram_page, name="telegram_page"),
     path("telegram/status/", telegram_views.telegram_status, name="telegram_status"),

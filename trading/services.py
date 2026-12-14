@@ -14,6 +14,8 @@ from clients.models import Client, TradingAccount, Transaction, log
 from clients.services import AccountRuleError, staff_post_transaction
 from mt5.manager_service import ManagerServiceError, get_manager_service
 
+from . import alerts
+from .copier import switched_on
 from .models import Contest, ContestEntry, FeeSettlement, PammFund, PammInvestment, Strategy, Subscription
 
 
@@ -149,6 +151,7 @@ def create_strategy(client: Client, account: TradingAccount, *, name: str, descr
         raise AccountRuleError("An account that copies others cannot be a strategy.")
     s = Strategy.objects.create(client=client, account=account, name=name[:60], description=description[:2000], performance_fee_pct=fee_pct, **terms)
     log("strategy_created", actor=client.user, client=client, account=account, request=request, detail=name)
+    alerts.notice(client, f"We received your application to be a social trader ({s.name}). It is listed after our team approves it.", account)
     return s
 
 
@@ -180,16 +183,26 @@ def follow(strategy: Strategy, client: Client, account: TradingAccount, *, mode:
                                                    create_defaults={**fresh, "settled_deal": settled})
     strategy.stat_followers = strategy.subscriptions.filter(status="active").count()
     strategy.save(update_fields=["stat_followers"])
-    log("strategy_followed", actor=client.user, client=client, account=account, request=request, detail=f"{strategy.name} {mode} x{ratio}")
+    on = switched_on()
+    log("strategy_followed", actor=client.user, client=client, account=account, request=request,
+        detail=f"{strategy.name} {mode} x{ratio}" + ("" if on else " (copying is OFF: turn it on on the Copy trading page)"))
+    alerts.notice(client, f"You now copy {strategy.name} with account {account.login}. Commission: {strategy.performance_fee_pct}% of your profit on copied trades only."
+                  + ("" if on else " Copying is switched off by the broker at the moment, so no trades are copied yet."), account)
+    alerts.notice(strategy.client, f"A new follower started copying {strategy.name}. Followers now: {strategy.stat_followers}.", strategy.account)
     return sub
 
 
 def unfollow(sub: Subscription, *, actor, request=None, reason: str = "") -> Subscription:
+    if sub.status == Subscription.Status.STOPPED:      # a second press of Stop
+        return sub
     sub.status, sub.stopped_at, sub.stop_reason = Subscription.Status.STOPPED, timezone.now(), reason[:60]
     sub.save(update_fields=["status", "stopped_at", "stop_reason"])
     sub.strategy.stat_followers = sub.strategy.subscriptions.filter(status="active").count()
     sub.strategy.save(update_fields=["stat_followers"])
     log("strategy_unfollowed", actor=actor, client=sub.client, account=sub.account, request=request, detail=sub.strategy.name + (f" ({reason})" if reason else ""))
+    alerts.notice(sub.client, (f"Copying of {sub.strategy.name} stopped: {reason}." if reason else f"You stopped copying {sub.strategy.name}.")
+                  + " Trades already open stay open: close them yourself if you wish.", sub.account)
+    alerts.notice(sub.strategy.client, f"A follower stopped copying {sub.strategy.name}. Followers now: {sub.strategy.stat_followers}.", sub.strategy.account)
     return sub
 
 
@@ -314,10 +327,13 @@ def settle_fees(days: int = 30, *, actor=None, due_only: bool = False) -> list[F
         sub.settled_deal = max_ticket
         sub.save(update_fields=["carried_loss", "settled_deal"])
         st.ok = True
+        if fee > 0:
+            alerts.notice(sub.client, f"Copy trading commission of {fee} USD taken for {strat.name} ({strat.performance_fee_pct}% of your profit on copied trades).", sub.account)
         if fee - broker_fee > 0:
             try:
                 st.payout_tx = staff_post_transaction(strat.account, Transaction.Type.DEPOSIT, fee - broker_fee, method="internal",
                                                       reference=f"copy fee from {sub.account.login}", note="Copy trading fee income", actor=actor)
+                alerts.notice(strat.client, f"You received {fee - broker_fee} USD commission from a follower of {strat.name}.", strat.account)
             except (ManagerServiceError, AccountRuleError) as exc:
                 st.error = f"Collected, but the strategy owner was not paid {fee - broker_fee}: {exc}"[:255]
                 log("copy_fee_owner_unpaid", actor=actor, client=strat.client, account=strat.account, detail=st.error)

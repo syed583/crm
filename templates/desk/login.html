@@ -1,0 +1,15 @@
+{% extends "desk/base.html" %}
+{% block title %}Log in{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h2>Settlement desk</h2>
+  {% if user.is_authenticated and not can_settle %}<p class="muted small">You are logged in to the CRM as {{ user.username }}. Logging in here ends that session in this browser.</p>{% endif %}
+  {% if form.errors %}<div class="msg error">{% for e in form.non_field_errors.as_data %}{% if e.code == "locked" %}{{ e.message }}{% else %}Wrong username or password.{% endif %}{% empty %}Wrong username or password.{% endfor %}</div>{% endif %}
+  <form method="post" class="stack">{% csrf_token %}
+    <label>Username <input type="text" name="username" autocomplete="username" required autofocus></label>
+    <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+    <input type="hidden" name="next" value="{{ next }}">
+    <button class="primary wide">Log in</button>
+  </form>
+</div>
+{% endblock %}

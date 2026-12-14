@@ -16,7 +16,7 @@ from mt5.manager_service import FakeManagerService, ManagerServiceError, _FAKE_A
 class BalanceSheetTests(SettlementTests.__bases__[0]):
     def setUp(self):
         super().setUp()
-        self.settler = person("sam", "Settlement")
+        self.settler = person("sam", "Settlement desk")
         self.client.force_login(self.settler)
         self.sheet = reverse("book_sheet")
 
@@ -82,6 +82,6 @@ class BalanceSheetTests(SettlementTests.__bases__[0]):
         op = ServerOperation.objects.first()
         self.client.force_login(person("fin", "Finance"))
         for url in (self.sheet, self.sheet + "?csv=1", reverse("pl_sheet")):
-            self.assertEqual(self.client.get(url).status_code, 403)
+            self.assertEqual(self.client.get(url).status_code, 302)
         self.client.post(self.sheet, {"row": [op.pk], "a_pct": "99"})
         self.assertNotEqual(float(ServerOperation.objects.get(pk=op.pk).a_pct), 99.0)

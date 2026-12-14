@@ -883,7 +883,7 @@ def _book_money(closed, usd, unknown) -> dict:
     floating = {"a": 0.0, "b": 0.0, "mixed": 0.0}
     for r in usd:
         floating["a" if r["book"] == "A" else "b" if r["book"] == "B" else "mixed"] += r.get("profit") or 0.0
-    return {"a": a, "b": b, "unknown": unknown, "trusted": trusted, "spread_share": spread_share, "kept": round(kept, 2) + 0.0, "with_lp": with_lp, "with_lp_abs": abs(with_lp),
+    return {"a": a, "b": b, "combined": round(a["net"] + b["net"], 2) + 0.0, "unknown": unknown, "trusted": trusted, "spread_share": spread_share, "kept": round(kept, 2) + 0.0, "with_lp": with_lp, "with_lp_abs": abs(with_lp),
             "yours": -b["net"] + 0.0, "yours_abs": abs(b["net"]), "floating": {k: round(v, 2) + 0.0 for k, v in floating.items()}}
 
 

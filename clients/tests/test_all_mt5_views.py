@@ -193,7 +193,8 @@ class AllGroupsAndAccountsTests(TestCase):
             # a B-book account is never flagged; an A-book one without a provider price still is
             (self.assertContains if odd else self.assertNotContains)(page, "Check your bridge")
 
-    def test_the_balance_card_splits_trading_into_a_book_and_b_book(self):
+    def two_deals(self) -> dict:
+        """A mixed account with one covered and one uncovered closing deal today; returns the page's address parameters."""
         import time
         from mt5.manager_service import DealInfo
 
@@ -204,21 +205,46 @@ class AllGroupsAndAccountsTests(TestCase):
         self.mapped.book = "mixed"
         self.mapped.save()
         _FAKE_ACCOUNTS[881001]["deals"] += [deal(1, 100.0, 1.10105, 1.101, swap=-2.0, commission=-3.0),     # covered: the LP paid 5 more
-                                            deal(2, -40.0, 0.0, 1.0996, swap=0.0, commission=-3.0)]          # not covered
-        url = reverse("staff_mt5_users")
+                                            deal(2, -40.0, 0.0, 1.0996, swap=0.0, commission=-3.0, fee=-1.0)]          # not covered
         day = time.strftime("%Y-%m-%d", time.gmtime())
-        page = self.client.get(url, {"type": "real_mixed", "from": day, "to": day})
+        return {"type": "real_mixed", "from": day, "to": day}
+
+    def test_each_book_total_is_its_three_lines_and_the_combined_total_is_both(self):
+        page = self.client.get(reverse("staff_mt5_users"), self.two_deals())
+        m = page.context["money"]
+        for book in ("a", "b"):
+            self.assertEqual(m[book]["net"], round(m[book]["gross"] + m[book]["swap"] + m[book]["commission"], 2), book)    # commission includes fees
+        self.assertEqual((m["a"]["net"], m["b"]["commission"], m["b"]["net"]), (95.0, -4.0, -44.0))
+        self.assertEqual(m["combined"], round(m["a"]["net"] + m["b"]["net"], 2))
+        self.assertEqual(m["combined"], page.context["totals"]["close_pl"])            # "Clients lost / won in trading" of the top row
+        for text in ("Total A-book", "Total B-book", "Combined total: A-book + B-book", "+$95", "+$51"):
+            self.assertContains(page, text)
+
+    def test_spread_and_slippage_are_memos_that_are_in_no_total(self):
+        page = self.client.get(reverse("staff_mt5_users"), self.two_deals())
+        m = page.context["money"]
+        self.assertEqual((m["a"]["spread"], m["b"]["spread"], m["spread_share"]), (10.0, 10.0, 100.0))   # half of 20 points on 1 lot, each deal
+        self.assertEqual((m["a"]["net"], m["b"]["net"], m["combined"], page.context["totals"]["close_pl"]), (95.0, -44.0, 51.0, 51.0))
+        for text in ("Spread (memo, approximate, already inside trade profit)", "Half the bid-ask gap per deal. Covers deals in the period only.",
+                     "Slippage (memo)", "No requested-price data in MT5 export", "Not yet counted", "of which A-book groups"):
+            self.assertContains(page, text)
+
+    def test_the_page_says_nothing_about_paying_the_liquidity_provider(self):
+        page = self.client.get(reverse("staff_mt5_users"), self.two_deals())
+        for text in ("Pay your LP", "from your LP", "You keep from the clients", "You pay the clients", "price markup", "LP statement", "who pays whom", "goes to the LP"):
+            self.assertNotContains(page, text)
+
+    def test_the_balance_card_splits_trading_into_a_book_and_b_book(self):
+        url = reverse("staff_mt5_users")
+        params = self.two_deals()
+        day = params["from"]
+        page = self.client.get(url, params)
         m = page.context["money"]
         self.assertEqual((m["a"]["gross"], m["a"]["swap"], m["a"]["commission"], m["a"]["net"]), (100.0, -2.0, -3.0, 95.0))
-        self.assertEqual((m["b"]["gross"], m["b"]["commission"], m["b"]["net"], m["yours"]), (-40.0, -3.0, -43.0, 43.0))
+        self.assertEqual((m["b"]["gross"], m["b"]["commission"], m["b"]["net"], m["yours"]), (-40.0, -4.0, -44.0, 44.0))
         self.assertEqual((m["trusted"], m["kept"], m["with_lp"]), (True, 5.0, 105.0))
         self.assertEqual(round(m["a"]["net"] + m["b"]["net"], 2), page.context["totals"]["close_pl"])
-        # spread: half of 20 points on 1 lot is 10 a deal, on the book of the deal; it is beside the sum, not added to it
-        self.assertEqual((m["a"]["spread"], m["b"]["spread"], m["spread_share"]), (10.0, 10.0, 100.0))
-        self.assertContains(page, "already inside trade profit", count=2)
-        self.assertContains(page, "Take from your LP, about")
-        self.assertContains(page, "You keep from the clients")
-        for book, a_net, b_net in (("B", 0.0, 52.0), ("A", 52.0, 0.0)):                             # Group mapping decides these
+        for book, a_net, b_net in (("B", 0.0, 51.0), ("A", 51.0, 0.0)):                             # Group mapping decides these
             cache.clear()
             self.mapped.book = book
             self.mapped.save()

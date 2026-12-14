@@ -117,43 +117,52 @@
   </div>
   <div class="flow-h">Also</div>
   <div class="flow">
-    <div class="step"><div class="lbl">Open trades now: floating P/L</div><div class="val {% if totals.profit < 0 %}bad{% elif totals.profit > 0 %}ok{% endif %}" title="{{ totals.profit|floatformat:2|intcomma }}">{{ totals.profit|usd0 }}</div><div class="sub">{{ totals.usd_positions|intcomma }} open position{{ totals.usd_positions|pluralize }} &middot; equity now {{ totals.equity|usd0 }}</div></div>
     <div class="step"><div class="lbl">Credit (bonus) in the dates</div><div class="val" title="given {{ totals.period_credit_in|floatformat:2|intcomma }}, removed {{ totals.period_credit_out|floatformat:2|intcomma }}">{{ totals.period_credit_in|usd0 }} given</div><div class="sub">{{ totals.period_credit_out|usd0 }} removed &middot; {{ totals.close_credit|usd0 }} held on {{ period.1|date:"j M" }}</div></div>
     <div class="step"><div class="lbl">Client money</div><div class="val {% if totals.money < 0 %}bad{% endif %}" title="{{ totals.money|floatformat:2|intcomma }}">{{ totals.money|usd0 }}</div><div class="sub">deposits &minus; withdrawals + trading + floating now</div></div>
   </div>
-  {% if money %}<div class="flow-h">A-book and B-book: who pays whom</div>
+  {% if money %}<div class="flow-h">A-book and B-book: trading result</div>
   {% if money.unknown %}<div class="msg">MT5 recorded no liquidity provider price on any trade in these dates, so the mixed accounts cannot be split into A-book and B-book.</div>
   {% else %}
   <div class="book-h"><strong>A-book</strong> <span class="muted small">your liquidity provider takes the other side &middot; {{ money.a.lots|floatformat:2|intcomma }} lots</span></div>
-  <div class="flow">
-    <div class="step"><div class="lbl">Clients' trade profit</div><div class="val {% if money.a.gross < 0 %}bad{% elif money.a.gross > 0 %}ok{% endif %}" title="{{ money.a.gross|floatformat:2|intcomma }}">{{ money.a.gross|usd0 }}</div></div>
+  <div class="flow" id="book-a">
+    <div class="step"><div class="lbl">Clients' trade profit</div><div class="val {% if money.a.gross < 0 %}bad{% elif money.a.gross > 0 %}ok{% endif %}" title="{{ money.a.gross|floatformat:2|intcomma }}">{% if money.a.gross > 0 %}+{% endif %}{{ money.a.gross|usd0 }}</div></div>
     <div class="op">+</div>
-    <div class="step"><div class="lbl">Swap</div><div class="val" title="{{ money.a.swap|floatformat:2|intcomma }}">{{ money.a.swap|usd0 }}</div></div>
+    <div class="step"><div class="lbl">Swap</div><div class="val {% if money.a.swap < 0 %}bad{% elif money.a.swap > 0 %}ok{% endif %}" title="{{ money.a.swap|floatformat:2|intcomma }}">{% if money.a.swap > 0 %}+{% endif %}{{ money.a.swap|usd0 }}</div></div>
     <div class="op">+</div>
-    <div class="step"><div class="lbl">Commission and fees</div><div class="val" title="{{ money.a.commission|floatformat:2|intcomma }}">{{ money.a.commission|usd0 }}</div></div>
+    <div class="step"><div class="lbl">Commission</div><div class="val {% if money.a.commission < 0 %}bad{% elif money.a.commission > 0 %}ok{% endif %}" title="{{ money.a.commission|floatformat:2|intcomma }}">{% if money.a.commission > 0 %}+{% endif %}{{ money.a.commission|usd0 }}</div><div class="sub">fees included</div></div>
     <div class="op">=</div>
-    <div class="step"><div class="lbl">{% if money.a.net < 0 %}Clients lost{% else %}Clients won{% endif %}</div><div class="val {% if money.a.net < 0 %}bad{% elif money.a.net > 0 %}ok{% endif %}" title="{{ money.a.net|floatformat:2|intcomma }}">{{ money.a.net|usd0 }}</div><div class="sub">between you and the client</div></div>
-    <div class="op">&rarr;</div>
-    <div class="step end"><div class="lbl">{% if money.with_lp < 0 %}Pay your LP, about{% else %}Take from your LP, about{% endif %}</div><div class="val" title="{{ money.with_lp|floatformat:2|intcomma }}">{{ money.with_lp_abs|usd0 }}</div><div class="sub">{% if money.trusted %}clients' trade profit plus your price markup of {{ money.kept|usd0 }}{% else %}clients' trade profit; your price markup is not included{% endif %}</div></div>
-    <div class="step extra" id="spread-a"><div class="lbl">Spread</div><div class="val" title="{{ money.a.spread|floatformat:2|intcomma }}">{% if money.trusted %}{{ money.a.spread|usd0 }}{% else %}&ndash;{% endif %}</div><div class="sub">{% if money.trusted %}paid by clients &middot; already inside trade profit{% else %}MT5 did not give enough to work it out{% endif %}</div></div>
+    <div class="step end"><div class="lbl">Total A-book</div><div class="val {% if money.a.net < 0 %}bad{% elif money.a.net > 0 %}ok{% endif %}" title="{{ money.a.net|floatformat:2|intcomma }}">{% if money.a.net > 0 %}+{% endif %}{{ money.a.net|usd0 }}</div><div class="sub">{% if money.a.net < 0 %}clients lost{% else %}clients won{% endif %}</div></div>
   </div>
   <div class="book-h"><strong>B-book</strong> <span class="muted small">you take the other side &middot; {{ money.b.lots|floatformat:2|intcomma }} lots</span></div>
-  <div class="flow">
-    <div class="step"><div class="lbl">Clients' trade profit</div><div class="val {% if money.b.gross < 0 %}bad{% elif money.b.gross > 0 %}ok{% endif %}" title="{{ money.b.gross|floatformat:2|intcomma }}">{{ money.b.gross|usd0 }}</div></div>
+  <div class="flow" id="book-b">
+    <div class="step"><div class="lbl">Clients' trade profit</div><div class="val {% if money.b.gross < 0 %}bad{% elif money.b.gross > 0 %}ok{% endif %}" title="{{ money.b.gross|floatformat:2|intcomma }}">{% if money.b.gross > 0 %}+{% endif %}{{ money.b.gross|usd0 }}</div></div>
     <div class="op">+</div>
-    <div class="step"><div class="lbl">Swap</div><div class="val" title="{{ money.b.swap|floatformat:2|intcomma }}">{{ money.b.swap|usd0 }}</div></div>
+    <div class="step"><div class="lbl">Swap</div><div class="val {% if money.b.swap < 0 %}bad{% elif money.b.swap > 0 %}ok{% endif %}" title="{{ money.b.swap|floatformat:2|intcomma }}">{% if money.b.swap > 0 %}+{% endif %}{{ money.b.swap|usd0 }}</div></div>
     <div class="op">+</div>
-    <div class="step"><div class="lbl">Commission and fees</div><div class="val" title="{{ money.b.commission|floatformat:2|intcomma }}">{{ money.b.commission|usd0 }}</div></div>
+    <div class="step"><div class="lbl">Commission</div><div class="val {% if money.b.commission < 0 %}bad{% elif money.b.commission > 0 %}ok{% endif %}" title="{{ money.b.commission|floatformat:2|intcomma }}">{% if money.b.commission > 0 %}+{% endif %}{{ money.b.commission|usd0 }}</div><div class="sub">fees included</div></div>
     <div class="op">=</div>
-    <div class="step"><div class="lbl">{% if money.b.net < 0 %}Clients lost{% else %}Clients won{% endif %}</div><div class="val {% if money.b.net < 0 %}bad{% elif money.b.net > 0 %}ok{% endif %}" title="{{ money.b.net|floatformat:2|intcomma }}">{{ money.b.net|usd0 }}</div><div class="sub">between you and the client</div></div>
-    <div class="op">&rarr;</div>
-    <div class="step end"><div class="lbl">{% if money.yours < 0 %}You pay the clients{% else %}You keep from the clients{% endif %}</div><div class="val {% if money.yours < 0 %}bad{% else %}ok{% endif %}" title="{{ money.yours|floatformat:2|intcomma }}">{{ money.yours_abs|usd0 }}</div><div class="sub">nothing goes to the LP</div></div>
-    <div class="step extra" id="spread-b"><div class="lbl">Spread</div><div class="val" title="{{ money.b.spread|floatformat:2|intcomma }}">{% if money.trusted %}{{ money.b.spread|usd0 }}{% else %}&ndash;{% endif %}</div><div class="sub">{% if money.trusted %}paid by clients &middot; already inside trade profit{% else %}MT5 did not give enough to work it out{% endif %}</div></div>
+    <div class="step end"><div class="lbl">Total B-book</div><div class="val {% if money.b.net < 0 %}bad{% elif money.b.net > 0 %}ok{% endif %}" title="{{ money.b.net|floatformat:2|intcomma }}">{% if money.b.net > 0 %}+{% endif %}{{ money.b.net|usd0 }}</div><div class="sub">{% if money.b.net < 0 %}clients lost{% else %}clients won{% endif %}</div></div>
   </div>
-  {% if money.trusted and money.spread_share < 99.5 %}<div class="msg" style="margin-top:8px">Spread could be worked out for {{ money.spread_share|floatformat:0 }}% of the lots; MT5 recorded no market quote on the rest.</div>{% endif %}
-  <div class="muted small" style="margin-top:8px">Spread is half of the bid-ask gap MT5 recorded at each deal. A-book plus B-book is the trading result in the top row. Open trades now, not yet counted: A-book groups {{ money.floating.a|usd0 }}, B-book groups {{ money.floating.b|usd0 }}, mixed and unmapped {{ money.floating.mixed|usd0 }}.</div>
-  <div class="msg" style="margin-top:8px"><strong>Check against your LP statement before paying.</strong> The LP's own commission and swap are not in MT5. In mixed accounts a trade counts as A-book when MT5 recorded a provider price on it.</div>
+  <div class="flow" id="combined" style="margin-top:10px">
+    <div class="step end"><div class="lbl">Combined total: A-book + B-book</div><div class="val {% if money.combined < 0 %}bad{% elif money.combined > 0 %}ok{% endif %}" title="{{ money.combined|floatformat:2|intcomma }}">{% if money.combined > 0 %}+{% endif %}{{ money.combined|usd0 }}</div><div class="sub">the trading result in the top row</div></div>
+  </div>
+  <div class="flow" style="margin-top:10px">
+    <div class="step extra" id="spread-memo"><div class="lbl">Spread (memo, approximate, already inside trade profit)</div>
+      {% if money.trusted %}<div class="val" title="{{ money.a.spread|floatformat:2|intcomma }}">A-book {{ money.a.spread|usd0 }}</div><div class="val" title="{{ money.b.spread|floatformat:2|intcomma }}">B-book {{ money.b.spread|usd0 }}</div>
+      {% else %}<div class="val">&ndash;</div><div class="sub">MT5 did not give enough to work it out</div>{% endif %}
+      <div class="sub">Half the bid-ask gap per deal. Covers deals in the period only.</div>
+      {% if money.trusted and money.spread_share < 99.5 %}<div class="sub">MT5 recorded a market quote for {{ money.spread_share|floatformat:0 }}% of the lots.</div>{% endif %}</div>
+    <div class="step extra" id="slippage-memo"><div class="lbl">Slippage (memo)</div><div class="sub">No requested-price data in MT5 export</div></div>
+  </div>
+  <div class="muted small" style="margin-top:8px">In mixed accounts a trade counts as A-book when MT5 recorded a provider price on it.</div>
   {% endif %}{% endif %}
+  <div class="flow-h">Not yet counted</div>
+  <div class="flow" id="not-counted">
+    <div class="step extra"><div class="lbl">Open trades now: floating P/L</div><div class="val {% if totals.profit < 0 %}bad{% elif totals.profit > 0 %}ok{% endif %}" title="{{ totals.profit|floatformat:2|intcomma }}">{{ totals.profit|usd0 }}</div><div class="sub">{{ totals.usd_positions|intcomma }} open position{{ totals.usd_positions|pluralize }} &middot; equity now {{ totals.equity|usd0 }}</div></div>
+    {% if money %}<div class="step extra"><div class="lbl">of which A-book groups</div><div class="val">{{ money.floating.a|usd0 }}</div></div>
+    <div class="step extra"><div class="lbl">of which B-book groups</div><div class="val">{{ money.floating.b|usd0 }}</div></div>
+    <div class="step extra"><div class="lbl">of which mixed and unmapped</div><div class="val">{{ money.floating.mixed|usd0 }}</div></div>{% endif %}
+  </div>
   <div class="muted small" style="margin-top:8px">Days end at midnight on the MT5 server's clock, as in MT5's own reports. Credit is not part of the balance.{% if totals.close_later %} {{ totals.close_later }} account{{ totals.close_later|pluralize }} opened after {{ period.1|date:"j M" }} {% if totals.close_later == 1 %}is{% else %}are{% endif %} left out of the balance.{% endif %} Point at a number for the cents.</div>
   {% endif %}</div>
 <style>
@@ -161,7 +170,7 @@
 .flow { display:flex; flex-wrap:wrap; align-items:stretch; gap:6px; }
 .flow .step { flex:1 1 150px; border:1px solid var(--line); border-radius:12px; padding:12px 14px; background:#fff; }
 .flow .step.end { border:2px solid var(--ink); }
-.flow .step.extra { border-style:dashed; margin-left:18px; }      /* shown beside the sum, not part of it */
+.flow .step.extra { border-style:dashed; }      /* a memo or not yet counted: part of no total */
 .flow .step .lbl { font-size:12px; color:var(--muted); }
 .flow .step .val { font-weight:700; margin:4px 0 2px; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .flow .step .sub { font-size:12px; color:var(--muted); }

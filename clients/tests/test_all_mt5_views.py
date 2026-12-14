@@ -170,6 +170,44 @@ class AllGroupsAndAccountsTests(TestCase):
         self.assertIn(",3.0,1.0,75.0,25.0", csv_file)
         self.assertIsNone(self.client.get(url).context["ab"])                                     # neither: nothing is read for it
 
+    def test_a_book_and_b_book_accounts_follow_group_mapping(self):
+        import time
+        from mt5.manager_service import DealInfo
+
+        def deal(ticket, lots, gateway):
+            return DealInfo(ticket=ticket, time=int(time.time()) - 3600, action=0, entry=0, symbol="EURUSD", volume_lots=lots, price=1.1, profit=0.0,
+                            swap=0.0, commission=0.0, comment="", price_gateway=gateway)
+
+        _FAKE_ACCOUNTS[881001]["deals"] += [deal(1, 3.0, 1.1), deal(2, 1.0, 0.0)]       # MT5 has a provider price on 3 of 4 lots
+        url = reverse("staff_mt5_users")
+        day = time.strftime("%Y-%m-%d", time.gmtime())
+        for book, type_, a_pct, odd in (("B", "real_b", 0.0, 3.0), ("A", "real_a", 100.0, 1.0)):
+            cache.clear()
+            self.mapped.book = book
+            self.mapped.save()
+            page = self.client.get(url, {"type": type_, "from": day, "to": day})
+            row = next(r for r in page.context["rows"] if r["login"] == 881001)
+            self.assertEqual((row["ab"]["a_pct"], row["ab"]["b_pct"], row["ab"]["odd"]), (a_pct, 100.0 - a_pct, odd), book)
+            self.assertEqual((page.context["ab"]["a_pct"], page.context["ab"]["lots"]), (a_pct, 4.0), book)
+            self.assertContains(page, "by its group")
+            self.assertContains(page, "Check your bridge")
+
+    def test_check_abook_prints_each_mark_by_book(self):
+        import time
+        from io import StringIO
+        from django.core.management import call_command
+        from mt5.manager_service import DealInfo
+        self.mapped.book = "B"
+        self.mapped.save()
+        _FAKE_ACCOUNTS[881001]["deals"].append(DealInfo(ticket=1, time=int(time.time()) - 3600, action=0, entry=0, symbol="EURUSD", volume_lots=2.0,
+                                                        price=1.1, profit=0.0, swap=0.0, commission=0.0, comment="", price_gateway=1.1, gateway="LP One"))
+        out = StringIO()
+        call_command("check_abook", stdout=out)
+        line = next(x for x in out.getvalue().splitlines() if x.startswith("B-book groups"))
+        self.assertEqual(line.split()[2:], ["2.00", "2.00", "2.00", "0.00"])
+        self.assertIn("LP One (2.00 lots)", out.getvalue())
+        self.assertIn("881001 (2.00)", out.getvalue())
+
     def test_cent_accounts_show_their_own_percent_but_are_not_added_to_the_total(self):
         import time
         from mt5.manager_service import DealInfo

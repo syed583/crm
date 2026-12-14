@@ -197,10 +197,8 @@ def a_book(start, end) -> dict:
             deals = svc.deals_in_group("*", _ts(start, time.min), _ts(end, time.max), strict=True)
     except ManagerServiceError as exc:
         return {"error": str(exc)}
-    out = split(deals, logins)
+    out = split(deals, logins, {r["login"]: r["book"] for r in real})
     out["accounts"], out["left_out"] = len(logins), len(real) - len(logins)
-    a_groups = {r["login"] for r in real if r["book"] == "A"} & logins             # what Group mapping says, to compare with MT5's records
-    out["a_group_lots"] = sum(d.volume_lots for d in deals if d.login in a_groups and d.action in (0, 1))
     cache.set(key, out, 300)
     return out
 

@@ -730,9 +730,11 @@ def _shares(a_lots: float, lots: float) -> dict:
 
 
 def _book_split(rows, counted, period, server_now) -> dict:
-    """Give each row r["ab"], the share of its lots that went to the liquidity provider (A-book) and the share that did not (B-book), and
-    return the same for the counted rows together. A deal counts as A-book when MT5 recorded the provider's price on it; the bridge itself
-    gives the CRM no figures. Dates: the picked ones, else the last 30 days."""
+    """Give each row r["ab"], its A-book and B-book share of the lots traded, and return the same for the counted rows together.
+
+    Group mapping decides an A-book account (100% A) and a B-book account (100% B). A mixed or unmapped account is measured: a deal counts as
+    A-book when MT5 recorded the liquidity provider's price on it (the bridge itself gives the CRM no figures). Where MT5's records say
+    otherwise than the mapping, the lots are reported so the bridge's rules can be checked. Dates: the picked ones, else the last 30 days."""
     from datetime import timedelta
     from mt5.period import figures
     if period:
@@ -741,16 +743,31 @@ def _book_split(rows, counted, period, server_now) -> dict:
         end = timezone.localdate()
         start = end - timedelta(days=AB_DEFAULT_DAYS - 1)
     found, error = figures(start, end, until=server_now)
-    # no provider price on any deal at all: MT5 cannot tell the books apart, so nothing is shown rather than "100% B-book"
+    # no provider price on any deal at all: a mixed account cannot be measured, so nothing is shown rather than "100% B-book"
     recorded = any(f["a_lots"] for f in found.values())
+    a_total = lots_total = b_with_price = a_without_price = 0.0
+    unknown, others = False, 0
+    counted_logins = {r["login"] for r in counted}
     for r in rows:
+        r["ab"] = None
         f = found.get(r["login"])
-        r["ab"] = _shares(f["a_lots"], f["lots"]) if recorded and f and f["lots"] else None
-    mine = [found[r["login"]] for r in counted if r["login"] in found]
-    total = _shares(sum(f["a_lots"] for f in mine), sum(f["lots"] for f in mine))
-    # cent and other-currency accounts have smaller lots, so they are not added to the total; their rows still show their own %
-    others = sum(1 for r in rows if r["ab"] and r["currency"] != "USD")
-    return {"start": start, "end": end, "picked": period is not None, "error": error, "recorded": recorded, "others": others, **total}
+        if not f or not f["lots"]:
+            continue
+        lots, priced = f["lots"], f["a_lots"]
+        a_lots = lots if r["book"] == "A" else 0.0 if r["book"] == "B" else priced if recorded else None
+        odd = priced if r["book"] == "B" else lots - priced if r["book"] == "A" and recorded else 0.0      # against the mapping
+        if a_lots is not None:
+            r["ab"] = {**_shares(a_lots, lots), "by_group": r["book"] in ("A", "B"), "odd": round(odd, 2)}
+        if r["currency"] != "USD":       # cent and other-currency accounts have smaller lots: shown on their row, not added to the total
+            others += 1
+        elif r["login"] in counted_logins:
+            unknown = unknown or a_lots is None
+            a_total += a_lots or 0.0
+            lots_total += lots
+            b_with_price += odd if r["book"] == "B" else 0.0
+            a_without_price += odd if r["book"] == "A" else 0.0
+    return {"start": start, "end": end, "picked": period is not None, "error": error, "unknown": unknown, "others": others,
+            "b_with_price": round(b_with_price, 2), "a_without_price": round(a_without_price, 2), **_shares(a_total, lots_total)}
 
 
 def _export_mt5_users(request, rows, usd, totals, period, acct_types, data, with_demo, ab=None):
@@ -805,7 +822,7 @@ def _export_mt5_users(request, rows, usd, totals, period, acct_types, data, with
                   totals["period_swap"], totals["period_commission"], totals["period_fees"], int(totals["period_trades"]),
                   totals.get("close_other", ""), totals.get("close_balance", ""), totals["period_credit_in"], totals["period_credit_out"], totals["money"]]
     if ab:
-        total += split_cells(ab if ab["recorded"] else None)
+        total += split_cells(None if ab["unknown"] else ab)
     w.writerow(total)
     w.writerow([])
     notes = [("Report", "All MT5 accounts, from the CRM"), ("Created", timezone.now().strftime("%Y-%m-%d %H:%M UTC")),
@@ -814,7 +831,7 @@ def _export_mt5_users(request, rows, usd, totals, period, acct_types, data, with
              ("Dates", f"{period[0]:%Y-%m-%d} to {period[1]:%Y-%m-%d} (MT5 server days)" if period else "none picked"),
              ("Totals", "USD accounts only; demo accounts are left out unless Demo was ticked; other currencies are not added.")]
     if ab:
-        notes.append(("A-book / B-book", f"lots of buy and sell deals {ab['start']:%Y-%m-%d} to {ab['end']:%Y-%m-%d}; A-book = MT5 recorded the liquidity provider's price on the deal"))
+        notes.append(("A-book / B-book", f"lots of buy and sell deals {ab['start']:%Y-%m-%d} to {ab['end']:%Y-%m-%d}; A-book and B-book accounts follow Group mapping; mixed ones count as A-book where MT5 recorded the liquidity provider's price"))
     for key, value in notes:
         w.writerow([key, value])
     log("accounts_exported", actor=request.user, request=request, detail=f"{len(rows)} account(s), {name}, filters: {request.GET.urlencode()}"[:250])

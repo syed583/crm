@@ -157,6 +157,17 @@ class BridgeTests(TestCase):
         self.assertContains(page, "75.0%")
         self.assertEqual(FakeBridge.seen, [])                     # these figures come from MT5: the bridge is not asked
 
+    def test_a_group_mapped_a_or_b_book_counts_as_mapped(self):
+        from mt5.abook import split
+
+        def deal(login, gateway):
+            return DealInfo(ticket=1, login=login, time=0, action=0, entry=0, symbol="EURUSD", volume_lots=1.0, price=1.1, profit=0.0, swap=0.0,
+                            commission=0.0, comment="", price_gateway=gateway)
+
+        out = split([deal(1, 1.1), deal(2, 0.0), deal(3, 1.1), deal(3, 0.0)], {1, 2, 3}, {1: "B", 2: "A", 3: "mixed"})
+        self.assertEqual((out["a"]["lots"], out["b"]["lots"], out["b_with_price"], out["a_without_price"]), (2.0, 2.0, 1.0, 1.0))
+        self.assertFalse(out["unknown"])
+
     def test_no_lp_price_at_all_says_so_instead_of_showing_zero_percent(self):
         _FAKE_ACCOUNTS[882002] = {"name": "B", "email": "", "group": r"real\X\BB-B", "leverage": 100, "balance": 10.0, "credit": 0.0,
                                   "deals": [DealInfo(ticket=1, time=int(time.time()) - 600, action=0, entry=0, symbol="EURUSD", volume_lots=1.0, price=1.1,

@@ -1,7 +1,7 @@
 """How much of the trading went to the liquidity provider (A-book), read only, from MT5's own deal records.
 
-MT5 keeps the liquidity provider's price on a deal that the bridge covered. A buy or sell deal carrying that price counts as A-book, the others
-as B-book. Spread, slippage and the difference against the LP price are worked out as on the Trade costs page (mt5/tradecosts.py) and shown in
+Group mapping decides the accounts of an A-book group (A-book) and of a B-book group (B-book). For a mixed or unmapped account the deal decides:
+MT5 keeps the liquidity provider's price on a deal that the bridge covered, so a buy or sell deal carrying that price counts as A-book. Spread, slippage and the difference against the LP price are worked out as on the Trade costs page (mt5/tradecosts.py) and shown in
 money only when that formula reproduces the profit MT5 booked. Commission and swap are the amounts MT5 booked, added up.
 """
 
@@ -14,11 +14,14 @@ def _blank() -> dict:
     return {"deals": 0, "lots": 0.0, "gross": 0.0, "commission": 0.0, "swap": 0.0, "spread": 0.0, "slip": 0.0, "kept": 0.0}
 
 
-def split(deals, logins) -> dict:
+def split(deals, logins, books: dict | None = None) -> dict:
     """A-book and B-book figures of these accounts' buy and sell deals, in total and per symbol."""
     total = {"A": _blank(), "B": _blank()}
     per: dict[str, dict] = {}
     tested = agreed = 0
+    books = books or {}
+    recorded = unsure = False
+    b_with_price = a_without_price = 0.0
     for d in deals:
         if d.login not in logins or d.action not in (0, 1):
             continue
@@ -26,7 +29,12 @@ def split(deals, logins) -> dict:
         if ok is not None:
             tested += 1
             agreed += 1 if ok else 0
-        side = "A" if d.price_gateway > 0 else "B"
+        book, priced = books.get(d.login, ""), d.price_gateway > 0
+        side = book if book in ("A", "B") else "A" if priced else "B"
+        recorded = recorded or priced
+        unsure = unsure or book not in ("A", "B")
+        b_with_price += d.volume_lots if book == "B" and priced else 0.0
+        a_without_price += d.volume_lots if book == "A" and not priced else 0.0
         costs = costs_of(d)
         symbol = per.setdefault(d.symbol, {"A": _blank(), "B": _blank()})
         for row in (total[side], symbol[side]):
@@ -47,4 +55,6 @@ def split(deals, logins) -> dict:
     symbols.sort(key=lambda s: -s["lots"])
     a, b = total["A"], total["B"]
     return {"a": a, "b": b, "lots": a["lots"] + b["lots"], "a_pct": share(a, b), "b_pct": 100.0 - share(a, b) if a["lots"] + b["lots"] else 0.0,
-            "symbols": symbols, "money_trusted": bool(tested) and agreed / tested >= TRUST_AT}
+            "symbols": symbols, "money_trusted": bool(tested) and agreed / tested >= TRUST_AT,
+            "unknown": unsure and not recorded,            # no price on any deal: the mixed accounts cannot be told apart
+            "b_with_price": b_with_price, "a_without_price": a_without_price if recorded else 0.0}

@@ -44,14 +44,16 @@
 </div>
 
 {% if ab %}<div class="card" style="margin-bottom:12px">
-  <h2 style="margin-top:0">A-book and B-book <span class="muted small">accounts in this view &middot; {{ ab.start|date:"j M Y" }} to {{ ab.end|date:"j M Y" }}{% if not ab.picked %} (last 30 days; pick the dates above for others){% endif %} &middot; from MT5's records</span></h2>
+  <h2 style="margin-top:0">A-book and B-book <span class="muted small">accounts in this view &middot; {{ ab.start|date:"j M Y" }} to {{ ab.end|date:"j M Y" }}{% if not ab.picked %} (last 30 days; pick the dates above for others){% endif %} &middot; A-book and B-book groups as set on Group mapping, mixed ones from MT5's records</span></h2>
   {% if ab.error %}<div class="msg error">Could not read MT5's deal records: {{ ab.error }}</div>
-  {% elif not ab.recorded %}<div class="msg">MT5 recorded no liquidity provider price on any trade in these dates, so the A-book and B-book % cannot be worked out.</div>
   {% elif not ab.lots and not ab.others %}<div class="muted">None of these accounts traded in these dates.</div>
   {% elif not ab.lots %}<div class="muted">Only accounts in another currency (such as cent accounts) traded in these dates. Their lots are smaller, so they are not added up: see the % on each account below.</div>
+  {% elif ab.unknown %}<div class="msg">MT5 recorded no liquidity provider price on any trade in these dates, so the split of the mixed accounts cannot be worked out.</div>
   {% else %}<div style="display:flex;flex-wrap:wrap;gap:24px;font-size:20px">
     <div><strong>A-book {{ ab.a_pct|floatformat:1 }}%</strong> <span class="muted small">{{ ab.a_lots|floatformat:2|intcomma }} lots</span></div>
     <div><strong>B-book {{ ab.b_pct|floatformat:1 }}%</strong> <span class="muted small">{{ ab.b_lots|floatformat:2|intcomma }} lots</span></div></div>{% if ab.others %}<p class="muted small">{{ ab.others }} account{{ ab.others|pluralize }} in another currency (such as cent accounts) {{ ab.others|pluralize:"is,are" }} not in this total; the % is on each row.</p>{% endif %}{% endif %}
+  {% if ab.b_with_price %}<div class="msg">Check your bridge: MT5 also recorded a liquidity provider price on <strong>{{ ab.b_with_price|floatformat:2|intcomma }} lots</strong> of B-book accounts. They are counted as B-book here; the accounts are marked in the list.</div>{% endif %}
+  {% if ab.a_without_price %}<div class="msg">Check your bridge: MT5 recorded no liquidity provider price on <strong>{{ ab.a_without_price|floatformat:2|intcomma }} lots</strong> of A-book accounts. They are counted as A-book here; the accounts are marked in the list.</div>{% endif %}
 </div>{% endif %}
 
 <div class="kpi-row tight">
@@ -166,7 +168,7 @@
     <td class="r" data-label="Equity">{{ r.equity|floatformat:2|intcomma }}</td>
     <td data-label="Floating P/L" class="r {% if r.profit < 0 %}bad{% elif r.profit > 0 %}ok{% endif %}">{% if r.profit is None %}-{% else %}{{ r.profit|floatformat:2|intcomma }}{% endif %}</td>
     <td data-label="Open positions" class="r">{% if r.positions %}<strong>{{ r.positions }}</strong> <span class="muted small">({{ r.lots|floatformat:2 }} lots)</span>{% else %}<span class="muted">0</span>{% endif %}</td>
-    {% if ab %}<td data-label="A-book %" class="r">{% if r.ab %}<strong>{{ r.ab.a_pct|floatformat:1 }}%</strong><br><span class="muted small">{{ r.ab.a_lots|floatformat:2 }} of {{ r.ab.lots|floatformat:2 }} lots</span>{% else %}<span class="muted">&ndash;</span>{% endif %}</td>
+    {% if ab %}<td data-label="A-book %" class="r">{% if r.ab %}<strong>{{ r.ab.a_pct|floatformat:1 }}%</strong><br><span class="muted small">{% if r.ab.by_group %}by its group{% else %}{{ r.ab.a_lots|floatformat:2 }} of {{ r.ab.lots|floatformat:2 }} lots{% endif %}</span>{% if r.ab.odd %}<br><span class="tag warn" title="MT5's records say otherwise for these lots">check {{ r.ab.odd|floatformat:2 }} lots</span>{% endif %}{% else %}<span class="muted">&ndash;</span>{% endif %}</td>
     <td data-label="B-book %" class="r">{% if r.ab %}<strong>{{ r.ab.b_pct|floatformat:1 }}%</strong><br><span class="muted small">{{ r.ab.b_lots|floatformat:2 }} lots</span>{% else %}<span class="muted">&ndash;</span>{% endif %}</td>{% endif %}
     {% if period %}{% if r.close %}<td data-label="Opening" class="r">{{ r.close.open|floatformat:2|intcomma }}</td>
     <td data-label="+ Deposits" class="r ok">{{ r.period.deposits|floatformat:2|intcomma }}</td>

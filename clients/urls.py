@@ -58,6 +58,7 @@ urlpatterns = [
     path("clients/mt5/", s.mt5_users, name="staff_mt5_users"),
     path("clients/mt5/slippage.json", s.mt5_slippage, name="staff_mt5_slippage"),
     path("clients/mt5/slippage-orders.json", s.mt5_slippage_orders, name="staff_mt5_slippage_orders"),
+    path("clients/mt5/book-split/", s.mt5_book_split_save, name="staff_mt5_book_split_save"),
     path("clients/mt5/spread-settings.json", s.mt5_spread_settings, name="staff_mt5_spread_settings"),
     path("clients/mt5/import/", m.mt5_import, name="staff_mt5_import"),
     path("clients/kyc-queue/", s.kyc_queue, name="staff_kyc_queue"),

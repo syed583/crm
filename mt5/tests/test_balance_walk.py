@@ -116,3 +116,35 @@ class DealLinesTests(SimpleTestCase):
                 {"login": 2, "group": "g", "book": "B", "close": -9.5, "open": 0.0, "diff": 0.0, "mt5_close": None},
                 {"login": 3, "group": "g", "book": "B", "close": 1.0, "open": 0.0, "diff": 0.0, "mt5_close": 1.0}]
         self.assertEqual([x["login"] for x in balance_walk.without_end_report(rows)], [2, 1])
+
+
+class CommissionToTheCentTests(SimpleTestCase):
+    """MT5 books each deal's commission to the cent; account 103560 of the live server showed it: 8 deals of -0.075 and one of -0.025."""
+
+    def deal(self, ticket, commission, action=1, t=100):
+        from mt5.manager_service import DealInfo
+        return DealInfo(ticket=ticket, time=t, action=action, entry=1, symbol="XAUUSD", volume_lots=0.03, price=1.0, profit=0.0, swap=0.0, commission=commission, comment="", login=103560)
+
+    def test_cents_goes_to_the_cent_and_a_half_cent_goes_toward_zero(self):
+        from mt5.period import cents
+        self.assertEqual([cents(x) for x in (-0.075, -0.025, 0.075, 0.025, -0.076, -2.5, 0.0, -0.001)], [-0.07, -0.02, 0.07, 0.02, -0.08, -2.5, 0.0, 0.0])
+        self.assertEqual(repr(cents(-0.0001)), "0.0")                                           # no "-0.0"
+
+    def test_the_commission_of_each_deal_is_booked_to_the_cent_in_the_figures_and_in_the_balance_change(self):
+        from mt5.period import _changes_from, _figures_from
+        deals = [self.deal(i, -0.075) for i in range(1, 9)] + [self.deal(9, -0.025)]
+        f = _figures_from(deals, 1000)[103560]
+        self.assertEqual((f["commission"], f["pl"]), (-0.58, -0.58))                           # exact: -0.625
+        self.assertEqual(_changes_from(deals, 1000)[103560]["balance"], -0.58)                  # the opening balance is made from the same figure
+        self.assertEqual(f["a_commission"], 0.0)
+
+    def test_the_walk_of_that_account_adds_up(self):
+        acct = {"login": 103560, "balance": 2.27, "registration": None, "group": "real\\B\\std_Hedge", "book": "B"}
+        f = fig(deposits=1601.0, withdrawals=101.0, gross=-1470.01, swap=-27.14, commission=-0.58, pl=-1497.73, other_deals=0.0)
+        w = balance_walk.account_walk(acct, f, {"balance": 0.0, "credit": 0.0}, {"balance": 2.27, "credit": 0.0}, D, L)
+        self.assertEqual((w["walk"], w["close"], w["diff"]), (2.27, 2.27, 0.0))                  # it was 2.23 with the exact commission: 0.04 off
+
+    def test_the_deal_listing_shows_both_ways_of_adding_the_commission(self):
+        deals = [self.deal(i, -0.075) for i in range(1, 9)] + [self.deal(9, -0.025)]
+        d = balance_walk.deal_lines(deals, 0, 500)
+        self.assertEqual((d["raw_total"], d["as_mt5_books"]), (-0.625, -0.58))

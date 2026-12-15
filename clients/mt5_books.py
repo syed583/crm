@@ -154,18 +154,30 @@ def read_splits(logins) -> dict:
     return {login: (run.c_pct, run.a_pct, run.b_pct, run.partner_code) for login, pid in links.items() if (run := latest.get(pid))}
 
 
-def split_table(table: dict, splits: dict, page_net=None) -> dict:
-    """The B-book table's trading result by group, divided with the split saved in the CRM. All amounts are signed like the client result (plus =
-    the clients won). A group whose accounts all have the same saved split is divided in three parts that add up to the group's result to the cent
-    (the cent lost to rounding goes to the last part that has a percentage). A group with no saved split shows "No split set" and is not divided;
-    a group whose accounts have different splits, or only some of them a split, is not divided either and says so. Nothing is estimated."""
+def read_group_splits() -> dict:
+    """{group name: (client / partner %, A-book %, B-book %)} typed on the page by the Owner. Reads only."""
+    from .models import BookGroupSplit
+    return {x.group_name: (x.c_pct, x.a_pct, x.b_pct) for x in BookGroupSplit.objects.all()}
+
+
+def split_table(table: dict, splits: dict, page_net=None, group_splits: dict | None = None) -> dict:
+    """The B-book table's trading result by group, divided with a saved split. All amounts are signed like the client result (plus = the clients
+    won). The split of a group is, first, the one the Owner typed for the group (group_splits); else, if all its accounts belong to partners whose
+    latest saved Settlement run has the same split, that one (splits); else none. A group with a split is divided in three parts that add up to its
+    result to the cent (the cent lost to rounding goes to the last part that has a percentage): the client / partner part, the A-book part passed to
+    the liquidity provider and our B-book part. Our profit or loss is the other side of our B-book part. A group with no split shows "No split set"
+    and is not divided; one whose accounts have different partner splits is not divided either and says so. Nothing is estimated."""
     from decimal import Decimal
     from .partner_split import CENT, divide
     groups: dict[str, dict] = {}
     for x in table["rows"]:
-        g = groups.setdefault(x["group"], {"result": Decimal(0), "accounts": 0, "splits": set(), "unlinked": 0, "partners": set()})
+        g = groups.setdefault(x["group"], {"result": Decimal(0), "accounts": 0, "splits": set(), "unlinked": 0, "partners": set(), "balance": Decimal(0), "no_balance": 0})
         g["result"] += Decimal(str(x["result"]))
         g["accounts"] += 1
+        if x["close"] is None:
+            g["no_balance"] += 1                                  # a mixed account: its balance cannot be split between the books
+        else:
+            g["balance"] += Decimal(str(x["close"]))
         s = splits.get(x["login"])
         if s:
             g["splits"].add(tuple(s[:3]))
@@ -176,52 +188,70 @@ def split_table(table: dict, splits: dict, page_net=None) -> dict:
     for name in sorted(groups):
         g = groups[name]
         result = g["result"].quantize(CENT)
-        row = {"group": name, "accounts": g["accounts"], "status": "none", "c": None, "a": None, "b": None, "result": float(result), "c_amt": None, "a_amt": None, "b_amt": None,
-               "ok": True, "note": "", "partners": ", ".join(sorted(g["partners"]))}
-        if not g["splits"]:
+        row = {"group": name, "accounts": g["accounts"], "status": "none", "source": "", "c": None, "a": None, "b": None, "result": float(result), "c_amt": None, "a_amt": None, "b_amt": None,
+               "our_pl": None, "balance": float(g["balance"].quantize(CENT)), "no_balance": g["no_balance"], "ok": True, "note": "", "partners": ", ".join(sorted(g["partners"]))}
+        saved = (group_splits or {}).get(name)
+        pick = None
+        if saved:
+            pick, row["source"] = saved, "group"
+        elif not g["splits"]:
             row["note"] = "No split set"
         elif len(g["splits"]) > 1 or g["unlinked"]:
             row["status"] = "differs"
             row["ok"] = False
             row["note"] = ("Accounts of this group have different splits" if len(g["splits"]) > 1 else f"{g['unlinked']} of {g['accounts']} account(s) have no split saved") + ": not divided"
         else:
-            c, a, b = next(iter(g["splits"]))
+            pick, row["source"] = next(iter(g["splits"])), "partner"
+        if pick:
+            c, a, b = pick
             row.update(c=float(c), a=float(a), b=float(b))
             if c + a + b != 100:
                 row.update(status="bad", ok=False, note=f"The saved split adds up to {(c + a + b).normalize():f}%, not 100: not divided")
             else:
                 parts = divide(result, c, a, b)
-                row.update(status="set", c_amt=float(parts["partner"]), a_amt=float(parts["a"]), b_amt=float(parts["b"]), ok=sum(parts.values()) == result)
+                row.update(status="set", c_amt=float(parts["partner"]), a_amt=float(parts["a"]), b_amt=float(parts["b"]), our_pl=float(-parts["b"] + 0), ok=sum(parts.values()) == result)
         rows.append(row)
-    total_result = sum((Decimal(str(r["result"])) for r in rows), Decimal(0)).quantize(CENT)
+    D = lambda v: Decimal(str(v))                                  # noqa: E731
+    total_result = sum((D(r["result"]) for r in rows), Decimal(0)).quantize(CENT)
     done = [r for r in rows if r["status"] == "set"]
     total = {"result": float(total_result), "groups": len(rows), "accounts": sum(r["accounts"] for r in rows),
-             "c_amt": float(sum((Decimal(str(r["c_amt"])) for r in done), Decimal(0))), "a_amt": float(sum((Decimal(str(r["a_amt"])) for r in done), Decimal(0))),
-             "b_amt": float(sum((Decimal(str(r["b_amt"])) for r in done), Decimal(0))),
-             "split_result": float(sum((Decimal(str(r["result"])) for r in done), Decimal(0))),
-             "not_split_result": float(sum((Decimal(str(r["result"])) for r in rows if r["status"] != "set"), Decimal(0))),
+             "c_amt": float(sum((D(r["c_amt"]) for r in done), Decimal(0))), "a_amt": float(sum((D(r["a_amt"]) for r in done), Decimal(0))),
+             "b_amt": float(sum((D(r["b_amt"]) for r in done), Decimal(0))), "our_pl": float(sum((D(r["our_pl"]) for r in done), Decimal(0)) + 0),
+             "balance": float(sum((D(r["balance"]) for r in rows), Decimal(0)).quantize(CENT)),
+             "split_result": float(sum((D(r["result"]) for r in done), Decimal(0))),
+             "not_split_result": float(sum((D(r["result"]) for r in rows if r["status"] != "set"), Decimal(0))),
              "set": len(done), "not_set": sum(1 for r in rows if r["status"] == "none"), "not_divided": sum(1 for r in rows if r["status"] in ("differs", "bad"))}
-    table_total = Decimal(str(table["total"]["result"])).quantize(CENT)
+    table_total = D(table["total"]["result"]).quantize(CENT)
     return {"rows": rows, "total": total, "page_net": page_net,
             "matches_table": total_result == table_total,
-            "matches_page": None if page_net is None else total_result == Decimal(str(page_net)).quantize(CENT),
-            "parts_ok": all(r["ok"] for r in rows) and abs(Decimal(str(total["c_amt"])) + Decimal(str(total["a_amt"])) + Decimal(str(total["b_amt"])) - Decimal(str(total["split_result"]))) < CENT}
+            "matches_balance": D(total["balance"]).quantize(CENT) == D(table["total"]["close"]).quantize(CENT),
+            "matches_page": None if page_net is None else total_result == D(page_net).quantize(CENT),
+            "parts_ok": all(r["ok"] for r in rows) and abs(D(total["c_amt"]) + D(total["a_amt"]) + D(total["b_amt"]) - D(total["split_result"])) < CENT}
+
+
+SPLIT_HEAD = ["Group", "Accounts", "Client / partner %", "A-book %", "B-book %", "Client result", "Client / partner part", "Passed to A-book (LP)", "Our B-book amount",
+              "Our profit / loss (company side)", "Client balance", "Check (parts add up to the result)", "Split from", "Note"]
 
 
 def split_csv_rows(split: dict, period) -> list[list]:
     """The split table as CSV lines: header, one line for each group, the total line, then what the figures are."""
-    out = [["Group", "Accounts", "Client / partner %", "A-book %", "B-book %", "Client result", "Client / partner part", "Passed to A-book", "Our B-book amount", "Check (parts add up to the result)", "Note"]]
+    head = list(SPLIT_HEAD)
+    head[10] = f"Client balance on {period[1]:%d %b %Y}"
+    out = [head]
+    from_names = {"group": "typed for the group", "partner": "partner's saved run", "": ""}
     for r in split["rows"]:
-        out.append([r["group"], r["accounts"], *(("No split set", "", "") if r["status"] == "none" else ("", "", "") if r["status"] in ("differs", "bad") else (r["c"], r["a"], r["b"])),
-                    r["result"], *(("" if r[k] is None else r[k]) for k in ("c_amt", "a_amt", "b_amt")),
-                    ("ok" if r["status"] == "set" and r["ok"] else "not divided" if r["status"] != "set" else "DIFFERENT"), r["note"]])
+        pcts = ("No split set", "", "") if r["status"] == "none" else ("", "", "") if r["status"] in ("differs", "bad") else (r["c"], r["a"], r["b"])
+        out.append([r["group"], r["accounts"], *pcts, r["result"], *(("" if r[k] is None else r[k]) for k in ("c_amt", "a_amt", "b_amt", "our_pl")), r["balance"],
+                    ("ok" if r["status"] == "set" and r["ok"] else "not divided" if r["status"] != "set" else "DIFFERENT"), from_names[r["source"]], r["note"]])
     t = split["total"]
-    out.append(["TOTAL", t["accounts"], "", "", "", t["result"], t["c_amt"], t["a_amt"], t["b_amt"], "ok" if split["parts_ok"] and split["matches_table"] else "DIFFERENT",
+    out.append(["TOTAL", t["accounts"], "", "", "", t["result"], t["c_amt"], t["a_amt"], t["b_amt"], t["our_pl"], t["balance"], "ok" if split["parts_ok"] and split["matches_table"] else "DIFFERENT", "",
                 f"{t['set']} group(s) divided; {t['not_set'] + t['not_divided']} not divided, their result {t['not_split_result']:.2f} is left out of the three parts"])
     out.append([])
-    for key, value in (("Report", "B-book result by group, divided with the split saved in the CRM"), ("Dates", f"{period[0]:%Y-%m-%d} to {period[1]:%Y-%m-%d} (MT5 server days)"),
-                       ("Signs", "all amounts are signed like the client result: plus = the clients won, minus = the clients lost; the company's side is the other sign"),
-                       ("Where the split comes from", "the partner's latest saved Settlement run (partner / A-book / B-book %), for the accounts linked to that partner; nothing is guessed")):
+    for key, value in (("Report", "B-book result by group, divided with the saved split"), ("Dates", f"{period[0]:%Y-%m-%d} to {period[1]:%Y-%m-%d} (MT5 server days)"),
+                       ("Signs", "client result, client / partner part, A-book part and our B-book amount have the sign of the client result: plus = the clients won, minus = the clients lost. Our profit / loss is the other side of our B-book amount: plus = we gained"),
+                       ("A-book part", "passed to the liquidity provider; it is not our profit or loss"),
+                       ("Client balance", "the clients' balances at the end of the last day, pure B-book accounts only (a mixed account's balance cannot be split between the books)"),
+                       ("Where the split comes from", "the split typed for the group on the page; else the partner's latest saved Settlement run for the accounts linked to that partner; nothing is guessed")):
         out.append([key, value])
     if split["page_net"] is not None:
         out.append(["B-book total on the page", split["page_net"], "equal" if split["matches_page"] else "NOT equal"])

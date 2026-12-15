@@ -488,14 +488,119 @@ class BooksAndReconcileTests(TestCase):
         sp = page.context["book_view"]["split"]
         lines = self.csv_of(self.page(book="b", export="split"))
         head = lines[0]
-        self.assertEqual(head[:10], ["Group", "Accounts", "Client / partner %", "A-book %", "B-book %", "Client result", "Client / partner part", "Passed to A-book", "Our B-book amount", "Check (parts add up to the result)"])
+        self.assertEqual(head[:10], ["Group", "Accounts", "Client / partner %", "A-book %", "B-book %", "Client result", "Client / partner part", "Passed to A-book (LP)", "Our B-book amount", "Our profit / loss (company side)"])
+        self.assertTrue(head[10].startswith("Client balance on "))
         total = next(x for x in lines if x and x[0] == "TOTAL")
         col = {h: i for i, h in enumerate(head)}
         self.assertEqual(float(total[col["Client result"]]), sp["total"]["result"])
-        for key, name in (("c_amt", "Client / partner part"), ("a_amt", "Passed to A-book"), ("b_amt", "Our B-book amount")):
+        for key, name in (("c_amt", "Client / partner part"), ("a_amt", "Passed to A-book (LP)"), ("b_amt", "Our B-book amount"), ("our_pl", "Our profit / loss (company side)")):
             self.assertEqual(float(total[col[name]]), sp["total"][key], key)
         body = [x for x in lines[1:] if x and x[0] not in ("TOTAL", "") and x[0] in {r["group"] for r in sp["rows"]}]
         self.assertEqual(len(body), len(sp["rows"]))
         self.assertAlmostEqual(sum(float(x[col["Client result"]]) for x in body), float(total[col["Client result"]]), places=2)
         self.assertIn("No split set", [x[col["Client / partner %"]] for x in body])                      # the group without a split says so in the file too
         self.assertTrue(any(x and x[0] == "B-book total on the page" and len(x) > 2 and x[2] == "equal" for x in lines))
+
+    # ---------------------------------------------------------------- 6. the Owner types the split of a group; client balance and our profit / loss
+
+    def save_split(self, group, c, a, b, do="save", **more):
+        return self.client.post(reverse("staff_mt5_book_split_save"), {"group": group, "c": c, "a": a, "b": b, "do": do, "next": "/clients/mt5/?book=b", **more}, follow=True)
+
+    def test_the_owner_types_a_split_for_a_group_and_the_table_divides_with_it(self):
+        from clients.models import AuditLog, BookGroupSplit
+        res = self.save_split(self.groups["B"], "0", "30", "70")
+        self.assertContains(res, "saved: client 0%, A-book 30%, B-book 70%")
+        row = BookGroupSplit.objects.get()
+        self.assertEqual((row.group_name, row.c_pct, row.a_pct, row.b_pct), (self.groups["B"], 0, 30, 70))
+        sp = self.split_page()
+        done = {r["group"]: r for r in sp["rows"]}[self.groups["B"]]
+        self.assertEqual((done["status"], done["source"], done["result"]), ("set", "group", -24.0))
+        self.assertEqual((done["c_amt"], done["a_amt"], done["b_amt"]), (0.0, -7.2, -16.8))             # clients lost 24.00: 7.20 passed to the LP, 16.80 ours
+        self.assertEqual(done["our_pl"], 16.8)                                                           # we gained what our part of the clients' loss is
+        self.assertTrue(AuditLog.objects.filter(action="book_split_saved", detail__contains="0.00/30.00/70.00").exists())
+        self.assertContains(self.page(book="b"), "(typed here)")
+
+    def test_the_client_balance_and_our_profit_and_loss_of_each_group(self):
+        self.save_split(self.groups["B"], "10", "20", "70")
+        sp = self.split_page()
+        done = {r["group"]: r for r in sp["rows"]}[self.groups["B"]]
+        self.assertEqual(done["balance"], 736.0)                                                         # 417 + 309 + 10: the three pure B-book accounts at the end
+        mixed = {r["group"]: r for r in sp["rows"]}["real\\C\\Mix\\STG-M"]
+        self.assertEqual((mixed["balance"], mixed["no_balance"]), (0.0, 1))                              # a mixed account's balance cannot be split between the books
+        self.assertEqual(sp["total"]["balance"], 736.0)
+        self.assertTrue(sp["matches_balance"])
+        self.assertEqual(sp["total"]["our_pl"], round(-sp["total"]["b_amt"], 2))
+        self.assertEqual((done["c_amt"], done["a_amt"], done["b_amt"], done["our_pl"]), (-2.4, -4.8, -16.8, 16.8))
+        self.assertEqual(round(done["c_amt"] + done["a_amt"] + done["b_amt"], 2), done["result"])
+        self.assertContains(self.page(book="b"), "Our profit / loss")
+
+    def test_a_split_that_does_not_add_up_to_100_or_a_group_that_does_not_exist_is_refused(self):
+        from clients.models import BookGroupSplit
+        self.assertContains(self.save_split(self.groups["B"], "10", "20", "60"), "must be 100%")
+        self.assertContains(self.save_split(self.groups["B"], "-10", "60", "50"), "a percentage is from 0 to 100")
+        self.assertContains(self.save_split(self.groups["B"], "abc", "50", "50"), "write a number")
+        self.assertContains(self.save_split("real\\Nowhere", "0", "50", "50"), "not known")
+        self.assertFalse(BookGroupSplit.objects.exists())
+
+    def test_only_the_owner_may_change_a_split(self):
+        from clients.models import BookGroupSplit
+        from core.models import ensure_roles
+        from django.contrib.auth.models import Group
+        ensure_roles()
+        finance = get_user_model().objects.create_user("fin", password="f" * 12, is_staff=True)
+        finance.groups.add(Group.objects.get(name="Finance"))
+        self.client.force_login(finance)
+        res = self.client.post(reverse("staff_mt5_book_split_save"), {"group": self.groups["B"], "c": "0", "a": "50", "b": "50", "do": "save"})
+        self.assertEqual(res.status_code, 403)
+        self.assertFalse(BookGroupSplit.objects.exists())
+        page = self.page(book="b")                                                                      # finance sees the table, without the edit boxes
+        self.assertContains(page, 'id="split-grid"')
+        self.assertNotContains(page, "Save split")
+        self.assertContains(page, "Only the Owner can type or change a split")
+        self.client.logout()
+        self.assertNotEqual(self.client.post(reverse("staff_mt5_book_split_save"), {"group": self.groups["B"], "c": "0", "a": "50", "b": "50"}).status_code, 200)
+
+    def test_the_owner_sees_an_edit_box_for_every_group_and_can_remove_a_typed_split(self):
+        from clients.models import AuditLog, BookGroupSplit
+        page = self.page(book="b")
+        self.assertContains(page, "Save split", count=2)                                                # two groups, two edit boxes
+        self.assertNotContains(page, "Remove the typed split")
+        self.save_split(self.groups["B"], "0", "100", "0")
+        self.assertContains(self.page(book="b"), "Remove the typed split", count=1)
+        res = self.save_split(self.groups["B"], "", "", "", do="clear")
+        self.assertContains(res, "was removed")
+        self.assertFalse(BookGroupSplit.objects.exists())
+        self.assertEqual({r["status"] for r in self.split_page()["rows"]}, {"none"})
+        self.assertTrue(AuditLog.objects.filter(action="book_split_cleared").exists())
+
+    def test_a_split_typed_for_the_group_wins_over_the_partners_run(self):
+        self.partner("WIN00001", [881102, 881107, 881109], "50", "10", "40")
+        row = {r["group"]: r for r in self.split_page()["rows"]}[self.groups["B"]]
+        self.assertEqual((row["source"], row["c"]), ("partner", 50.0))
+        self.save_split(self.groups["B"], "0", "0", "100")
+        row = {r["group"]: r for r in self.split_page()["rows"]}[self.groups["B"]]
+        self.assertEqual((row["source"], row["c"], row["a"], row["b"], row["our_pl"]), ("group", 0.0, 0.0, 100.0, 24.0))
+
+    def test_the_csv_has_the_balance_and_our_profit_and_loss_and_the_totals_match(self):
+        self.save_split(self.groups["B"], "0", "30", "70")
+        sp = self.page(book="b").context["book_view"]["split"]
+        lines = self.csv_of(self.page(book="b", export="split"))
+        head = lines[0]
+        col = {h: i for i, h in enumerate(head)}
+        total = next(x for x in lines if x and x[0] == "TOTAL")
+        self.assertEqual(float(total[col["Our profit / loss (company side)"]]), sp["total"]["our_pl"])
+        self.assertEqual(float(total[col[next(h for h in head if h.startswith("Client balance"))]]), sp["total"]["balance"])
+        row = next(x for x in lines if x and x[0] == self.groups["B"])
+        self.assertEqual((row[col["Split from"]], float(row[col["Our profit / loss (company side)"]])), ("typed for the group", 16.8))
+
+    def test_the_edit_form_sends_the_owner_back_to_the_same_table(self):
+        page = self.page(book="b")
+        m = re.search(r'name="next" value="([^"]+)"', page.content.decode())
+        self.assertIsNotNone(m)
+        res = self.client.post(reverse("staff_mt5_book_split_save"), {"group": self.groups["B"], "c": "0", "a": "40", "b": "60", "do": "save", "next": m.group(1).replace("&amp;", "&")})
+        self.assertEqual(res.status_code, 302)
+        self.assertTrue(res["Location"].startswith(reverse("staff_mt5_users") + "?"))
+        self.assertTrue(res["Location"].endswith("book=b#split-table"))
+        self.assertEqual(self.client.get(res["Location"]).status_code, 200)
+        res = self.client.post(reverse("staff_mt5_book_split_save"), {"group": self.groups["B"], "c": "0", "a": "40", "b": "60", "do": "save", "next": "?from=2026-01-01&book=b"})
+        self.assertEqual(res.status_code, 302)                                                          # a bare "?query" address is not taken for a view name

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from datetime import datetime, time, timezone
 
-from mt5.period import balance_statement, blank
+from mt5.period import balance_statement, blank, cents
 
 TOL = 0.005                 # half a cent: figures are rounded to the cent, so anything smaller is rounding of the same number
 
@@ -126,9 +126,10 @@ def deal_lines(deals, first_ts: int, last_ts: int) -> dict:
     parts = {k: sum(x[k] for x in money) for k in ("profit", "swap", "commission", "fee")}
     raw_total = sum(x["total"] for x in money)
     each_rounded = sum(round(x["total"], 2) for x in money)
+    as_booked = sum(x["profit"] + x["swap"] + cents(x["commission"]) + x["fee"] for x in money)       # the commission to the cent for each deal, as MT5 books it
     parts_rounded = sum(round(v, 2) for v in parts.values())
     return {"lines": lines, "after": [{"time": d.time, "ticket": d.ticket, "action": ACTION_NAMES.get(d.action, str(d.action)), "total": d.profit + d.swap + d.commission + d.fee} for d in after],
-            "parts": parts, "raw_total": raw_total, "each_deal_rounded": round(each_rounded, 2), "parts_rounded": round(parts_rounded, 2), "money_deals": len(money)}
+            "parts": parts, "raw_total": raw_total, "each_deal_rounded": round(each_rounded, 2), "as_mt5_books": round(as_booked, 2), "parts_rounded": round(parts_rounded, 2), "money_deals": len(money)}
 
 
 def without_end_report(rows) -> list[dict]:

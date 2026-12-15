@@ -630,6 +630,24 @@ class PartnerAccount(models.Model):
         return f"{self.partner_id}: {self.login}"
 
 
+class BookGroupSplit(models.Model):
+    """The split of one MT5 group's B-book result, typed by the Owner on the All MT5 accounts page: client / partner %, A-book % (passed to the liquidity
+    provider) and B-book % (ours). The three add up to 100. Only this page reads it: no money is moved and nothing is sent to MT5 or the trade bridge."""
+
+    group_name = models.CharField(max_length=190, unique=True)
+    c_pct = models.DecimalField(max_digits=5, decimal_places=2)
+    a_pct = models.DecimalField(max_digits=5, decimal_places=2)
+    b_pct = models.DecimalField(max_digits=5, decimal_places=2)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["group_name"]
+
+    def __str__(self) -> str:
+        return f"{self.group_name}: {self.c_pct}/{self.a_pct}/{self.b_pct}"
+
+
 class SavedRunError(Exception):
     """A saved settlement run was about to be changed or removed."""
 

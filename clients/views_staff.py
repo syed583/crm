@@ -654,6 +654,50 @@ def mt5_slippage(request):
     return JsonResponse(out)
 
 
+def _is_owner(user) -> bool:
+    from core.models import ROLE_OWNER, has_role
+    return has_role(user, ROLE_OWNER)
+
+
+@staff_required
+@require_POST
+def mt5_book_split_save(request):
+    """The Owner types, changes or clears the split of one MT5 group's B-book result: client / partner %, A-book % (passed to the liquidity provider) and
+    B-book % (ours), adding up to 100. It only changes what the All MT5 accounts page shows: no money moves, MT5 and the trade bridge are not touched."""
+    from django.urls import reverse
+    from core.models import ROLE_OWNER, has_role
+    from core.parsing import safe_next
+    from mt5.models import MT5Group
+    from .models import BookGroupSplit
+    from .partner_split import shares
+    if not has_role(request.user, ROLE_OWNER):
+        raise PermissionDenied("Only the Owner may change a split.")
+    back = safe_next(request, reverse("staff_mt5_users"))
+    from django.http import HttpResponseRedirect
+    redirect = HttpResponseRedirect                  # not shortcuts.redirect: it would take a "?query" address for a view name
+    group = (request.POST.get("group") or "").strip()
+    if not group or not MT5Group.objects.filter(name=group).exists():
+        messages.error(request, "That MT5 group is not known: nothing was saved.")
+        return redirect(back)
+    old = BookGroupSplit.objects.filter(group_name=group).first()
+    before = f"{old.c_pct}/{old.a_pct}/{old.b_pct}" if old else "none"
+    if request.POST.get("do") == "clear":
+        if old:
+            old.delete()
+            log("book_split_cleared", actor=request.user, request=request, detail=f"{group}: {before} -> none")
+            messages.success(request, f"The split of {group} was removed. The group now shows \"No split set\" unless its partner has a saved run.")
+        return redirect(back)
+    try:
+        c, a, b = shares(request.POST.get("c", ""), request.POST.get("a", ""), request.POST.get("b", ""))
+    except AccountRuleError as exc:
+        messages.error(request, f"{group}: {exc} Nothing was saved.")
+        return redirect(back)
+    BookGroupSplit.objects.update_or_create(group_name=group, defaults={"c_pct": c, "a_pct": a, "b_pct": b, "actor": request.user})
+    log("book_split_saved", actor=request.user, request=request, detail=f"{group}: {before} -> {c}/{a}/{b} (client/A-book/B-book %)")
+    messages.success(request, f"Split of {group} saved: client {c.normalize():f}%, A-book {a.normalize():f}%, B-book {b.normalize():f}%. No money was moved.")
+    return redirect(back)
+
+
 @staff_required
 def mt5_users(request):
     from mt5.manager_service import ManagerServiceError
@@ -851,7 +895,8 @@ def mt5_users(request):
         kept = _kept_slippage(period)
         mt5_books.with_slippage(book_view, kept["logins_book"][book_side] if kept else None, bool(kept) and kept["left"] == 0)
         if book_side == "b":              # the B-book result by group, divided with the split saved in the CRM (read only)
-            book_view["split"] = mt5_books.split_table(book_view, mt5_books.read_splits([x["login"] for x in book_view["rows"]]), money["b"]["net"] if money else None)
+            book_view["split"] = mt5_books.split_table(book_view, mt5_books.read_splits([x["login"] for x in book_view["rows"]]), money["b"]["net"] if money else None,
+                                                       mt5_books.read_group_splits())
             if request.GET.get("export") == "split":
                 return _export_lines(request, mt5_books.split_csv_rows(book_view["split"], period), f"mt5-b-book-split-{period[0]:%Y-%m-%d}_to_{period[1]:%Y-%m-%d}.csv", "B-book split by group")
         if request.GET.get("export") == "book":
@@ -890,7 +935,7 @@ def mt5_users(request):
         "export_query": _without(request.GET, "page", "export", "per"), "book_query": _without(request.GET, "page", "export", "per", "book"), "credit_box": credit_box, "deposit_box": deposit_box, "credit_link": _box_link(request, "credit"), "deposit_link": _deposit_link(request, period),
         "open_symbols": open_symbols, "open_list": open_list[:300], "open_total": len(open_list),
         "open_buy": round(sum(v["buy"] for v in open_symbols), 2), "open_sell": round(sum(v["sell"] for v in open_symbols), 2),
-        "open_profit": round(sum(v["profit"] for v in open_symbols), 2), "with_demo": with_demo, "ab": ab, "money": money, "settlement": settlement, "book_view": book_view, "book_side": book_side, "memo_view": memo_view,
+        "open_profit": round(sum(v["profit"] for v in open_symbols), 2), "with_demo": with_demo, "ab": ab, "money": money, "settlement": settlement, "book_view": book_view, "book_side": book_side, "can_split_edit": _is_owner(request.user), "memo_view": memo_view,
         "summary": summary, "other_notes": other_notes, "pickmode": pickmode, "pick": ",".join(map(str, picked)) if pickmode else "", "picked_count": len(picked) if pickmode else 0,
         "unpick_query": _without(request.GET, "pick", "pickmode", "page"), "pick_max": MT5_PICK_MAX,
     })

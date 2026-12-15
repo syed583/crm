@@ -135,6 +135,7 @@ class Command(BaseCommand):
         w(f"  Rounded to the cent: each deal on its own then added {d['each_deal_rounded']:,.2f}; the four parts each rounded then added {d['parts_rounded']:,.2f}; the whole sum rounded {round(d['raw_total'], 2):,.2f}")
         w(f"  The walk: start {row['open']:,.2f} + deposits {row['deposits']:,.2f} - withdrawals {row['withdrawals']:,.2f} + profit {row['gross']:,.2f} + swap {row['swap']:,.2f} + commission {row['commission']:,.2f}"
           f" + fees {row['fees']:,.2f} + other {row['other']:,.2f} = {row['walk']:,.2f}; balance at the end {row['close']:,.2f}; difference {row['diff']:,.2f}")
+        w(f"  The commission of each deal to the cent, as MT5 books it, then everything added: {d['as_mt5_books']:,.2f}. This is what the page now uses.")
         gap = round(d["raw_total"] - (row["close"] - row["open"]), 6)
         w(f"  The deals' own total less the balance move of the days (from the balance now): {gap:,.6f}" + ("  <- this is rounding" if abs(gap) < 0.05 and abs(row["diff"]) < 0.05 else ""))
 

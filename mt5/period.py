@@ -11,6 +11,7 @@ from __future__ import annotations
 import calendar
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta, timezone
+from decimal import ROUND_HALF_DOWN, Decimal
 
 from django.core.cache import cache
 
@@ -19,6 +20,15 @@ from .tradecosts import costs_of, formula_check
 
 CACHE_SECONDS = 300
 MAX_DAYS = 366
+CENT = Decimal("0.01")
+
+
+def cents(commission: float) -> float:
+    """A commission as MT5 books it on the balance: to the cent, for each deal on its own, and a half cent goes toward zero (-0.075 is -0.07, -0.025 is
+    -0.02). Found on a real account whose balance was 0.045 more than its exact commissions gave: 8 deals of -0.075 and one of -0.025 are -0.625 exactly,
+    -0.58 booked. The rule for a value that is not a half cent (-0.076) is not known from MT5; it is rounded to the nearest cent. Adding the exact
+    commissions first and rounding once, as before, left the balance walk a few cents off."""
+    return float(Decimal(repr(commission)).quantize(CENT, rounding=ROUND_HALF_DOWN)) + 0.0
 
 
 def blank() -> dict:
@@ -38,7 +48,7 @@ def blank() -> dict:
 
 def _extras(row: dict, d) -> None:
     """Swap, commission or a fee booked on a deposit, withdrawal or credit deal moves the balance too: it is "other", not part of the deposit."""
-    extra = d.swap + d.commission + d.fee
+    extra = d.swap + cents(d.commission) + d.fee
     if extra:
         row["other_deals"] += extra
         row["other_by_action"][d.action] = row["other_by_action"].get(d.action, 0.0) + extra
@@ -52,10 +62,10 @@ def _figures_from(deals, to: int) -> dict[int, dict]:
             continue
         row = out[d.login]
         if d.action in (0, 1):                                    # buy / sell
-            row["pl"] += d.profit + d.swap + d.commission + d.fee
+            row["pl"] += d.profit + d.swap + cents(d.commission) + d.fee
             row["gross"] += d.profit                               # the pieces of "pl": trade profit, swap, commission, fees
             row["swap"] += d.swap
-            row["commission"] += d.commission
+            row["commission"] += cents(d.commission)
             row["fees"] += d.fee
             row["lots"] += d.volume_lots
             costs = costs_of(d)                                    # None when MT5 gave no quote with the deal
@@ -76,7 +86,7 @@ def _figures_from(deals, to: int) -> dict[int, dict]:
                 row["a_lots"] += d.volume_lots
                 row["a_gross"] += d.profit
                 row["a_swap"] += d.swap
-                row["a_commission"] += d.commission + d.fee
+                row["a_commission"] += cents(d.commission) + d.fee
                 row["a_kept"] += (costs or {}).get("lp_usd") or 0.0
             ok = formula_check(d)
             if ok is not None:
@@ -97,7 +107,7 @@ def _figures_from(deals, to: int) -> dict[int, dict]:
                 row["credit_out"] += -d.profit
             _extras(row, d)
         elif d.action not in CREDIT_ACTIONS:                       # charge, correction, bonus, dividend, tax ...: moves the balance, is neither trade nor deposit
-            amount = d.profit + d.swap + d.commission + d.fee
+            amount = d.profit + d.swap + cents(d.commission) + d.fee
             row["other_deals"] += amount
             row["other_by_action"][d.action] = row["other_by_action"].get(d.action, 0.0) + amount
     out = {login: {k: (round(v, 2) if isinstance(v, float) else v) for k, v in row.items()} for login, row in out.items()}
@@ -157,7 +167,7 @@ def _changes_from(deals, until: int) -> dict[int, dict]:
         if d.action in CREDIT_ACTIONS:
             out[d.login]["credit"] += d.profit
         else:
-            out[d.login]["balance"] += d.profit + d.swap + d.commission + d.fee
+            out[d.login]["balance"] += d.profit + d.swap + cents(d.commission) + d.fee
     return {login: {k: round(v, 2) for k, v in row.items()} for login, row in out.items()}
 
 

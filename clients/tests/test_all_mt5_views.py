@@ -316,6 +316,11 @@ class AllGroupsAndAccountsTests(TestCase):
         self.client.logout()
         self.assertNotEqual(self.client.get(reverse("staff_mt5_users"), params).status_code, 200)
 
+    def test_the_page_says_the_totals_already_include_spread_and_slippage(self):
+        page = self.client.get(reverse("staff_mt5_users"), self.two_deals())
+        self.assertContains(page, "already include the spread and the slippage")
+        self.assertContains(page, "not added a second time")
+
     def test_the_page_says_nothing_about_paying_the_liquidity_provider(self):
         page = self.client.get(reverse("staff_mt5_users"), self.two_deals())
         for text in ("Pay your LP", "from your LP", "You keep from the clients", "You pay the clients", "price markup", "LP statement", "who pays whom", "goes to the LP"):

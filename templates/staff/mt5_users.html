@@ -114,6 +114,7 @@
     <div id="clients-result" class="{% if totals.close_pl < 0 %}bad{% elif totals.close_pl > 0 %}ok{% endif %}"><strong>{% if totals.close_pl < 0 %}Clients lost{% else %}Clients won{% endif %} {{ totals.close_pl_abs|usd0 }}</strong> <span class="muted small">in trading: trade profit {{ totals.close_gross|usd0 }}, swap {{ totals.close_swap|usd0 }}, commission {{ totals.close_commission_all|usd0 }} (fees included)</span></div>
     <div id="company-result" class="{% if totals.close_pl > 0 %}bad{% elif totals.close_pl < 0 %}ok{% endif %}"><strong>{% if totals.close_pl > 0 %}Company lost{% else %}Company gained{% endif %} {{ totals.close_pl_abs|usd0 }}</strong> <span class="muted small">from the clients' trading (the other side of the line above)</span></div>
   </div>
+  <div class="msg" id="includes-note" style="margin-top:8px">These numbers <strong>already include the spread and the slippage</strong>: the clients' trade profit is made from the prices they really got, so both costs are inside it. Spread and slippage are shown again in part 3 only so you can see how big they were. They are <strong>not added a second time</strong>.</div>
   {% if money %}{% if money.unknown %}<div class="msg">MT5 recorded no liquidity provider price on any trade in these dates, so the mixed accounts cannot be split into A-book and B-book.</div>
   {% else %}
   <div class="flow-h">2. The same trading result, split by book</div>

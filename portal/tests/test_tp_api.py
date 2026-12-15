@@ -234,3 +234,56 @@ class SlippageFromTheBridge(SimpleTestCase):
             self.assertGreater(first["left"], 0)
             full = tp_api.period_slippage("MT5 Live", date(2026, 9, 1), date(2026, 9, 5), budget_seconds=60)
             self.assertEqual((full["left"], full["a"]["deals"]), (0, 5))
+
+
+class CrossCheckTests(SimpleTestCase):
+    """portal/tp_check.py: TP rows against MT5 rows of the same deals."""
+
+    def tp(self, i, direction="Buy", ask=1.1000, got=1.1002, **more):
+        return {"ID": str(i), "PlatformEntityID": str(9000 + i), "Direction": direction, "Symbol": "EURUSD", "BookType": 2, "MtOrderType": "MarketOpen", "Volume": 100000, "ContractSize": 100000,
+                "PlatformRequestPrice": ask, "PlatformExecutionPrice": got, "UsdPriceConversionRate": 1.0, "TraderProfit": 5.0, "Time": "2026-12-10T10:00:00", **more}
+
+    def mt5(self, i, price=1.1002, lots=1.0, profit=5.0, action=0, **more):
+        return {"Deal": 9000 + i, "Action": action, "Price": price, "LotVolume": lots, "Profit": profit, "Storage": -0.5, "Commission": -3.0, "Digits": 5, "Time": "2026-12-10T10:00:00", **more}
+
+    def test_everything_agrees_when_the_two_records_are_the_same(self):
+        from portal.tp_check import cross_check
+        r = cross_check([self.tp(1), self.tp(2, "Sell", 1.1000, 1.0999)], [self.mt5(1), self.mt5(2, price=1.0999, action=1)])
+        self.assertEqual((r["matched"], r["tp_unmatched"], r["mt5_unmatched"]), (2, 0, 0))
+        self.assertEqual((r["price_different"], r["side_different"], r["size_different"], r["profit_different"]), (0, 0, 0, 0))
+        self.assertEqual(r["slippage"]["a"]["money"], round(0.0002 * 100000 + 0.0001 * 100000, 2))        # buy filled higher, sell filled lower: both worse
+        self.assertEqual(r["slippage_by_mt5"]["a"], r["slippage"]["a"]["money"])
+        self.assertEqual(r["clock_hours"], 0.0)
+        self.assertEqual(r["books"]["a"]["deals"], 2)
+
+    def test_a_wrong_price_size_side_or_profit_is_found_and_shown(self):
+        from portal.tp_check import cross_check
+        r = cross_check([self.tp(1), self.tp(2)], [self.mt5(1, price=1.1010, profit=9.0, lots=2.0), self.mt5(2, action=1)])
+        self.assertEqual((r["price_different"], r["size_different"], r["profit_different"], r["side_different"]), (1, 1, 1, 1))
+        self.assertEqual(r["price_examples"][0]["mt5_price"], 1.101)
+        self.assertEqual(r["profit_examples"][0]["mt5_profit"], 9.0)
+
+    def test_unmatched_deals_on_either_side_are_counted(self):
+        from portal.tp_check import cross_check
+        r = cross_check([self.tp(1), self.tp(2)], [self.mt5(1), self.mt5(7)])
+        self.assertEqual((r["matched"], r["tp_unmatched"], r["mt5_unmatched"]), (1, 1, 1))
+
+    def test_a_dollar_pair_with_a_rate_that_is_not_one_is_named(self):
+        from portal.tp_check import cross_check
+        r = cross_check([self.tp(1, UsdPriceConversionRate=0.5)], [self.mt5(1)])
+        self.assertEqual(r["rate_odd"], [{"symbol": "EURUSD", "rate": 0.5}])
+
+    def test_the_command_prints_plain_lines_and_never_a_login(self):
+        from django.core.management import call_command
+        from io import StringIO
+        from unittest import mock
+        tp_rows = [self.tp(1, Login="777000111")]
+        out = StringIO()
+        with mock.patch.object(tp_api, "deals", lambda *a, **k: tp_rows), mock.patch.object(tp_api, "mt5_deals", lambda *a, **k: [self.mt5(1)]), \
+                override_settings(TP_PLATFORM_NAME="MT5 Live"):
+            call_command("check_tp_figures", "--from", "2026-12-10", "--to", "2026-12-10", stdout=out)
+        text = out.getvalue()
+        for line in ("matched on the MT5 deal number 1", "Price: the TP's executed price equals MT5's deal price on 1 of 1", "A-book: 20.00", "Nothing was changed."):
+            self.assertIn(line, text)
+        self.assertNotIn("777000111", text)
+        self.assertNotIn(PASSWORD, text)

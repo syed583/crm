@@ -23,6 +23,7 @@ from portal import bridge
 
 PASSWORD = "pretend-bridge-pass-1"
 TOKEN = "pretend-token-abcdefghijklmnop"
+PLATFORMS = [{"Name": "MT5 Live", "Type": 0, "IP": "10.0.0.1"}, {"Name": "MT4 Live", "Type": 1, "IP": None}]
 SPEC = {"paths": {"/api/positions": {"get": {"parameters": [{"name": "platform"}]}}, "/api/orders": {"post": {}}}}
 
 
@@ -48,9 +49,9 @@ class FakeBridge(BaseHTTPRequestHandler):
         self.seen.append(("POST", self.path, self.headers.get("Authorization")))
         if self.move_login_to:
             return self._answer(307, headers=[("Location", self.move_login_to)])
-        if self.path != "/api/auth/login" or sent != {"Username": "reader", "Password": PASSWORD}:
+        if self.path != "/api/Auth/Login" or sent != {"username": "reader", "password": PASSWORD}:
             return self._answer(401)
-        self._answer(200, {"data": {"accessToken": TOKEN, "refreshToken": "pretend-refresh-token-zz", "userName": "reader"}})
+        self._answer(200, {"username": "reader", "jwt": TOKEN})
 
     def do_GET(self):
         self.seen.append(("GET", self.path, self.headers.get("Authorization")))
@@ -58,7 +59,9 @@ class FakeBridge(BaseHTTPRequestHandler):
             return self._answer(401)
         if self.path == "/swagger/v1/swagger.json":
             return self._answer(200, SPEC) if self.give_spec else self._answer(404)
-        self._answer(200 if self.path == "/api/positions" else 404, [] if self.path == "/api/positions" else None)
+        if self.path == "/api/Common/GetPlatforms":
+            return self._answer(200, PLATFORMS)
+        self._answer(404)
 
 
 @override_settings(CRM_MT5_FAKE="1")
@@ -78,12 +81,15 @@ class BridgeTests(TestCase):
     def test_signs_in_once_and_after_that_only_reads(self):
         result = bridge.check()
         self.assertTrue(result["signed_in"], result["message"])
-        self.assertEqual([s for s in FakeBridge.seen if s[0] != "GET"], [("POST", "/api/auth/login", None)])
+        self.assertEqual([s for s in FakeBridge.seen if s[0] != "GET"], [("POST", "/api/Auth/Login", None)])
         self.assertEqual(result["calls"], ["GET /api/positions  (platform)", "POST /api/orders"])
-        self.assertEqual(result["found"], ["GET /api/positions -> 200"])
+        self.assertEqual(result["found"], ["GET /api/Common/GetPlatforms -> 200"])        # an address the bridge does not have is left out
+        self.assertEqual(result["platforms"], ["MT5 Live (MT5)", "MT4 Live (MT4)"])
         text = bridge.report_text(result)
-        self.assertIn("data.accessToken", text)
-        for secret in (PASSWORD, TOKEN, "pretend-refresh-token-zz"):
+        self.assertIn("Fields in the sign-in reply: username, jwt", text)
+        self.assertIn("Platforms on the bridge: MT5 Live (MT5), MT4 Live (MT4)", text)
+        self.assertNotIn("Problem", text)
+        for secret in (PASSWORD, TOKEN):
             self.assertNotIn(secret, text)
 
     def test_a_wrong_password_is_tried_once_and_nothing_else_is_asked(self):
@@ -100,7 +106,11 @@ class BridgeTests(TestCase):
         FakeBridge.move_login_to = self.url + "/elsewhere"                          # the bridge tries to send the sign-in somewhere else
         result = bridge.check()
         self.assertIn("HTTP 307", result["message"])
-        self.assertEqual([s[1] for s in FakeBridge.seen], ["/api/auth/login"])
+        self.assertEqual([s[1] for s in FakeBridge.seen], ["/api/Auth/Login"])
+
+    def test_a_platform_name_the_bridge_does_not_have_is_called_out(self):
+        with override_settings(TP_PLATFORM_NAME="MT5 Demo"):
+            self.assertIn("TP_PLATFORM_NAME is 'MT5 Demo'", bridge.report_text(bridge.check()))
 
     def test_without_settings_nothing_is_sent(self):
         with override_settings(TP_PASSWORD=""):

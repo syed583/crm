@@ -1,9 +1,9 @@
 """The trade bridge (TFB Trade Processor), read only.
 
 The CRM signs in with the login in .env and after that only asks for things: everything it sends once signed in is a GET request, so it cannot
-place an order or change a setting on the bridge. The bridge does not publish a guide to its API, so check() finds out what it offers: what the
-sign-in replies (names of the fields only, never a value), whether a signed-in user is given the bridge's list of calls, and which of the likely
-data addresses exist. The password and the sign-in token are never shown, logged or saved.
+place an order or change a setting on the bridge. The calls are those of the TP API reference (4.14-10, see docs/tp-api.md); the data itself is read
+by portal/tp_api.py. check() signs in and shows what the bridge answers (names of the fields only, never a value), the bridge's own platform names,
+and whether a signed-in user is given its list of calls. The password and the sign-in token are never shown, logged or saved.
 """
 
 from __future__ import annotations
@@ -27,15 +27,16 @@ from mt5.abook import split
 from mt5.manager_service import ManagerServiceError, get_manager_service
 from portal.tradecosts import MAX_DAYS, _day, _ts
 
-LOGIN_PATH = "/api/auth/login"
+LOGIN_PATH = "/api/Auth/Login"       # POST {"username", "password"}; the reply holds "jwt", good for 10 minutes
 SPEC_PATH = "/swagger/v1/swagger.json"
-# names tried after signing in, each as GET /api/<name>
-LOOK_FOR = ("symbols", "positions", "orders", "trades", "history", "executions", "coverage", "exposure", "accounts", "platforms", "providers",
-            "quotes", "profiles", "rules", "reports")
+PLATFORMS_PATH = "/api/Common/GetPlatforms"
+# calls without parameters, asked once after signing in, each as GET /api/<name>
+LOOK_FOR = ("Common/GetPlatforms", "Common/GetVersions")
 TIMEOUT = 15
 MAX_BYTES = 5_000_000
 WAIT_SECONDS = 30                    # between two presses of the button, so a wrong password is not tried again and again
 LOCK_KEY = "bridge-check-lock"
+PLATFORM_TYPES = {0: "MT5", 1: "MT4", 2: "FIX-API", 3: "EXT", 4: "MT5 coverage", 5: "FIX-API TypeO", 6: "FIX-API TypeX"}
 _PLAIN_NAME = re.compile(r"^[A-Za-z_$][A-Za-z0-9_\-]{0,40}$")
 
 
@@ -62,7 +63,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _send(url: str, *, data: bytes | None = None, token: str = "") -> tuple[int, bytes]:
+def _send(url: str, *, data: bytes | None = None, token: str = "", max_bytes: int = MAX_BYTES) -> tuple[int, bytes]:
     headers = {"Accept": "application/json", "User-Agent": "crm-bridge-check/1.0"}       # the bridge's front door refuses Python's own name
     if data is not None:
         headers["Content-Type"] = "application/json"
@@ -71,7 +72,10 @@ def _send(url: str, *, data: bytes | None = None, token: str = "") -> tuple[int,
     request = urllib.request.Request(url, data=data, headers=headers, method="GET" if data is None else "POST")
     try:
         with urllib.request.build_opener(_NoRedirect).open(request, timeout=TIMEOUT) as answer:
-            return answer.status, answer.read(MAX_BYTES)
+            body = answer.read(max_bytes + 1)
+            if len(body) > max_bytes:
+                raise BridgeError("The bridge's reply was too large to read in one go. Ask for fewer days.")
+            return answer.status, body
     except urllib.error.HTTPError as exc:
         return exc.code, b""
     except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError):
@@ -121,7 +125,7 @@ def _find_token(reply) -> str:
 
 def _sign_in() -> tuple[str, list[str]]:
     """The one request that is not a GET."""
-    data = json.dumps({"Username": settings.TP_USERNAME, "Password": settings.TP_PASSWORD}).encode()
+    data = json.dumps({"username": settings.TP_USERNAME, "password": settings.TP_PASSWORD}).encode()
     status, body = _send(_address(LOGIN_PATH), data=data)
     if status in (400, 401, 403):
         raise BridgeError(f"The bridge refused the sign-in (HTTP {status}). Check TP_USERNAME and TP_PASSWORD in .env.")
@@ -145,7 +149,7 @@ def _calls_in(spec: dict) -> list[str]:
 
 def check() -> dict:
     """Sign in once and see what the bridge offers. Never raises: the problem is in "message"."""
-    result = {"signed_in": False, "message": "", "fields": [], "calls": [], "found": [], "spec": None}
+    result = {"signed_in": False, "message": "", "fields": [], "calls": [], "found": [], "spec": None, "platforms": []}
     missing = missing_settings()
     if missing:
         result["message"] = f"Put {', '.join(missing)} in .env first."
@@ -161,9 +165,11 @@ def check() -> dict:
         if isinstance(spec, dict) and spec.get("paths"):
             result["spec"], result["calls"] = spec, _calls_in(spec)
         for name in LOOK_FOR:
-            status, _ = _send(_address(f"/api/{name}"), token=token)
+            status, body = _send(_address(f"/api/{name}"), token=token)
             if status != 404:
                 result["found"].append(f"GET /api/{name} -> {status}")
+            if f"/api/{name}" == PLATFORMS_PATH and status == 200 and isinstance(_json(body), list):
+                result["platforms"] = [f"{p.get('Name')} ({PLATFORM_TYPES.get(p.get('Type'), 'type ' + str(p.get('Type')))})" for p in _json(body) if isinstance(p, dict)]
     except BridgeError as exc:
         result["message"] = str(exc)
     return result
@@ -178,8 +184,11 @@ def report_text(result: dict) -> str:
     if result["signed_in"]:
         lines.append(f"List of calls from the bridge: {len(result['calls'])} calls" if result["calls"] else "List of calls from the bridge: not given")
         lines += [f"  {c}" for c in result["calls"]]
-        lines.append("Likely data addresses that answered:" + ("" if result["found"] else " none"))
+        lines.append("Calls that answered:" + ("" if result["found"] else " none"))
         lines += [f"  {f}" for f in result["found"]]
+        lines.append("Platforms on the bridge: " + (", ".join(result["platforms"]) or "none given"))
+        if result["platforms"] and settings.TP_PLATFORM_NAME and not any(p.startswith(settings.TP_PLATFORM_NAME + " (") for p in result["platforms"]):
+            lines.append(f"Problem: TP_PLATFORM_NAME is '{settings.TP_PLATFORM_NAME}', which is not one of these. Use a name from the list.")
     return "\n".join(lines)
 
 

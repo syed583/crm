@@ -94,3 +94,25 @@ class FiguresTests(SimpleTestCase):
         self.assertEqual((f["deposits"], f["credit_in"], f["fees"], f["a_fees"], f["commission"]), (500.0, 50.0, -1.0, -1.0, -3.0))
         self.assertEqual(f["symbols"]["EURUSD"]["deals"], 1)
         self.assertEqual(f["symbols"]["EURUSD"]["a_deals"], 1)
+
+
+class DealLinesTests(SimpleTestCase):
+    def deal(self, ticket, t, action, profit, swap=0.0, commission=0.0, fee=0.0):
+        from mt5.manager_service import DealInfo
+        return DealInfo(ticket=ticket, time=t, action=action, entry=1, symbol="EURUSD" if action < 2 else "", volume_lots=1.0 if action < 2 else 0.0, price=1.1, profit=profit,
+                        swap=swap, commission=commission, comment="a comment that must not be printed", fee=fee)
+
+    def test_rounding_of_parts_shows_up_between_the_sums(self):
+        deals = [self.deal(1, 100, 1, 0.004, commission=-0.0049), self.deal(2, 110, 1, 0.004, commission=-0.0049), self.deal(3, 120, 1, 0.004, commission=-0.0049),
+                 self.deal(4, 130, 3, 50.0), self.deal(5, 999, 1, 1.0)]
+        d = balance_walk.deal_lines(deals, 0, 500)
+        self.assertEqual((d["money_deals"], len(d["lines"]), len(d["after"])), (3, 4, 1))                   # the credit deal is listed, the late one is apart
+        self.assertAlmostEqual(d["raw_total"], 3 * (0.004 - 0.0049), places=9)
+        self.assertEqual((d["each_deal_rounded"], d["parts_rounded"]), (0.0, 0.0))
+        self.assertTrue(all("comment" not in x for x in d["lines"]))                                          # no comment, no name
+
+    def test_accounts_without_an_end_report_are_listed_most_negative_first(self):
+        rows = [{"login": 1, "group": "g", "book": "A", "close": 5.0, "open": 0.0, "diff": 0.0, "mt5_close": None},
+                {"login": 2, "group": "g", "book": "B", "close": -9.5, "open": 0.0, "diff": 0.0, "mt5_close": None},
+                {"login": 3, "group": "g", "book": "B", "close": 1.0, "open": 0.0, "diff": 0.0, "mt5_close": 1.0}]
+        self.assertEqual([x["login"] for x in balance_walk.without_end_report(rows)], [2, 1])

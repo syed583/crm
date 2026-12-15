@@ -53,6 +53,8 @@ class Command(BaseCommand):
         parser.add_argument("--from", dest="first", required=True, help="first day, YYYY-MM-DD (MT5 server clock)")
         parser.add_argument("--to", dest="last", required=True, help="last day, YYYY-MM-DD")
         parser.add_argument("--show", type=int, default=25, help="how many accounts that do not add up to list")
+        parser.add_argument("--login", type=int, action="append", default=[], help="list this account's deals of the days, to 6 decimals (repeat for more accounts)")
+        parser.add_argument("--missing", action="store_true", help="list the accounts that have no MT5 report for the last day, with their balance at the end")
 
     def handle(self, *args, **o):
         from clients.views_staff import ACCOUNT_TYPES, MT5_USERS_CACHE_KEY, _mt5_users_rows
@@ -88,6 +90,53 @@ class Command(BaseCommand):
             stamps = {"open": s_open, "close": s_close}
         result = balance_walk.reconcile(accounts, figures, after_end, after_open, first, last, report_open, report_close)
         self.render(result, first, last, stamps, len(reports), until, o["show"])
+        if o["missing"]:
+            self.render_missing(result, o["show"] if o["show"] > 25 else 200)
+        for login in o["login"]:
+            self.render_login(login, result, first, last, until)
+
+    def render_missing(self, res, show):
+        w = self.stdout.write
+        miss = balance_walk.without_end_report(res["rows"])
+        w("")
+        w(f"Accounts with no MT5 report for the last day: {len(miss)} of {len(res['rows'])}. Their balances at the end add up to {sum(x['close'] for x in miss):,.2f}"
+          f" (negative: {sum(1 for x in miss if x['close'] < 0)} accounts, {sum(x['close'] for x in miss if x['close'] < 0):,.2f}; zero: {sum(1 for x in miss if x['close'] == 0)}; positive: {sum(1 for x in miss if x['close'] > 0)}).")
+        w(f"  {'login':>8} | {'group':<34} | {'book':<5} | {'start':>10} | {'end':>10} | walk difference")
+        for x in miss[:show]:
+            w(f"  {x['login']:>8} | {x['group'][:34]:<34} | {x['book'] or '-':<5} | {x['open']:>10,.2f} | {x['close']:>10,.2f} | {x['diff']:,.2f}")
+        if len(miss) > show:
+            w(f"  ... and {len(miss) - show} more (use --show to list more)")
+
+    def render_login(self, login, res, first, last, until):
+        from mt5.manager_service import ManagerServiceError, get_manager_service
+        w = self.stdout.write
+        row = next((x for x in res["rows"] if x["login"] == login), None)
+        w("")
+        w(f"Account {login}: deals of {first:%d %b %Y} to {last:%d %b %Y}, each amount as MT5 gives it (6 decimals). No name or comment is printed.")
+        if row is None:
+            w("  This account is not in the walk (not a real USD account, or opened after the last day).")
+            return
+        frm, to = _ts(first, time.min), _ts(last, time.max)
+        try:
+            with get_manager_service() as svc:
+                deals = svc.deals(login, frm, (until or to) + 1)
+        except ManagerServiceError as exc:
+            w(f"  The deals could not be read: {exc}")
+            return
+        d = balance_walk.deal_lines(deals, frm, to)
+        w(f"  {'time (MT5 server)':<19} | {'ticket':>9} | {'kind':<17} | {'symbol':<8} | {'lots':>6} | {'profit':>12} | {'swap':>10} | {'commission':>11} | {'fee':>9} | {'total':>12}")
+        for x in d["lines"]:
+            stamp = datetime.fromtimestamp(x["time"], tz=timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+            w(f"  {stamp:<19} | {x['ticket']:>9} | {x['action'] + (' (credit)' if x['credit'] else ''):<17} | {x['symbol'][:8]:<8} | {x['lots']:>6.2f} | {x['profit']:>12.6f} | {x['swap']:>10.6f} | {x['commission']:>11.6f} | {x['fee']:>9.6f} | {x['total']:>12.6f}")
+        if d["after"]:
+            w(f"  Deals after the last day (they move the balance now, not the balance at the end): {len(d['after'])}, total {sum(x['total'] for x in d['after']):,.6f}")
+        p = d["parts"]
+        w(f"  Sums of the {d['money_deals']} balance deals (credit deals left out): profit {p['profit']:.6f}, swap {p['swap']:.6f}, commission {p['commission']:.6f}, fee {p['fee']:.6f}; all together {d['raw_total']:.6f}")
+        w(f"  Rounded to the cent: each deal on its own then added {d['each_deal_rounded']:,.2f}; the four parts each rounded then added {d['parts_rounded']:,.2f}; the whole sum rounded {round(d['raw_total'], 2):,.2f}")
+        w(f"  The walk: start {row['open']:,.2f} + deposits {row['deposits']:,.2f} - withdrawals {row['withdrawals']:,.2f} + profit {row['gross']:,.2f} + swap {row['swap']:,.2f} + commission {row['commission']:,.2f}"
+          f" + fees {row['fees']:,.2f} + other {row['other']:,.2f} = {row['walk']:,.2f}; balance at the end {row['close']:,.2f}; difference {row['diff']:,.2f}")
+        gap = round(d["raw_total"] - (row["close"] - row["open"]), 6)
+        w(f"  The deals' own total less the balance move of the days (from the balance now): {gap:,.6f}" + ("  <- this is rounding" if abs(gap) < 0.05 and abs(row["diff"]) < 0.05 else ""))
 
     def render(self, res, first, last, stamps, n_reports, until, show):
         w = self.stdout.write

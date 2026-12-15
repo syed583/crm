@@ -21,7 +21,12 @@ from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
+from datetime import date
+from decimal import Decimal
+
+from clients.models import Client, PartnerAccount, PartnerSettlement
 from clients.tests import make_owner
+from ib.models import IBProfile
 from mt5.importer import import_groups
 from mt5.manager_service import _FAKE_ACCOUNTS, _FAKE_DAILY, DailyInfo, DealInfo, FakeManagerService
 from mt5.models import GroupMapping, MT5Group
@@ -229,7 +234,7 @@ class BooksAndReconcileTests(TestCase):
 
     def test_the_csv_files_are_for_staff_who_handle_money(self):
         self.client.logout()
-        for extra in ({"book": "a", "export": "book"}, {"book": "a", "memo": "spread", "export": "memo"}):
+        for extra in ({"book": "a", "export": "book"}, {"book": "a", "memo": "spread", "export": "memo"}, {"book": "b", "export": "split"}):
             self.assertNotEqual(self.client.get(reverse("staff_mt5_users"), {**self.params, **extra}).status_code, 200)
 
     # ---------------------------------------------------------------- 3. spread and slippage memos
@@ -346,3 +351,151 @@ class BooksAndReconcileTests(TestCase):
         text = self.run_command()
         self.assertIn("Accounts walked: 9", text)
         self.assertIn("Every account adds up to 0.00.", text)
+
+    def test_the_command_lists_the_deals_of_one_account_to_six_decimals_and_the_accounts_without_a_report(self):
+        _FAKE_DAILY.clear()
+        out = io.StringIO()
+        call_command("check_balance_walk", "--from", DAY, "--to", DAY, "--login", "881103", "--login", "999999", "--missing", stdout=out)
+        text = out.getvalue()
+        self.assertIn("Accounts with no MT5 report for the last day: 9 of 9", text)           # the fake server gave no report at all
+        self.assertIn("Account 881103: deals of", text)
+        for want in ("balance", "500.000000", "-200.000000", "-2.000000", "Sums of the 3 balance deals", "all together 308.000000",
+                     "each deal on its own then added 308.00", "difference 0.00"):
+            self.assertIn(want, text)
+        self.assertIn("Account 999999", text)
+        self.assertIn("not in the walk", text)
+        self.assertIn("Nothing was changed.", text)
+
+    def test_credit_deals_are_listed_but_left_out_of_the_balance_sums(self):
+        out = io.StringIO()
+        call_command("check_balance_walk", "--from", DAY, "--to", DAY, "--login", "881104", stdout=out)
+        text = out.getvalue()
+        self.assertIn("credit (credit)", text)
+        self.assertIn("Sums of the 1 balance deals", text)
+        self.assertIn("all together -5.000000", text)
+
+    # ---------------------------------------------------------------- 5. client money, the company's result and the B-book split by group
+
+    def partner(self, code, logins, c, a, b, *, correction=None):
+        """A partner with linked accounts and a saved settlement run with this split. Only what the CRM stores; nothing here touches MT5."""
+        user = get_user_model().objects.create_user(f"{code.lower()}@example.test", password="p" * 12)
+        ib = IBProfile.objects.create(client=Client.objects.create(user=user, country="AE"), code=code, status="active")
+        for login in logins:
+            PartnerAccount.objects.create(partner=ib, login=login)
+        if c is not None:
+            self.run_of(ib, c, a, b, corrects=correction)
+        return ib
+
+    def run_of(self, ib, c, a, b, corrects=None):
+        run = PartnerSettlement(partner=ib, partner_code=ib.code, start=date(2026, 1, 1), end=date(2026, 1, 31), c_pct=Decimal(c), a_pct=Decimal(a), b_pct=Decimal(b),
+                                t_usd=Decimal("0"), partner_usd=Decimal("0"), a_usd=Decimal("0"), b_usd=Decimal("0"), check_ok=True, source="manual", corrects=corrects)
+        run.save()
+        return run
+
+    def split_page(self):
+        return self.page(book="b").context["book_view"]["split"]
+
+    def test_client_money_is_its_own_line_and_is_not_in_the_company_result(self):
+        page = self.page()
+        t = page.context["totals"]
+        results = sum(x["result"] for x in page.context["settlement"]["rows"])
+        self.assertEqual(round(results, 2), 152.0)                                                       # the clients won 152.00 in all
+        self.assertEqual(t["close_company_pl"], -152.0)                                                  # the company lost exactly that: the other side of the clients' trading result
+        self.assertEqual(t["close_balance"], 3294.5)                                                     # the client money is a different figure
+        self.assertNotEqual(abs(t["close_company_pl"]), t["close_balance"])
+        self.assertContains(page, "Client money held on")
+        self.assertContains(page, "(liability, not profit): 3,294.50")
+        self.assertContains(page, "Company result: -152.00 (company lost)")
+        self.assertContains(page, "not in the company result and nothing is taken from the company result for it")
+        self.assertContains(page, 'id="client-money"')
+        self.assertContains(page, 'id="company-pl"')
+
+    def test_the_company_result_is_minus_trade_profit_swap_commission_and_fees_only(self):
+        t = self.page().context["totals"]
+        self.assertEqual(round(t["close_gross"] + t["close_swap"] + t["close_commission_all"], 2), t["close_pl"])
+        self.assertEqual(t["close_company_pl"], -t["close_pl"])
+        self.assertEqual((t["close_gross"], t["close_swap"], t["close_commission_all"]), (170.0, -4.0, -14.0))        # profit 100-80+10-5+20+100-40+60+5; swap -2-2; commission and fees -3-3-7-1
+
+    def test_a_group_with_no_split_shows_no_split_set_and_is_not_divided(self):
+        sp = self.split_page()
+        self.assertEqual([(r["status"], r["note"]) for r in sp["rows"]], [("none", "No split set")] * 2)
+        self.assertEqual((sp["total"]["set"], sp["total"]["not_set"], sp["total"]["result"], sp["total"]["not_split_result"]), (0, 2, -68.0, -68.0))
+        page = self.page(book="b")
+        self.assertContains(page, 'id="split-grid"')
+        self.assertContains(page, "No split set")
+        self.assertContains(page, "not divided")
+
+    def test_a_partner_without_a_saved_run_gives_no_split_either(self):
+        self.partner("NORUN001", [881102, 881107, 881109], None, None, None)
+        self.assertEqual({r["status"] for r in self.split_page()["rows"]}, {"none"})
+
+    def test_a_saved_split_divides_the_group_result_and_the_parts_add_up_to_the_cent(self):
+        self.partner("SPLIT001", [881102, 881107, 881109], "50", "10", "40")
+        sp = self.split_page()
+        done = {r["group"]: r for r in sp["rows"]}[self.groups["B"]]
+        self.assertEqual((done["status"], done["c"], done["a"], done["b"], done["result"]), ("set", 50.0, 10.0, 40.0, -24.0))
+        self.assertEqual((done["c_amt"], done["a_amt"], done["b_amt"]), (-12.0, -2.4, -9.6))
+        self.assertEqual(done["c"] + done["a"] + done["b"], 100.0)                                       # the split is 100 per group
+        self.assertEqual(Decimal(str(done["c_amt"])) + Decimal(str(done["a_amt"])) + Decimal(str(done["b_amt"])), Decimal(str(done["result"])))
+        self.assertTrue(done["ok"] and sp["parts_ok"])
+        other = {r["group"]: r for r in sp["rows"]}["real\\C\\Mix\\STG-M"]
+        self.assertEqual((other["status"], other["note"], other["a_amt"]), ("none", "No split set", None))          # the mixed account's group has none
+        self.assertEqual((sp["total"]["set"], sp["total"]["not_set"]), (1, 1))
+
+    def test_a_cent_lost_to_rounding_is_in_the_last_part_so_the_parts_still_add_up(self):
+        self.partner("ODD00001", [881106], "33.33", "33.33", "33.34")                                  # the B part of the mixed account: -44.00
+        row = {r["group"]: r for r in self.split_page()["rows"]}["real\\C\\Mix\\STG-M"]
+        self.assertEqual(row["result"], -44.0)
+        self.assertEqual((row["c_amt"], row["a_amt"], row["b_amt"]), (-14.67, -14.67, -14.66))
+        self.assertEqual(Decimal(str(row["c_amt"])) + Decimal(str(row["a_amt"])) + Decimal(str(row["b_amt"])), Decimal("-44.00"))
+
+    def test_the_split_used_is_the_latest_run_that_no_correction_replaced(self):
+        ib = self.partner("FIX00001", [881102, 881107, 881109], "50", "10", "40")
+        first = ib.settlements.get()
+        self.run_of(ib, "20", "30", "50", corrects=first)
+        row = {r["group"]: r for r in self.split_page()["rows"]}[self.groups["B"]]
+        self.assertEqual((row["c"], row["a"], row["b"]), (20.0, 30.0, 50.0))
+
+    def test_a_group_whose_accounts_have_different_splits_or_only_some_a_split_is_not_divided(self):
+        self.partner("ONE00001", [881102], "50", "10", "40")
+        self.partner("TWO00001", [881107], "0", "100", "0")
+        row = {r["group"]: r for r in self.split_page()["rows"]}[self.groups["B"]]
+        self.assertEqual((row["status"], row["c_amt"], row["a_amt"]), ("differs", None, None))
+        self.assertIn("different splits", row["note"])
+        PartnerAccount.objects.filter(login=881107).delete()                                           # now one has a split and two have none
+        row = {r["group"]: r for r in self.split_page()["rows"]}[self.groups["B"]]
+        self.assertEqual(row["status"], "differs")
+        self.assertIn("2 of 3 account(s) have no split saved", row["note"])
+
+    def test_the_group_totals_equal_the_b_book_total_of_the_page_and_of_the_table(self):
+        self.partner("SPLIT002", [881102, 881107, 881109], "50", "10", "40")
+        self.partner("SPLIT003", [881106], "0", "25", "75")
+        page = self.page(book="b")
+        sp = page.context["book_view"]["split"]
+        self.assertEqual(sp["total"]["result"], -68.0)
+        self.assertEqual(sp["total"]["result"], page.context["money"]["b"]["net"])                       # the summary block's B-book total
+        self.assertEqual(sp["total"]["result"], page.context["book_view"]["total"]["result"])           # the table of accounts
+        self.assertEqual(round(sum(r["result"] for r in sp["rows"]), 2), sp["total"]["result"])
+        self.assertTrue(sp["matches_page"] and sp["matches_table"] and sp["parts_ok"])
+        self.assertEqual((sp["total"]["c_amt"], sp["total"]["a_amt"], sp["total"]["b_amt"]), (-12.0, -2.4 + -11.0, -9.6 + -33.0))
+        self.assertEqual(round(sp["total"]["c_amt"] + sp["total"]["a_amt"] + sp["total"]["b_amt"], 2), sp["total"]["split_result"])
+        self.assertEqual(sp["total"]["split_result"], -68.0)
+        self.assertContains(page, "equals the B-book total of the summary block, -68.00")
+
+    def test_the_split_csv_totals_equal_the_page(self):
+        self.partner("SPLIT004", [881102, 881107, 881109], "50", "10", "40")
+        page = self.page(book="b")
+        sp = page.context["book_view"]["split"]
+        lines = self.csv_of(self.page(book="b", export="split"))
+        head = lines[0]
+        self.assertEqual(head[:10], ["Group", "Accounts", "Client / partner %", "A-book %", "B-book %", "Client result", "Client / partner part", "Passed to A-book", "Our B-book amount", "Check (parts add up to the result)"])
+        total = next(x for x in lines if x and x[0] == "TOTAL")
+        col = {h: i for i, h in enumerate(head)}
+        self.assertEqual(float(total[col["Client result"]]), sp["total"]["result"])
+        for key, name in (("c_amt", "Client / partner part"), ("a_amt", "Passed to A-book"), ("b_amt", "Our B-book amount")):
+            self.assertEqual(float(total[col[name]]), sp["total"][key], key)
+        body = [x for x in lines[1:] if x and x[0] not in ("TOTAL", "") and x[0] in {r["group"] for r in sp["rows"]}]
+        self.assertEqual(len(body), len(sp["rows"]))
+        self.assertAlmostEqual(sum(float(x[col["Client result"]]) for x in body), float(total[col["Client result"]]), places=2)
+        self.assertIn("No split set", [x[col["Client / partner %"]] for x in body])                      # the group without a split says so in the file too
+        self.assertTrue(any(x and x[0] == "B-book total on the page" and len(x) > 2 and x[2] == "equal" for x in lines))

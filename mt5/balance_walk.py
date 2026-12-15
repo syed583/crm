@@ -105,3 +105,34 @@ def causes(x: dict) -> list[str]:
     if x.get("mt5_close") is None and x.get("mt5_open") is None:
         why.append("MT5 has no daily report of this account for these days, so only the walk could be checked")
     return why
+
+
+ACTION_NAMES = {0: "buy", 1: "sell", 2: "balance", 3: "credit", 4: "charge", 5: "correction", 6: "bonus", 7: "commission", 8: "commission daily", 9: "commission monthly",
+                10: "agent daily", 11: "agent monthly", 12: "interest", 13: "buy cancelled", 14: "sell cancelled", 15: "dividend", 16: "dividend franked", 17: "tax", 18: "agent", 19: "so compensation", 20: "so compensation credit"}
+
+
+def deal_lines(deals, first_ts: int, last_ts: int) -> dict:
+    """One account's deals as they are, to 6 decimals, for the days: the lines, the sums of each part, and the same sums as the walk makes them (each part
+    rounded to the cent on its own). A small difference between the two is rounding: the walk adds up parts that were each rounded, MT5's balance does not.
+    Deals after the last day are listed apart (they move the balance now, not the balance at the end of the days)."""
+    inside = sorted((d for d in deals if first_ts <= d.time <= last_ts), key=lambda d: (d.time, d.ticket))
+    after = sorted((d for d in deals if d.time > last_ts), key=lambda d: (d.time, d.ticket))
+    lines = []
+    for d in inside:
+        total = d.profit + d.swap + d.commission + d.fee
+        lines.append({"time": d.time, "ticket": d.ticket, "action": ACTION_NAMES.get(d.action, str(d.action)), "symbol": d.symbol, "lots": d.volume_lots, "profit": d.profit,
+                      "swap": d.swap, "commission": d.commission, "fee": d.fee, "total": total, "credit": d.action in (3, 20)})
+    money = [x for x in lines if not x["credit"]]
+    parts = {k: sum(x[k] for x in money) for k in ("profit", "swap", "commission", "fee")}
+    raw_total = sum(x["total"] for x in money)
+    each_rounded = sum(round(x["total"], 2) for x in money)
+    parts_rounded = sum(round(v, 2) for v in parts.values())
+    return {"lines": lines, "after": [{"time": d.time, "ticket": d.ticket, "action": ACTION_NAMES.get(d.action, str(d.action)), "total": d.profit + d.swap + d.commission + d.fee} for d in after],
+            "parts": parts, "raw_total": raw_total, "each_deal_rounded": round(each_rounded, 2), "parts_rounded": round(parts_rounded, 2), "money_deals": len(money)}
+
+
+def without_end_report(rows) -> list[dict]:
+    """The walked accounts that have no MT5 report for the last day: login, group, the balance at the end and the walk difference, most negative balance first."""
+    out = [{"login": x["login"], "group": x["group"], "book": x["book"], "close": x["close"], "open": x["open"], "diff": x["diff"]} for x in rows if x.get("mt5_close") is None]
+    out.sort(key=lambda x: (x["close"], x["login"]))
+    return out

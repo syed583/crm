@@ -189,12 +189,13 @@ def _deal_no(value):
         return None
 
 
-def slippage(rows: list[dict], mt5_rows=()) -> dict:
+def slippage(rows: list[dict], mt5_rows=(), detail: list | None = None) -> dict:
     """{"a": {...}, "b": {...}} from GetDeals rows. For each market order the gap is the price done at minus the price when the TP received
     the order (Buy), or the other way round (Sell), so a positive gap is a worse price for the client. money = gap x volume x the USD rate;
     positive = the client paid. Other kinds of order are only counted in left_out.
     mt5_rows (GetDealsData): when the same deal is there, the price the CLIENT got and the lots the CLIENT traded are MT5's own, not the TP's
-    row (a TP row can be one slice of the client's deal, or a hedge of several). A deal the TP lists twice counts once."""
+    row (a TP row can be one slice of the client's deal, or a hedge of several). Several TP rows of one MT5 deal count once, with MT5's whole lots;
+    a deal MT5 does not have is counted row by row, as the TP gives it. `detail`, if a list, gets one entry per counted deal (for the check command)."""
     mt5 = {_deal_no(m.get("Deal")): m for m in mt5_rows if _deal_no(m.get("Deal")) is not None}
     seen = set()
     out = {"a": blank_slippage(), "b": blank_slippage(), "logins": {}}
@@ -203,11 +204,11 @@ def slippage(rows: list[dict], mt5_rows=()) -> dict:
         if side is None:
             continue
         key = _deal_no(r.get("PlatformEntityID"))
-        if key is not None:
+        twin = mt5.get(key)
+        if twin is not None:
             if key in seen:
                 continue
             seen.add(key)
-        twin = mt5.get(key)
         asked, got = _number(r.get("PlatformRequestPrice")), _number(r.get("PlatformExecutionPrice"))
         volume = _number(r.get("Volume")) or 0.0
         if twin is not None:
@@ -223,6 +224,10 @@ def slippage(rows: list[dict], mt5_rows=()) -> dict:
         side["worse" if gap > 1e-12 else "better" if gap < -1e-12 else "same"] += 1
         money = gap * volume * (_number(r.get("UsdPriceConversionRate")) or 0.0)
         side["money"] += money
+        if detail is not None:
+            detail.append({"tp": r.get("ID"), "book": BOOKS.get(int(_number(r.get("BookType")) or 0), "").upper(), "symbol": r.get("Symbol"), "side": r.get("Direction"),
+                           "type": r.get("MtOrderType"), "request": asked, "executed": got, "gap": round(gap, 8), "volume": round(volume, 6),
+                           "rate": r.get("UsdPriceConversionRate"), "money": round(money, 2), "from_mt5": twin is not None})
         login = str(r.get("Login", "")).strip()
         if login:
             out["logins"][login] = out["logins"].get(login, 0.0) + money

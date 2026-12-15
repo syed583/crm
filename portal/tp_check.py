@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from statistics import median
 
-from portal.tp_api import BOOKS, MARKET_ORDERS, _number, slippage
+from portal.tp_api import BOOKS, _number, slippage
 
 SAMPLE = 5
 
@@ -100,17 +100,11 @@ def cross_check(tp_rows: list[dict], mt5_rows: list[dict]) -> dict:
     # 4. slippage by the page's rule, again by MT5's own price and lots, and the deals that weigh most
     out["slippage"] = {k: v for k, v in slippage(tp_rows, mt5_rows).items() if k in ("a", "b")}       # the page's way: MT5's price and lots
     out["slippage_by_tp"] = {k: v for k, v in slippage(tp_rows).items() if k in ("a", "b")}           # the TP row's own price and volume
-    biggest = []
-    for t in tp_rows:
-        book = BOOKS.get(_int(t.get("BookType")) or 0)
-        asked, got = _number(t.get("PlatformRequestPrice")), _number(t.get("PlatformExecutionPrice"))
-        if not book or t.get("MtOrderType") not in MARKET_ORDERS or not asked or not got:
-            continue
-        gap = (got - asked) if _side(t) == 1 else (asked - got)
-        money = gap * (_number(t.get("Volume")) or 0.0) * (_number(t.get("UsdPriceConversionRate")) or 0.0)
-        biggest.append((abs(money), {"tp": t.get("ID"), "book": book.upper(), "symbol": t.get("Symbol"), "side": t.get("Direction"), "type": t.get("MtOrderType"), "request": asked,
-                                     "executed": got, "gap": round(gap, 8), "volume": t.get("Volume"), "rate": t.get("UsdPriceConversionRate"), "money": round(money, 2)}))
-    out["biggest_slippage"] = [x for _, x in sorted(biggest, key=lambda b: -b[0])[:SAMPLE]]
+    detail = []
+    slippage(tp_rows, mt5_rows, detail)                                                                 # the same deals, one entry each, as the page counts them
+    out["biggest_slippage"] = sorted(detail, key=lambda x: -abs(x["money"]))[:SAMPLE]
+    ids = [_int(t.get("PlatformEntityID")) for t in tp_rows if _int(t.get("PlatformEntityID")) is not None]
+    out["tp_rows_sharing_a_deal"] = len(ids) - len(set(ids))                                          # TP rows beyond the first of an MT5 deal: a deal filled in pieces
 
     # 5. the dollar rate of a pair that ends in USD must be 1
     odd = sorted({(t.get("Symbol"), t.get("UsdPriceConversionRate")) for t in tp_rows if str(t.get("Symbol", "")).upper().endswith("USD")

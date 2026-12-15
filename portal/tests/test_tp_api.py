@@ -255,6 +255,8 @@ class CrossCheckTests(SimpleTestCase):
         self.assertEqual(r["slippage_by_tp"]["a"]["money"], r["slippage"]["a"]["money"])
         self.assertEqual(r["clock_hours"], 0.0)
         self.assertEqual(r["books"]["a"]["deals"], 2)
+        self.assertEqual(r["tp_rows_sharing_a_deal"], 0)
+        self.assertEqual(len(r["biggest_slippage"]), 2)
 
     def test_a_wrong_price_size_side_or_profit_is_found_and_shown(self):
         from portal.tp_check import cross_check
@@ -310,3 +312,24 @@ class SlippageUsesWhatTheClientGot(SimpleTestCase):
         out = tp_api.slippage([self.tp(1, 50000), self.tp(1, 50000)], [{"Deal": 9001, "Price": 1.1002, "LotVolume": 1.0}])
         self.assertEqual(out["a"]["deals"], 1)
         self.assertAlmostEqual(out["a"]["money"], 0.0002 * 100000)
+
+
+class SlippagePiecesAndDetail(SimpleTestCase):
+    def tp(self, i, entity, volume, got=1.1002):
+        return {"ID": str(i), "PlatformEntityID": str(entity), "Direction": "Buy", "Symbol": "EURUSD", "BookType": 2, "MtOrderType": "MarketOpen", "Volume": volume,
+                "ContractSize": 100000, "PlatformRequestPrice": 1.1000, "PlatformExecutionPrice": got, "UsdPriceConversionRate": 1.0}
+
+    def test_pieces_of_one_mt5_deal_count_once_but_without_a_twin_every_row_counts(self):
+        pieces = [self.tp(1, 9001, 40000), self.tp(2, 9001, 60000)]
+        with_twin = tp_api.slippage(pieces, [{"Deal": 9001, "Price": 1.1002, "LotVolume": 1.0}])
+        self.assertEqual(with_twin["a"]["deals"], 1)
+        self.assertAlmostEqual(with_twin["a"]["money"], 0.0002 * 100000)              # MT5's whole 1 lot, once
+        no_twin = tp_api.slippage(pieces)
+        self.assertEqual(no_twin["a"]["deals"], 2)
+        self.assertAlmostEqual(no_twin["a"]["money"], 0.0002 * 100000)                # 40000 + 60000 units, as the TP gives them
+
+    def test_the_detail_lists_each_counted_deal_with_what_was_used(self):
+        detail = []
+        tp_api.slippage([self.tp(1, 9001, 40000), self.tp(2, 9001, 60000)], [{"Deal": 9001, "Price": 1.1003, "LotVolume": 1.0}], detail)
+        self.assertEqual(len(detail), 1)
+        self.assertEqual((detail[0]["executed"], detail[0]["volume"], detail[0]["from_mt5"], detail[0]["money"]), (1.1003, 100000.0, True, 30.0))

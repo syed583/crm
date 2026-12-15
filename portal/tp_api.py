@@ -182,23 +182,46 @@ def blank_slippage() -> dict:
     return {"deals": 0, "worse": 0, "better": 0, "same": 0, "money": 0.0, "left_out": 0}
 
 
-def slippage(rows: list[dict]) -> dict:
+def _deal_no(value):
+    try:
+        return int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def slippage(rows: list[dict], mt5_rows=()) -> dict:
     """{"a": {...}, "b": {...}} from GetDeals rows. For each market order the gap is the price done at minus the price when the TP received
     the order (Buy), or the other way round (Sell), so a positive gap is a worse price for the client. money = gap x volume x the USD rate;
-    positive = the client paid. Other kinds of order are only counted in left_out."""
+    positive = the client paid. Other kinds of order are only counted in left_out.
+    mt5_rows (GetDealsData): when the same deal is there, the price the CLIENT got and the lots the CLIENT traded are MT5's own, not the TP's
+    row (a TP row can be one slice of the client's deal, or a hedge of several). A deal the TP lists twice counts once."""
+    mt5 = {_deal_no(m.get("Deal")): m for m in mt5_rows if _deal_no(m.get("Deal")) is not None}
+    seen = set()
     out = {"a": blank_slippage(), "b": blank_slippage(), "logins": {}}
     for r in rows:
         side = out.get(BOOKS.get(int(_number(r.get("BookType")) or 0), ""))
         if side is None:
             continue
+        key = _deal_no(r.get("PlatformEntityID"))
+        if key is not None:
+            if key in seen:
+                continue
+            seen.add(key)
+        twin = mt5.get(key)
         asked, got = _number(r.get("PlatformRequestPrice")), _number(r.get("PlatformExecutionPrice"))
+        volume = _number(r.get("Volume")) or 0.0
+        if twin is not None:
+            got = _number(twin.get("Price")) or got
+            lots, size = _number(twin.get("LotVolume")), _number(r.get("ContractSize"))
+            if lots is not None and size:
+                volume = lots * size
         if r.get("MtOrderType") not in MARKET_ORDERS or not asked or not got:
             side["left_out"] += 1
             continue
         gap = (got - asked) if str(r.get("Direction", "")).lower() == "buy" else (asked - got)
         side["deals"] += 1
         side["worse" if gap > 1e-12 else "better" if gap < -1e-12 else "same"] += 1
-        money = gap * (_number(r.get("Volume")) or 0.0) * (_number(r.get("UsdPriceConversionRate")) or 0.0)
+        money = gap * volume * (_number(r.get("UsdPriceConversionRate")) or 0.0)
         side["money"] += money
         login = str(r.get("Login", "")).strip()
         if login:
@@ -210,17 +233,17 @@ def slippage(rows: list[dict]) -> dict:
 
 
 def _slip_key(platform: str, day) -> str:
-    return "tp.slippage." + "".join(c if c.isalnum() else "_" for c in platform) + "." + day.isoformat()
+    return "tp.slippage2." + "".join(c if c.isalnum() else "_" for c in platform) + "." + day.isoformat()
 
 
 def day_slippage(platform: str, day) -> dict:
-    """slippage() of one UTC day, kept: a day that is over for good, a day that is still going for five minutes."""
+    """slippage() of one day (the bridge's own clock, which matches MT5's), kept: a day that is over for good, a day that is still going for five minutes."""
     today = datetime.utcnow().date()
     key = _slip_key(platform, day)
     found = cache.get(key)
     if found is None:
         start = datetime(day.year, day.month, day.day)
-        found = slippage(deals(platform, start, start + DAY))
+        found = slippage(deals(platform, start, start + DAY), mt5_deals(platform, start, start + DAY))
         cache.set(key, found, 300 if day >= today else 12 * 3600)
     return found
 

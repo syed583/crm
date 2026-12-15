@@ -98,8 +98,8 @@ def cross_check(tp_rows: list[dict], mt5_rows: list[dict]) -> dict:
     out["profit_examples"] = [x for _, x in sorted(big, key=lambda b: -b[0])[:SAMPLE]]
 
     # 4. slippage by the page's rule, again by MT5's own price and lots, and the deals that weigh most
-    out["slippage"] = {k: v for k, v in slippage(tp_rows).items() if k in ("a", "b")}
-    alt = {"a": 0.0, "b": 0.0}
+    out["slippage"] = {k: v for k, v in slippage(tp_rows, mt5_rows).items() if k in ("a", "b")}       # the page's way: MT5's price and lots
+    out["slippage_by_tp"] = {k: v for k, v in slippage(tp_rows).items() if k in ("a", "b")}           # the TP row's own price and volume
     biggest = []
     for t in tp_rows:
         book = BOOKS.get(_int(t.get("BookType")) or 0)
@@ -108,15 +108,8 @@ def cross_check(tp_rows: list[dict], mt5_rows: list[dict]) -> dict:
             continue
         gap = (got - asked) if _side(t) == 1 else (asked - got)
         money = gap * (_number(t.get("Volume")) or 0.0) * (_number(t.get("UsdPriceConversionRate")) or 0.0)
-        m = mt5.get(_int(t.get("PlatformEntityID")))
-        if m is not None and _number(m.get("Price")) and _number(m.get("LotVolume")) is not None and _number(t.get("ContractSize")):
-            alt_gap = (_number(m["Price"]) - asked) if _side(t) == 1 else (asked - _number(m["Price"]))
-            alt[book] += alt_gap * _number(m["LotVolume"]) * _number(t["ContractSize"]) * (_number(t.get("UsdPriceConversionRate")) or 0.0)
-        else:
-            alt[book] += money                                  # no MT5 twin: nothing to check it by, counted as it is
         biggest.append((abs(money), {"tp": t.get("ID"), "book": book.upper(), "symbol": t.get("Symbol"), "side": t.get("Direction"), "type": t.get("MtOrderType"), "request": asked,
                                      "executed": got, "gap": round(gap, 8), "volume": t.get("Volume"), "rate": t.get("UsdPriceConversionRate"), "money": round(money, 2)}))
-    out["slippage_by_mt5"] = {k: round(v, 2) + 0.0 for k, v in alt.items()}
     out["biggest_slippage"] = [x for _, x in sorted(biggest, key=lambda b: -b[0])[:SAMPLE]]
 
     # 5. the dollar rate of a pair that ends in USD must be 1

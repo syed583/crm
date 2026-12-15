@@ -65,8 +65,8 @@ class Command(BaseCommand):
         w("")
         w("Slippage (market orders; positive = worse for the clients), as the page works it out:")
         for key in ("a", "b"):
-            s, alt = r["slippage"][key], r["slippage_by_mt5"][key]
-            w(f"{verdict(abs(s['money'] - alt) <= 0.5)} {key.upper()}-book: {s['money']:,.2f} from the TP's own volume; {alt:,.2f} again from MT5's price and lots   "
+            s, alt = r["slippage"][key], r["slippage_by_tp"][key]
+            w(f"{verdict(abs(s['money'] - alt['money']) <= 0.5)} {key.upper()}-book: {s['money']:,.2f} with MT5's price and lots (what the page shows); {alt['money']:,.2f} with the TP row's own price and volume   "
               f"({s['deals']:,} market orders: {s['worse']:,} worse, {s['better']:,} better, {s['same']:,} same; {s['left_out']:,} others left out)")
         w(f"{verdict(not r['rate_odd'])} Dollar rate of pairs ending in USD is 1" + ("" if not r["rate_odd"] else ": not 1 for " + ", ".join(f"{x['symbol']} ({x['rate']})" for x in r["rate_odd"])))
         w(f"       Clock: TP deal time minus MT5 deal time, middle value: {r['clock_hours']} hours" if r["clock_hours"] is not None else "       Clock: the times could not be read")

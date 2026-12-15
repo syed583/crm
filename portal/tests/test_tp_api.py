@@ -216,7 +216,7 @@ class SlippageFromTheBridge(SimpleTestCase):
         def fake(platform, start, end, deal_type="TRADE"):
             asked.append(start.date())
             return [self.row("Buy", 1.1, 1.1001)]
-        with mock.patch.object(tp_api, "deals", fake):
+        with mock.patch.object(tp_api, "deals", fake), mock.patch.object(tp_api, "mt5_deals", lambda *a, **k: []):
             out = tp_api.period_slippage("MT5 Live", date(2026, 9, 1), date(2026, 9, 3))
             self.assertEqual((out["a"]["deals"], out["a"]["worse"], out["left"], out["days"]), (3, 3, 0, 3))
             again = tp_api.period_slippage("MT5 Live", date(2026, 9, 2), date(2026, 9, 3))
@@ -228,7 +228,7 @@ class SlippageFromTheBridge(SimpleTestCase):
         from unittest import mock
         from django.core.cache import cache
         cache.clear()
-        with mock.patch.object(tp_api, "deals", lambda *a, **k: [self.row("Sell", 1.1, 1.1)]):
+        with mock.patch.object(tp_api, "deals", lambda *a, **k: [self.row("Sell", 1.1, 1.1)]), mock.patch.object(tp_api, "mt5_deals", lambda *a, **k: []):
             first = tp_api.period_slippage("MT5 Live", date(2026, 9, 1), date(2026, 9, 5), budget_seconds=-1)
             self.assertEqual(first["left"] + first["days"], 5)
             self.assertGreater(first["left"], 0)
@@ -252,7 +252,7 @@ class CrossCheckTests(SimpleTestCase):
         self.assertEqual((r["matched"], r["tp_unmatched"], r["mt5_unmatched"]), (2, 0, 0))
         self.assertEqual((r["price_different"], r["side_different"], r["size_different"], r["profit_different"]), (0, 0, 0, 0))
         self.assertEqual(r["slippage"]["a"]["money"], round(0.0002 * 100000 + 0.0001 * 100000, 2))        # buy filled higher, sell filled lower: both worse
-        self.assertEqual(r["slippage_by_mt5"]["a"], r["slippage"]["a"]["money"])
+        self.assertEqual(r["slippage_by_tp"]["a"]["money"], r["slippage"]["a"]["money"])
         self.assertEqual(r["clock_hours"], 0.0)
         self.assertEqual(r["books"]["a"]["deals"], 2)
 
@@ -287,3 +287,26 @@ class CrossCheckTests(SimpleTestCase):
             self.assertIn(line, text)
         self.assertNotIn("777000111", text)
         self.assertNotIn(PASSWORD, text)
+
+
+class SlippageUsesWhatTheClientGot(SimpleTestCase):
+    """When MT5 has the same deal, the client's price and lots are MT5's, not the TP row's (which can be a slice or a hedge)."""
+
+    def tp(self, i, volume, got=1.1002, **more):
+        return {"ID": str(i), "PlatformEntityID": str(9000 + i), "Direction": "Buy", "Symbol": "EURUSD", "BookType": 2, "MtOrderType": "MarketOpen", "Volume": volume,
+                "ContractSize": 100000, "PlatformRequestPrice": 1.1000, "PlatformExecutionPrice": got, "UsdPriceConversionRate": 1.0, **more}
+
+    def test_mt5_price_and_lots_replace_the_tp_rows_when_the_deal_is_there(self):
+        tp_only = tp_api.slippage([self.tp(1, 20000, got=1.1001)])
+        with_mt5 = tp_api.slippage([self.tp(1, 20000, got=1.1001)], [{"Deal": 9001, "Price": 1.1003, "LotVolume": 1.0}])
+        self.assertAlmostEqual(tp_only["a"]["money"], 0.0001 * 20000)
+        self.assertAlmostEqual(with_mt5["a"]["money"], 0.0003 * 100000)               # the client's 1 lot at the price MT5 booked
+
+    def test_a_deal_without_an_mt5_twin_keeps_the_tp_figures(self):
+        out = tp_api.slippage([self.tp(1, 100000)], [{"Deal": 1, "Price": 9.0, "LotVolume": 9.0}])
+        self.assertAlmostEqual(out["a"]["money"], 0.0002 * 100000)
+
+    def test_a_deal_listed_twice_by_the_tp_counts_once(self):
+        out = tp_api.slippage([self.tp(1, 50000), self.tp(1, 50000)], [{"Deal": 9001, "Price": 1.1002, "LotVolume": 1.0}])
+        self.assertEqual(out["a"]["deals"], 1)
+        self.assertAlmostEqual(out["a"]["money"], 0.0002 * 100000)

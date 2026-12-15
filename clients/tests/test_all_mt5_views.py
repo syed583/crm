@@ -234,6 +234,20 @@ class AllGroupsAndAccountsTests(TestCase):
             self.assertLess(html.index(f'id="spread-{book}"'), html.index(f'id="slippage-{book}"'))
             self.assertGreater(html.index(f'id="spread-{book}"'), html.index('id="combined"'))
 
+    def test_spread_is_listed_for_each_group_and_book_and_adds_up_to_the_book_lines(self):
+        page = self.client.get(reverse("staff_mt5_users"), self.two_deals())
+        m = page.context["money"]
+        rows = m["by_group"]
+        self.assertEqual([(r["side"], r["lots"], r["spread"], r["mixed"], r["logins"]) for r in rows], [("a", 1.0, 10.0, True, "881001"), ("b", 1.0, 10.0, True, "881001")])
+        self.assertEqual((sum(r["spread"] for r in rows if r["side"] == "a"), sum(r["spread"] for r in rows if r["side"] == "b")), (m["a"]["spread"], m["b"]["spread"]))
+        self.assertEqual({r["group"] for r in rows}, {rows[0]["group"]})
+        for text in ('id="group-memos"', "Spread and slippage by group (memo)", 'data-logins="881001"', 'id="rest-a"', "mixed group: split deal by deal"):
+            self.assertContains(page, text)
+        self.assertLess(page.content.decode().index('id="memos"'), page.content.decode().index('id="group-memos"'))
+
+    def test_the_by_group_table_is_left_out_without_dates(self):
+        self.assertNotContains(self.client.get(reverse("staff_mt5_users")), "group-memos")
+
     def test_the_top_block_says_in_plain_words_who_lost_and_who_gained(self):
         page = self.client.get(reverse("staff_mt5_users"), self.two_deals())
         self.assertEqual(page.context["totals"]["close_pl"], 51.0)

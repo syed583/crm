@@ -139,6 +139,26 @@
     <tr><th><strong>B-book</strong></th><td class="r" id="spread-b" title="{{ money.b.spread|floatformat:2|intcomma }}">{% if money.trusted %}{{ money.b.spread|usd0 }}{% else %}&ndash;{% endif %}</td>
       <td class="r slip" id="slippage-b" data-live-ignore data-book="b"><span class="val">&hellip;</span><br><span class="sub small muted">reading from the trade bridge</span></td></tr>
   </table></div>
+  {% if money.by_group %}
+  <div class="flow-h">Spread and slippage by group (memo)</div>
+  <div class="table-wrap"><table class="plain-sum books" id="group-memos">
+    <thead><tr><th>Group</th><th>Book</th><th class="r">Lots</th><th class="r">Spread (memo)</th><th class="r">Slippage (memo)</th></tr></thead>
+    <tbody>
+    {% for g in money.by_group %}<tr class="gm" data-side="{{ g.side }}">
+      <th><strong>{{ g.group }}</strong>{% if g.mixed %}<br><span class="muted small">mixed group: split deal by deal</span>{% endif %}</th>
+      <td>{% if g.side == 'a' %}A-book{% else %}B-book{% endif %}</td>
+      <td class="r">{{ g.lots|floatformat:2|intcomma }}</td>
+      <td class="r" title="{{ g.spread|floatformat:2|intcomma }}">{% if money.trusted %}{{ g.spread|usd0 }}{% else %}&ndash;{% endif %}</td>
+      <td class="r gslip" data-live-ignore data-side="{{ g.side }}" data-logins="{{ g.logins }}"><span class="val">&hellip;</span><br><span class="sub small muted">reading from the trade bridge</span></td></tr>
+    {% endfor %}
+    {% for side in "ab" %}<tr class="gm-rest" id="rest-{{ side }}" hidden><th><strong>Other accounts</strong><br><span class="muted small">slippage of accounts not in the groups above</span></th>
+      <td>{% if side == 'a' %}A-book{% else %}B-book{% endif %}</td><td class="r"></td><td class="r"></td>
+      <td class="r" data-live-ignore><span class="val"></span><br><span class="sub small muted"></span></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <div class="muted small" style="margin-top:6px">Each line is the part of the group in one book. The lines of one book add up to that book's line in the table above (slippage: plus the line "Other accounts" if the bridge has trades of accounts that are not in view).</div>
+  {% endif %}
   <details class="muted small" style="margin-top:6px"><summary>What are spread and slippage?</summary>
     <p><strong>Spread (memo)</strong>: approximate, includes our markup, already inside trade profit. Half the bid-ask gap per deal. Covers deals in the period only.{% if money.trusted and money.spread_share < 99.5 %} MT5 recorded a market quote for {{ money.spread_share|floatformat:0 }}% of the lots.{% endif %}{% if not money.trusted %} MT5 did not give enough to work it out.{% endif %} In mixed accounts a trade counts as A-book when MT5 recorded a provider price on it.</p>
     <p><strong>Slippage (memo)</strong>: measured against the price when the TP received the order, not the client's requested price. Market orders only; stop-loss, take-profit, stop, limit and stop-out orders are left out. A positive number means clients got a worse price than when the TP received the order. Days are UTC days. "No data" means the trade bridge gave nothing.</p></details>
@@ -163,6 +183,24 @@
     sub.textContent = (d.money > 0 ? "worse for clients" : d.money < 0 ? "better for clients" : "no difference") + " · " + n(d.deals) + " market orders (" + n(d.worse) + " worse, " + n(d.better) + " better, " + n(d.same) + " same)" + (left ? " · still reading, " + left + " days to go" : "");
     box.dataset.money = d.money;
   }
+  function groups(j) {
+    var cells = document.querySelectorAll(".gslip"), per = {a: j.logins_book ? j.logins_book.a : {}, b: j.logins_book ? j.logins_book.b : {}}, shown = {a: 0, b: 0};
+    cells.forEach(function (c) {
+      var side = c.dataset.side, total = 0, val = c.querySelector(".val"), sub = c.querySelector(".sub");
+      (c.dataset.logins || "").split(",").forEach(function (l) { if (l) total += per[side][l] || 0; });
+      shown[side] += total;
+      val.textContent = money(total);
+      sub.textContent = (total > 0.5 ? "worse for clients" : total < -0.5 ? "better for clients" : "no difference") + (j.left ? " · still reading" : "");
+    });
+    ["a", "b"].forEach(function (side) {
+      var row = document.getElementById("rest-" + side), box = j[side];
+      if (!row || !box) return;
+      var rest = box.money - shown[side];
+      row.hidden = !(Math.abs(rest) >= 1 && !j.left);
+      row.querySelector(".val").textContent = money(rest);
+      row.querySelector(".sub").textContent = rest > 0 ? "worse for clients" : "better for clients";
+    });
+  }
   function fill(j) {
     var cells = document.querySelectorAll("#settlement tbody tr"), sum = 0;
     cells.forEach(function (tr) {
@@ -179,9 +217,12 @@
         if (j.nodata || j.error) { box.querySelector(".val").textContent = "No data"; box.querySelector(".sub").textContent = j.nodata || "could not be read"; return; }
         show(box, j[box.dataset.book], j.left);
       });
-      if (!j.nodata && !j.error) fill(j); else document.querySelectorAll("#settlement .slip-cell, #slip-total").forEach(function (c) { c.textContent = "No data"; });
+      if (!j.nodata && !j.error) { fill(j); groups(j); } else {
+        document.querySelectorAll("#settlement .slip-cell, #slip-total").forEach(function (c) { c.textContent = "No data"; });
+        document.querySelectorAll(".gslip").forEach(function (c) { c.querySelector(".val").textContent = "No data"; c.querySelector(".sub").textContent = j.nodata || "could not be read"; });
+      }
       if (j.left) setTimeout(load, 500);
-    }).catch(function () { boxes.forEach(function (b) { b.querySelector(".val").textContent = "No data"; b.querySelector(".sub").textContent = "could not be read"; }); });
+    }).catch(function () { boxes.forEach(function (b) { b.querySelector(".val").textContent = "No data"; b.querySelector(".sub").textContent = "could not be read"; }); document.querySelectorAll(".gslip").forEach(function (b) { b.querySelector(".val").textContent = "No data"; b.querySelector(".sub").textContent = "could not be read"; }); });
   }
   load();
   document.addEventListener("live:applied", function () { boxes = document.querySelectorAll(".slip"); load(); });

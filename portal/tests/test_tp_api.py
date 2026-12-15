@@ -194,6 +194,15 @@ class SlippageFromTheBridge(SimpleTestCase):
         self.assertAlmostEqual(a["money"], round(0.00002 * 100000 * 2 - 0.0001 * 100000, 2))         # 4.0 - 10.0
         self.assertEqual(out["b"]["deals"], 0)
 
+    def test_the_money_of_each_login_is_kept_apart_for_each_book(self):
+        """The by-group table of the All MT5 accounts page needs the A-book money and the B-book money of one login on its own."""
+        rows = [{**self.row("Buy", 1.1, 1.1001), "Login": "7001"}, {**self.row("Buy", 1.1, 1.1002, book=1), "Login": "7001"}, {**self.row("Buy", 1.1, 1.1003), "Login": "7002"}]
+        out = tp_api.slippage(rows)
+        self.assertEqual(out["logins_book"], {"a": {"7001": 10.0, "7002": 30.0}, "b": {"7001": 20.0}})
+        self.assertEqual(out["logins"], {"7001": 30.0, "7002": 30.0})              # the old per-login total is still the two books together
+        self.assertAlmostEqual(sum(out["logins_book"]["a"].values()), out["a"]["money"])
+        self.assertAlmostEqual(sum(out["logins_book"]["b"].values()), out["b"]["money"])
+
     def test_money_is_gap_times_volume_times_the_usd_rate(self):
         out = tp_api.slippage([self.row("Buy", 150.00, 150.02, volume=200000, rate=0.0066667, book=1)])
         self.assertAlmostEqual(out["b"]["money"], round(0.02 * 200000 * 0.0066667, 2))

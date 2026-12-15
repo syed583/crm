@@ -898,6 +898,7 @@ def _book_money(closed, usd, unknown) -> dict:
     kept = 0.0
     spread_a = spread_b = spread_lots = lots = 0.0          # spread paid: shown beside the sum, not in it (it is inside the trade profit)
     tested = agreed = 0
+    groups = {}          # the same spread and lots for each MT5 group, kept apart for the A-book and the B-book part of it
     for r in closed:
         f, book = r["period"], r["book"]
         everything = (f["lots"], f["gross"], f["swap"], f["commission"] + f["fees"])
@@ -910,6 +911,13 @@ def _book_money(closed, usd, unknown) -> dict:
         spread_a, spread_b = spread_a + on_a, spread_b + f["spread"] - on_a
         spread_lots, lots = spread_lots + f["spread_lots"], lots + f["lots"]
         tested, agreed = tested + f["tested"], agreed + f["agreed"]
+        g = groups.setdefault(r["group"], {"a": {"lots": 0.0, "spread": 0.0, "logins": set()}, "b": {"lots": 0.0, "spread": 0.0, "logins": set()}, "book": book})
+        a_lots = f["lots"] if book == "A" else 0.0 if book == "B" else f["a_lots"]
+        for side, side_lots, side_spread in (("a", a_lots, on_a), ("b", f["lots"] - a_lots, f["spread"] - on_a)):
+            g[side]["lots"] += side_lots
+            g[side]["spread"] += side_spread
+            if side_lots or side_spread:
+                g[side]["logins"].add(str(r["login"]))
     for side in (a, b):
         side["net"] = side["gross"] + side["swap"] + side["commission"]
         for key in (*keys, "net"):
@@ -922,7 +930,11 @@ def _book_money(closed, usd, unknown) -> dict:
     floating = {"a": 0.0, "b": 0.0, "mixed": 0.0}
     for r in usd:
         floating["a" if r["book"] == "A" else "b" if r["book"] == "B" else "mixed"] += r.get("profit") or 0.0
-    return {"a": a, "b": b, "combined": round(a["net"] + b["net"], 2) + 0.0, "unknown": unknown, "trusted": trusted, "spread_share": spread_share, "kept": round(kept, 2) + 0.0, "with_lp": with_lp, "with_lp_abs": abs(with_lp),
+    by_group = [{"group": name, "side": side, "mixed": g["book"] not in ("A", "B"), "lots": round(g[side]["lots"], 2) + 0.0, "spread": round(g[side]["spread"], 2) + 0.0,
+                 "logins": ",".join(sorted(g[side]["logins"]))}
+                for name, g in sorted(groups.items()) for side in ("a", "b") if g[side]["logins"]]
+    by_group.sort(key=lambda x: (x["side"], -x["spread"], x["group"]))                      # A-book groups first, the biggest spread on top
+    return {"a": a, "b": b, "by_group": by_group, "combined": round(a["net"] + b["net"], 2) + 0.0, "unknown": unknown, "trusted": trusted, "spread_share": spread_share, "kept": round(kept, 2) + 0.0, "with_lp": with_lp, "with_lp_abs": abs(with_lp),
             "yours": -b["net"] + 0.0, "yours_abs": abs(b["net"]), "floating": {k: round(v, 2) + 0.0 for k, v in floating.items()}}
 
 

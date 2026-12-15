@@ -198,7 +198,7 @@ def slippage(rows: list[dict], mt5_rows=(), detail: list | None = None) -> dict:
     a deal MT5 does not have is counted row by row, as the TP gives it. `detail`, if a list, gets one entry per counted deal (for the check command)."""
     mt5 = {_deal_no(m.get("Deal")): m for m in mt5_rows if _deal_no(m.get("Deal")) is not None}
     seen = set()
-    out = {"a": blank_slippage(), "b": blank_slippage(), "logins": {}}
+    out = {"a": blank_slippage(), "b": blank_slippage(), "logins": {}, "logins_book": {"a": {}, "b": {}}}      # logins_book: the same money, kept apart for each book
     for r in rows:
         side = out.get(BOOKS.get(int(_number(r.get("BookType")) or 0), ""))
         if side is None:
@@ -231,14 +231,17 @@ def slippage(rows: list[dict], mt5_rows=(), detail: list | None = None) -> dict:
         login = str(r.get("Login", "")).strip()
         if login:
             out["logins"][login] = out["logins"].get(login, 0.0) + money
+            mine = out["logins_book"][BOOKS[int(_number(r.get("BookType")) or 0)]]
+            mine[login] = mine.get(login, 0.0) + money
     for side in (out["a"], out["b"]):
         side["money"] = round(side["money"], 2) + 0.0
     out["logins"] = {k: round(v, 2) + 0.0 for k, v in out["logins"].items()}
+    out["logins_book"] = {b: {k: round(v, 2) + 0.0 for k, v in per.items()} for b, per in out["logins_book"].items()}
     return out
 
 
 def _slip_key(platform: str, day) -> str:
-    return "tp.slippage2." + "".join(c if c.isalnum() else "_" for c in platform) + "." + day.isoformat()
+    return "tp.slippage3." + "".join(c if c.isalnum() else "_" for c in platform) + "." + day.isoformat()
 
 
 def day_slippage(platform: str, day) -> dict:
@@ -256,7 +259,7 @@ def day_slippage(platform: str, day) -> dict:
 def period_slippage(platform: str, first, last, budget_seconds: float = 8.0) -> dict:
     """The sums of day_slippage() from `first` to `last` (dates). Days not kept yet are asked from the bridge one at a time until the time budget is
     used up; `left` is how many days are still to come, so the page asks again until it is 0 and the bridge is never asked twice for a day."""
-    out = {"a": blank_slippage(), "b": blank_slippage(), "logins": {}, "left": 0, "days": 0}
+    out = {"a": blank_slippage(), "b": blank_slippage(), "logins": {}, "logins_book": {"a": {}, "b": {}}, "left": 0, "days": 0}
     started, day = time.monotonic(), first
     while day <= last:
         if cache.get(_slip_key(platform, day)) is None and time.monotonic() - started >= budget_seconds:
@@ -269,8 +272,12 @@ def period_slippage(platform: str, first, last, budget_seconds: float = 8.0) -> 
                     out[book][k] += v
             for login, money in part.get("logins", {}).items():
                 out["logins"][login] = out["logins"].get(login, 0.0) + money
+            for book in ("a", "b"):
+                for login, money in part.get("logins_book", {}).get(book, {}).items():
+                    out["logins_book"][book][login] = out["logins_book"][book].get(login, 0.0) + money
         day += DAY
     for book in ("a", "b"):
         out[book]["money"] = round(out[book]["money"], 2) + 0.0
     out["logins"] = {k: round(v, 2) + 0.0 for k, v in out["logins"].items()}
+    out["logins_book"] = {b: {k: round(v, 2) + 0.0 for k, v in per.items()} for b, per in out["logins_book"].items()}
     return out

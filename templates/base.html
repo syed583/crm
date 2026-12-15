@@ -6,7 +6,7 @@
 <title>{% block title %}{{ brand.company_name }}{% endblock %}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'css/app.css' %}?v=34">
+<link rel="stylesheet" href="{% static 'css/app.css' %}?v=36">
 <style>:root { --brand: {{ brand.brand_colour|default:"#2563eb" }}; }</style>
 </head>
 <body class="{% if user.is_authenticated %}with-sidebar{% else %}public{% endif %}">
@@ -113,12 +113,14 @@
 {% include "_confirm.html" %}
 {% if user.is_staff and not settlement_only %}<script>
 setInterval(function () {
+  if (document.hidden) { return; }
   fetch('{% url 'support_waiting' %}', {credentials: 'same-origin'}).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
     var badge = document.getElementById('support-badge'); if (!badge || !d) { return; }
     badge.textContent = d.waiting; badge.hidden = !d.waiting;
   }).catch(function () {});
 }, 20000);
 setInterval(function () {
+  if (document.hidden) { return; }
   fetch('{% url 'notifications_count' %}', {credentials: 'same-origin'}).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
     var badge = document.getElementById('notif-badge'); if (!badge || !d) { return; }
     badge.textContent = d.unread > 99 ? '99+' : d.unread; badge.hidden = !d.unread;
@@ -172,6 +174,7 @@ document.addEventListener('input', function (e) {
 })();
 </script>
 <script src="{% static 'js/searchselect.js' %}?v=2"></script>
+{% if user.is_authenticated %}<script src="{% static 'js/autorefresh.js' %}?v=1" defer></script>{% endif %}
 <script>
 /* a number too long for its box gets a smaller font, step by step, down to 12px; short numbers keep their size */
 (function(){

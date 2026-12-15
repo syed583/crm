@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Live P/L: {{ selection }}{% endblock %}
 {% block content %}
+<div data-live-off hidden></div>
 <div class="page-head"><div><h1>Live P/L <span class="tag big {% if scope == "group" or scope == "folder" %}ok-tag{% endif %}" title="current selection">{{ selection }}</span> <span class="muted small" id="stamp"></span></h1>
 <p class="muted">Balance, credit, equity, floating profit and open positions straight from MT5, refreshed every <span id="every">{{ interval }}</span> s after the previous answer arrives (each refresh is two or three MT5 requests, about a second). Floating P/L is the clients' unrealised profit (negative = clients losing).</p></div>
 <div>
@@ -223,7 +224,7 @@
   }
   function schedule(){ clearTimeout(timer); timer = setTimeout(tick, every); }
   function tick(){
-    if (paused || inflight) { schedule(); return; }
+    if (paused || inflight || document.hidden) { schedule(); return; }
     inflight = true; var t0 = Date.now();
     fetch('/reports/live-pnl.json?scope=' + scope + '&group=' + encodeURIComponent(groupName) + (hasPeriod ? '&from=' + dateFrom + '&to=' + dateTo : ''), {credentials: 'same-origin'}).then(function(r){ return r.json(); })
       .then(function(d){ lastMs = Date.now() - t0; render(d, false); })

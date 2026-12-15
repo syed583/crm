@@ -2,6 +2,7 @@
 {% load humanize dict_extras %}
 {% block title %}All MT5 accounts - {{ brand.company_name }}{% endblock %}
 {% block content %}
+<div data-live-every="60" hidden></div>
 <div class="page-head"><div><h1>All MT5 accounts</h1>
   <p class="muted">Every login on the MT5 server, read through the Manager API{% if at %} at {{ at|date:"H:i:s" }} (cached for one minute){% endif %}. Linked accounts belong to a CRM client; the rest were opened outside the CRM.</p></div>
   <div><a class="btn primary" href="{% url 'staff_mt5_import' %}">Import into the CRM</a><a class="btn" href="{% url 'staff_mt5_check' %}">MT5 check</a><a class="btn" href="{% url 'staff_mt5_users' %}?{{ base_query }}">Refresh</a></div></div>
@@ -115,6 +116,10 @@
     <div class="op">=</div>
     <div class="step end"><div class="lbl">Balance on {{ period.1|date:"j M" }}</div><div class="val" title="{{ totals.close_balance|floatformat:2|intcomma }}">{{ totals.close_balance|usd0 }}</div><div class="sub">at the end</div></div>
   </div>
+  <div class="settle-words" id="settle-words">
+    <div id="clients-result" class="{% if totals.close_pl < 0 %}bad{% elif totals.close_pl > 0 %}ok{% endif %}"><strong>{% if totals.close_pl < 0 %}Clients lost{% else %}Clients won{% endif %} {{ totals.close_pl_abs|usd0 }}</strong> <span class="muted small">in trading: trade profit {{ totals.close_gross|usd0 }}, swap {{ totals.close_swap|usd0 }}, commission {{ totals.close_commission_all|usd0 }} (fees included)</span></div>
+    <div id="company-result" class="{% if totals.close_pl > 0 %}bad{% elif totals.close_pl < 0 %}ok{% endif %}"><strong>{% if totals.close_pl > 0 %}Company lost{% else %}Company gained{% endif %} {{ totals.close_pl_abs|usd0 }}</strong> <span class="muted small">from the clients' trading (the other side of the line above)</span></div>
+  </div>
   <div class="flow-h">Also</div>
   <div class="flow">
     <div class="step"><div class="lbl">Credit (bonus) in the dates</div><div class="val" title="given {{ totals.period_credit_in|floatformat:2|intcomma }}, removed {{ totals.period_credit_out|floatformat:2|intcomma }}">{{ totals.period_credit_in|usd0 }} given</div><div class="sub">{{ totals.period_credit_out|usd0 }} removed &middot; {{ totals.close_credit|usd0 }} held on {{ period.1|date:"j M" }}</div></div>
@@ -132,7 +137,8 @@
     <div class="step"><div class="lbl">Commission</div><div class="val {% if money.a.commission < 0 %}bad{% elif money.a.commission > 0 %}ok{% endif %}" title="{{ money.a.commission|floatformat:2|intcomma }}">{% if money.a.commission > 0 %}+{% endif %}{{ money.a.commission|usd0 }}</div><div class="sub">fees included</div></div>
     <div class="op">=</div>
     <div class="step end"><div class="lbl">Total A-book</div><div class="val {% if money.a.net < 0 %}bad{% elif money.a.net > 0 %}ok{% endif %}" title="{{ money.a.net|floatformat:2|intcomma }}">{% if money.a.net > 0 %}+{% endif %}{{ money.a.net|usd0 }}</div><div class="sub">{% if money.a.net < 0 %}clients lost{% else %}clients won{% endif %}</div></div>
-    <div class="step extra" id="spread-a"><div class="lbl">Spread (memo)</div><div class="val" title="{{ money.a.spread|floatformat:2|intcomma }}">{% if money.trusted %}{{ money.a.spread|usd0 }}{% else %}&ndash;{% endif %}</div><div class="sub">{% if money.trusted %}approximate, already inside trade profit{% else %}MT5 did not give enough to work it out{% endif %}</div></div>
+    <div class="step extra" id="spread-a"><div class="lbl">Spread (memo)</div><div class="val" title="{{ money.a.spread|floatformat:2|intcomma }}">{% if money.trusted %}{{ money.a.spread|usd0 }}{% else %}&ndash;{% endif %}</div><div class="sub">{% if money.trusted %}approximate, includes our markup, already inside trade profit{% else %}MT5 did not give enough to work it out{% endif %}</div></div>
+    <div class="step extra slip" data-live-ignore id="slippage-a" data-book="a"><div class="lbl">Slippage (memo)</div><div class="val">&hellip;</div><div class="sub">reading from the trade bridge</div></div>
   </div>
   <div class="book-h"><strong>B-book</strong> <span class="muted small">you take the other side &middot; {{ money.b.lots|floatformat:2|intcomma }} lots</span></div>
   <div class="flow" id="book-b">
@@ -143,14 +149,13 @@
     <div class="step"><div class="lbl">Commission</div><div class="val {% if money.b.commission < 0 %}bad{% elif money.b.commission > 0 %}ok{% endif %}" title="{{ money.b.commission|floatformat:2|intcomma }}">{% if money.b.commission > 0 %}+{% endif %}{{ money.b.commission|usd0 }}</div><div class="sub">fees included</div></div>
     <div class="op">=</div>
     <div class="step end"><div class="lbl">Total B-book</div><div class="val {% if money.b.net < 0 %}bad{% elif money.b.net > 0 %}ok{% endif %}" title="{{ money.b.net|floatformat:2|intcomma }}">{% if money.b.net > 0 %}+{% endif %}{{ money.b.net|usd0 }}</div><div class="sub">{% if money.b.net < 0 %}clients lost{% else %}clients won{% endif %}</div></div>
-    <div class="step extra" id="spread-b"><div class="lbl">Spread (memo)</div><div class="val" title="{{ money.b.spread|floatformat:2|intcomma }}">{% if money.trusted %}{{ money.b.spread|usd0 }}{% else %}&ndash;{% endif %}</div><div class="sub">{% if money.trusted %}approximate, already inside trade profit{% else %}MT5 did not give enough to work it out{% endif %}</div></div>
+    <div class="step extra" id="spread-b"><div class="lbl">Spread (memo)</div><div class="val" title="{{ money.b.spread|floatformat:2|intcomma }}">{% if money.trusted %}{{ money.b.spread|usd0 }}{% else %}&ndash;{% endif %}</div><div class="sub">{% if money.trusted %}approximate, includes our markup, already inside trade profit{% else %}MT5 did not give enough to work it out{% endif %}</div></div>
+    <div class="step extra slip" data-live-ignore id="slippage-b" data-book="b"><div class="lbl">Slippage (memo)</div><div class="val">&hellip;</div><div class="sub">reading from the trade bridge</div></div>
   </div>
   <div class="flow" id="combined" style="margin-top:10px">
     <div class="step end"><div class="lbl">Combined total: A-book + B-book</div><div class="val {% if money.combined < 0 %}bad{% elif money.combined > 0 %}ok{% endif %}" title="{{ money.combined|floatformat:2|intcomma }}">{% if money.combined > 0 %}+{% endif %}{{ money.combined|usd0 }}</div><div class="sub">the trading result in the top row</div></div>
   </div>
-  <div class="flow" style="margin-top:10px">
-    <div class="step extra" id="slippage-memo"><div class="lbl">Slippage (memo)</div><div class="sub">No requested-price data in MT5 export</div></div>
-  </div>
+  <div class="muted small" style="margin-top:8px"><strong>Slippage</strong> is measured against the price when the TP received the order, not the client's requested price. Market orders only; stop-loss, take-profit, stop, limit and stop-out orders are left out. Days are UTC days. Not added to any total. </div>
   <div class="muted small" style="margin-top:8px"><strong>Spread</strong> is not added to any total. Half the bid-ask gap per deal. Covers deals in the period only.{% if money.trusted and money.spread_share < 99.5 %} MT5 recorded a market quote for {{ money.spread_share|floatformat:0 }}% of the lots.{% endif %} In mixed accounts a trade counts as A-book when MT5 recorded a provider price on it.</div>
   {% endif %}{% endif %}
   <div class="flow-h">Not yet counted</div>
@@ -162,6 +167,45 @@
   </div>
   <div class="muted small" style="margin-top:8px">Days end at midnight on the MT5 server's clock, as in MT5's own reports. Credit is not part of the balance.{% if totals.close_later %} {{ totals.close_later }} account{{ totals.close_later|pluralize }} opened after {{ period.1|date:"j M" }} {% if totals.close_later == 1 %}is{% else %}are{% endif %} left out of the balance.{% endif %} Point at a number for the cents.</div>
   {% endif %}</div>
+<script>
+(function () {
+  var boxes = document.querySelectorAll(".slip");
+  if (!boxes.length && !document.getElementById("settlement")) return;
+  var url = "{% url 'staff_mt5_slippage' %}?from={{ period.0|date:'Y-m-d' }}&to={{ period.1|date:'Y-m-d' }}";
+  var money = function (v) { return "$" + Math.round(Math.abs(v)).toLocaleString("en-US"); };
+  function show(box, d, left) {
+    var val = box.querySelector(".val"), sub = box.querySelector(".sub");
+    if (!d.deals) { val.textContent = "No data"; sub.textContent = d.left_out ? d.left_out + " orders of other kinds left out" : "no market orders found in these dates"; return; }
+    val.textContent = (d.money > 0 ? "" : d.money < 0 ? "" : "") + money(d.money);
+    val.className = "val";
+    sub.textContent = (d.money > 0 ? "worse for clients" : d.money < 0 ? "better for clients" : "no difference") + " \u00b7 " + d.deals + " market orders: " + d.worse + " worse, " + d.better + " better, " + d.same + " same" +
+      (d.left_out ? " \u00b7 " + d.left_out + " other orders left out" : "") + (left ? " \u00b7 still reading, " + left + " days to go" : "") + ". Measured against the price when the TP received the order.";
+    box.dataset.money = d.money;
+  }
+  function fill(j) {
+    var cells = document.querySelectorAll("#settlement tbody tr"), sum = 0;
+    cells.forEach(function (tr) {
+      var m = j.logins && j.logins[tr.dataset.login], c = tr.querySelector(".slip-cell");
+      c.textContent = m === undefined ? (j.left ? "\u2026" : "0.00") : m.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+      sum += m || 0;
+    });
+    var t = document.getElementById("slip-total");
+    if (t) t.innerHTML = "<strong>" + sum.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",") + "</strong>" + (j.left ? " <span class='small'>reading&hellip;</span>" : "");
+  }
+  function load() {
+    fetch(url, {credentials: "same-origin"}).then(function (r) { return r.json(); }).then(function (j) {
+      boxes.forEach(function (box) {
+        if (j.nodata || j.error) { box.querySelector(".val").textContent = "No data"; box.querySelector(".sub").textContent = j.nodata || "could not be read"; return; }
+        show(box, j[box.dataset.book], j.left);
+      });
+      if (!j.nodata && !j.error) fill(j); else document.querySelectorAll("#settlement .slip-cell, #slip-total").forEach(function (c) { c.textContent = "No data"; });
+      if (j.left) setTimeout(load, 500);
+    }).catch(function () { boxes.forEach(function (b) { b.querySelector(".val").textContent = "No data"; b.querySelector(".sub").textContent = "could not be read"; }); });
+  }
+  load();
+  document.addEventListener("live:applied", function () { boxes = document.querySelectorAll(".slip"); load(); });
+})();
+</script>
 <style>
 .flow-h { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:600; margin:14px 0 6px; }
 .flow { display:flex; flex-wrap:wrap; align-items:stretch; gap:6px; }
@@ -172,8 +216,25 @@
 .flow .step .val { font-weight:700; margin:4px 0 2px; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .flow .step .sub { font-size:12px; color:var(--muted); }
 .book-h { margin:10px 0 6px; }
+.settle-words { margin:10px 0 2px; font-size:15px; display:grid; gap:4px; }
 .flow .op { align-self:center; font-size:22px; font-weight:700; color:var(--muted); padding:0 2px; }
 </style>{% endif %}
+{% if settlement %}<details class="card" id="settlement-wrap" style="margin-bottom:10px" open>
+  <summary><strong>Account by account</strong> <span class="muted small">{{ settlement.rows|length|intcomma }} account{{ settlement.rows|length|pluralize }} &middot; the lines add up to the balance card above</span></summary>
+  {% if can_money %}<p style="margin:8px 0"><a class="btn primary small-btn" href="?{{ export_query }}{% if export_query %}&{% endif %}export=settlement" title="Download this table as a CSV file that opens in Excel">Download CSV</a>
+    <span class="muted small">same figures as this table; the slippage column is filled when the page has read it from the trade bridge</span></p>{% endif %}
+  <div class="table-wrap settle-scroll"><table class="grid" id="settlement">
+    <thead><tr><th>Login</th><th>Name</th><th>Book</th><th class="r">Deposits</th><th class="r">Withdrawals</th><th class="r">Trade profit</th><th class="r">Swap</th><th class="r">Commission</th><th class="r">Other</th><th class="r">Balance {{ period.0|date:"j M" }}</th><th class="r">Balance {{ period.1|date:"j M" }}</th><th class="r">Client result</th><th class="r">Company result</th><th class="r memo-col">Spread (memo)</th><th class="r memo-col">Slippage (memo)</th></tr></thead>
+    <tbody>{% for x in settlement.rows %}<tr data-login="{{ x.login }}" data-key="{{ x.login }}"><td>{% if can_money %}<a href="{% url 'account_desk' x.login %}">{{ x.login }}</a>{% else %}{{ x.login }}{% endif %}</td><td class="small">{{ x.name }}</td><td class="small">{{ x.book }}</td>
+      <td class="r">{{ x.deposits|floatformat:2|intcomma }}</td><td class="r">{{ x.withdrawals|floatformat:2|intcomma }}</td><td class="r">{{ x.gross|floatformat:2|intcomma }}</td><td class="r">{{ x.swap|floatformat:2|intcomma }}</td><td class="r">{{ x.commission|floatformat:2|intcomma }}</td><td class="r">{{ x.other|floatformat:2|intcomma }}</td>
+      <td class="r">{{ x.open|floatformat:2|intcomma }}</td><td class="r">{{ x.close|floatformat:2|intcomma }}</td><td class="r {% if x.result < 0 %}bad{% elif x.result > 0 %}ok{% endif %}"><strong>{{ x.result|floatformat:2|intcomma }}</strong></td><td class="r">{{ x.company|floatformat:2|intcomma }}</td><td class="r memo-col">{{ x.spread|floatformat:2|intcomma }}</td><td class="r memo-col slip-cell" data-live-ignore>&hellip;</td></tr>{% endfor %}</tbody>
+    <tfoot><tr id="settlement-total"><td><strong>Total</strong></td><td class="small">{{ settlement.rows|length }} accounts</td><td></td>
+      <td class="r" data-k="deposits"><strong>{{ settlement.total.deposits|floatformat:2|intcomma }}</strong></td><td class="r" data-k="withdrawals"><strong>{{ settlement.total.withdrawals|floatformat:2|intcomma }}</strong></td><td class="r" data-k="gross"><strong>{{ settlement.total.gross|floatformat:2|intcomma }}</strong></td><td class="r" data-k="swap"><strong>{{ settlement.total.swap|floatformat:2|intcomma }}</strong></td><td class="r" data-k="commission"><strong>{{ settlement.total.commission|floatformat:2|intcomma }}</strong></td><td class="r" data-k="other"><strong>{{ settlement.total.other|floatformat:2|intcomma }}</strong></td>
+      <td class="r" data-k="open"><strong>{{ settlement.total.open|floatformat:2|intcomma }}</strong></td><td class="r" data-k="close"><strong>{{ settlement.total.close|floatformat:2|intcomma }}</strong></td><td class="r" data-k="result"><strong>{{ settlement.total.result|floatformat:2|intcomma }}</strong></td><td class="r" data-k="company"><strong>{{ settlement.total.company|floatformat:2|intcomma }}</strong></td><td class="r memo-col" data-k="spread"><strong>{{ settlement.total.spread|floatformat:2|intcomma }}</strong></td><td class="r memo-col" data-live-ignore id="slip-total">&hellip;</td></tr></tfoot>
+  </table></div>
+  <div class="muted small" style="margin-top:6px">Client result = trade profit + swap + commission (fees included). Company result is the other side of it. Spread and slippage are memos: approximate and in no total.</div>
+</details>
+<style>.settle-scroll { max-height:520px; overflow:auto; } .settle-scroll thead th { position:sticky; top:0; background:#fff; z-index:1; } #settlement tfoot td { border-top:2px solid var(--ink); background:#fff; position:sticky; bottom:0; } .memo-col { color:var(--muted); }</style>{% endif %}
 <details class="card" id="summary-check" style="margin-bottom:10px" {% if summary %}open{% endif %}>
   <summary><strong>Commission reconciliation</strong> <span class="muted small">compare with MT5's Summary report (also swap and fees)</span></summary>
   <form method="post" enctype="multipart/form-data" action="?{{ base_query }}#summary-check" class="filters" style="margin-top:10px">{% csrf_token %}
@@ -282,6 +343,24 @@
   </tr>
   {% empty %}<tr><td colspan="22" class="empty-row">{% if error %}The server could not be read.{% elif group_empty %}The group {{ group }} is on MT5 but has no accounts.{% else %}No account matches this filter.{% endif %}</td></tr>{% endfor %}
 </table></div>
+<button type="button" class="btn load-more" id="load-more" hidden data-live-ignore>Load more</button>
+<script>
+(function () {                                    /* phone: show the accounts 25 at a time; a computer shows them all */
+  var STEP = 25, rows = Array.prototype.slice.call(document.querySelectorAll("#accounts tbody tr")).filter(function (r) { return r.querySelector(".pick"); });
+  var btn = document.getElementById("load-more"), phone = window.matchMedia("(max-width:700px)"), shown = STEP;
+  if (!btn || rows.length <= STEP) { return; }
+  function apply() {
+    rows.forEach(function (r, i) { r.classList.toggle("row-more", phone.matches && i >= shown); });
+    var left = rows.length - shown;
+    btn.hidden = !(phone.matches && left > 0);
+    btn.textContent = "Load more (" + Math.min(STEP, Math.max(left, 0)) + " of " + Math.max(left, 0) + " left on this page)";
+  }
+  btn.addEventListener("click", function () { shown += STEP; apply(); });
+  (phone.addEventListener ? phone.addEventListener("change", apply) : phone.addListener(apply));
+  document.addEventListener("live:applied", function () { rows = Array.prototype.slice.call(document.querySelectorAll("#accounts tbody tr")).filter(function (r) { return r.querySelector(".pick"); }); apply(); });
+  apply();
+})();
+</script>
 <div class="pick-bar" id="pick-bar" hidden data-applied="{{ pick }}" data-max="{{ pick_max }}">
   <strong><span id="pick-count">0</span> ticked</strong>
   <button type="button" class="btn primary small-btn" data-pick="only">Show only ticked</button>

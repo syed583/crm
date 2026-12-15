@@ -1,5 +1,5 @@
 {% if o.error %}<div class="msg error">Live figures unavailable right now ({{ o.error }}). Showing the last known values.</div>{% endif %}
-<div class="tiles" id="live-tiles" data-account="{{ account.pk }}" data-url="/client/accounts/live.json">
+<div class="tiles" id="live-tiles" data-live-skip data-account="{{ account.pk }}" data-url="/client/accounts/live.json">
   <div class="tile"><div class="num" id="lv-balance">{% if o.state %}{{ o.state.balance|floatformat:2 }}{% else %}{{ account.last_balance|floatformat:2|default:"-" }}{% endif %}</div><div class="lbl">Balance {{ account.currency }}</div></div>
   <div class="tile"><div class="num" id="lv-equity">{% if o.state %}{{ o.state.equity|floatformat:2 }}{% else %}{{ account.last_equity|floatformat:2|default:"-" }}{% endif %}</div><div class="lbl">Equity</div></div>
   <div class="tile"><div class="num" id="lv-credit">{% if o.state %}{{ o.state.credit|floatformat:2 }}{% else %}{{ account.last_credit|floatformat:2|default:"-" }}{% endif %}</div><div class="lbl">Credit</div></div>
@@ -45,6 +45,7 @@
   function f(n){ return (n === null || n === undefined) ? '-' : Number(n).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
   function esc(s){ return String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
   function tick(){
+    if (document.hidden) { timer = setTimeout(tick, 10000); return; }
     fetch(url, {credentials: 'same-origin'}).then(function(r){ return r.json(); }).then(function(d){
       var a = d.accounts && d.accounts[0]; if (!a || a.error) { return; }
       document.getElementById('lv-balance').textContent = f(a.balance); document.getElementById('lv-equity').textContent = f(a.equity);

@@ -229,9 +229,95 @@ class AllGroupsAndAccountsTests(TestCase):
         for book in ("a", "b"):              # the spread is a box of each book's own row, after its total
             row = html.index(f'id="book-{book}"')
             self.assertLess(html.index(f"Total {book.upper()}-book", row), html.index(f'id="spread-{book}"', row))
-        for text in ("Spread (memo)", "approximate, already inside trade profit", "Half the bid-ask gap per deal. Covers deals in the period only.",
-                     "Slippage (memo)", "No requested-price data in MT5 export", "Not yet counted", "of which A-book groups"):
+        for text in ("Spread (memo)", "approximate, includes our markup, already inside trade profit", "Half the bid-ask gap per deal. Covers deals in the period only.",
+                     "Slippage (memo)", "measured against the price when the TP received the order, not the client", "Not yet counted", "of which A-book groups"):
             self.assertContains(page, text)
+        for book in ("a", "b"):              # the slippage is a memo box of each book's own row too, filled in afterwards from the bridge
+            row = html.index(f'id="book-{book}"')
+            self.assertLess(html.index(f'id="spread-{book}"', row), html.index(f'id="slippage-{book}"', row))
+            self.assertLess(html.index(f'id="slippage-{book}"'), html.index('id="combined"'))
+
+    def test_the_top_block_says_in_plain_words_who_lost_and_who_gained(self):
+        page = self.client.get(reverse("staff_mt5_users"), self.two_deals())
+        self.assertEqual(page.context["totals"]["close_pl"], 51.0)
+        self.assertContains(page, "Clients won $51")
+        self.assertContains(page, "Company lost $51")
+        t = page.context["totals"]                      # the three lines of the sentence are the three lines of the result
+        self.assertEqual(round(t["close_gross"] + t["close_swap"] + t["close_commission_all"], 2), t["close_pl"])
+        self.assertContains(page, "(fees included)")
+
+    def test_the_slippage_answer_is_for_staff_who_handle_money_and_says_no_data_without_a_bridge(self):
+        url = reverse("staff_mt5_slippage")
+        got = self.client.get(url, {"from": "2026-09-01", "to": "2026-09-03"})
+        self.assertEqual(got.status_code, 200)
+        self.assertIn("nodata", got.json())                                  # no bridge set up here: "No data", not an error
+        self.assertIn("dates", self.client.get(url, {"from": "x", "to": "2026-09-03"}).json()["nodata"])
+        self.assertIn("dates", self.client.get(url, {"from": "2026-09-05", "to": "2026-09-03"}).json()["nodata"])
+        self.assertIn("dates", self.client.get(url).json()["nodata"])                  # no dates at all: still a plain answer, not an error
+        self.client.logout()
+        self.assertNotEqual(self.client.get(url, {"from": "2026-09-01", "to": "2026-09-03"}).status_code, 200)
+
+    def test_the_account_table_adds_up_to_the_balance_card_and_the_books(self):
+        page = self.client.get(reverse("staff_mt5_users"), self.two_deals())
+        st, t, m = page.context["settlement"], page.context["totals"], page.context["money"]
+        total = st["total"]
+        self.assertTrue(st["rows"])
+        for key, summary in (("deposits", t["close_deposits"]), ("withdrawals", t["close_withdrawals"]), ("result", t["close_pl"]), ("open", t["close_open"]),
+                             ("close", t["close_balance"]), ("other", t["close_other"]), ("gross", t["close_gross"]), ("swap", t["close_swap"]),
+                             ("commission", t["close_commission_all"])):
+            self.assertAlmostEqual(total[key], summary, places=2, msg=key)
+        self.assertAlmostEqual(total["result"], m["combined"], places=2)                          # the books' combined total is the table's result
+        self.assertAlmostEqual(total["company"], -total["result"], places=2)
+        for x in st["rows"]:                                                                      # each line: three parts make the client result
+            self.assertAlmostEqual(x["gross"] + x["swap"] + x["commission"], x["result"], places=2)
+        # the balance bridge of the whole table: opening + deposits - withdrawals + client result + other = closing, within 0.50
+        self.assertLessEqual(abs(total["open"] + total["deposits"] - total["withdrawals"] + total["result"] + total["other"] - total["close"]), 0.50)
+        self.assertContains(page, 'id="settlement-total"')
+
+    def test_the_memos_are_in_no_total_of_the_table(self):
+        from django.core.cache import cache
+        params = self.two_deals()
+        first = self.client.get(reverse("staff_mt5_users"), params)
+        totals = {k: first.context["settlement"]["total"][k] for k in ("result", "company", "close", "gross", "swap", "commission")}
+        books = {k: first.context["money"][k]["net"] for k in ("a", "b")}
+        spread = first.context["settlement"]["total"]["spread"]
+        for d in _FAKE_ACCOUNTS[881001]["deals"][-2:]:                  # the bank's quote gets much wider: the spread memo grows, the money does not move
+            d.market_ask += 0.0050
+        cache.clear()
+        again = self.client.get(reverse("staff_mt5_users"), params)
+        self.assertGreater(again.context["settlement"]["total"]["spread"], spread + 1)
+        self.assertEqual({k: again.context["settlement"]["total"][k] for k in totals}, totals)
+        self.assertEqual({k: again.context["money"][k]["net"] for k in ("a", "b")}, books)
+        self.assertEqual(again.context["money"]["combined"], first.context["money"]["combined"])
+
+    def test_the_csv_has_the_same_lines_and_totals_as_the_page_and_opens_in_excel(self):
+        import csv, io
+        params = self.two_deals()
+        page = self.client.get(reverse("staff_mt5_users"), params)
+        st = page.context["settlement"]
+        got = self.client.get(reverse("staff_mt5_users"), {**params, "export": "settlement"})
+        self.assertEqual(got.status_code, 200)
+        raw = got.content
+        self.assertTrue(raw.startswith(b"\xef\xbb\xbf"), "a mark at the start so Excel reads it as UTF-8")
+        lines = list(csv.reader(io.StringIO(raw.decode("utf-8-sig"))))
+        head, body = lines[0], lines[1:1 + len(st["rows"])]
+        total = lines[1 + len(st["rows"])]
+        self.assertEqual(head[:3], ["Login", "Name", "Book"])
+        self.assertEqual(head[-1], "Slippage (memo)")
+        self.assertEqual(total[0], "TOTAL")
+        self.assertEqual(len(body), len(st["rows"]))
+        col = {h: i for i, h in enumerate(head)}
+        for key, name in (("deposits", "Deposits"), ("withdrawals", "Withdrawals"), ("gross", "Trade profit"), ("swap", "Swap"), ("commission", "Commission (fees included)"),
+                          ("other", "Other"), ("result", "Client result"), ("company", "Company result"), ("spread", "Spread (memo)")):
+            self.assertAlmostEqual(float(total[col[name]]), st["total"][key], places=2, msg=name)
+            self.assertAlmostEqual(sum(float(r[col[name]]) for r in body), st["total"][key], places=1, msg=name)         # and the lines add up to it
+        self.assertEqual([r[0] for r in body], [str(x["login"]) for x in st["rows"]])
+        self.assertIn("Spread and slippage are approximate and are in no total", raw.decode("utf-8-sig"))
+
+    def test_the_csv_is_only_for_staff_who_handle_money(self):
+        params = {**self.two_deals(), "export": "settlement"}
+        self.client.logout()
+        self.assertNotEqual(self.client.get(reverse("staff_mt5_users"), params).status_code, 200)
 
     def test_the_page_says_nothing_about_paying_the_liquidity_provider(self):
         page = self.client.get(reverse("staff_mt5_users"), self.two_deals())

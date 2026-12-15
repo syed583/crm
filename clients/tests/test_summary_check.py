@@ -102,8 +102,20 @@ class PageTests(TestCase):
     def figures(self):
         return ({n: {**blank(), **figures} for n, figures in OURS.items()}, "")
 
+    def read_period(self):
+        """What mt5.period.read_period gives: this test's own figures, and the balance changes of the fake MT5 as they are."""
+        from datetime import timedelta
+        from mt5.period import changes_after
+
+        def read(start, end, until=None):
+            figs, err = self.figures()
+            after_end, e1 = changes_after(end, until)
+            after_open, e2 = changes_after(start - timedelta(days=1), until)
+            return figs, after_end, after_open, err or e1 or e2
+        return mock.MagicMock(side_effect=read)
+
     def post(self, content):
-        with mock.patch("mt5.period.figures", return_value=self.figures()) as read:
+        with mock.patch("mt5.period.read_period", self.read_period()) as read, mock.patch("mt5.period.figures", return_value=self.figures()):
             page = self.client.post(reverse("staff_mt5_users"), {"summary": SimpleUploadedFile("Summary.xlsx", content)})
         return page, read
 
@@ -120,7 +132,7 @@ class PageTests(TestCase):
         self.assertEqual((TradingAccount.objects.count(), AuditLog.objects.filter(action__startswith="account").count()), before)
 
     def test_without_a_report_there_is_no_flag_and_no_note(self):
-        with mock.patch("mt5.period.figures", return_value=self.figures()):
+        with mock.patch("mt5.period.read_period", self.read_period()):
             page = self.client.get(reverse("staff_mt5_users"), {"from": "2026-09-01", "to": "2026-12-12"})
         self.assertContains(page, "Commission reconciliation")
         self.assertNotContains(page, "pending review")

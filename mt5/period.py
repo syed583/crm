@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import calendar
 from collections import defaultdict
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
 from django.core.cache import cache
 
@@ -32,25 +32,8 @@ def blank() -> dict:
             "tested": 0, "agreed": 0}                   # closing deals on which that money formula could be checked against MT5's profit
 
 
-def figures(start: date, end: date, until: int | None = None) -> tuple[dict[int, dict], str]:
-    """({login: figures}, error text). The days are whole days, start to end inclusive. `until` (a time on MT5's clock) cuts the
-    period off at the moment the balances were read, so that the figures and the balances describe the same moment: without it, a
-    period that ends today counted deals a few minutes earlier or later than the balance did, and the difference landed in the
-    balancing 'Other' line of the balance bridge."""
-    frm = calendar.timegm(datetime.combine(start, time.min, tzinfo=timezone.utc).utctimetuple())
-    to = calendar.timegm(datetime.combine(end, time.max, tzinfo=timezone.utc).utctimetuple())
-    cut = until is not None and until < to
-    if cut:
-        to = until
-    key = f"mt5.period.{start.isoformat()}.{end.isoformat()}" + (f".{to}" if cut else "")
-    cached = cache.get(key)
-    if cached is not None:
-        return cached, ""
-    try:
-        with get_manager_service() as svc:
-            deals = svc.deals_in_group("*", frm, to, strict=True)
-    except ManagerServiceError as exc:
-        return {}, str(exc)
+def _figures_from(deals, to: int) -> dict[int, dict]:
+    """The figures of each account from deals already read, up to the time `to`. The sums are exactly those of figures()."""
     out: dict[int, dict] = defaultdict(blank)
     for d in deals:
         if d.time > to:
@@ -91,8 +74,30 @@ def figures(start: date, end: date, until: int | None = None) -> tuple[dict[int,
                 row["credit_in"] += d.profit
             else:
                 row["credit_out"] += -d.profit
-    out = {login: {k: (round(v, 2) if isinstance(v, float) else v) for k, v in row.items()} for login, row in out.items()}
-    cache.set(key, out, CACHE_SECONDS)
+    return {login: {k: (round(v, 2) if isinstance(v, float) else v) for k, v in row.items()} for login, row in out.items()}
+
+
+def figures(start: date, end: date, until: int | None = None) -> tuple[dict[int, dict], str]:
+    """({login: figures}, error text). The days are whole days, start to end inclusive. `until` (a time on MT5's clock) cuts the
+    period off at the moment the balances were read, so that the figures and the balances describe the same moment: without it, a
+    period that ends today counted deals a few minutes earlier or later than the balance did, and the difference landed in the
+    balancing 'Other' line of the balance bridge."""
+    frm = calendar.timegm(datetime.combine(start, time.min, tzinfo=timezone.utc).utctimetuple())
+    to = calendar.timegm(datetime.combine(end, time.max, tzinfo=timezone.utc).utctimetuple())
+    cut = until is not None and until < to
+    if cut:
+        to = until
+    key = f"mt5.period.{start.isoformat()}.{end.isoformat()}" + (f".{to}" if cut else "")
+    cached = cache.get(key)
+    if cached is not None:
+        return cached, ""
+    try:
+        with get_manager_service() as svc:
+            deals = svc.deals_in_group("*", frm, to, strict=True)
+    except ManagerServiceError as exc:
+        return {}, str(exc)
+    out = _figures_from(deals, to)
+    cache.set(key, out, 60 if cut else CACHE_SECONDS)       # a period that runs up to now is read again after a minute
     return out, ""
 
 
@@ -109,6 +114,19 @@ def balance_statement(balance_now: float, registration, after_end: float, after_
 
 
 CREDIT_ACTIONS = (3, 20)       # credit given or taken back, and stop-out compensation paid as credit
+
+
+def _changes_from(deals, until: int) -> dict[int, dict]:
+    """How much each account's balance and credit moved, from deals already read, up to the time `until`. Exactly the sums of changes_after()."""
+    out: dict[int, dict] = defaultdict(lambda: {"balance": 0.0, "credit": 0.0})
+    for d in deals:
+        if d.time > until:
+            continue
+        if d.action in CREDIT_ACTIONS:
+            out[d.login]["credit"] += d.profit
+        else:
+            out[d.login]["balance"] += d.profit + d.swap + d.commission + d.fee
+    return {login: {k: round(v, 2) for k, v in row.items()} for login, row in out.items()}
 
 
 def changes_after(end: date, until: int | None = None) -> tuple[dict[int, dict], str]:
@@ -132,15 +150,40 @@ def changes_after(end: date, until: int | None = None) -> tuple[dict[int, dict],
             deals = svc.deals_in_group("*", frm, until + 1, strict=True)
     except ManagerServiceError as exc:
         return {}, str(exc)
-    out: dict[int, dict] = defaultdict(lambda: {"balance": 0.0, "credit": 0.0})
-    for d in deals:
-        if d.time > until:
-            continue
-        if d.action in CREDIT_ACTIONS:
-            out[d.login]["credit"] += d.profit
-        else:
-            out[d.login]["balance"] += d.profit + d.swap + d.commission + d.fee
-    out = {login: {k: round(v, 2) for k, v in row.items()} for login, row in out.items()}
+    out = _changes_from(deals, until)
     if key.endswith(".None") is False:
         cache.set(key, out, CACHE_SECONDS)
     return out, ""
+
+
+def read_period(start: date, end: date, until: int | None):
+    """(figures, after_end, after_open, error): what figures(start, end, until) and changes_after() for the last day and for the day before the
+    first day give, from ONE read of the deals (start to `until`) instead of three, and one connection to MT5. All three lie inside that one
+    window, and the sums are the same functions the three calls use, so the numbers are identical. Each answer is also put in the cache under
+    the key the single calls use, so they are found there afterwards. A period that runs up to now is kept for a minute, a closed one for five."""
+    frm = calendar.timegm(datetime.combine(start, time.min, tzinfo=timezone.utc).utctimetuple())
+    end_eod = calendar.timegm(datetime.combine(end, time.max, tzinfo=timezone.utc).utctimetuple())
+    cut = until is not None and until < end_eod
+    to = until if cut else end_eod
+    until_given = until is not None
+    key_fig = f"mt5.period.{start.isoformat()}.{end.isoformat()}" + (f".{to}" if cut else "")
+    key_end, key_open = (f"mt5.after.{d.isoformat()}.{until}" for d in (end, start - timedelta(days=1)))
+    found = tuple(cache.get(k) if until is not None else None for k in (key_fig, key_end, key_open))
+    if all(f is not None for f in found):
+        return found[0], found[1], found[2], ""
+    try:
+        with get_manager_service() as svc:
+            if until is None:
+                until = svc.server_time()
+            deals = svc.deals_in_group("*", frm, until + 1, strict=True)
+    except ManagerServiceError as exc:
+        return {}, {}, {}, str(exc)
+    figs = _figures_from([d for d in deals if d.time <= to], to)
+    after_end = _changes_from([d for d in deals if d.time >= end_eod + 1], until) if until >= end_eod + 1 else {}
+    after_open = _changes_from([d for d in deals if d.time >= frm], until) if until >= frm else {}
+    ttl = 60 if cut else CACHE_SECONDS
+    cache.set(key_fig, figs, ttl)
+    if until_given:                                          # without a fixed moment the balance changes are not kept, as in changes_after()
+        cache.set(key_end, after_end, ttl)
+        cache.set(key_open, after_open, ttl)
+    return figs, after_end, after_open, ""

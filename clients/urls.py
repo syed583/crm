@@ -56,6 +56,7 @@ urlpatterns = [
     path("clients/", s.client_list, name="staff_clients"),
     path("search/", s.staff_search, name="staff_search"),
     path("clients/mt5/", s.mt5_users, name="staff_mt5_users"),
+    path("clients/mt5/slippage.json", s.mt5_slippage, name="staff_mt5_slippage"),
     path("clients/mt5/import/", m.mt5_import, name="staff_mt5_import"),
     path("clients/kyc-queue/", s.kyc_queue, name="staff_kyc_queue"),
     path("clients/<int:pk>/", s.client_detail, name="staff_client_detail"),

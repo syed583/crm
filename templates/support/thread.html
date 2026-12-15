@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ ticket.ref }} {{ ticket.subject }}{% endblock %}
 {% block content %}
+<div data-live-off hidden></div>
 <div class="page-head"><div>
   <h1><span class="ticket-ref">{{ ticket.ref }}</span> {{ ticket.subject }} <span class="tag {% if ticket.status == 'closed' %}{% elif ticket.status == 'pending' %}warn{% else %}ok-tag{% endif %}">{{ ticket.get_status_display }}</span></h1>
   <p class="muted">{% if staff_view %}<a href="{% url 'staff_client_detail' ticket.client.pk %}">{{ ticket.client }}</a> &middot; {{ ticket.client.email }} &middot; {% endif %}{{ ticket.get_channel_display }} &middot; priority {{ ticket.get_priority_display|lower }} &middot; opened {{ ticket.created_at|date:"j M Y H:i" }}{% if ticket.assigned_to %} &middot; assigned to {{ ticket.assigned_to }}{% endif %}</p>
@@ -35,7 +36,7 @@
   var box = document.getElementById('chat'); var url = box.dataset.poll;
   function last(){ var b = box.querySelectorAll('.bubble'); return b.length ? parseInt(b[b.length-1].dataset.id) : 0; }
   function esc(s){ return s.replace(/[&<>]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]; }).replace(/\n/g,'<br>'); }
-  function poll(){ fetch(url + '?since=' + last(), {credentials:'same-origin'}).then(function(r){ return r.json(); }).then(function(d){
+  function poll(){ if (document.hidden) { return; } fetch(url + '?since=' + last(), {credentials:'same-origin'}).then(function(r){ return r.json(); }).then(function(d){
     d.messages.forEach(function(m){ var div = document.createElement('div'); div.className = 'bubble ' + (m.from_staff ? 'staff' : 'client') + (m.internal ? ' internal' : ''); div.dataset.id = m.id;
       div.innerHTML = '<div class="meta">' + esc(m.author || 'system') + (m.internal ? ' &middot; internal note' : '') + ' &middot; ' + m.at + '</div><div class="text">' + esc(m.body) + '</div>'; box.appendChild(div); box.scrollTop = box.scrollHeight; });
   }).catch(function(){}); }

@@ -20,6 +20,15 @@ TOKEN = "pretend-token-abcdefghijklmnop"
 PLATFORMS = [{"Name": "MT5 Live", "Type": 0, "IP": "10.0.0.1"}, {"Name": "FIX", "Type": 2, "IP": None}]
 
 
+DEPTH_ASKED: list = []
+DEPTH = {"found": [{"orderId": "5001", "platformSymbol": "EURUSD", "marketDepths": [
+    {"orderEvent": None, "source": "MetaTrader5", "sourceType": "Platform", "time": "2026-12-15T10:00:00.100",
+     "bids": [{"level": 1, "price": 1.08490, "volume": 1}, {"level": 0, "price": 1.08500, "volume": 1}], "asks": [{"level": 0, "price": 1.08508, "volume": 1}]},
+    {"orderEvent": None, "source": "LMAX", "sourceType": "Lp", "time": "2026-12-15T10:00:00.098",
+     "bids": [{"level": 0, "price": 1.08501, "volume": 1}], "asks": [{"level": 0, "price": 1.08503, "volume": 1}]}]}],
+    "notFound": [{"orderId": "5002", "reason": "NoSnapshotSaved"}]}
+
+
 def deal(i, direction, asked, got, **extra):
     return {"ID": str(i), "PlatformName": "MT5 Live", "Login": "100234", "Direction": direction, "Symbol": "EURUSD", "BookType": 2, "MtOrderType": "Market",
             "LPName": "LMAX", "PlatformRequestPrice": asked, "PlatformExecutionPrice": got, "BrokerProfit": 1.5, "TraderProfit": -2.0, "ExecutionMarkup": 1,
@@ -44,6 +53,11 @@ class FakeBridge(BaseHTTPRequestHandler):
     def do_POST(self):
         sent = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.seen.append(("POST", self.path, self.headers.get("Authorization")))
+        if self.path == "/api/Common/GetMarketDepthSnapshots":
+            if self.headers.get("Authorization") != f"Bearer {TOKEN}":
+                return self._answer(401)
+            DEPTH_ASKED.append(sent)
+            return self._answer(200, DEPTH)
         if self.path != "/api/Auth/Login" or sent != {"username": "reader", "password": PASSWORD}:
             return self._answer(401)
         FakeBridge.tokens_given += 1
@@ -65,6 +79,9 @@ class FakeBridge(BaseHTTPRequestHandler):
         if parts.path == "/api/Common/GetDeals":
             first = query["From"].startswith("2026-09-01")
             return self._answer(200, [deal(1, "Buy", 1.1000, 1.1002), deal(2, "Sell", 1.1000, 1.0998)] if first else [deal(3, "Buy", 1.1000, 1.1000)])
+        if parts.path == "/api/Mt5/GetDealsData":
+            return self._answer(200, [{"Deal": 9001, "Order": 5001, "Action": 0, "Symbol": "EURUSD", "Price": 1.08508, "LpName": "LMAX", "BookType": 2},
+                                      {"Deal": 9002, "Order": 5002, "Action": 1, "Symbol": "XAUUSD", "Price": 2650.1, "LpName": "Bbook", "BookType": 1}])
         if parts.path == "/api/Mt5/GetUsers":
             return self._answer(200, [{"login": 100234, "group": "real\\x", "country": "AE", "leverage": 100, "currency": "USD"}])
         self._answer(404)
@@ -73,6 +90,7 @@ class FakeBridge(BaseHTTPRequestHandler):
 class TpApiTests(SimpleTestCase):
     def setUp(self):
         FakeBridge.seen, FakeBridge.refuse_next_token, FakeBridge.tokens_given = [], False, 0
+        DEPTH_ASKED.clear()
         tp_api.forget_token()
         server = ThreadingHTTPServer(("127.0.0.1", 0), FakeBridge)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -140,3 +158,79 @@ class TpApiTests(SimpleTestCase):
             call_command("fetch_tp", "--platform", "MT5 Demo", stdout=StringIO())
         with self.assertRaisesMessage(CommandError, "from 1 to 31"):
             call_command("fetch_tp", "--days", "90", stdout=StringIO())
+
+    def test_the_depth_check_shows_both_spreads_and_why_an_order_has_none(self):
+        out = StringIO()
+        call_command("tp_depth_check", "--hours", "3", "--count", "4", stdout=out)
+        text = out.getvalue()
+        self.assertEqual(DEPTH_ASKED, [{"platformName": "MT5 Live", "orderId": ["5001", "5002"], "maxLevels": 1}])
+        self.assertIn("Order 5001  EURUSD  buy  A-book LP  LP: LMAX", text)
+        self.assertIn("Platform ", text)
+        self.assertIn("bid 1.08500  ask 1.08508  spread 0.00008", text)                    # the best level, whatever order the levels came in
+        self.assertIn("bid 1.08501  ask 1.08503  spread 0.00002   <- the LP this deal ran on", text)
+        self.assertIn("Order 5002  XAUUSD  sell  B-book LP  LP: Bbook", text)
+        self.assertIn("no depth saved: NoSnapshotSaved", text)
+        self.assertIn("Orders with depth saved: 1 of 2. Not found: 5002 (NoSnapshotSaved)", text)
+        for secret in (PASSWORD, TOKEN, "100234"):
+            self.assertNotIn(secret, text)
+
+    def test_only_the_depth_call_may_be_sent_with_post(self):
+        with self.assertRaisesMessage(BridgeError, "only sends reading calls"):
+            tp_api._get("/api/Configuration/KillTrade", _post={})
+        self.assertEqual([s for s in FakeBridge.seen if s[0] == "POST"], [])
+
+
+class SlippageFromTheBridge(SimpleTestCase):
+    """Market orders only: the price done at against the price when the TP received the order. Positive = worse for the client."""
+
+    def row(self, direction, asked, got, volume=100000, rate=1.0, book=2, kind="MarketOpen"):
+        return {"BookType": book, "MtOrderType": kind, "Direction": direction, "PlatformRequestPrice": asked, "PlatformExecutionPrice": got,
+                "Volume": volume, "UsdPriceConversionRate": rate}
+
+    def test_a_buy_filled_higher_and_a_sell_filled_lower_are_worse_for_the_client(self):
+        out = tp_api.slippage([self.row("Buy", 1.10000, 1.10002), self.row("Sell", 1.10000, 1.09998), self.row("Buy", 1.1, 1.0999), self.row("Sell", 1.1, 1.1)])
+        a = out["a"]
+        self.assertEqual((a["deals"], a["worse"], a["better"], a["same"]), (4, 2, 1, 1))
+        self.assertAlmostEqual(a["money"], round(0.00002 * 100000 * 2 - 0.0001 * 100000, 2))         # 4.0 - 10.0
+        self.assertEqual(out["b"]["deals"], 0)
+
+    def test_money_is_gap_times_volume_times_the_usd_rate(self):
+        out = tp_api.slippage([self.row("Buy", 150.00, 150.02, volume=200000, rate=0.0066667, book=1)])
+        self.assertAlmostEqual(out["b"]["money"], round(0.02 * 200000 * 0.0066667, 2))
+        self.assertEqual(out["a"]["deals"], 0)
+
+    def test_stop_limit_and_stop_out_orders_and_rows_without_both_prices_are_left_out(self):
+        rows = [self.row("Buy", 1.1, 1.2, kind=k) for k in ("SL", "TP", "Stop", "Limit", "Stopout", "LimitOpen")] + [self.row("Buy", 0, 1.2), self.row("Buy", 1.1, None),
+                self.row("Sell", 1.1, 1.0999, kind="MarketClose")]
+        a = tp_api.slippage(rows)["a"]
+        self.assertEqual((a["deals"], a["left_out"]), (1, 8))
+        self.assertEqual(a["worse"], 1)
+
+    def test_a_period_is_asked_one_day_at_a_time_kept_and_never_asked_twice(self):
+        from datetime import date
+        from unittest import mock
+        from django.core.cache import cache
+        cache.clear()
+        asked = []
+
+        def fake(platform, start, end, deal_type="TRADE"):
+            asked.append(start.date())
+            return [self.row("Buy", 1.1, 1.1001)]
+        with mock.patch.object(tp_api, "deals", fake):
+            out = tp_api.period_slippage("MT5 Live", date(2026, 9, 1), date(2026, 9, 3))
+            self.assertEqual((out["a"]["deals"], out["a"]["worse"], out["left"], out["days"]), (3, 3, 0, 3))
+            again = tp_api.period_slippage("MT5 Live", date(2026, 9, 2), date(2026, 9, 3))
+            self.assertEqual(again["a"]["deals"], 2)
+        self.assertEqual(asked, [date(2026, 9, 1), date(2026, 9, 2), date(2026, 9, 3)])           # 2 and 3 came from the keep the second time
+
+    def test_when_the_time_is_used_up_the_rest_is_left_for_the_next_ask(self):
+        from datetime import date
+        from unittest import mock
+        from django.core.cache import cache
+        cache.clear()
+        with mock.patch.object(tp_api, "deals", lambda *a, **k: [self.row("Sell", 1.1, 1.1)]):
+            first = tp_api.period_slippage("MT5 Live", date(2026, 9, 1), date(2026, 9, 5), budget_seconds=-1)
+            self.assertEqual(first["left"] + first["days"], 5)
+            self.assertGreater(first["left"], 0)
+            full = tp_api.period_slippage("MT5 Live", date(2026, 9, 1), date(2026, 9, 5), budget_seconds=60)
+            self.assertEqual((full["left"], full["a"]["deals"]), (0, 5))

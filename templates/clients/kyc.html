@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Verification - {{ brand.company_name }}{% endblock %}
 {% block content %}
+<div data-live-off hidden></div>
 <h1>Identity verification (KYC)</h1>
 
 {% if client.kyc_status == 'pending' %}

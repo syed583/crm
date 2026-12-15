@@ -867,3 +867,65 @@ h1 .kind-badge { font-size:13px; }
 .kpi.box-link.box-on { border-color:var(--brand); box-shadow:0 0 0 2px var(--brand-50); }
 
 .desk-main { max-width:1200px; margin:0 auto; padding:20px 16px 40px; }
+
+/* ===== phone layout (375 px): big enough to touch, nothing cut off, tables scroll inside their own box, one compact line per account ===== */
+@media (max-width:700px) {
+  /* every control at least 44 x 44 px */
+  button, .btn, .small-btn, button.small-btn, .btn.small-btn, select, summary, .tab, .pager a, .pager strong, .top-icon, .topbar a.btn, .topbar button,
+  main input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=range]) { min-height:44px; min-width:44px; }
+  .topbar a.btn, .topbar button { padding-left:12px; padding-right:12px; }
+  .top-icon { width:44px; height:44px; }
+  .filters a, .actions a, .pager a, .period-card a, main > p a.btn, .page-head a.btn { display:inline-flex; align-items:center; min-height:44px; }
+  /* checkboxes: a box 44 x 44 px that is drawn as a box, with the tick in it */
+  main input[type=checkbox] { -webkit-appearance:none; appearance:none; width:44px; height:44px; min-width:44px; margin:0; flex:none; border:2px solid var(--line-2); border-radius:10px; background:#fff center / 26px no-repeat; vertical-align:middle; }
+  main input[type=checkbox]:checked { border-color:var(--brand); background-color:var(--brand-50); background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230f5fd6' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 5 5 9-10'/%3E%3C/svg%3E"); }
+  .filters label { display:inline-flex; align-items:center; gap:8px; min-height:44px; }
+  /* the tab strip wraps instead of being cut off at the edge of the screen */
+  .tabs { flex-wrap:wrap; overflow-x:visible; border-bottom:0; gap:6px; }
+  .tab { flex:1 1 calc(50% - 6px); white-space:normal; text-align:center; border:1px solid var(--line); border-radius:10px; margin-bottom:0; display:inline-flex; align-items:center; justify-content:center; line-height:1.2; }
+  .tab.active { border-color:var(--brand); background:var(--brand-50); }
+  /* tables scroll inside their own box, never the page */
+  .table-wrap { max-width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  .settle-scroll { max-height:60vh; }
+  /* the money boxes in a tight grid, without the + and = signs between them: two across */
+  .flow { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .flow .op { display:none; }
+  .flow .step { flex:none; padding:8px 10px; min-width:0; }
+  .flow .step .val { font-size:16px; margin:2px 0; }
+  .flow .step .sub { font-size:11px; }
+  .flow .step.end, .flow .step.extra { grid-column:auto; }
+  .book-h { margin:8px 0 4px; }
+  .settle-words { font-size:14px; }
+  /* All MT5 accounts: an account is two lines: tick | login and owner | the figure that matters */
+  table.stack-mobile#accounts tr { display:grid; grid-template-columns:44px minmax(0,1fr) auto; column-gap:10px; row-gap:0; align-items:center; padding:6px 10px; margin-bottom:6px; }
+  table.stack-mobile#accounts td { display:none; padding:0; border:0; text-align:left; min-height:0; }
+  table.stack-mobile#accounts td + td { border-top:0; }
+  table.stack-mobile#accounts td::before { content:none; }
+  table.stack-mobile#accounts td[data-label="Tick"] { display:flex; grid-column:1; grid-row:1 / span 2; align-items:center; }
+  table.stack-mobile#accounts td[data-label="Login"] { display:block; grid-column:2; grid-row:1; }
+  table.stack-mobile#accounts td[data-label="Login"] a { display:inline-flex; align-items:center; min-height:44px; }
+  table.stack-mobile#accounts td.full { display:block; grid-column:2; grid-row:2; height:1.5em; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:13px; }
+  table.stack-mobile#accounts td.full * { white-space:nowrap; }
+  table.stack-mobile#accounts td[data-label="Balance"], table.stack-mobile#accounts td[data-label="= Closing"] { display:block; grid-column:3; grid-row:1; text-align:right; }
+  table.stack-mobile#accounts tr:has(td[data-label="= Closing"]) td[data-label="Balance"] { display:none; }
+  table.stack-mobile#accounts td[data-label="+ P/L in period"], table.stack-mobile#accounts td[data-label="Floating P/L"] { display:block; grid-column:3; grid-row:2; text-align:right; font-size:13px; }
+  table.stack-mobile#accounts tr:has(td[data-label="+ P/L in period"]) td[data-label="Floating P/L"] { display:none; }
+  table.stack-mobile#accounts td[data-label="= Closing"]::before, table.stack-mobile#accounts td[data-label="+ P/L in period"]::before { content:attr(data-label); float:none; margin-right:6px; font-size:11px; }
+  table.stack-mobile#accounts td[data-label="Balance"]::before, table.stack-mobile#accounts td[data-label="Floating P/L"]::before { content:attr(data-label); float:none; margin-right:6px; font-size:11px; }
+  table.stack-mobile#accounts td.empty-row { display:block; grid-column:1 / -1; }
+  table.stack-mobile#accounts tr.row-more { display:none; }
+  .load-more { display:flex; width:100%; justify-content:center; margin:6px 0 12px; }
+}
+@media (min-width:701px) { .load-more { display:none; } }
+@media (max-width:700px) {
+  main input[type=checkbox], main input.pick, main #pick-all { width:44px !important; height:44px !important; min-width:44px; }
+  main select, main .filters select, main .filters input:not([type=checkbox]):not([type=hidden]):not([type=file]) { min-height:44px !important; height:44px; }
+  main input[type=file] { min-height:44px; padding:10px 0; }
+  table.stack-mobile#accounts td[data-label="Login"] br, table.stack-mobile#accounts td[data-label="Login"] span { display:none; }
+  #book-a, #book-b { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  #book-a .step, #book-b .step { padding:6px 8px; }
+  #book-a .step .lbl, #book-b .step .lbl { font-size:11px; }
+  .flow .step .sub { font-size:10.5px; line-height:1.25; }
+  .kpi-row { gap:8px; }
+}
+@media (max-width:700px) { .filters a, .actions a, .pager a { min-width:44px; justify-content:center; padding:0 8px; } }

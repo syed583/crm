@@ -1,8 +1,8 @@
 """Reading data from the trade bridge (TFB Trade Processor) with its TP API. Reads only.
 
 The calls are those of the "TP API reference" 4.14-10 (see docs/tp-api.md). The CRM signs in once with TP_USERNAME and TP_PASSWORD from .env
-(POST /api/Auth/Login), keeps the token in memory for nine minutes (it is good for ten) and after that sends GET requests only, so it cannot
-place an order or change a setting on the bridge. The password and the token are never shown, logged, saved or put in an error message.
+(POST /api/Auth/Login), keeps the token in memory for nine minutes (it is good for ten) and after that sends GET requests only, with one
+exception: GetMarketDepthSnapshots is a POST in the TP API, but it only reads. So the CRM cannot place an order or change a setting on the bridge. The password and the token are never shown, logged, saved or put in an error message.
 Nothing here writes to the database.
 """
 
@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 from urllib.parse import urlencode
 
 from django.conf import settings
+from django.core.cache import cache
 
 from portal.bridge import BridgeError, _address, _find_token, _json, _send
 
@@ -48,11 +49,19 @@ def _token(force: bool = False) -> str:
     return token
 
 
-def _get(path: str, **params):
+READ_ONLY_POSTS = ("/api/Common/GetMarketDepthSnapshots",)       # the only calls sent with POST: they read
+
+
+def _get(path: str, _post: dict | None = None, **params):
     """GET one call and give back its JSON. A refused token is renewed once. Anything else wrong is a BridgeError in plain words."""
     query = "?" + urlencode({k: v for k, v in params.items() if v not in (None, "")}) if any(v not in (None, "") for v in params.values()) else ""
+    data = None
+    if _post is not None:
+        if path not in READ_ONLY_POSTS:
+            raise BridgeError("The CRM only sends reading calls to the bridge.")
+        data = json.dumps(_post).encode()
     for attempt in (0, 1):
-        status, body = _send(_address(path + query), token=_token(force=attempt == 1), max_bytes=MAX_REPLY)
+        status, body = _send(_address(path + query), data=data, token=_token(force=attempt == 1), max_bytes=MAX_REPLY)
         if status != 401 or attempt == 1:
             break
     if status == 401:
@@ -103,6 +112,22 @@ def mt5_users(platform: str) -> list[dict]:
     return _rows(_get("/api/Mt5/GetUsers", platformName=platform))
 
 
+def depth_snapshots(platform: str, order_ids: list, max_levels: int = 1) -> dict:
+    """POST /api/Common/GetMarketDepthSnapshots (it only reads): the market depth Trade Processor saved when each order was placed. For an MT5
+    platform an order id is the MT5 order number. Gives {"found": [...], "notFound": [...]}; empty unless "Save market depth" is on for the platform.
+    Each found order has one entry per source: the platform (the prices sent to MT5, markup included) and each saved LP (its raw prices)."""
+    reply = _get("/api/Common/GetMarketDepthSnapshots", _post={"platformName": platform, "orderId": [str(o) for o in order_ids], "maxLevels": max_levels})
+    return reply if isinstance(reply, dict) else {"found": [], "notFound": []}
+
+
+def best_prices(source: dict) -> tuple[float | None, float | None]:
+    """(best bid, best ask) of one saved depth snapshot; None for a side that has no level."""
+    def top(side):
+        levels = [lv for lv in (source.get(side) or []) if isinstance(lv, dict) and _number(lv.get("price"))]
+        return float(min(levels, key=lambda lv: lv.get("level", 0))["price"]) if levels else None
+    return top("bids"), top("asks")
+
+
 def non_trading_orders(start: datetime, end: datetime) -> list[dict]:
     """GET /api/Common/GetNonTradingOrders: the orders Trade Processor sent to LPs itself (continuous execution, switches, B-book hedging)."""
     return _rows(_get("/api/Common/GetNonTradingOrders", From=start.strftime("%Y-%m-%dT%H:%M:%S"), To=end.strftime("%Y-%m-%dT%H:%M:%S")))
@@ -144,4 +169,80 @@ def summary(rows: list[dict]) -> dict:
     out["avg_lp_ms"] = round(sum(ms) / len(ms), 1) if ms else None
     for key in ("broker_profit", "trader_profit", "markup_points"):
         out[key] = round(out[key], 2)
+    return out
+
+
+# ---- slippage: the price when the TP got the order against the price the deal was done at ---------------------------------------------------
+
+MARKET_ORDERS = ("MarketOpen", "MarketClose")      # the ones with no price of the client's own to hold to; SL, TP, Stop, Limit and Stopout are left out
+BOOKS = {2: "a", 1: "b"}                           # the TP's BookType: 2 = the order went to an A-book liquidity provider, 1 = B-book
+
+
+def blank_slippage() -> dict:
+    return {"deals": 0, "worse": 0, "better": 0, "same": 0, "money": 0.0, "left_out": 0}
+
+
+def slippage(rows: list[dict]) -> dict:
+    """{"a": {...}, "b": {...}} from GetDeals rows. For each market order the gap is the price done at minus the price when the TP received
+    the order (Buy), or the other way round (Sell), so a positive gap is a worse price for the client. money = gap x volume x the USD rate;
+    positive = the client paid. Other kinds of order are only counted in left_out."""
+    out = {"a": blank_slippage(), "b": blank_slippage(), "logins": {}}
+    for r in rows:
+        side = out.get(BOOKS.get(int(_number(r.get("BookType")) or 0), ""))
+        if side is None:
+            continue
+        asked, got = _number(r.get("PlatformRequestPrice")), _number(r.get("PlatformExecutionPrice"))
+        if r.get("MtOrderType") not in MARKET_ORDERS or not asked or not got:
+            side["left_out"] += 1
+            continue
+        gap = (got - asked) if str(r.get("Direction", "")).lower() == "buy" else (asked - got)
+        side["deals"] += 1
+        side["worse" if gap > 1e-12 else "better" if gap < -1e-12 else "same"] += 1
+        money = gap * (_number(r.get("Volume")) or 0.0) * (_number(r.get("UsdPriceConversionRate")) or 0.0)
+        side["money"] += money
+        login = str(r.get("Login", "")).strip()
+        if login:
+            out["logins"][login] = out["logins"].get(login, 0.0) + money
+    for side in (out["a"], out["b"]):
+        side["money"] = round(side["money"], 2) + 0.0
+    out["logins"] = {k: round(v, 2) + 0.0 for k, v in out["logins"].items()}
+    return out
+
+
+def _slip_key(platform: str, day) -> str:
+    return "tp.slippage." + "".join(c if c.isalnum() else "_" for c in platform) + "." + day.isoformat()
+
+
+def day_slippage(platform: str, day) -> dict:
+    """slippage() of one UTC day, kept: a day that is over for good, a day that is still going for five minutes."""
+    today = datetime.utcnow().date()
+    key = _slip_key(platform, day)
+    found = cache.get(key)
+    if found is None:
+        start = datetime(day.year, day.month, day.day)
+        found = slippage(deals(platform, start, start + DAY))
+        cache.set(key, found, 300 if day >= today else 12 * 3600)
+    return found
+
+
+def period_slippage(platform: str, first, last, budget_seconds: float = 8.0) -> dict:
+    """The sums of day_slippage() from `first` to `last` (dates). Days not kept yet are asked from the bridge one at a time until the time budget is
+    used up; `left` is how many days are still to come, so the page asks again until it is 0 and the bridge is never asked twice for a day."""
+    out = {"a": blank_slippage(), "b": blank_slippage(), "logins": {}, "left": 0, "days": 0}
+    started, day = time.monotonic(), first
+    while day <= last:
+        if cache.get(_slip_key(platform, day)) is None and time.monotonic() - started >= budget_seconds:
+            out["left"] += 1
+        else:
+            part = day_slippage(platform, day)
+            out["days"] += 1
+            for book in ("a", "b"):
+                for k, v in part[book].items():
+                    out[book][k] += v
+            for login, money in part.get("logins", {}).items():
+                out["logins"][login] = out["logins"].get(login, 0.0) + money
+        day += DAY
+    for book in ("a", "b"):
+        out[book]["money"] = round(out[book]["money"], 2) + 0.0
+    out["logins"] = {k: round(v, 2) + 0.0 for k, v in out["logins"].items()}
     return out

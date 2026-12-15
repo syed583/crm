@@ -217,7 +217,7 @@ class AllGroupsAndAccountsTests(TestCase):
         self.assertEqual((m["a"]["net"], m["b"]["commission"], m["b"]["net"]), (95.0, -4.0, -44.0))
         self.assertEqual(m["combined"], round(m["a"]["net"] + m["b"]["net"], 2))
         self.assertEqual(m["combined"], page.context["totals"]["close_pl"])            # "Clients lost / won in trading" of the top row
-        for text in ("Total A-book", "Total B-book", "Combined total: A-book + B-book", "+$95", "+$51"):
+        for text in ("A-book", "B-book", "Both books together", "+$95", "+$51", "clients won", "clients lost"):
             self.assertContains(page, text)
 
     def test_spread_and_slippage_are_memos_that_are_in_no_total(self):
@@ -226,16 +226,13 @@ class AllGroupsAndAccountsTests(TestCase):
         self.assertEqual((m["a"]["spread"], m["b"]["spread"], m["spread_share"]), (10.0, 10.0, 100.0))   # half of 20 points on 1 lot, each deal
         self.assertEqual((m["a"]["net"], m["b"]["net"], m["combined"], page.context["totals"]["close_pl"]), (95.0, -44.0, 51.0, 51.0))
         html = page.content.decode()
-        for book in ("a", "b"):              # the spread is a box of each book's own row, after its total
-            row = html.index(f'id="book-{book}"')
-            self.assertLess(html.index(f"Total {book.upper()}-book", row), html.index(f'id="spread-{book}"', row))
+        self.assertLess(html.index('id="books"'), html.index('id="memos"'))          # the memos come after the totals, in their own small table
         for text in ("Spread (memo)", "approximate, includes our markup, already inside trade profit", "Half the bid-ask gap per deal. Covers deals in the period only.",
-                     "Slippage (memo)", "measured against the price when the TP received the order, not the client", "Not yet counted", "of which A-book groups"):
+                     "Slippage (memo)", "measured against the price when the TP received the order, not the client", "Not counted yet", "of which A-book groups"):
             self.assertContains(page, text)
-        for book in ("a", "b"):              # the slippage is a memo box of each book's own row too, filled in afterwards from the bridge
-            row = html.index(f'id="book-{book}"')
-            self.assertLess(html.index(f'id="spread-{book}"', row), html.index(f'id="slippage-{book}"', row))
-            self.assertLess(html.index(f'id="slippage-{book}"'), html.index('id="combined"'))
+        for book in ("a", "b"):              # the slippage sits beside the spread, in the memo table, filled in afterwards from the bridge
+            self.assertLess(html.index(f'id="spread-{book}"'), html.index(f'id="slippage-{book}"'))
+            self.assertGreater(html.index(f'id="spread-{book}"'), html.index('id="combined"'))
 
     def test_the_top_block_says_in_plain_words_who_lost_and_who_gained(self):
         page = self.client.get(reverse("staff_mt5_users"), self.two_deals())
@@ -517,7 +514,7 @@ class AccountTypeGroupAndPeriodTests(TestCase):
             r = self.client.get(url, {**days, **more})
             self.assertEqual(([x["login"] for x in r.context["rows"]], r.context["sort"]), ([60002, 60001], ""), more)
         self.assertContains(r, "Biggest loss first")
-        self.assertContains(r, "Credit (bonus) in the dates")                    # credit has its own box, not in the balance line
+        self.assertContains(r, "Credit (bonus) is not part of the balance")        # credit has its own line, not in the balance table
         by_balance = [x["balance"] for x in self.client.get(url, {**days, "sort": "top_balance"}).context["rows"]]
         self.assertEqual(by_balance, sorted(by_balance, reverse=True))
 

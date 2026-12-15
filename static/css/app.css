@@ -922,10 +922,8 @@ h1 .kind-badge { font-size:13px; }
   main select, main .filters select, main .filters input:not([type=checkbox]):not([type=hidden]):not([type=file]) { min-height:44px !important; height:44px; }
   main input[type=file] { min-height:44px; padding:10px 0; }
   table.stack-mobile#accounts td[data-label="Login"] br, table.stack-mobile#accounts td[data-label="Login"] span { display:none; }
-  #book-a, #book-b { grid-template-columns:repeat(3,minmax(0,1fr)); }
-  #book-a .step, #book-b .step { padding:6px 8px; }
-  #book-a .step .lbl, #book-b .step .lbl { font-size:11px; }
   .flow .step .sub { font-size:10.5px; line-height:1.25; }
   .kpi-row { gap:8px; }
 }
 @media (max-width:700px) { .filters a, .actions a, .pager a { min-width:44px; justify-content:center; padding:0 8px; } }
+@media (max-width:700px) { table.plain-sum td, table.plain-sum th { padding:8px 8px; } table.plain-sum td.r, table.plain-sum th.r { font-size:14px; } table.plain-sum td.note { display:none; } }

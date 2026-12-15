@@ -41,10 +41,10 @@ class PhoneRules(TestCase):
         for label in ("Tick", "Login", "Balance", "= Closing", "+ P/L in period"):
             self.assertIn(f'td[data-label="{label}"]', rules)
 
-    def test_the_book_boxes_are_a_tight_grid_without_the_signs(self):
+    def test_the_summary_tables_stay_narrow_on_a_phone(self):
         rules = phone_rules()
-        self.assertIn(".flow .op { display:none; }", rules)
-        self.assertIn("#book-a, #book-b { grid-template-columns:repeat(3", rules)
+        self.assertIn("table.plain-sum td.note { display:none; }", rules)
+        self.assertIn("table.plain-sum td.r, table.plain-sum th.r { font-size:14px; }", rules)
 
     def test_rows_past_the_first_25_are_hidden_on_a_phone_until_load_more(self):
         self.assertIn("table.stack-mobile#accounts tr.row-more { display:none; }", phone_rules())
@@ -59,4 +59,4 @@ class PagePieces(TestCase):
         self.assertContains(page, 'id="load-more"')
         html = page.content.decode()
         self.assertTrue(re.search(r'<td data-label="Tick"><input type="checkbox" class="pick"', html) or "No account matches" in html or "server could not be read" in html)
-        self.assertContains(page, "?v=36")                       # the stylesheet address changed, so phones fetch the new one
+        self.assertContains(page, "?v=37")                       # the stylesheet address changed, so phones fetch the new one

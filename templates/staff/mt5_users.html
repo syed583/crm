@@ -98,6 +98,17 @@
   <a class="tab {% if view == 'mt5only' and not by_group %}active{% endif %}" href="?{{ view_query }}{% if view_query %}&{% endif %}view=mt5only">MT5 only, no CRM client <span class="count">{{ views.mt5only }}</span></a>
   <a class="tab {% if by_group %}active{% endif %}" href="?{{ by_group_query }}" title="Every MT5 group (A-book, B-book and mixed) with its totals">By group{% if by_group %} <span class="count">{{ group_rows|length }}</span>{% endif %}</a>
 </div>
+{% if is_owner or demo_marks %}<details class="card" id="demo-marks" style="margin-bottom:10px"{% if demo_marks %} open{% endif %}>
+  <summary><strong>Treat accounts as demo</strong> <span class="muted small">&middot; {{ demo_marks|length }} marked &middot; for test accounts in a real group and coverage accounts: they are left out of the real accounts, the totals and the tables</span></summary>
+  <p class="muted small" style="margin:6px 0">Only the CRM's view changes: the account keeps its group in MT5 and nothing is sent to MT5 or the trade bridge. A marked account is listed with the demo accounts.</p>
+  {% if demo_marks %}<div class="table-wrap"><table class="grid" id="demo-marks-list"><thead><tr><th>Login</th><th>Name in MT5</th><th>Group</th><th>Note</th>{% if is_owner %}<th></th>{% endif %}</tr></thead>
+    <tbody>{% for m in demo_marks %}<tr data-login="{{ m.login }}"><td>{{ m.login }}</td><td class="small">{% if m.found %}{{ m.name }}{% else %}<span class="muted">not on the MT5 server now</span>{% endif %}</td><td class="small">{{ m.group }}</td><td class="small">{{ m.note }}</td>
+      {% if is_owner %}<td><form method="post" action="{% url 'staff_mt5_demo_marks' %}" style="margin:0">{% csrf_token %}<input type="hidden" name="do" value="remove"><input type="hidden" name="login" value="{{ m.login }}"><input type="hidden" name="next" value="{% url 'staff_mt5_users' %}?{{ export_query }}"><button class="btn small-btn">Count it by its group again</button></form></td>{% endif %}</tr>{% endfor %}</tbody></table></div>{% endif %}
+  {% if is_owner %}<form method="post" action="{% url 'staff_mt5_demo_marks' %}" style="display:flex;gap:6px;flex-wrap:wrap;align-items:end;margin-top:8px">{% csrf_token %}<input type="hidden" name="do" value="add"><input type="hidden" name="next" value="{% url 'staff_mt5_users' %}?{{ export_query }}">
+    <label class="small">Logins (comma or space between)<br><input name="logins" size="30" placeholder="1003, 7000, 410036"></label>
+    <label class="small">Note<br><input name="note" size="30" maxlength="120" placeholder="test account"></label>
+    <button class="btn primary small-btn">Treat as demo</button></form>{% endif %}
+</details>{% endif %}
 {% if period %}<div class="card period-card" style="margin-bottom:10px">
   <div><strong>{{ period.0|date:"j M Y" }} to {{ period.1|date:"j M Y" }}</strong> <span class="muted small">&middot; {{ totals.close_accounts|intcomma }} USD account{{ totals.close_accounts|pluralize }}{% if not with_demo %}, demo left out{% endif %} &middot; from MT5's own records</span></div>
   {% if period_error %}<div class="msg error">Could not read MT5's deal records now: {{ period_error }}</div>{% else %}

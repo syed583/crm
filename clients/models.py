@@ -648,6 +648,23 @@ class BookGroupSplit(models.Model):
         return f"{self.group_name}: {self.c_pct}/{self.a_pct}/{self.b_pct}"
 
 
+class DemoMark(models.Model):
+    """An MT5 account the Owner marked as "treat as demo" in the CRM, for example a test account that sits in a real group or an LP coverage account. The
+    All MT5 accounts page, its totals, tables and the balance check then leave it out of the real accounts and list it with the demo ones. Nothing is
+    changed in MT5 or the trade bridge: the account keeps its group there."""
+
+    login = models.BigIntegerField(unique=True)
+    note = models.CharField(max_length=120, blank=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["login"]
+
+    def __str__(self) -> str:
+        return f"{self.login} treated as demo"
+
+
 class SavedRunError(Exception):
     """A saved settlement run was about to be changed or removed."""
 

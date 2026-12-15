@@ -595,7 +595,7 @@ class BooksAndReconcileTests(TestCase):
 
     def test_the_edit_form_sends_the_owner_back_to_the_same_table(self):
         page = self.page(book="b")
-        m = re.search(r'name="next" value="([^"]+)"', page.content.decode())
+        m = re.search(r'name="next" value="([^"]+#split-table)"', page.content.decode())
         self.assertIsNotNone(m)
         res = self.client.post(reverse("staff_mt5_book_split_save"), {"group": self.groups["B"], "c": "0", "a": "40", "b": "60", "do": "save", "next": m.group(1).replace("&amp;", "&")})
         self.assertEqual(res.status_code, 302)
@@ -604,3 +604,66 @@ class BooksAndReconcileTests(TestCase):
         self.assertEqual(self.client.get(res["Location"]).status_code, 200)
         res = self.client.post(reverse("staff_mt5_book_split_save"), {"group": self.groups["B"], "c": "0", "a": "40", "b": "60", "do": "save", "next": "?from=2026-01-01&book=b"})
         self.assertEqual(res.status_code, 302)                                                          # a bare "?query" address is not taken for a view name
+
+    # ---------------------------------------------------------------- 7. accounts the Owner marks "treat as demo"
+
+    def mark(self, logins, do="add", **more):
+        return self.client.post(reverse("staff_mt5_demo_marks"), {"logins": logins, "login": logins, "do": do, "note": "test account", "next": "/clients/mt5/", **more}, follow=True)
+
+    def test_a_marked_account_is_left_out_of_the_real_accounts_totals_and_tables_and_listed_with_the_demo_ones(self):
+        from clients.models import AuditLog, DemoMark
+        before = self.page().context
+        res = self.mark("881101, 881102")
+        self.assertContains(res, "Treated as demo from now on: 881101, 881102")
+        self.assertEqual(sorted(DemoMark.objects.values_list("login", flat=True)), [881101, 881102])
+        ctx = self.page().context
+        logins = {x["login"] for x in ctx["settlement"]["rows"]}
+        self.assertEqual(logins, set(ACCOUNTS) - {881101, 881102})                                       # not in the account-by-account table
+        self.assertEqual(ctx["settlement"]["total"]["result"], round(before["settlement"]["total"]["result"] - 95.0 + 83.0, 2))      # the winner (+95) and the B loser (-83) are out
+        self.assertEqual(ctx["money"]["a"]["accounts"], before["money"]["a"]["accounts"] - 1)
+        self.assertEqual(ctx["money"]["b"]["accounts"], before["money"]["b"]["accounts"] - 1)
+        self.assertEqual(self.page(book="b").context["book_view"]["total"]["result"], -68.0 + 83.0)
+        self.assertEqual({x["login"] for x in self.page(type="demo").context["rows"]}, {881101, 881102})                # the demo list has them
+        self.assertTrue(AuditLog.objects.filter(action="demo_mark_added", detail__contains="881101").exists())
+        self.assertContains(self.page(), 'id="demo-marks-list"')
+        self.assertContains(self.page(), "Count it by its group again")
+
+    def test_the_balance_check_command_leaves_a_marked_account_out_too(self):
+        self.mark("881108")
+        out = io.StringIO()
+        call_command("check_balance_walk", "--from", DAY, "--to", DAY, stdout=out)
+        self.assertIn("Accounts walked: 8 ", out.getvalue())
+
+    def test_the_owner_can_count_a_marked_account_by_its_group_again(self):
+        from clients.models import DemoMark
+        self.mark("881101")
+        self.assertNotIn(881101, {x["login"] for x in self.page().context["settlement"]["rows"]})
+        res = self.mark("881101", do="remove")
+        self.assertContains(res, "counted by its group again")
+        self.assertFalse(DemoMark.objects.exists())
+        self.assertIn(881101, {x["login"] for x in self.page().context["settlement"]["rows"]})
+
+    def test_only_the_owner_marks_accounts_and_bad_numbers_are_refused(self):
+        from clients.models import DemoMark
+        from core.models import ensure_roles
+        from django.contrib.auth.models import Group
+        self.assertContains(self.mark("12ab, 881101"), "not a number: 12ab")
+        self.assertContains(self.mark("  "), "Write the account numbers")
+        self.assertFalse(DemoMark.objects.exists())
+        ensure_roles()
+        finance = get_user_model().objects.create_user("fin2", password="f" * 12, is_staff=True)
+        finance.groups.add(Group.objects.get(name="Finance"))
+        self.client.force_login(finance)
+        self.assertEqual(self.client.post(reverse("staff_mt5_demo_marks"), {"logins": "881101", "do": "add"}).status_code, 403)
+        self.assertFalse(DemoMark.objects.exists())
+        self.assertNotContains(self.page(), "Treat as demo</button>")                                    # no add box for anyone but the Owner
+        self.client.logout()
+        self.assertNotEqual(self.client.post(reverse("staff_mt5_demo_marks"), {"logins": "881101", "do": "add"}).status_code, 200)
+
+    def test_marking_twice_changes_nothing_and_a_login_not_on_the_server_is_listed_as_such(self):
+        from clients.models import DemoMark
+        self.mark("881101")
+        self.assertContains(self.mark("881101"), "already marked")
+        self.mark("999000")
+        self.assertEqual(DemoMark.objects.count(), 2)
+        self.assertContains(self.page(), "not on the MT5 server now")

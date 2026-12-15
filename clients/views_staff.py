@@ -17,7 +17,7 @@ from mt5.manager_service import ManagerServiceError, using_fake_backend
 from .decorators import staff_required
 from core.decorators import money_role_required
 from .forms import ClientFilterForm, DocumentReviewForm, KYCReviewForm, OpenAccountForm
-from .models import AuditLog, Client, KYCDocument, TradingAccount, log
+from .models import AuditLog, Client, DemoMark, KYCDocument, TradingAccount, log
 from .services import AccountRuleError, open_account, refresh_account, reset_password, review_kyc
 
 from django.core.exceptions import PermissionDenied
@@ -507,9 +507,11 @@ def _mt5_users_rows():
         cache.set(MT5_USERS_CACHE_KEY, data, MT5_USERS_CACHE_SECONDS)
     meta = {m.group.name: m for m in GroupMapping.objects.select_related("group", "product")}
     linked = {a.login: a for a in TradingAccount.objects.select_related("client__user")}
+    marked = set(DemoMark.objects.values_list("login", flat=True))          # accounts the Owner said to treat as demo (the account keeps its group in MT5)
     for r in data["rows"]:
         m = meta.get(r["group"])
-        r["kind"] = m.kind if m else ""
+        r["kind"] = "demo" if r["login"] in marked else (m.kind if m else "")
+        r["marked_demo"] = r["login"] in marked
         r["book"] = m.book if m else ""
         r["product"] = m.product if m else None          # None: the group has no product (or is not in Group mapping)
         r["group_pk"] = m.pk if m else None
@@ -652,6 +654,49 @@ def mt5_slippage(request):
     except BridgeError as exc:
         return JsonResponse({"nodata": str(exc)})
     return JsonResponse(out)
+
+
+@staff_required
+@require_POST
+def mt5_demo_marks(request):
+    """The Owner adds logins to "treat as demo" or removes them. Only the CRM's view changes: nothing is sent to MT5 or the trade bridge."""
+    import re
+    from django.http import HttpResponseRedirect
+    from django.urls import reverse
+    from core.parsing import safe_next
+    if not _is_owner(request.user):
+        raise PermissionDenied("Only the Owner may change this.")
+    back = safe_next(request, reverse("staff_mt5_users"))
+    if request.POST.get("do") == "remove":
+        login = safe_int(request.POST.get("login"), 0, 0)
+        mark = DemoMark.objects.filter(login=login).first()
+        if mark:
+            mark.delete()
+            log("demo_mark_removed", actor=request.user, request=request, detail=f"{login} is counted by its group again")
+            messages.success(request, f"{login} is counted by its group again (the real accounts if its group is real).")
+        return HttpResponseRedirect(back)
+    words = [w for w in re.split(r"[\s,;]+", request.POST.get("logins") or "") if w]
+    bad = [w for w in words if not (w.isdigit() and 0 < int(w) < 10 ** 10)]
+    if not words or bad:
+        messages.error(request, "Write the account numbers (logins) separated by a comma or a space" + (f"; not a number: {', '.join(bad[:5])}." if bad else ".") + " Nothing was saved.")
+        return HttpResponseRedirect(back)
+    note = (request.POST.get("note") or "").strip()[:120]
+    added = []
+    for w in dict.fromkeys(int(x) for x in words):
+        _, new = DemoMark.objects.get_or_create(login=w, defaults={"note": note, "actor": request.user})
+        if new:
+            added.append(w)
+            log("demo_mark_added", actor=request.user, request=request, detail=f"{w} treated as demo: {note}"[:250])
+    messages.success(request, (f"Treated as demo from now on: {', '.join(map(str, added))}. They are left out of the real accounts, the totals and the tables; nothing was changed in MT5."
+                               if added else "Those accounts were already marked."))
+    return HttpResponseRedirect(back)
+
+
+def _demo_marks(data) -> list:
+    """The marked accounts with what MT5 says about each (name and group), for the list on the page."""
+    by = {r["login"]: r for r in data["rows"]}
+    return [{"login": m.login, "note": m.note, "name": (by.get(m.login) or {}).get("name", ""), "group": (by.get(m.login) or {}).get("group", ""), "found": m.login in by,
+             "at": m.created_at} for m in DemoMark.objects.all()]
 
 
 def _is_owner(user) -> bool:
@@ -935,7 +980,8 @@ def mt5_users(request):
         "export_query": _without(request.GET, "page", "export", "per"), "book_query": _without(request.GET, "page", "export", "per", "book"), "credit_box": credit_box, "deposit_box": deposit_box, "credit_link": _box_link(request, "credit"), "deposit_link": _deposit_link(request, period),
         "open_symbols": open_symbols, "open_list": open_list[:300], "open_total": len(open_list),
         "open_buy": round(sum(v["buy"] for v in open_symbols), 2), "open_sell": round(sum(v["sell"] for v in open_symbols), 2),
-        "open_profit": round(sum(v["profit"] for v in open_symbols), 2), "with_demo": with_demo, "ab": ab, "money": money, "settlement": settlement, "book_view": book_view, "book_side": book_side, "can_split_edit": _is_owner(request.user), "memo_view": memo_view,
+        "open_profit": round(sum(v["profit"] for v in open_symbols), 2), "with_demo": with_demo, "ab": ab, "money": money, "settlement": settlement, "book_view": book_view, "book_side": book_side, "can_split_edit": _is_owner(request.user), "is_owner": _is_owner(request.user),
+        "demo_marks": _demo_marks(data), "memo_view": memo_view,
         "summary": summary, "other_notes": other_notes, "pickmode": pickmode, "pick": ",".join(map(str, picked)) if pickmode else "", "picked_count": len(picked) if pickmode else 0,
         "unpick_query": _without(request.GET, "pick", "pickmode", "page"), "pick_max": MT5_PICK_MAX,
     })

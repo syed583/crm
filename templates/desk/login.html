@@ -1,4 +1,5 @@
 {% extends "desk/base.html" %}
+{% load static %}
 {% block title %}Log in{% endblock %}
 {% block content %}
 <div class="card narrow">
@@ -12,4 +13,5 @@
     <button class="primary wide">Log in</button>
   </form>
 </div>
+<script src="{% static 'js/showpass.js' %}?v=1" defer></script>
 {% endblock %}

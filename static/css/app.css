@@ -927,3 +927,13 @@ h1 .kind-badge { font-size:13px; }
 }
 @media (max-width:700px) { .filters a, .actions a, .pager a { min-width:44px; justify-content:center; padding:0 8px; } }
 @media (max-width:700px) { table.plain-sum td, table.plain-sum th { padding:8px 8px; } table.plain-sum td.r, table.plain-sum th.r { font-size:14px; } table.plain-sum td.note { display:none; } }
+
+/* show / hide button on password boxes (static/js/showpass.js) */
+.pw-field { position:relative; display:block; }
+.pw-field input[type=password], .pw-field input[type=text] { width:100%; padding-right:72px; }
+.pw-toggle { position:absolute; top:0; bottom:0; right:0; width:68px; margin:0; padding:0 10px; border:0; background:transparent; color:var(--brand); font:inherit; font-size:13px; font-weight:600; cursor:pointer; border-radius:0 10px 10px 0; }
+.pw-toggle:hover { color:var(--brand-700); }
+.pw-toggle:focus-visible { outline:2px solid var(--brand); outline-offset:-2px; }
+.stack .pw-field { margin-top:5px; }
+.stack .pw-field input { margin-top:0; }
+@media (max-width:700px) { .pw-toggle { min-width:56px; } }

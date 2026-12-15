@@ -170,20 +170,19 @@ def partner(request):
             messages.error(request, "Tell us since which month you have worked as an IB. It cannot be in the future.")
         elif lots is None:
             messages.error(request, "Tell us how many lots your clients trade in a month (0 if you are new).")
-        elif not files:
-            messages.error(request, "Add at least one screenshot as proof of your clients or your IB account.")
         else:
             try:
                 with transaction.atomic():
                     ib = apply_for_ib(client, website=request.POST.get("website", ""), notes=request.POST.get("notes", ""), previous_broker=broker,
                                       previous_clients=safe_int(request.POST.get("previous_clients"), 0, 0), trading_years=years, ib_since=since, monthly_lots=lots,
                                       request=request)
-                    add_proofs(ib, files, request=request)
+                    if files:                                   # the page no longer asks for files; an old form that still sends them is kept working
+                        add_proofs(ib, files, request=request)
             except AccountRuleError as exc:
                 messages.error(request, str(exc))
                 ib = None
             else:
-                messages.success(request, "Application received. Our team will check your proof and reply here.")
+                messages.success(request, "Application received. Our team will check it and reply here.")
         return redirect("partner_home")
     if request.method == "POST" and ib is not None and request.POST.get("action") == "proof":
         if ib.status not in ("pending", "rejected"):

@@ -52,10 +52,19 @@ class ProofTests(TestCase):
         for text in ("Application", "5 yrs trading", "IB since Mar 2021", "120 lots / month"):
             self.assertContains(r, text)
 
-    def test_proof_is_required(self):
-        self.assertContains(self.apply(previous_broker="Old Broker"), "at least one screenshot")
-        self.assertContains(self.apply(proof=upload()), "which broker")
+    def test_the_application_needs_no_file_and_the_page_has_no_upload(self):
+        page = self.client.get(reverse("partner_home"))
+        self.assertNotContains(page, 'type="file"')
+        self.assertNotContains(page, "Proof screenshots")
+        self.assertNotContains(page, "multipart/form-data")
+        self.assertContains(self.apply(proof=upload()), "which broker")                  # the broker is still needed
         self.assertFalse(IBProfile.objects.exists())
+        self.assertContains(self.apply(previous_broker="Old Broker"), "Application received")
+        ib = IBProfile.objects.get()
+        self.assertEqual((ib.status, ib.proofs.count()), ("pending", 0))
+        page = self.client.get(reverse("partner_home"))
+        self.assertNotContains(page, 'type="file"')
+        self.assertContains(page, "Your application is with our team")
 
     def test_disguised_file_is_refused_and_nothing_is_saved(self):
         r = self.apply(previous_broker="Old Broker", proof=upload("proof.html", HTML, "image/png"))

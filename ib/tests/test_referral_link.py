@@ -31,6 +31,23 @@ class ReferralLinkTests(TestCase):
         self.assertNotContains(r, "IB code")
         self.assertNotContains(r, "enters your code")
 
+    def test_every_script_on_the_partner_page_is_valid_so_the_copy_button_works(self):
+        """The share line once had its text unquoted: a syntax error that stopped the whole script, so Copy link did nothing."""
+        import os, re, shutil, subprocess, tempfile
+        self.client.force_login(self.boss_client.user)
+        html = self.client.get(reverse("partner_home")).content.decode()
+        self.assertIn('text: "Open your trading account with', html)
+        self.assertIn("copybtn", html)
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed here; the quoted text above is the part that broke")
+        for i, code in enumerate(re.findall(r"<script>(.*?)</script>", html, re.S)):
+            with tempfile.TemporaryDirectory() as d:
+                path = os.path.join(d, f"s{i}.js")
+                open(path, "w", encoding="utf-8").write(code)
+                done = subprocess.run([node, "--check", path], capture_output=True, text=True)
+                self.assertEqual(done.returncode, 0, done.stderr[:400])
+
     @override_settings(PUBLIC_URL="https://stox50.ai/")
     def test_the_link_uses_the_public_address_when_it_is_set(self):
         self.client.force_login(self.boss_client.user)

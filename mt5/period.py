@@ -29,7 +29,19 @@ def blank() -> dict:
             "a_kept": 0.0,                              # client price against the provider's price, in money (plus = stayed with the broker)
             # spread paid: half of (ask - bid) on each deal. It is inside the price, so already inside "gross": never add it to "pl".
             "spread": 0.0, "a_spread": 0.0, "spread_lots": 0.0,     # all deals, the A-book ones, and the lots it could be worked out for
-            "tested": 0, "agreed": 0}                   # closing deals on which that money formula could be checked against MT5's profit
+            "tested": 0, "agreed": 0,                   # closing deals on which that money formula could be checked against MT5's profit
+            "a_fees": 0.0,                              # of a_commission, the part that is fees (so commission and fees can be shown apart)
+            # every other balance deal (charges, corrections, bonus, dividends ...), counted from the deals themselves and not as a balancing figure
+            "other_deals": 0.0, "other_by_action": {},
+            "symbols": {}}                              # buy/sell deals, lots and spread for each symbol: {symbol: {deals, lots, spread, a_deals, a_lots, a_spread}}
+
+
+def _extras(row: dict, d) -> None:
+    """Swap, commission or a fee booked on a deposit, withdrawal or credit deal moves the balance too: it is "other", not part of the deposit."""
+    extra = d.swap + d.commission + d.fee
+    if extra:
+        row["other_deals"] += extra
+        row["other_by_action"][d.action] = row["other_by_action"].get(d.action, 0.0) + extra
 
 
 def _figures_from(deals, to: int) -> dict[int, dict]:
@@ -48,11 +60,19 @@ def _figures_from(deals, to: int) -> dict[int, dict]:
             row["lots"] += d.volume_lots
             costs = costs_of(d)                                    # None when MT5 gave no quote with the deal
             spread = (costs or {}).get("spread_usd")
+            sym = row["symbols"].setdefault(d.symbol, {"deals": 0, "lots": 0.0, "spread": 0.0, "a_deals": 0, "a_lots": 0.0, "a_spread": 0.0})
+            sym["deals"] += 1
+            sym["lots"] += d.volume_lots
             if spread is not None:
                 row["spread"] += spread
                 row["spread_lots"] += d.volume_lots
                 row["a_spread"] += spread if d.price_gateway > 0 else 0.0
+                sym["spread"] += spread
+                sym["a_spread"] += spread if d.price_gateway > 0 else 0.0
             if d.price_gateway > 0:
+                sym["a_deals"] += 1
+                sym["a_lots"] += d.volume_lots
+                row["a_fees"] += d.fee
                 row["a_lots"] += d.volume_lots
                 row["a_gross"] += d.profit
                 row["a_swap"] += d.swap
@@ -69,12 +89,24 @@ def _figures_from(deals, to: int) -> dict[int, dict]:
                 row["deposits"] += d.profit
             else:
                 row["withdrawals"] += -d.profit
+            _extras(row, d)
         elif d.action == 3:                                        # credit given or taken back
             if d.profit >= 0:
                 row["credit_in"] += d.profit
             else:
                 row["credit_out"] += -d.profit
-    return {login: {k: (round(v, 2) if isinstance(v, float) else v) for k, v in row.items()} for login, row in out.items()}
+            _extras(row, d)
+        elif d.action not in CREDIT_ACTIONS:                       # charge, correction, bonus, dividend, tax ...: moves the balance, is neither trade nor deposit
+            amount = d.profit + d.swap + d.commission + d.fee
+            row["other_deals"] += amount
+            row["other_by_action"][d.action] = row["other_by_action"].get(d.action, 0.0) + amount
+    out = {login: {k: (round(v, 2) if isinstance(v, float) else v) for k, v in row.items()} for login, row in out.items()}
+    for row in out.values():
+        row["other_by_action"] = {a: round(v, 2) for a, v in row["other_by_action"].items()}
+        for s in row["symbols"].values():
+            for k in ("lots", "spread", "a_lots", "a_spread"):
+                s[k] = round(s[k], 4 if k.endswith("lots") else 2)
+    return out
 
 
 def figures(start: date, end: date, until: int | None = None) -> tuple[dict[int, dict], str]:

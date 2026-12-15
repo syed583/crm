@@ -522,6 +522,92 @@ def _mt5_users_rows():
     return data
 
 
+def _memo_params(request, need_bridge=True):
+    """(first, last, book, None) from the address of a memo drill-down request, or (None, None, None, JsonResponse) with the plain answer to give."""
+    from datetime import date
+    from django.conf import settings
+    from django.http import JsonResponse
+    from core.models import MONEY_ROLES, has_role
+    if not has_role(request.user, *MONEY_ROLES):
+        return None, None, None, JsonResponse({"error": "no access"}, status=403)
+    dates = []
+    for name in ("from", "to"):
+        try:
+            dates.append(date.fromisoformat(request.GET.get(name, "")))
+        except ValueError:
+            return None, None, None, JsonResponse({"nodata": "Pick the dates first."})
+    if not (dates[0] <= dates[1] and (dates[1] - dates[0]).days < 366):
+        return None, None, None, JsonResponse({"nodata": "The dates are not a period of up to a year."})
+    book = request.GET.get("book", "").lower()
+    if book not in ("a", "b"):
+        return None, None, None, JsonResponse({"nodata": "Say which book: a or b."})
+    if need_bridge and not (settings.TP_API_URL and settings.TP_USERNAME and settings.TP_PASSWORD and settings.TP_PLATFORM_NAME):
+        return None, None, None, JsonResponse({"nodata": "The trade bridge is not set up."})
+    return dates[0], dates[1], book, None
+
+
+@staff_required
+def mt5_slippage_orders(request):
+    """JSON for the slippage drill-down: the symbols and accounts the slippage of one book was measured on, and the orders (legs added up per client
+    order). Read from what the page keeps from the trade bridge, a few days at a time; `left` says how many days are still to read."""
+    from django.conf import settings
+    from django.http import JsonResponse
+    from portal import tp_api
+    from portal.bridge import BridgeError
+    first, last, book, answer = _memo_params(request)
+    if answer is not None:
+        return answer
+    try:
+        summary = tp_api.period_slippage(settings.TP_PLATFORM_NAME, first, last, budget_seconds=5.0)
+        detail = tp_api.period_orders(settings.TP_PLATFORM_NAME, first, last, book, budget_seconds=5.0)
+    except BridgeError as exc:
+        return JsonResponse({"nodata": str(exc)})
+    symbols = sorted(({"symbol": k, **v} for k, v in summary["symbols"][book].items()), key=lambda x: (-abs(x["money"]), x["symbol"]))
+    accounts = sorted(({"login": k, "money": v} for k, v in summary["logins_book"][book].items()), key=lambda x: (-abs(x["money"]), x["login"]))
+    return JsonResponse({"book": book, "totals": summary[book], "symbols": symbols, "accounts": accounts, "orders": detail["orders"], "orders_total": detail["total"],
+                         "left": max(summary["left"], detail["left"]), "check": summary["check"]})
+
+
+@staff_required
+def mt5_spread_settings(request):
+    """JSON for the spread drill-down: the spread difference of each group's symbol settings, with the deals, lots and the estimated amount on them
+    (mt5/markup_report.py; read calls only). Estimated, includes our markup."""
+    import calendar
+    from datetime import datetime, time as dtime, timezone
+    from django.core.cache import cache
+    from django.http import JsonResponse
+    from mt5 import markup_report as report
+    from mt5.admin_service import get_admin_service
+    from mt5.manager_service import ManagerServiceError, get_manager_service
+    first, last, book, answer = _memo_params(request, need_bridge=False)
+    if answer is not None:
+        return answer
+    key = f"spread.settings.{first}.{last}"
+    found = cache.get(key)
+    if found is None:
+        frm = calendar.timegm(datetime.combine(first, dtime.min, tzinfo=timezone.utc).utctimetuple())
+        to = calendar.timegm(datetime.combine(last, dtime.max, tzinfo=timezone.utc).utctimetuple())
+        try:
+            rows = _mt5_users_rows()["rows"]
+            with get_manager_service() as svc:
+                deals = svc.deals_in_group("*", frm, to, strict=True)
+            accounts = {r["login"]: {"group": r["group"], "book": r["book"], "currency": r["currency"], "kind": r["kind"]} for r in rows}
+            wanted = {accounts[d.login]["group"] for d in deals if d.login in accounts and d.action in (0, 1)}
+            with get_admin_service() as admin:
+                if getattr(admin, "backend", "") != "live":
+                    return JsonResponse({"nodata": "The group settings are read from the live MT5 server; this server has none."})
+                groups, symbols = report.read_groups(admin.api, wanted), report.read_symbols(admin.api)
+        except ManagerServiceError as exc:
+            return JsonResponse({"nodata": str(exc)})
+        built = report.build(groups, symbols, deals, accounts, report.calibrate(groups, symbols))
+        found = {"rows": [{k: r[k] for k in ("symbol", "group", "book", "deals", "lots", "usd", "status", "diff")} for r in built["rows"]], "totals": built["totals"],
+                 "left_out": built["left_out"], "label": "estimated, includes our markup"}
+        cache.set(key, found, 600)
+    wanted_book = book.upper()
+    rows = [r for r in found["rows"] if r["book"] == wanted_book]
+    return JsonResponse({**found, "rows": rows, "book": wanted_book})
+
+
 MT5_PICK_MAX = 1000          # the ticked accounts travel in the address, which cannot grow without end
 
 
@@ -749,6 +835,22 @@ def mt5_users(request):
             kept = tp_api.period_slippage(dj.TP_PLATFORM_NAME, period[0], period[1], budget_seconds=0)          # only what is already kept: no bridge call here
             slip = (kept["logins"], kept["left"] == 0)
         return _export_settlement(request, settlement, period, slip)
+    book_side = request.GET.get("book", "").lower()
+    memo_kind = request.GET.get("memo", "")
+    book_view = memo_view = None
+    if period and settlement and not period_error and book_side in ("a", "b") and memo_kind in ("spread", "slippage"):      # the symbols and accounts a memo was measured on
+        from . import mt5_books
+        name_of = lambda r: ((r["client"].full_name or r["client"].user.username) if r["client"] else r["name"]) or ""     # noqa: E731
+        memo_view = mt5_books.spread_detail([r for r in usd if r.get("close")], book_side, name_of) if memo_kind == "spread" else {"kind": "slippage", "side": book_side, "label": mt5_books.SIDE_NAMES[book_side]}
+        if memo_kind == "spread" and request.GET.get("export") == "memo":
+            return _export_lines(request, mt5_books.spread_csv_rows(memo_view, period), f"mt5-{book_side}-book-spread-{period[0]:%Y-%m-%d}_to_{period[1]:%Y-%m-%d}.csv", "spread memo")
+    elif period and settlement and not period_error and book_side in ("a", "b"):          # the A-book or B-book table, opened from the summary block
+        from . import mt5_books
+        book_view = mt5_books.book_table([r for r in usd if r.get("close")], book_side, lambda r: ((r["client"].full_name or r["client"].user.username) if r["client"] else r["name"]) or "")
+        kept = _kept_slippage(period)
+        mt5_books.with_slippage(book_view, kept["logins_book"][book_side] if kept else None, bool(kept) and kept["left"] == 0)
+        if request.GET.get("export") == "book":
+            return _export_book(request, book_view, period)
     if request.GET.get("export") == "csv":
         return _export_mt5_users(request, rows, usd, totals, period, acct_types, data, with_demo, ab)
     per = 100_000 if request.GET.get("per") == "all" else MT5_USERS_PAGE
@@ -780,10 +882,10 @@ def mt5_users(request):
         "account_types": [(k, label, sum(1 for r in data["rows"] if test(r))) for k, (label, test) in ACCOUNT_TYPES.items()],
         "period": period, "period_error": period_error, "date_from": request.GET.get("from", ""), "date_to": request.GET.get("to", ""),
         "type_query": _without(request.GET, "type", "page"), "boxes": boxes,
-        "export_query": _without(request.GET, "page", "export", "per"), "credit_box": credit_box, "deposit_box": deposit_box, "credit_link": _box_link(request, "credit"), "deposit_link": _deposit_link(request, period),
+        "export_query": _without(request.GET, "page", "export", "per"), "book_query": _without(request.GET, "page", "export", "per", "book"), "credit_box": credit_box, "deposit_box": deposit_box, "credit_link": _box_link(request, "credit"), "deposit_link": _deposit_link(request, period),
         "open_symbols": open_symbols, "open_list": open_list[:300], "open_total": len(open_list),
         "open_buy": round(sum(v["buy"] for v in open_symbols), 2), "open_sell": round(sum(v["sell"] for v in open_symbols), 2),
-        "open_profit": round(sum(v["profit"] for v in open_symbols), 2), "with_demo": with_demo, "ab": ab, "money": money, "settlement": settlement,
+        "open_profit": round(sum(v["profit"] for v in open_symbols), 2), "with_demo": with_demo, "ab": ab, "money": money, "settlement": settlement, "book_view": book_view, "book_side": book_side, "memo_view": memo_view,
         "summary": summary, "other_notes": other_notes, "pickmode": pickmode, "pick": ",".join(map(str, picked)) if pickmode else "", "picked_count": len(picked) if pickmode else 0,
         "unpick_query": _without(request.GET, "pick", "pickmode", "page"), "pick_max": MT5_PICK_MAX,
     })
@@ -899,6 +1001,7 @@ def _book_money(closed, usd, unknown) -> dict:
     spread_a = spread_b = spread_lots = lots = 0.0          # spread paid: shown beside the sum, not in it (it is inside the trade profit)
     tested = agreed = 0
     groups = {}          # the same spread and lots for each MT5 group, kept apart for the A-book and the B-book part of it
+    members = {"a": set(), "b": set()}     # the lines of the A-book and B-book tables: every account of a book's group, and the part of a mixed account that traded
     for r in closed:
         f, book = r["period"], r["book"]
         everything = (f["lots"], f["gross"], f["swap"], f["commission"] + f["fees"])
@@ -913,11 +1016,14 @@ def _book_money(closed, usd, unknown) -> dict:
         tested, agreed = tested + f["tested"], agreed + f["agreed"]
         g = groups.setdefault(r["group"], {"a": {"lots": 0.0, "spread": 0.0, "logins": set()}, "b": {"lots": 0.0, "spread": 0.0, "logins": set()}, "book": book})
         a_lots = f["lots"] if book == "A" else 0.0 if book == "B" else f["a_lots"]
+        if book in ("A", "B"):
+            members[book.lower()].add((str(r["login"]), r["group"]))
         for side, side_lots, side_spread in (("a", a_lots, on_a), ("b", f["lots"] - a_lots, f["spread"] - on_a)):
             g[side]["lots"] += side_lots
             g[side]["spread"] += side_spread
             if side_lots or side_spread:
                 g[side]["logins"].add(str(r["login"]))
+                members[side].add((str(r["login"]), r["group"]))
     for side in (a, b):
         side["net"] = side["gross"] + side["swap"] + side["commission"]
         for key in (*keys, "net"):
@@ -934,12 +1040,18 @@ def _book_money(closed, usd, unknown) -> dict:
                  "logins": ",".join(sorted(g[side]["logins"]))}
                 for name, g in sorted(groups.items()) for side in ("a", "b") if g[side]["logins"]]
     by_group.sort(key=lambda x: (x["side"], -x["spread"], x["group"]))                      # A-book groups first, the biggest spread on top
+    for side, book_totals in (("a", a), ("b", b)):
+        book_totals["accounts"] = len(members[side])
+        book_totals["groups"] = len({group for _, group in members[side]})
     return {"a": a, "b": b, "by_group": by_group, "combined": round(a["net"] + b["net"], 2) + 0.0, "unknown": unknown, "trusted": trusted, "spread_share": spread_share, "kept": round(kept, 2) + 0.0, "with_lp": with_lp, "with_lp_abs": abs(with_lp),
             "yours": -b["net"] + 0.0, "yours_abs": abs(b["net"]), "floating": {k: round(v, 2) + 0.0 for k, v in floating.items()}}
 
 
 SETTLEMENT_HEAD = ["Login", "Name", "Book", "Deposits", "Withdrawals", "Trade profit", "Swap", "Commission (fees included)", "Other", "Balance at start", "Balance at end",
                    "Client result", "Company result", "Spread (memo)"]
+
+
+SETTLEMENT_KEYS = ("deposits", "withdrawals", "gross", "swap", "commission", "comm_only", "fees", "credit_in", "credit_out", "lots", "other", "plug", "open", "close", "result", "company", "spread", "diff")
 
 
 def _settlement(closed) -> dict:
@@ -951,12 +1063,67 @@ def _settlement(closed) -> dict:
     for r in closed:
         f, cl = r["period"], r["close"]
         c = r["client"]
-        out.append({"login": r["login"], "name": ((c.full_name or c.user.username) if c else r["name"]) or "", "book": book_names.get(r["book"], "Book not set"),
+        other = f.get("other_deals", cl["other"])                      # counted from MT5's own deals; the balancing figure is kept apart as "plug"
+        walk = cl["open"] + f["deposits"] - f["withdrawals"] + f["pl"] + other
+        out.append({"login": r["login"], "name": ((c.full_name or c.user.username) if c else r["name"]) or "", "book": book_names.get(r["book"], "Book not set"), "group": r["group"],
                     "deposits": f["deposits"], "withdrawals": f["withdrawals"], "gross": f["gross"], "swap": f["swap"], "commission": f["commission"] + f["fees"],
-                    "other": cl["other"], "open": cl["open"], "close": cl["balance"], "result": f["pl"], "company": -f["pl"], "spread": f["spread"]})
-    keys = ("deposits", "withdrawals", "gross", "swap", "commission", "other", "open", "close", "result", "company", "spread")
+                    "comm_only": f["commission"], "fees": f["fees"], "credit_in": f["credit_in"], "credit_out": f["credit_out"], "lots": f["lots"],
+                    "other": other, "plug": cl["other"], "open": cl["open"], "close": cl["balance"], "result": f["pl"], "company": -f["pl"], "spread": f["spread"],
+                    "diff": round(cl["balance"] - walk, 2) + 0.0})
+    keys = SETTLEMENT_KEYS
     total = {k: round(sum(x[k] for x in out), 2) + 0.0 for k in keys}
-    return {"rows": out, "total": total, "keys": keys}
+    bad = [{"login": x["login"], "diff": x["diff"]} for x in out if abs(x["diff"]) >= 0.005]
+    return {"rows": out, "total": total, "keys": keys, "bad": bad}
+
+
+def _kept_slippage(period):
+    """The slippage the page has already kept from the bridge for these dates (no call to the bridge here), or None when there is no bridge."""
+    from django.conf import settings as dj
+    from portal import tp_api
+    if not (dj.TP_API_URL and dj.TP_USERNAME and dj.TP_PASSWORD and dj.TP_PLATFORM_NAME):
+        return None
+    return tp_api.period_slippage(dj.TP_PLATFORM_NAME, period[0], period[1], budget_seconds=0)
+
+
+def _export_lines(request, lines, name, what):
+    """Lines of cells as a CSV file that Excel opens correctly (UTF-8 with a mark at the start). Only roles that handle money may download it."""
+    import csv
+    from django.core.exceptions import PermissionDenied
+    from django.http import HttpResponse
+    from core.models import MONEY_ROLES, has_role
+    from core.parsing import spreadsheet_row
+    if not has_role(request.user, *MONEY_ROLES):
+        raise PermissionDenied("Only staff who handle money may download this report.")
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="{name}"'
+    response.write("\ufeff")
+    w = csv.writer(response)
+    for line in lines:
+        w.writerow(spreadsheet_row(line) if line else [])
+    log("accounts_exported", actor=request.user, request=request, detail=f"{what}, {name}"[:250])
+    return response
+
+
+def _export_book(request, table, period):
+    """The A-book or B-book table as a CSV file that Excel opens correctly (UTF-8 with a mark at the start, plain numbers, a total line)."""
+    import csv
+    from django.core.exceptions import PermissionDenied
+    from django.http import HttpResponse
+    from core.models import MONEY_ROLES, has_role
+    from core.parsing import spreadsheet_row
+    from . import mt5_books
+    if not has_role(request.user, *MONEY_ROLES):
+        raise PermissionDenied("Only staff who handle money may download this report.")
+    name = f"mt5-{table['side']}-book-{period[0]:%Y-%m-%d}_to_{period[1]:%Y-%m-%d}.csv"
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="{name}"'
+    response.write("\ufeff")
+    w = csv.writer(response)
+    lines = mt5_books.csv_rows(table, period)
+    for line in lines:
+        w.writerow(spreadsheet_row(line) if line else [])
+    log("accounts_exported", actor=request.user, request=request, detail=f"{table['label']}: {table['accounts']} line(s), {name}"[:250])
+    return response
 
 
 def _export_settlement(request, settlement, period, slip):
@@ -976,14 +1143,15 @@ def _export_settlement(request, settlement, period, slip):
     response.write("\ufeff")
     w = csv.writer(response)
     head = [f"Balance on {period[0]:%d %b %Y}" if h == "Balance at start" else f"Balance on {period[1]:%d %b %Y}" if h == "Balance at end" else h for h in SETTLEMENT_HEAD]
-    w.writerow(head + ["Slippage (memo)"])
-    keys = ("deposits", "withdrawals", "gross", "swap", "commission", "other", "open", "close", "result", "company", "spread")
+    extra = ["Difference (check)", "Group", "Lots", "Fees (inside commission)", "Credit given", "Credit removed"]
+    w.writerow(head + ["Slippage (memo)"] + extra)
     for x in settlement["rows"]:
         slip_cell = round(by_login[str(x["login"])], 2) if str(x["login"]) in by_login else (0 if complete else "")
-        w.writerow(spreadsheet_row([x["login"], x["name"], x["book"], *(x[k] for k in ("deposits", "withdrawals", "gross", "swap", "commission", "other", "open", "close", "result", "company", "spread")), slip_cell]))
+        w.writerow(spreadsheet_row([x["login"], x["name"], x["book"], *(x[k] for k in ("deposits", "withdrawals", "gross", "swap", "commission", "other", "open", "close", "result", "company", "spread")), slip_cell,
+                                    x["diff"], x["group"], x["lots"], x["fees"], x["credit_in"], x["credit_out"]]))
     t = settlement["total"]
     w.writerow(["TOTAL", f"{len(settlement['rows'])} account(s)", "", *(t[k] for k in ("deposits", "withdrawals", "gross", "swap", "commission", "other", "open", "close", "result", "company", "spread")),
-                round(sum(by_login.values()), 2) if by_login else (0 if complete else "")])
+                round(sum(by_login.values()), 2) if by_login else (0 if complete else ""), t["diff"], "", t["lots"], t["fees"], t["credit_in"], t["credit_out"]])
     w.writerow([])
     for key, value in (("Report", "Settlement by account, from the CRM"), ("Dates", f"{period[0]:%Y-%m-%d} to {period[1]:%Y-%m-%d} (MT5 server days)"),
                        ("Client result", "trade profit + swap + commission (fees included); the company result is the other side of it"),

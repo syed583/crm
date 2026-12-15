@@ -300,45 +300,57 @@ class CrossCheckTests(SimpleTestCase):
         self.assertNotIn(PASSWORD, text)
 
 
-class SlippageUsesWhatTheClientGot(SimpleTestCase):
-    """When MT5 has the same deal, the client's price and lots are MT5's, not the TP row's (which can be a slice or a hedge)."""
+class SlippagePerClientOrder(SimpleTestCase):
+    """The legs (TP rows) of one client order are added up per order and per book, each leg on its own price and volume. MT5's price and lots are not used."""
 
-    def tp(self, i, volume, got=1.1002, **more):
-        return {"ID": str(i), "PlatformEntityID": str(9000 + i), "Direction": "Buy", "Symbol": "EURUSD", "BookType": 2, "MtOrderType": "MarketOpen", "Volume": volume,
-                "ContractSize": 100000, "PlatformRequestPrice": 1.1000, "PlatformExecutionPrice": got, "UsdPriceConversionRate": 1.0, **more}
+    def tp(self, i, entity, volume, got=1.1002, book=2, login="7001", **more):
+        return {"ID": str(i), "PlatformEntityID": str(entity), "Direction": "Buy", "Symbol": "EURUSD", "BookType": book, "MtOrderType": "MarketOpen", "Volume": volume,
+                "ContractSize": 100000, "PlatformRequestPrice": 1.1000, "PlatformExecutionPrice": got, "UsdPriceConversionRate": 1.0, "Login": login, **more}
 
-    def test_mt5_price_and_lots_replace_the_tp_rows_when_the_deal_is_there(self):
-        tp_only = tp_api.slippage([self.tp(1, 20000, got=1.1001)])
-        with_mt5 = tp_api.slippage([self.tp(1, 20000, got=1.1001)], [{"Deal": 9001, "Price": 1.1003, "LotVolume": 1.0}])
-        self.assertAlmostEqual(tp_only["a"]["money"], 0.0001 * 20000)
-        self.assertAlmostEqual(with_mt5["a"]["money"], 0.0003 * 100000)               # the client's 1 lot at the price MT5 booked
+    MT5 = [{"Deal": 9001, "Order": 5001, "LotVolume": 0.4}, {"Deal": 9001, "Order": 5001, "LotVolume": 0.6}]       # GetDealsData: one row for each LP leg of the deal
 
-    def test_a_deal_without_an_mt5_twin_keeps_the_tp_figures(self):
-        out = tp_api.slippage([self.tp(1, 100000)], [{"Deal": 1, "Price": 9.0, "LotVolume": 9.0}])
-        self.assertAlmostEqual(out["a"]["money"], 0.0002 * 100000)
+    def test_two_legs_of_one_order_are_one_order_and_each_leg_keeps_its_own_price(self):
+        legs = [self.tp(1, 9001, 40000, got=1.1001), self.tp(2, 9001, 60000, got=1.1003)]
+        out = tp_api.slippage(legs, self.MT5)
+        a = out["a"]
+        self.assertEqual((a["deals"], a["legs"]), (1, 2))
+        self.assertAlmostEqual(a["money"], 0.0001 * 40000 + 0.0003 * 60000)                    # 4.00 + 18.00, not MT5's price on the whole lot
+        self.assertEqual(out["orders"][0]["order"], "5001")
+        self.assertEqual((out["orders"][0]["lots"], out["orders"][0]["mt5_lots"], out["orders"][0]["lots_ok"]), (1.0, 1.0, True))
 
-    def test_a_deal_listed_twice_by_the_tp_counts_once(self):
-        out = tp_api.slippage([self.tp(1, 50000), self.tp(1, 50000)], [{"Deal": 9001, "Price": 1.1002, "LotVolume": 1.0}])
-        self.assertEqual(out["a"]["deals"], 1)
-        self.assertAlmostEqual(out["a"]["money"], 0.0002 * 100000)
+    def test_an_order_that_went_to_both_books_is_one_order_in_each_book_with_its_own_money(self):
+        legs = [self.tp(1, 9001, 60000, got=1.1002, book=2), self.tp(2, 9001, 40000, got=1.1005, book=1)]
+        out = tp_api.slippage(legs, self.MT5)
+        self.assertEqual((out["a"]["deals"], out["b"]["deals"]), (1, 1))
+        self.assertAlmostEqual(out["a"]["money"], 0.0002 * 60000)
+        self.assertAlmostEqual(out["b"]["money"], 0.0005 * 40000)
+        self.assertEqual(out["check"], {"orders": 1, "no_mt5": 0, "lots_differ": 0})        # the lots check is for the whole order, once
 
+    def test_a_tp_row_listed_twice_counts_once_by_its_id(self):
+        out = tp_api.slippage([self.tp(1, 9001, 50000), self.tp(1, 9001, 50000)], self.MT5)
+        self.assertEqual(out["a"]["legs"], 1)
+        self.assertAlmostEqual(out["a"]["money"], 0.0002 * 50000)
 
-class SlippagePiecesAndDetail(SimpleTestCase):
-    def tp(self, i, entity, volume, got=1.1002):
-        return {"ID": str(i), "PlatformEntityID": str(entity), "Direction": "Buy", "Symbol": "EURUSD", "BookType": 2, "MtOrderType": "MarketOpen", "Volume": volume,
-                "ContractSize": 100000, "PlatformRequestPrice": 1.1000, "PlatformExecutionPrice": got, "UsdPriceConversionRate": 1.0}
+    def test_lots_of_the_legs_against_mt5_within_0_0001(self):
+        out = tp_api.slippage([self.tp(1, 9001, 40000), self.tp(2, 9001, 60000)], [{"Deal": 9001, "Order": 5001, "LotVolume": 1.00005}])
+        self.assertEqual(out["check"]["lots_differ"], 0)                                     # 0.00005 is inside the tolerance
+        out = tp_api.slippage([self.tp(1, 9001, 40000), self.tp(2, 9001, 60000)], [{"Deal": 9001, "Order": 5001, "LotVolume": 1.5}])
+        self.assertEqual(out["check"]["lots_differ"], 1)
+        self.assertFalse(out["orders"][0]["lots_ok"])
 
-    def test_pieces_of_one_mt5_deal_count_once_but_without_a_twin_every_row_counts(self):
-        pieces = [self.tp(1, 9001, 40000), self.tp(2, 9001, 60000)]
-        with_twin = tp_api.slippage(pieces, [{"Deal": 9001, "Price": 1.1002, "LotVolume": 1.0}])
-        self.assertEqual(with_twin["a"]["deals"], 1)
-        self.assertAlmostEqual(with_twin["a"]["money"], 0.0002 * 100000)              # MT5's whole 1 lot, once
-        no_twin = tp_api.slippage(pieces)
-        self.assertEqual(no_twin["a"]["deals"], 2)
-        self.assertAlmostEqual(no_twin["a"]["money"], 0.0002 * 100000)                # 40000 + 60000 units, as the TP gives them
+    def test_a_deal_mt5_does_not_have_is_its_own_order_and_is_counted_in_no_mt5(self):
+        out = tp_api.slippage([self.tp(1, 777, 100000)], [])
+        self.assertEqual((out["a"]["deals"], out["check"]["no_mt5"]), (1, 1))
+        self.assertIsNone(out["orders"][0]["mt5_lots"])
 
-    def test_the_detail_lists_each_counted_deal_with_what_was_used(self):
+    def test_symbols_and_accounts_are_kept_for_the_drill_down(self):
+        legs = [self.tp(1, 9001, 100000, got=1.1002), self.tp(2, 9002, 100000, got=1.1004, login="7002", Symbol="GBPUSD")]
+        out = tp_api.slippage(legs, self.MT5)
+        self.assertEqual(out["symbols"]["a"]["EURUSD"], {"orders": 1, "lots": 1.0, "money": 20.0})
+        self.assertEqual(out["symbols"]["a"]["GBPUSD"]["money"], 40.0)
+        self.assertEqual(out["logins_book"]["a"], {"7001": 20.0, "7002": 40.0})
+
+    def test_the_detail_has_one_entry_for_each_leg(self):
         detail = []
-        tp_api.slippage([self.tp(1, 9001, 40000), self.tp(2, 9001, 60000)], [{"Deal": 9001, "Price": 1.1003, "LotVolume": 1.0}], detail)
-        self.assertEqual(len(detail), 1)
-        self.assertEqual((detail[0]["executed"], detail[0]["volume"], detail[0]["from_mt5"], detail[0]["money"]), (1.1003, 100000.0, True, 30.0))
+        tp_api.slippage([self.tp(1, 9001, 40000), self.tp(2, 9001, 60000)], self.MT5, detail)
+        self.assertEqual([(d["tp"], d["order"], d["volume"]) for d in detail], [("1", "5001", 40000.0), ("2", "5001", 60000.0)])

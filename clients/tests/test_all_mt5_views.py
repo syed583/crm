@@ -314,12 +314,13 @@ class AllGroupsAndAccountsTests(TestCase):
         head, body = lines[0], lines[1:1 + len(st["rows"])]
         total = lines[1 + len(st["rows"])]
         self.assertEqual(head[:3], ["Login", "Name", "Book"])
-        self.assertEqual(head[-1], "Slippage (memo)")
+        self.assertEqual(head[-7:], ["Slippage (memo)", "Difference (check)", "Group", "Lots", "Fees (inside commission)", "Credit given", "Credit removed"])
         self.assertEqual(total[0], "TOTAL")
         self.assertEqual(len(body), len(st["rows"]))
         col = {h: i for i, h in enumerate(head)}
         for key, name in (("deposits", "Deposits"), ("withdrawals", "Withdrawals"), ("gross", "Trade profit"), ("swap", "Swap"), ("commission", "Commission (fees included)"),
-                          ("other", "Other"), ("result", "Client result"), ("company", "Company result"), ("spread", "Spread (memo)")):
+                          ("other", "Other"), ("result", "Client result"), ("company", "Company result"), ("spread", "Spread (memo)"),
+                          ("diff", "Difference (check)"), ("lots", "Lots"), ("fees", "Fees (inside commission)"), ("credit_in", "Credit given"), ("credit_out", "Credit removed")):
             self.assertAlmostEqual(float(total[col[name]]), st["total"][key], places=2, msg=name)
             self.assertAlmostEqual(sum(float(r[col[name]]) for r in body), st["total"][key], places=1, msg=name)         # and the lines add up to it
         self.assertEqual([r[0] for r in body], [str(x["login"]) for x in st["rows"]])

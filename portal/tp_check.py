@@ -98,10 +98,10 @@ def cross_check(tp_rows: list[dict], mt5_rows: list[dict]) -> dict:
     out["profit_examples"] = [x for _, x in sorted(big, key=lambda b: -b[0])[:SAMPLE]]
 
     # 4. slippage by the page's rule, again by MT5's own price and lots, and the deals that weigh most
-    out["slippage"] = {k: v for k, v in slippage(tp_rows, mt5_rows).items() if k in ("a", "b")}       # the page's way: MT5's price and lots
-    out["slippage_by_tp"] = {k: v for k, v in slippage(tp_rows).items() if k in ("a", "b")}           # the TP row's own price and volume
+    out["slippage"] = {k: v for k, v in slippage(tp_rows, mt5_rows).items() if k in ("a", "b")}       # the page's way: each TP row (leg) on its own price and volume, legs added up per client order
+    out["slippage_by_tp"] = {k: v for k, v in slippage(tp_rows).items() if k in ("a", "b")}           # the same again without the MT5 deal list: no order numbers, so every deal is its own order
     detail = []
-    slippage(tp_rows, mt5_rows, detail)                                                                 # the same deals, one entry each, as the page counts them
+    slippage(tp_rows, mt5_rows, detail)                                                                 # one entry per TP row (leg), as the page counts them
     out["biggest_slippage"] = sorted(detail, key=lambda x: -abs(x["money"]))[:SAMPLE]
     ids = [_int(t.get("PlatformEntityID")) for t in tp_rows if _int(t.get("PlatformEntityID")) is not None]
     out["tp_rows_sharing_a_deal"] = len(ids) - len(set(ids))                                          # TP rows beyond the first of an MT5 deal: a deal filled in pieces

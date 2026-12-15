@@ -1,0 +1,84 @@
+{% load humanize %}
+<div class="card" id="memo-detail" style="margin:10px 0">
+  <h2 style="margin:0 0 6px">{{ memo_view.label }}: {{ memo_view.kind }} (memo), the symbols and accounts it was measured on</h2>
+  <p class="muted small" style="margin:0 0 6px"><a href="?{{ book_query }}">Close</a> &middot; a memo: approximate and in no total.
+    {% if memo_view.kind == 'spread' %}Estimated, includes our markup: half the bid-ask gap on each deal, from the quote MT5 stored with the deal. It is inside the trade profit.{% else %}
+    Each client order is added up from its legs (TP rows); each leg is measured on its own request price and volume: buy = execution - request, sell = request - execution, times the volume and the USD rate.
+    {% if memo_view.side == 'b' %}<strong>B-book: slippage including our markup, pending Tools for Brokers.</strong> The B-book execution price may already hold our group markup and the two cannot be told apart from this data.{% endif %}{% endif %}</p>
+  {% if memo_view.kind == 'spread' %}
+  {% if can_money %}<p style="margin:6px 0"><a class="btn primary small-btn" href="?{{ book_query }}{% if book_query %}&{% endif %}book={{ memo_view.side }}&memo=spread&export=memo">Download CSV</a></p>{% endif %}
+  <div class="flow-h">By symbol</div>
+  <div class="table-wrap settle-scroll"><table class="grid" id="spread-symbols">
+    <thead><tr><th>Symbol</th><th class="r">Deals</th><th class="r">Lots</th><th class="r">Spread (memo)</th><th class="r">Accounts</th></tr></thead>
+    <tbody>{% for x in memo_view.symbols %}<tr><td>{{ x.symbol }}</td><td class="r">{{ x.deals|intcomma }}</td><td class="r">{{ x.lots|floatformat:2|intcomma }}</td><td class="r">{{ x.spread|floatformat:2|intcomma }}</td><td class="r">{{ x.accounts|intcomma }}</td></tr>
+    {% empty %}<tr><td colspan="5" class="muted">No deals with a stored quote in these dates.</td></tr>{% endfor %}</tbody>
+    <tfoot><tr id="spread-symbols-total"><td><strong>Total</strong></td><td class="r"><strong>{{ memo_view.total.deals|intcomma }}</strong></td><td class="r"><strong>{{ memo_view.total.lots|floatformat:2|intcomma }}</strong></td><td class="r"><strong>{{ memo_view.total.spread|floatformat:2|intcomma }}</strong></td><td></td></tr></tfoot>
+  </table></div>
+  <div class="flow-h">By account</div>
+  <div class="table-wrap settle-scroll"><table class="grid" id="spread-accounts">
+    <thead><tr><th>Login</th><th>Name</th><th>Group</th><th class="r">Deals</th><th class="r">Lots</th><th class="r">Spread (memo)</th></tr></thead>
+    <tbody>{% for x in memo_view.accounts %}<tr><td>{% if can_money %}<a href="{% url 'account_desk' x.login %}">{{ x.login }}</a>{% else %}{{ x.login }}{% endif %}</td><td class="small">{{ x.name }}{% if x.mixed %}<br><span class="muted small">mixed: {{ memo_view.label }} part</span>{% endif %}</td><td class="small">{{ x.group }}</td><td class="r">{{ x.deals|intcomma }}</td><td class="r">{{ x.lots|floatformat:2|intcomma }}</td><td class="r">{{ x.spread|floatformat:2|intcomma }}</td></tr>{% endfor %}</tbody>
+    <tfoot><tr id="spread-accounts-total"><td><strong>Total</strong></td><td class="small">{{ memo_view.accounts|length }} account{{ memo_view.accounts|length|pluralize }}</td><td></td><td class="r"><strong>{{ memo_view.total.deals|intcomma }}</strong></td><td class="r"><strong>{{ memo_view.total.lots|floatformat:2|intcomma }}</strong></td><td class="r"><strong>{{ memo_view.total.spread|floatformat:2|intcomma }}</strong></td></tr></tfoot>
+  </table></div>
+  <div class="flow-h">Spread settings of the groups (estimated, includes our markup)</div>
+  <div id="spread-settings" data-url="{% url 'staff_mt5_spread_settings' %}?from={{ period.0|date:'Y-m-d' }}&to={{ period.1|date:'Y-m-d' }}&book={{ memo_view.side }}" class="muted small">reading the group settings from MT5&hellip;</div>
+  {% else %}
+  <div id="slip-detail" data-url="{% url 'staff_mt5_slippage_orders' %}?from={{ period.0|date:'Y-m-d' }}&to={{ period.1|date:'Y-m-d' }}&book={{ memo_view.side }}" data-side="{{ memo_view.side }}" class="muted small">reading from the trade bridge&hellip;</div>
+  {% endif %}
+</div>
+<script>
+(function () {
+  var n = function (v, d) { return Number(v).toLocaleString("en-US", {minimumFractionDigits: d, maximumFractionDigits: d}); };
+  function cell(tr, text, cls) { var td = document.createElement("td"); td.textContent = text; if (cls) td.className = cls; tr.appendChild(td); return td; }
+  function table(head, rows, total, id) {
+    var t = document.createElement("table"), thead = t.createTHead().insertRow(), body = t.createTBody();
+    t.className = "grid"; if (id) t.id = id;
+    head.forEach(function (h, i) { var th = document.createElement("th"); th.textContent = h; if (i > 0 && h !== "Order" ) th.className = "r"; thead.appendChild(th); });
+    rows.forEach(function (r) { var tr = body.insertRow(); r.forEach(function (v, i) { cell(tr, v, i > 0 ? "r" : ""); }); });
+    if (total) { var f = t.createTFoot().insertRow(); total.forEach(function (v, i) { var td = cell(f, v, i > 0 ? "r" : ""); td.style.fontWeight = "700"; }); }
+    var wrap = document.createElement("div"); wrap.className = "table-wrap settle-scroll"; wrap.appendChild(t); return wrap;
+  }
+  function csvDownload(name, lines) {
+    var text = "﻿" + lines.map(function (l) { return l.map(function (v) { v = String(v === null || v === undefined ? "" : v); if (/^[=+\-@\t\r]/.test(v) && isNaN(Number(v))) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(","); }).join("\r\n");
+    var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], {type: "text/csv;charset=utf-8"})); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  }
+  var box = document.getElementById("spread-settings");
+  if (box) fetch(box.dataset.url, {credentials: "same-origin"}).then(function (r) { return r.json(); }).then(function (j) {
+    if (j.nodata || j.error) { box.textContent = "No data: " + (j.nodata || j.error); return; }
+    var rows = j.rows.map(function (r) { return [r.group, r.symbol, r.diff === null ? "not found" : r.diff + " points", r.deals, n(r.lots, 2), n(r.usd, 2), r.status || ""]; });
+    box.textContent = "";
+    var tot = j.totals[j.book] || {deals: 0, lots: 0, usd: 0};
+    box.appendChild(table(["Group", "Symbol", "Spread difference (group setting)", "Deals", "Lots", "Estimated amount", "Note"], rows, ["Total", "", "", tot.deals, n(tot.lots, 2), n(tot.usd, 2), ""], "spread-settings-table"));
+    var p = document.createElement("p"); p.className = "muted small"; p.textContent = j.label + ". Worked out from the group settings and the deals; deals whose setting or balance direction is not confirmed are left out of the total and say why in the note.";
+    box.appendChild(p);
+  }).catch(function () { box.textContent = "No data: the settings could not be read."; });
+  var slip = document.getElementById("slip-detail");
+  if (slip) (function load() {
+    fetch(slip.dataset.url, {credentials: "same-origin"}).then(function (r) { return r.json(); }).then(function (j) {
+      if (j.nodata || j.error) { slip.textContent = "No data: " + (j.nodata || j.error); return; }
+      slip.textContent = "";
+      var t = j.totals, bar = document.createElement("p");
+      bar.innerHTML = "<strong></strong> <span class='muted small'></span>"; bar.firstChild.textContent = "$" + n(t.money, 2); bar.lastChild.textContent = (t.money > 0 ? "worse for clients" : "better for clients") + " · " + t.deals + " orders from " + t.legs + " legs (" + t.worse + " worse, " + t.better + " better, " + t.same + " same)" + (j.left ? " · still reading " + j.left + " day(s)" : "");
+      slip.appendChild(bar);
+      if (j.check && j.check.orders) { var c = document.createElement("p"); c.className = "muted small"; c.textContent = "Lots check, all orders of both books: " + j.check.orders + " orders, " + j.check.lots_differ + " whose leg lots differ from MT5's lots by more than 0.0001, " + j.check.no_mt5 + " without an MT5 order to compare."; slip.appendChild(c); }
+      var h = document.createElement("div"); h.className = "flow-h"; h.textContent = "By symbol"; slip.appendChild(h);
+      slip.appendChild(table(["Symbol", "Orders", "Lots", "Slippage (memo)"], j.symbols.map(function (s) { return [s.symbol, s.orders, n(s.lots, 2), n(s.money, 2)]; }), ["Total", t.deals, n(j.symbols.reduce(function (a, s) { return a + s.lots; }, 0), 2), n(j.symbols.reduce(function (a, s) { return a + s.money; }, 0), 2)], "slip-symbols"));
+      h = document.createElement("div"); h.className = "flow-h"; h.textContent = "By account"; slip.appendChild(h);
+      slip.appendChild(table(["Login", "Slippage (memo)"], j.accounts.map(function (a) { return [a.login, n(a.money, 2)]; }), ["Total", n(j.accounts.reduce(function (s, a) { return s + a.money; }, 0), 2)], "slip-accounts"));
+      h = document.createElement("div"); h.className = "flow-h"; h.textContent = "By client order (largest first" + (j.orders_total > j.orders.length ? ", " + j.orders.length + " of " + j.orders_total : "") + ")"; slip.appendChild(h);
+      slip.appendChild(table(["Order", "Day", "Login", "Symbol", "Side", "Legs", "Lots of these legs", "MT5 lots of the order", "Lots agree", "Slippage (memo)"],
+        j.orders.map(function (o) { return [o.order, o.day, o.login, o.symbol, o.side, o.legs, n(o.lots, 4), o.mt5_lots === null ? "no MT5 order" : n(o.mt5_lots, 4), o.lots_ok === null ? "" : (o.lots_ok ? "yes" : "NO"), n(o.money, 2)]; }), null, "slip-orders"));
+      var b = document.createElement("button"); b.type = "button"; b.className = "btn small-btn"; b.textContent = "Download CSV"; b.style.margin = "8px 0";
+      b.onclick = function () {
+        var lines = [["Order", "Day", "Login", "Symbol", "Side", "Legs", "Lots of these legs", "MT5 lots of the order", "Lots agree", "Slippage (memo)", "Book"]];
+        j.orders.forEach(function (o) { lines.push([o.order, o.day, o.login, o.symbol, o.side, o.legs, o.lots, o.mt5_lots, o.lots_ok === null ? "" : (o.lots_ok ? "yes" : "no"), o.money, j.book.toUpperCase() + "-book"]); });
+        lines.push(["TOTAL", "", "", "", "", "", "", "", "", t.money, ""]);
+        if (j.orders_total > j.orders.length) lines.push(["Note", j.orders.length + " of " + j.orders_total + " orders (the largest by money); totals are of all orders"]);
+        csvDownload("mt5-" + j.book + "-book-slippage-orders.csv", lines);
+      };
+      slip.appendChild(b);
+      if (j.left) setTimeout(load, 500);
+    }).catch(function () { slip.textContent = "No data: could not be read."; });
+  })();
+})();
+</script>

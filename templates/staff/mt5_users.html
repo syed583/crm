@@ -120,10 +120,10 @@
   <div class="flow-h">2. The same trading result, split by book</div>
   <div class="table-wrap"><table class="plain-sum books" id="books">
     <thead><tr><th></th><th class="r">Trade profit</th><th class="r">Swap</th><th class="r">Commission<br><span class="small">fees included</span></th><th class="r">Total</th></tr></thead>
-    <tr id="book-a"><th><strong>A-book</strong><br><span class="muted small">{{ money.a.lots|floatformat:0|intcomma }} lots &middot; liquidity provider takes the other side</span></th>
+    <tr id="book-a"><th><a class="book-link" href="?{{ book_query }}{% if book_query %}&{% endif %}book=a#book-table" title="Open the A-book table: one line for each account"><strong>A-book</strong></a><br><span class="muted small" id="book-a-counts">{{ money.a.lots|floatformat:0|intcomma }} lots &middot; {{ money.a.accounts|intcomma }} account{{ money.a.accounts|pluralize }} &middot; {{ money.a.groups|intcomma }} group{{ money.a.groups|pluralize }} &middot; liquidity provider takes the other side</span><br><a class="small" href="?{{ book_query }}{% if book_query %}&{% endif %}book=a#book-table">open the table</a></th>
       <td class="r">{% include "staff/_signed.html" with v=money.a.gross %}</td><td class="r">{% include "staff/_signed.html" with v=money.a.swap %}</td><td class="r">{% include "staff/_signed.html" with v=money.a.commission %}</td>
       <td class="r total"><strong>{% include "staff/_signed.html" with v=money.a.net %}</strong><br><span class="small muted">{% if money.a.net < 0 %}clients lost{% elif money.a.net > 0 %}clients won{% else %}no result{% endif %}</span></td></tr>
-    <tr id="book-b"><th><strong>B-book</strong><br><span class="muted small">{{ money.b.lots|floatformat:0|intcomma }} lots &middot; you take the other side</span></th>
+    <tr id="book-b"><th><a class="book-link" href="?{{ book_query }}{% if book_query %}&{% endif %}book=b#book-table" title="Open the B-book table: one line for each account"><strong>B-book</strong></a><br><span class="muted small" id="book-b-counts">{{ money.b.lots|floatformat:0|intcomma }} lots &middot; {{ money.b.accounts|intcomma }} account{{ money.b.accounts|pluralize }} &middot; {{ money.b.groups|intcomma }} group{{ money.b.groups|pluralize }} &middot; you take the other side</span><br><a class="small" href="?{{ book_query }}{% if book_query %}&{% endif %}book=b#book-table">open the table</a></th>
       <td class="r">{% include "staff/_signed.html" with v=money.b.gross %}</td><td class="r">{% include "staff/_signed.html" with v=money.b.swap %}</td><td class="r">{% include "staff/_signed.html" with v=money.b.commission %}</td>
       <td class="r total"><strong>{% include "staff/_signed.html" with v=money.b.net %}</strong><br><span class="small muted">{% if money.b.net < 0 %}clients lost{% elif money.b.net > 0 %}clients won{% else %}no result{% endif %}</span></td></tr>
     <tr id="combined" class="end"><th><strong>Both books together</strong><br><span class="muted small">the same as the trading result above</span></th>
@@ -133,11 +133,11 @@
 
   <div class="flow-h">3. For information only: not added to any total above</div>
   <div class="table-wrap"><table class="plain-sum books" id="memos">
-    <thead><tr><th></th><th class="r">Spread (memo)</th><th class="r">Slippage (memo)</th></tr></thead>
-    <tr><th><strong>A-book</strong></th><td class="r" id="spread-a" title="{{ money.a.spread|floatformat:2|intcomma }}">{% if money.trusted %}{{ money.a.spread|usd0 }}{% else %}&ndash;{% endif %}</td>
-      <td class="r slip" id="slippage-a" data-live-ignore data-book="a"><span class="val">&hellip;</span><br><span class="sub small muted">reading from the trade bridge</span></td></tr>
-    <tr><th><strong>B-book</strong></th><td class="r" id="spread-b" title="{{ money.b.spread|floatformat:2|intcomma }}">{% if money.trusted %}{{ money.b.spread|usd0 }}{% else %}&ndash;{% endif %}</td>
-      <td class="r slip" id="slippage-b" data-live-ignore data-book="b"><span class="val">&hellip;</span><br><span class="sub small muted">reading from the trade bridge</span></td></tr>
+    <thead><tr><th></th><th class="r">Spread (memo)<br><span class="small muted">estimated, includes our markup</span></th><th class="r">Slippage (memo)<br><span class="small muted">per client order, legs added up</span></th></tr></thead>
+    <tr><th><strong>A-book</strong></th><td class="r" id="spread-a" title="{{ money.a.spread|floatformat:2|intcomma }}">{% if money.trusted %}{{ money.a.spread|usd0 }}{% else %}&ndash;{% endif %}<br><a class="small" href="?{{ book_query }}{% if book_query %}&{% endif %}book=a&memo=spread#memo-detail">symbols and accounts</a></td>
+      <td class="r slip" id="slippage-a" data-live-ignore data-book="a"><span class="val">&hellip;</span><br><span class="sub small muted">reading from the trade bridge</span><br><a class="small" href="?{{ book_query }}{% if book_query %}&{% endif %}book=a&memo=slippage#memo-detail">symbols, accounts and orders</a></td></tr>
+    <tr><th><strong>B-book</strong></th><td class="r" id="spread-b" title="{{ money.b.spread|floatformat:2|intcomma }}">{% if money.trusted %}{{ money.b.spread|usd0 }}{% else %}&ndash;{% endif %}<br><a class="small" href="?{{ book_query }}{% if book_query %}&{% endif %}book=b&memo=spread#memo-detail">symbols and accounts</a></td>
+      <td class="r slip" id="slippage-b" data-live-ignore data-book="b"><span class="val">&hellip;</span><br><span class="sub small muted">reading from the trade bridge</span><br><span class="small muted" id="b-markup-note">B-book: slippage including markup, pending Tools for Brokers</span><br><a class="small" href="?{{ book_query }}{% if book_query %}&{% endif %}book=b&memo=slippage#memo-detail">symbols, accounts and orders</a></td></tr>
   </table></div>
   {% if money.by_group %}
   <div class="flow-h">Spread and slippage by group (memo)</div>
@@ -159,6 +159,7 @@
   </table></div>
   <div class="muted small" style="margin-top:6px">Each line is the part of the group in one book. The lines of one book add up to that book's line in the table above (slippage: plus the line "Other accounts" if the bridge has trades of accounts that are not in view).</div>
   {% endif %}
+  {% if memo_view %}{% include "staff/_memo_detail.html" %}{% endif %}
   <details class="muted small" style="margin-top:6px"><summary>What are spread and slippage?</summary>
     <p><strong>Spread (memo)</strong>: approximate, includes our markup, already inside trade profit. Half the bid-ask gap per deal. Covers deals in the period only.{% if money.trusted and money.spread_share < 99.5 %} MT5 recorded a market quote for {{ money.spread_share|floatformat:0 }}% of the lots.{% endif %}{% if not money.trusted %} MT5 did not give enough to work it out.{% endif %} In mixed accounts a trade counts as A-book when MT5 recorded a provider price on it.</p>
     <p><strong>Slippage (memo)</strong>: measured against the price when the TP received the order, not the client's requested price. Market orders only; stop-loss, take-profit, stop, limit and stop-out orders are left out. A positive number means clients got a worse price than when the TP received the order. Days are UTC days. "No data" means the trade bridge gave nothing.</p></details>
@@ -201,6 +202,18 @@
       row.querySelector(".sub").textContent = rest > 0 ? "worse for clients" : "better for clients";
     });
   }
+  function bookTable(j) {
+    var grid = document.getElementById("book-grid");
+    if (!grid || !j.logins_book) return;
+    var per = j.logins_book[grid.dataset.side] || {}, sum = 0;
+    grid.querySelectorAll("tbody tr").forEach(function (tr) {
+      var m = per[tr.dataset.login] || 0;
+      tr.querySelector(".bslip").textContent = m.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+      sum += m;
+    });
+    var t = document.getElementById("book-slip-total");
+    if (t) t.innerHTML = "<strong>" + sum.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",") + "</strong>" + (j.left ? " <span class='small'>reading&hellip;</span>" : "");
+  }
   function fill(j) {
     var cells = document.querySelectorAll("#settlement tbody tr"), sum = 0;
     cells.forEach(function (tr) {
@@ -217,7 +230,7 @@
         if (j.nodata || j.error) { box.querySelector(".val").textContent = "No data"; box.querySelector(".sub").textContent = j.nodata || "could not be read"; return; }
         show(box, j[box.dataset.book], j.left);
       });
-      if (!j.nodata && !j.error) { fill(j); groups(j); } else {
+      if (!j.nodata && !j.error) { fill(j); groups(j); bookTable(j); } else {
         document.querySelectorAll("#settlement .slip-cell, #slip-total").forEach(function (c) { c.textContent = "No data"; });
         document.querySelectorAll(".gslip").forEach(function (c) { c.querySelector(".val").textContent = "No data"; c.querySelector(".sub").textContent = j.nodata || "could not be read"; });
       }
@@ -250,20 +263,45 @@ table.plain-sum.books td.total { background:#f6f8fb; font-size:17px; }
 .muted-box { border:1px dashed var(--muted); border-radius:10px; padding:10px 12px; }
 .flow .op { align-self:center; font-size:22px; font-weight:700; color:var(--muted); padding:0 2px; }
 </style>{% endif %}
+{% if book_view %}<div class="card" id="book-table" style="margin-bottom:10px">
+  <h2 style="margin:0 0 6px">{{ book_view.label }}: {{ book_view.accounts|intcomma }} line{{ book_view.accounts|pluralize }} in {{ book_view.groups|intcomma }} group{{ book_view.groups|pluralize }}
+    <span class="muted small">{{ book_view.total.lots|floatformat:2|intcomma }} lots</span></h2>
+  <p class="muted small" style="margin:0 0 6px">Each line is one account. The trading columns add up to the {{ book_view.label }} line of the summary block above. A mixed account is split deal by deal and shows only its trading columns ({{ book_view.mixed }} such line{{ book_view.mixed|pluralize }}): its deposits, withdrawals, other and balances are in "Account by account".
+    <a href="?{{ book_query }}">Close</a></p>
+  {% if can_money %}<p style="margin:6px 0"><a class="btn primary small-btn" href="?{{ book_query }}{% if book_query %}&{% endif %}book={{ book_side }}&export=book" title="Download this table as a CSV file that opens in Excel">Download CSV</a></p>{% endif %}
+  <div class="table-wrap settle-scroll"><table class="grid" id="book-grid" data-side="{{ book_side }}">
+    <thead><tr><th>Login</th><th>Name</th><th>Group</th><th class="r">Deposits</th><th class="r">Withdrawals</th><th class="r">Trade profit</th><th class="r">Swap</th><th class="r">Commission</th><th class="r">Fees</th><th class="r">Other</th><th class="r">Balance {{ period.0|date:"j M" }}</th><th class="r">Balance {{ period.1|date:"j M" }}</th><th class="r">Client result</th><th class="r">Company result</th><th class="r memo-col">Spread (memo)</th><th class="r memo-col">Slippage (memo)</th><th class="r">Lots</th><th class="r">Difference</th></tr></thead>
+    <tbody>{% for x in book_view.rows %}<tr data-login="{{ x.login }}"><td>{% if can_money %}<a href="{% url 'account_desk' x.login %}">{{ x.login }}</a>{% else %}{{ x.login }}{% endif %}</td><td class="small">{{ x.name }}{% if x.mixed %}<br><span class="muted small">mixed: {{ book_view.label }} part</span>{% endif %}</td><td class="small">{{ x.group }}</td>
+      <td class="r">{% if x.deposits is not None %}{{ x.deposits|floatformat:2|intcomma }}{% endif %}</td><td class="r">{% if x.withdrawals is not None %}{{ x.withdrawals|floatformat:2|intcomma }}{% endif %}</td>
+      <td class="r">{{ x.gross|floatformat:2|intcomma }}</td><td class="r">{{ x.swap|floatformat:2|intcomma }}</td><td class="r">{{ x.comm_only|floatformat:2|intcomma }}</td><td class="r">{{ x.fees|floatformat:2|intcomma }}</td>
+      <td class="r">{% if x.other is not None %}{{ x.other|floatformat:2|intcomma }}{% endif %}</td><td class="r">{% if x.open is not None %}{{ x.open|floatformat:2|intcomma }}{% endif %}</td><td class="r">{% if x.close is not None %}{{ x.close|floatformat:2|intcomma }}{% endif %}</td>
+      <td class="r {% if x.result < 0 %}bad{% elif x.result > 0 %}ok{% endif %}"><strong>{{ x.result|floatformat:2|intcomma }}</strong></td><td class="r">{{ x.company|floatformat:2|intcomma }}</td>
+      <td class="r memo-col">{{ x.spread|floatformat:2|intcomma }}</td><td class="r memo-col bslip" data-live-ignore>{% if x.slippage is not None %}{{ x.slippage|floatformat:2|intcomma }}{% else %}&hellip;{% endif %}</td>
+      <td class="r">{{ x.lots|floatformat:2|intcomma }}</td><td class="r {% if x.diff %}bad{% endif %}">{% if x.diff is not None %}{{ x.diff|floatformat:2|intcomma }}{% endif %}</td></tr>{% endfor %}</tbody>
+    <tfoot><tr id="book-total"><td><strong>Total</strong></td><td class="small">{{ book_view.accounts }} line{{ book_view.accounts|pluralize }}</td><td class="small">{{ book_view.groups }} group{{ book_view.groups|pluralize }}</td>
+      <td class="r"><strong>{{ book_view.total.deposits|floatformat:2|intcomma }}</strong></td><td class="r"><strong>{{ book_view.total.withdrawals|floatformat:2|intcomma }}</strong></td><td class="r" data-k="gross"><strong>{{ book_view.total.gross|floatformat:2|intcomma }}</strong></td><td class="r" data-k="swap"><strong>{{ book_view.total.swap|floatformat:2|intcomma }}</strong></td><td class="r" data-k="comm_only"><strong>{{ book_view.total.comm_only|floatformat:2|intcomma }}</strong></td><td class="r" data-k="fees"><strong>{{ book_view.total.fees|floatformat:2|intcomma }}</strong></td>
+      <td class="r"><strong>{{ book_view.total.other|floatformat:2|intcomma }}</strong></td><td class="r"><strong>{{ book_view.total.open|floatformat:2|intcomma }}</strong></td><td class="r"><strong>{{ book_view.total.close|floatformat:2|intcomma }}</strong></td><td class="r" data-k="result"><strong>{{ book_view.total.result|floatformat:2|intcomma }}</strong></td><td class="r"><strong>{{ book_view.total.company|floatformat:2|intcomma }}</strong></td><td class="r memo-col"><strong>{{ book_view.total.spread|floatformat:2|intcomma }}</strong></td><td class="r memo-col" data-live-ignore id="book-slip-total">{% if book_view.slip_total is not None %}<strong>{{ book_view.slip_total|floatformat:2|intcomma }}</strong>{% else %}&hellip;{% endif %}</td><td class="r"><strong>{{ book_view.total.lots|floatformat:2|intcomma }}</strong></td><td class="r"><strong>{{ book_view.total.diff|floatformat:2|intcomma }}</strong></td></tr></tfoot>
+  </table></div>
+</div>{% endif %}
 {% if settlement %}<details class="card" id="settlement-wrap" style="margin-bottom:10px" open>
   <summary><strong>Account by account</strong> <span class="muted small">{{ settlement.rows|length|intcomma }} account{{ settlement.rows|length|pluralize }} &middot; the lines add up to the balance card above</span></summary>
   {% if can_money %}<p style="margin:8px 0"><a class="btn primary small-btn" href="?{{ export_query }}{% if export_query %}&{% endif %}export=settlement" title="Download this table as a CSV file that opens in Excel">Download CSV</a>
     <span class="muted small">same figures as this table; the slippage column is filled when the page has read it from the trade bridge</span></p>{% endif %}
   <div class="table-wrap settle-scroll"><table class="grid" id="settlement">
-    <thead><tr><th>Login</th><th>Name</th><th>Book</th><th class="r">Deposits</th><th class="r">Withdrawals</th><th class="r">Trade profit</th><th class="r">Swap</th><th class="r">Commission</th><th class="r">Other</th><th class="r">Balance {{ period.0|date:"j M" }}</th><th class="r">Balance {{ period.1|date:"j M" }}</th><th class="r">Client result</th><th class="r">Company result</th><th class="r memo-col">Spread (memo)</th><th class="r memo-col">Slippage (memo)</th></tr></thead>
+    <thead><tr><th>Login</th><th>Name</th><th>Book</th><th class="r">Deposits</th><th class="r">Withdrawals</th><th class="r">Trade profit</th><th class="r">Swap</th><th class="r">Commission</th><th class="r">Other</th><th class="r">Balance {{ period.0|date:"j M" }}</th><th class="r">Balance {{ period.1|date:"j M" }}</th><th class="r" title="Balance at the end minus (balance at the start + deposits - withdrawals + client result + other). Must be 0.00.">Difference</th><th class="r">Client result</th><th class="r">Company result</th><th class="r memo-col">Spread (memo)</th><th class="r memo-col">Slippage (memo)</th></tr></thead>
     <tbody>{% for x in settlement.rows %}<tr data-login="{{ x.login }}" data-key="{{ x.login }}"><td>{% if can_money %}<a href="{% url 'account_desk' x.login %}">{{ x.login }}</a>{% else %}{{ x.login }}{% endif %}</td><td class="small">{{ x.name }}</td><td class="small">{{ x.book }}</td>
       <td class="r">{{ x.deposits|floatformat:2|intcomma }}</td><td class="r">{{ x.withdrawals|floatformat:2|intcomma }}</td><td class="r">{{ x.gross|floatformat:2|intcomma }}</td><td class="r">{{ x.swap|floatformat:2|intcomma }}</td><td class="r">{{ x.commission|floatformat:2|intcomma }}</td><td class="r">{{ x.other|floatformat:2|intcomma }}</td>
-      <td class="r">{{ x.open|floatformat:2|intcomma }}</td><td class="r">{{ x.close|floatformat:2|intcomma }}</td><td class="r {% if x.result < 0 %}bad{% elif x.result > 0 %}ok{% endif %}"><strong>{{ x.result|floatformat:2|intcomma }}</strong></td><td class="r">{{ x.company|floatformat:2|intcomma }}</td><td class="r memo-col">{{ x.spread|floatformat:2|intcomma }}</td><td class="r memo-col slip-cell" data-live-ignore>&hellip;</td></tr>{% endfor %}</tbody>
+      <td class="r">{{ x.open|floatformat:2|intcomma }}</td><td class="r">{{ x.close|floatformat:2|intcomma }}</td><td class="r diff {% if x.diff %}bad{% endif %}">{{ x.diff|floatformat:2|intcomma }}</td><td class="r {% if x.result < 0 %}bad{% elif x.result > 0 %}ok{% endif %}"><strong>{{ x.result|floatformat:2|intcomma }}</strong></td><td class="r">{{ x.company|floatformat:2|intcomma }}</td><td class="r memo-col">{{ x.spread|floatformat:2|intcomma }}</td><td class="r memo-col slip-cell" data-live-ignore>&hellip;</td></tr>{% endfor %}</tbody>
     <tfoot><tr id="settlement-total"><td><strong>Total</strong></td><td class="small">{{ settlement.rows|length }} accounts</td><td></td>
       <td class="r" data-k="deposits"><strong>{{ settlement.total.deposits|floatformat:2|intcomma }}</strong></td><td class="r" data-k="withdrawals"><strong>{{ settlement.total.withdrawals|floatformat:2|intcomma }}</strong></td><td class="r" data-k="gross"><strong>{{ settlement.total.gross|floatformat:2|intcomma }}</strong></td><td class="r" data-k="swap"><strong>{{ settlement.total.swap|floatformat:2|intcomma }}</strong></td><td class="r" data-k="commission"><strong>{{ settlement.total.commission|floatformat:2|intcomma }}</strong></td><td class="r" data-k="other"><strong>{{ settlement.total.other|floatformat:2|intcomma }}</strong></td>
-      <td class="r" data-k="open"><strong>{{ settlement.total.open|floatformat:2|intcomma }}</strong></td><td class="r" data-k="close"><strong>{{ settlement.total.close|floatformat:2|intcomma }}</strong></td><td class="r" data-k="result"><strong>{{ settlement.total.result|floatformat:2|intcomma }}</strong></td><td class="r" data-k="company"><strong>{{ settlement.total.company|floatformat:2|intcomma }}</strong></td><td class="r memo-col" data-k="spread"><strong>{{ settlement.total.spread|floatformat:2|intcomma }}</strong></td><td class="r memo-col" data-live-ignore id="slip-total">&hellip;</td></tr></tfoot>
+      <td class="r" data-k="open"><strong>{{ settlement.total.open|floatformat:2|intcomma }}</strong></td><td class="r" data-k="close"><strong>{{ settlement.total.close|floatformat:2|intcomma }}</strong></td><td class="r {% if settlement.total.diff %}bad{% endif %}" data-k="diff"><strong>{{ settlement.total.diff|floatformat:2|intcomma }}</strong></td><td class="r" data-k="result"><strong>{{ settlement.total.result|floatformat:2|intcomma }}</strong></td><td class="r" data-k="company"><strong>{{ settlement.total.company|floatformat:2|intcomma }}</strong></td><td class="r memo-col" data-k="spread"><strong>{{ settlement.total.spread|floatformat:2|intcomma }}</strong></td><td class="r memo-col" data-live-ignore id="slip-total">&hellip;</td></tr></tfoot>
   </table></div>
   <div class="muted small" style="margin-top:6px">Client result = trade profit + swap + commission (fees included). Company result is the other side of it. Spread and slippage are memos: approximate and in no total.</div>
+  <div class="msg {% if settlement.bad %}error{% else %}success{% endif %}" id="balance-check" style="margin-top:8px"><strong>Balance check:</strong> balance at the start + deposits - withdrawals + client result + other = balance at the end.
+    {% if settlement.bad %}<strong>{{ settlement.bad|length }} of {{ settlement.rows|length }} account{{ settlement.rows|length|pluralize }} do not add up</strong> (difference {{ settlement.total.diff|floatformat:2|intcomma }} in total):
+      {% for b in settlement.bad|slice:":12" %}{{ b.login }} ({{ b.diff|floatformat:2 }}){% if not forloop.last %}, {% endif %}{% endfor %}{% if settlement.bad|length > 12 %} and {{ settlement.bad|length|add:"-12" }} more{% endif %}.
+      <span class="small">"Other" is counted from MT5's own charge, correction and bonus deals, not worked out from the balances, so a difference here means a deal was missed, counted twice, or falls on the edge of a day.</span>
+    {% else %}All {{ settlement.rows|length|intcomma }} account{{ settlement.rows|length|pluralize }} add up: difference 0.00. Credit is kept apart (given {{ settlement.total.credit_in|floatformat:2|intcomma }}, removed {{ settlement.total.credit_out|floatformat:2|intcomma }}) and is not part of any balance.{% endif %}</div>
 </details>
 <style>.settle-scroll { max-height:520px; overflow:auto; } .settle-scroll thead th { position:sticky; top:0; background:#fff; z-index:1; } #settlement tfoot td { border-top:2px solid var(--ink); background:#fff; position:sticky; bottom:0; } .memo-col { color:var(--muted); }</style>{% endif %}
 <details class="card" id="summary-check" style="margin-bottom:10px" {% if summary %}open{% endif %}>

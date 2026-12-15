@@ -179,7 +179,8 @@ BOOKS = {2: "a", 1: "b"}                           # the TP's BookType: 2 = the 
 
 
 def blank_slippage() -> dict:
-    return {"deals": 0, "worse": 0, "better": 0, "same": 0, "money": 0.0, "left_out": 0}
+    """One book's slippage. deals = client orders (an order that went to both books is one order in each book), legs = TP rows, money in USD."""
+    return {"deals": 0, "legs": 0, "worse": 0, "better": 0, "same": 0, "money": 0.0, "left_out": 0}
 
 
 def _deal_no(value):
@@ -189,77 +190,118 @@ def _deal_no(value):
         return None
 
 
+LOTS_TOL = 0.0001       # the lots of an order's TP rows against MT5's lots of the same order
+
+
 def slippage(rows: list[dict], mt5_rows=(), detail: list | None = None) -> dict:
-    """{"a": {...}, "b": {...}} from GetDeals rows. For each market order the gap is the price done at minus the price when the TP received
-    the order (Buy), or the other way round (Sell), so a positive gap is a worse price for the client. money = gap x volume x the USD rate;
-    positive = the client paid. Other kinds of order are only counted in left_out.
-    mt5_rows (GetDealsData): when the same deal is there, the price the CLIENT got and the lots the CLIENT traded are MT5's own, not the TP's
-    row (a TP row can be one slice of the client's deal, or a hedge of several). Several TP rows of one MT5 deal count once, with MT5's whole lots;
-    a deal MT5 does not have is counted row by row, as the TP gives it. `detail`, if a list, gets one entry per counted deal (for the check command)."""
-    mt5 = {_deal_no(m.get("Deal")): m for m in mt5_rows if _deal_no(m.get("Deal")) is not None}
-    seen = set()
-    out = {"a": blank_slippage(), "b": blank_slippage(), "logins": {}, "logins_book": {"a": {}, "b": {}}}      # logins_book: the same money, kept apart for each book
-    for r in rows:
-        side = out.get(BOOKS.get(int(_number(r.get("BookType")) or 0), ""))
-        if side is None:
+    """Slippage per CLIENT ORDER from GetDeals rows. The Trade Processor splits one client order into several LP executions (one row each, a leg), possibly
+    to both books, while MT5 shows ONE deal for it. So the legs are grouped by order (the MT5 order number that GetDealsData gives for the deal number in
+    the TP row's PlatformEntityID; a row MT5 does not know is its own order) and by book, and each leg is measured against its own request price:
+    buy = execution - request, sell = request - execution (positive = a worse price for the client), times the leg's volume in units and the USD rate.
+    The legs of an order stay apart for each book; the order's money is the sum of its legs. A TP row counts once, by its ID. Only market orders count;
+    the others are in left_out. Per order we also compare the lots of the legs with MT5's lots of the order (within 0.0001): `check`.
+    Returns {"a", "b", "logins", "logins_book", "symbols", "check", "orders"}: orders is one entry per order and book (kept apart from the rest)."""
+    order_of, mt5_lots = {}, {}
+    for m in mt5_rows:
+        no, order = _deal_no(m.get("Deal")), str(m.get("Order", "")).strip()
+        if no is not None and order:
+            order_of[no] = order
+        if order:
+            mt5_lots[order] = mt5_lots.get(order, 0.0) + (_number(m.get("LotVolume")) or 0.0)
+    seen_ids = set()
+    out = {"a": blank_slippage(), "b": blank_slippage(), "logins": {}, "logins_book": {"a": {}, "b": {}}, "symbols": {"a": {}, "b": {}},
+           "check": {"orders": 0, "no_mt5": 0, "lots_differ": 0}}
+    legs_of: dict[tuple, dict] = {}
+    lots_of_order: dict[str, float] = {}
+    for index, r in enumerate(rows):
+        book = BOOKS.get(int(_number(r.get("BookType")) or 0))
+        if book is None:
             continue
-        key = _deal_no(r.get("PlatformEntityID"))
-        twin = mt5.get(key)
-        if twin is not None:
-            if key in seen:
+        side = out[book]
+        row_id = str(r.get("ID", "")).strip()
+        if row_id:
+            if row_id in seen_ids:
                 continue
-            seen.add(key)
+            seen_ids.add(row_id)
         asked, got = _number(r.get("PlatformRequestPrice")), _number(r.get("PlatformExecutionPrice"))
-        volume = _number(r.get("Volume")) or 0.0
-        if twin is not None:
-            got = _number(twin.get("Price")) or got
-            lots, size = _number(twin.get("LotVolume")), _number(r.get("ContractSize"))
-            if lots is not None and size:
-                volume = lots * size
         if r.get("MtOrderType") not in MARKET_ORDERS or not asked or not got:
             side["left_out"] += 1
             continue
+        entity = _deal_no(r.get("PlatformEntityID"))
+        order = order_of.get(entity) or (f"deal {entity}" if entity is not None else f"row {row_id or index}")
+        volume, size = _number(r.get("Volume")) or 0.0, _number(r.get("ContractSize"))
+        lots = volume / size if size else 0.0
         gap = (got - asked) if str(r.get("Direction", "")).lower() == "buy" else (asked - got)
-        side["deals"] += 1
-        side["worse" if gap > 1e-12 else "better" if gap < -1e-12 else "same"] += 1
         money = gap * volume * (_number(r.get("UsdPriceConversionRate")) or 0.0)
-        side["money"] += money
-        if detail is not None:
-            detail.append({"tp": r.get("ID"), "book": BOOKS.get(int(_number(r.get("BookType")) or 0), "").upper(), "symbol": r.get("Symbol"), "side": r.get("Direction"),
-                           "type": r.get("MtOrderType"), "request": asked, "executed": got, "gap": round(gap, 8), "volume": round(volume, 6),
-                           "rate": r.get("UsdPriceConversionRate"), "money": round(money, 2), "from_mt5": twin is not None})
         login = str(r.get("Login", "")).strip()
-        if login:
-            out["logins"][login] = out["logins"].get(login, 0.0) + money
-            mine = out["logins_book"][BOOKS[int(_number(r.get("BookType")) or 0)]]
-            mine[login] = mine.get(login, 0.0) + money
+        g = legs_of.setdefault((order, book), {"order": order, "book": book, "login": login, "symbol": str(r.get("Symbol", "")), "side": str(r.get("Direction", "")).lower(),
+                                               "legs": 0, "lots": 0.0, "money": 0.0})
+        g["legs"] += 1
+        g["lots"] += lots
+        g["money"] += money
+        lots_of_order[order] = lots_of_order.get(order, 0.0) + lots
+        if detail is not None:
+            detail.append({"tp": r.get("ID"), "order": order, "book": book.upper(), "symbol": r.get("Symbol"), "side": r.get("Direction"), "type": r.get("MtOrderType"),
+                           "request": asked, "executed": got, "gap": round(gap, 8), "volume": round(volume, 6), "rate": r.get("UsdPriceConversionRate"),
+                           "money": round(money, 2), "from_mt5": False})
+    orders = []
+    for (order, book), g in legs_of.items():
+        side = out[book]
+        side["deals"] += 1
+        side["legs"] += g["legs"]
+        side["worse" if g["money"] > 1e-9 else "better" if g["money"] < -1e-9 else "same"] += 1
+        side["money"] += g["money"]
+        if g["login"]:
+            out["logins"][g["login"]] = out["logins"].get(g["login"], 0.0) + g["money"]
+            out["logins_book"][book][g["login"]] = out["logins_book"][book].get(g["login"], 0.0) + g["money"]
+        s = out["symbols"][book].setdefault(g["symbol"], {"orders": 0, "lots": 0.0, "money": 0.0})
+        s["orders"] += 1
+        s["lots"] += g["lots"]
+        s["money"] += g["money"]
+        mt5_here = mt5_lots.get(order)
+        total_lots = lots_of_order[order]
+        orders.append({"order": order, "book": book, "login": g["login"], "symbol": g["symbol"], "side": g["side"], "legs": g["legs"], "lots": round(g["lots"], 4),
+                       "order_lots": round(total_lots, 4), "mt5_lots": None if mt5_here is None else round(mt5_here, 4),
+                       "lots_ok": None if mt5_here is None else abs(total_lots - mt5_here) <= LOTS_TOL, "money": round(g["money"], 2) + 0.0})
+    for order, total_lots in lots_of_order.items():              # the lots check is once for each order, not once for each book of it
+        out["check"]["orders"] += 1
+        if order not in mt5_lots:
+            out["check"]["no_mt5"] += 1
+        elif abs(total_lots - mt5_lots[order]) > LOTS_TOL:
+            out["check"]["lots_differ"] += 1
     for side in (out["a"], out["b"]):
         side["money"] = round(side["money"], 2) + 0.0
     out["logins"] = {k: round(v, 2) + 0.0 for k, v in out["logins"].items()}
     out["logins_book"] = {b: {k: round(v, 2) + 0.0 for k, v in per.items()} for b, per in out["logins_book"].items()}
+    out["symbols"] = {b: {k: {"orders": v["orders"], "lots": round(v["lots"], 4), "money": round(v["money"], 2) + 0.0} for k, v in per.items()} for b, per in out["symbols"].items()}
+    out["orders"] = orders
     return out
 
 
 def _slip_key(platform: str, day) -> str:
-    return "tp.slippage3." + "".join(c if c.isalnum() else "_" for c in platform) + "." + day.isoformat()
+    return "tp.slippage4." + "".join(c if c.isalnum() else "_" for c in platform) + "." + day.isoformat()
 
 
 def day_slippage(platform: str, day) -> dict:
-    """slippage() of one day (the bridge's own clock, which matches MT5's), kept: a day that is over for good, a day that is still going for five minutes."""
+    """slippage() of one day (the bridge's own clock, which matches MT5's), kept: a day that is over for good, a day that is still going for five minutes.
+    The per-order list is kept under its own key, so the totals stay small."""
     today = datetime.utcnow().date()
     key = _slip_key(platform, day)
     found = cache.get(key)
     if found is None:
         start = datetime(day.year, day.month, day.day)
         found = slippage(deals(platform, start, start + DAY), mt5_deals(platform, start, start + DAY))
-        cache.set(key, found, 300 if day >= today else 12 * 3600)
+        ttl = 300 if day >= today else 12 * 3600
+        cache.set(key + ".orders", found.pop("orders"), ttl)
+        cache.set(key, found, ttl)
     return found
 
 
 def period_slippage(platform: str, first, last, budget_seconds: float = 8.0) -> dict:
     """The sums of day_slippage() from `first` to `last` (dates). Days not kept yet are asked from the bridge one at a time until the time budget is
     used up; `left` is how many days are still to come, so the page asks again until it is 0 and the bridge is never asked twice for a day."""
-    out = {"a": blank_slippage(), "b": blank_slippage(), "logins": {}, "logins_book": {"a": {}, "b": {}}, "left": 0, "days": 0}
+    out = {"a": blank_slippage(), "b": blank_slippage(), "logins": {}, "logins_book": {"a": {}, "b": {}}, "symbols": {"a": {}, "b": {}},
+           "check": {"orders": 0, "no_mt5": 0, "lots_differ": 0}, "left": 0, "days": 0}
     started, day = time.monotonic(), first
     while day <= last:
         if cache.get(_slip_key(platform, day)) is None and time.monotonic() - started >= budget_seconds:
@@ -270,14 +312,37 @@ def period_slippage(platform: str, first, last, budget_seconds: float = 8.0) -> 
             for book in ("a", "b"):
                 for k, v in part[book].items():
                     out[book][k] += v
-            for login, money in part.get("logins", {}).items():
-                out["logins"][login] = out["logins"].get(login, 0.0) + money
-            for book in ("a", "b"):
                 for login, money in part.get("logins_book", {}).get(book, {}).items():
                     out["logins_book"][book][login] = out["logins_book"][book].get(login, 0.0) + money
+                for symbol, s in part.get("symbols", {}).get(book, {}).items():
+                    mine = out["symbols"][book].setdefault(symbol, {"orders": 0, "lots": 0.0, "money": 0.0})
+                    for k in mine:
+                        mine[k] += s[k]
+            for login, money in part.get("logins", {}).items():
+                out["logins"][login] = out["logins"].get(login, 0.0) + money
+            for k in out["check"]:
+                out["check"][k] += part.get("check", {}).get(k, 0)
         day += DAY
     for book in ("a", "b"):
         out[book]["money"] = round(out[book]["money"], 2) + 0.0
+        for s in out["symbols"][book].values():
+            s["lots"], s["money"] = round(s["lots"], 4), round(s["money"], 2) + 0.0
     out["logins"] = {k: round(v, 2) + 0.0 for k, v in out["logins"].items()}
     out["logins_book"] = {b: {k: round(v, 2) + 0.0 for k, v in per.items()} for b, per in out["logins_book"].items()}
     return out
+
+
+def period_orders(platform: str, first, last, book: str, budget_seconds: float = 8.0, limit: int = 1500) -> dict:
+    """The per-order slippage lines of one book for the dates, largest money first (at most `limit`; `total` is the whole count). Days are read from
+    what day_slippage() kept, or asked from the bridge until the budget is used up (`left` days are still to come)."""
+    rows, left, started, day = [], 0, time.monotonic(), first
+    while day <= last:
+        key = _slip_key(platform, day)
+        if cache.get(key + ".orders") is None and time.monotonic() - started >= budget_seconds:
+            left += 1
+        else:
+            day_slippage(platform, day)
+            rows += [dict(o, day=day.isoformat()) for o in cache.get(key + ".orders") or [] if o["book"] == book]
+        day += DAY
+    rows.sort(key=lambda o: -abs(o["money"]))
+    return {"orders": rows[:limit], "total": len(rows), "left": left}

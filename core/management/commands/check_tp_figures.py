@@ -70,9 +70,9 @@ class Command(BaseCommand):
               f"({s['deals']:,} market orders: {s['worse']:,} worse, {s['better']:,} better, {s['same']:,} same; {s['left_out']:,} others left out)")
         w(f"{verdict(not r['rate_odd'])} Dollar rate of pairs ending in USD is 1" + ("" if not r["rate_odd"] else ": not 1 for " + ", ".join(f"{x['symbol']} ({x['rate']})" for x in r["rate_odd"])))
         w(f"       Clock: TP deal time minus MT5 deal time, middle value: {r['clock_hours']} hours" if r["clock_hours"] is not None else "       Clock: the times could not be read")
-        w(f"       TP rows that share an MT5 deal with an earlier row (a deal filled in pieces; the page counts such a deal once, with MT5's whole lots): {r['tp_rows_sharing_a_deal']:,}")
-        w("\nThe deals that weigh most in the slippage, as the page counts them (check a few by hand; 'MT5' = price and lots from MT5):")
+        w(f"       TP rows that share an MT5 deal with an earlier row (legs of one client order; the page measures each leg on its own price and volume and adds the legs up per order): {r['tp_rows_sharing_a_deal']:,}")
+        w("\nThe TP rows (legs) that weigh most in the slippage, as the page counts them (check a few by hand):")
         for x in r["biggest_slippage"]:
             w(f"  TP {x['tp']} {x['book']} {x['symbol']} {x['side']} {x['type']}: request {x['request']}, executed {x['executed']}, gap {x['gap']}, size {x['volume']} units"
-              f"{' (MT5)' if x['from_mt5'] else ''}, rate {x['rate']} -> {x['money']:,.2f}")
+              f", rate {x['rate']} -> {x['money']:,.2f}")
         w("\nNothing was changed.")

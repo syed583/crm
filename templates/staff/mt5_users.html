@@ -278,6 +278,32 @@ table.plain-sum.books td.total { background:#f6f8fb; font-size:17px; }
 .muted-box { border:1px dashed var(--muted); border-radius:10px; padding:10px 12px; }
 .flow .op { align-self:center; font-size:22px; font-weight:700; color:var(--muted); padding:0 2px; }
 </style>{% endif %}
+{% if book_view.breakdown %}{% with bd=book_view.breakdown %}<div class="card" id="bbook-breakdown" style="margin-bottom:10px">
+  <h2 style="margin:0 0 6px">B-book breakdown: {{ bd.accounts|intcomma }} account{{ bd.accounts|pluralize }}, largest excess loss first
+    <span class="muted small">{{ bd.total.negative }} with a negative closing balance</span></h2>
+  <p class="muted small" style="margin:0 0 6px">One line for each pure B-book account (real, USD, the dates picked above). Own money = opening balance + deposits &minus; withdrawals + other.
+    Client result = trade profit + swap + commission (fees included). Excess loss = the part of the clients' loss that was more than their own money. Net credit = credit given &minus; removed in the dates (credit is not part of the balance).
+    A mixed account has no balance of its own, so it is not a line ({{ bd.mixed }} such account{{ bd.mixed|pluralize }}, B-book part {{ bd.mixed_result|floatformat:2|intcomma }}).</p>
+  {% if can_money %}<p style="margin:6px 0"><a class="btn primary small-btn" href="?{{ book_query }}{% if book_query %}&{% endif %}book=b&export=bbreak" title="Download this table as a CSV file that opens in Excel">Download CSV</a></p>{% endif %}
+  <div class="table-wrap settle-scroll"><table class="grid" id="bbook-grid">
+    <thead><tr>{% for h in bd.head %}<th{% if not forloop.first %} class="r"{% endif %}>{{ h }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for x in bd.rows %}<tr data-login="{{ x.login }}"{% if x.negative %} class="negrow"{% endif %}><td>{% if can_money %}<a href="{% url 'account_desk' x.login %}">{{ x.login }}</a>{% else %}{{ x.login }}{% endif %}</td>
+      <td class="r">{{ x.open|floatformat:2|intcomma }}</td><td class="r">{{ x.deposits|floatformat:2|intcomma }}</td><td class="r {% if x.withdrawals < 0 %}bad{% endif %}">{{ x.withdrawals|floatformat:2|intcomma }}</td>
+      <td class="r {% if x.gross < 0 %}bad{% endif %}">{{ x.gross|floatformat:2|intcomma }}</td><td class="r {% if x.swap < 0 %}bad{% endif %}">{{ x.swap|floatformat:2|intcomma }}</td><td class="r {% if x.commission < 0 %}bad{% endif %}">{{ x.commission|floatformat:2|intcomma }}</td>
+      <td class="r {% if x.other < 0 %}bad{% endif %}">{{ x.other|floatformat:2|intcomma }}</td><td class="r {% if x.close < 0 %}bad{% endif %}">{{ x.close|floatformat:2|intcomma }}</td>
+      <td class="r {% if x.own < 0 %}bad{% endif %}">{{ x.own|floatformat:2|intcomma }}</td><td class="r {% if x.result < 0 %}bad{% endif %}"><strong>{{ x.result|floatformat:2|intcomma }}</strong></td>
+      <td class="r {% if x.excess %}bad{% endif %}"><strong>{{ x.excess|floatformat:2|intcomma }}</strong></td><td class="r {% if x.net_credit < 0 %}bad{% endif %}">{{ x.net_credit|floatformat:2|intcomma }}</td>
+      <td class="r {% if x.negative %}bad{% endif %}">{% if x.negative %}<strong>negative</strong>{% else %}no{% endif %}</td>
+      <td class="r {% if not x.walk_ok %}bad{% endif %}">{% if x.walk_ok %}ok{% else %}<strong>differs by {{ x.walk|floatformat:2|intcomma }}</strong>{% endif %}</td></tr>{% endfor %}</tbody>
+    <tfoot><tr id="bbook-total"><td><strong>Total</strong></td>
+      <td class="r"><strong>{{ bd.total.open|floatformat:2|intcomma }}</strong></td><td class="r"><strong>{{ bd.total.deposits|floatformat:2|intcomma }}</strong></td><td class="r"><strong>{{ bd.total.withdrawals|floatformat:2|intcomma }}</strong></td>
+      <td class="r"><strong>{{ bd.total.gross|floatformat:2|intcomma }}</strong></td><td class="r"><strong>{{ bd.total.swap|floatformat:2|intcomma }}</strong></td><td class="r"><strong>{{ bd.total.commission|floatformat:2|intcomma }}</strong></td>
+      <td class="r"><strong>{{ bd.total.other|floatformat:2|intcomma }}</strong></td><td class="r"><strong>{{ bd.total.close|floatformat:2|intcomma }}</strong></td><td class="r"><strong>{{ bd.total.own|floatformat:2|intcomma }}</strong></td>
+      <td class="r"><strong>{{ bd.total.result|floatformat:2|intcomma }}</strong></td><td class="r"><strong>{{ bd.total.excess|floatformat:2|intcomma }}</strong></td><td class="r"><strong>{{ bd.total.net_credit|floatformat:2|intcomma }}</strong></td>
+      <td class="r"><strong>{{ bd.total.negative }}</strong></td><td class="r"><strong>{{ bd.total.walk|floatformat:2|intcomma }}</strong></td></tr></tfoot>
+  </table></div>
+  <div id="bbook-checks" style="margin-top:6px">{% for c in bd.checks %}<div class="msg {% if c.ok is False %}error{% elif c.ok %}success{% endif %}" data-check="{{ c.id }}"><strong>{% if c.ok is False %}Check failed:{% elif c.ok %}Check ok:{% else %}Note:{% endif %}</strong> {{ c.text }}</div>{% endfor %}</div>
+</div>{% endwith %}{% endif %}
 {% if book_view %}<div class="card" id="book-table" style="margin-bottom:10px">
   <h2 style="margin:0 0 6px">{{ book_view.label }}: {{ book_view.accounts|intcomma }} line{{ book_view.accounts|pluralize }} in {{ book_view.groups|intcomma }} group{{ book_view.groups|pluralize }}
     <span class="muted small">{{ book_view.total.lots|floatformat:2|intcomma }} lots</span></h2>

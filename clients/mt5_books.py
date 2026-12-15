@@ -60,6 +60,91 @@ def book_table(closed, side: str, name_of) -> dict:
             "mixed": sum(1 for x in rows if x["mixed"])}
 
 
+SIGN_TOLERANCE = 0.005          # half a cent: figures are kept to the cent
+BLOCK_TOLERANCE = 0.05          # the summary block rounds the sum of unrounded figures, this table sums rounded ones: a few cents of rounding are not a difference
+
+
+def breakdown_head(period) -> list:
+    """The column names of the B-book breakdown, on the page and in the CSV file (the same words)."""
+    first, last = f"{period[0]:%d %b}", f"{period[1]:%d %b}"
+    return ["Login", f"Opening balance ({first})", "Deposits", "Withdrawals", "Trade profit", "Swap", "Commission (fees included)", "Other (MT5 charges, corrections, bonuses)",
+            f"Closing balance ({last})", "Own money", "Client result", "Excess loss", "Net credit", "Negative balance", "Walk check"]
+
+
+def b_breakdown(table: dict, period, page_net=None, page_close=None) -> dict:
+    """One line for each pure B-book account of the B-book table (a mixed account is split deal by deal and has no balances of its own, so it is not a line),
+    with the checks that show whether the lines can be trusted. Nothing is read again: the figures are the ones of the table.
+
+    own money   = opening balance + deposits - withdrawals + other
+    client result = trade profit + swap + commission (fees included)
+    excess loss = how much of the clients' loss was more than their own money = max(0, -client result - own money)
+    walk check  = opening + deposits - withdrawals + client result + other - closing, which must be 0.00
+    page_net: the B-book line of the summary block (clients' result of the whole B-book, mixed accounts' B part included).
+    page_close: the closing balance of the page's balance card, only when the page shows B-book accounts alone (else None)."""
+    rows, mixed, mixed_result = [], 0, 0.0
+    for x in table["rows"]:
+        if x["mixed"]:
+            mixed += 1
+            mixed_result += x["result"]
+            continue
+        commission = round(x["comm_only"] + x["fees"], 2) + 0.0
+        own = round(x["open"] + x["deposits"] - x["withdrawals"] + x["other"], 2) + 0.0
+        result = round(x["result"], 2) + 0.0
+        walk = round(x["open"] + x["deposits"] - x["withdrawals"] + result + x["other"] - x["close"], 2) + 0.0
+        rows.append({"login": x["login"], "open": x["open"], "deposits": x["deposits"], "withdrawals": -x["withdrawals"] + 0.0, "gross": x["gross"], "swap": x["swap"],
+                     "commission": commission, "other": x["other"], "close": x["close"], "own": own, "result": result,
+                     "excess": round(max(0.0, -result - own), 2) + 0.0, "net_credit": round(x["credit_in"] - x["credit_out"], 2) + 0.0,
+                     "negative": x["close"] < 0, "walk": walk, "walk_ok": abs(walk) < SIGN_TOLERANCE})
+    rows.sort(key=lambda x: (-x["excess"], x["login"]))
+    keys = ("open", "deposits", "withdrawals", "gross", "swap", "commission", "other", "close", "own", "result", "excess", "net_credit", "walk")
+    total = {k: round(sum(x[k] for x in rows), 2) + 0.0 for k in keys}
+    total["negative"] = sum(1 for x in rows if x["negative"])
+    negatives = round(-sum(x["close"] for x in rows if x["close"] < 0), 2) + 0.0
+    mixed_result = round(mixed_result, 2) + 0.0
+    checks = []
+    bad_rows = [x["login"] for x in rows if not x["walk_ok"]]
+    checks.append({"id": "walk", "text": f"Walk check of every line (opening + deposits - withdrawals + client result + other = closing): "
+                                         + (f"all {len(rows)} line{'s' if len(rows) != 1 else ''} add up to 0.00." if not bad_rows else f"{len(bad_rows)} line{'s' if len(bad_rows) != 1 else ''} do NOT add up: {', '.join(map(str, bad_rows[:12]))}."),
+                   "ok": not bad_rows})
+    gap = round(total["excess"] - negatives, 2) + 0.0
+    checks.append({"id": "excess", "text": f"Excess loss total {total['excess']:,.2f} against the negative closing balances {negatives:,.2f}: difference {gap:,.2f}.", "ok": abs(gap) < SIGN_TOLERANCE})
+    if page_net is not None:
+        diff = round(total["result"] - page_net, 2) + 0.0
+        left = round(diff + mixed_result, 2) + 0.0
+        checks.append({"id": "result", "ok": abs(left) <= BLOCK_TOLERANCE,
+                       "text": f"Client result {total['result']:,.2f} against the B-book line of the summary block {page_net:,.2f}: difference {diff:,.2f}. "
+                               f"The block also holds the B-book part of {mixed} mixed account{'s' if mixed != 1 else ''} ({mixed_result:,.2f}); after that {left:,.2f} is left."})
+    close_table = table["total"]["close"]
+    gap = round(total["close"] - close_table, 2) + 0.0
+    checks.append({"id": "close_table", "ok": abs(gap) < SIGN_TOLERANCE, "text": f"Closing balance {total['close']:,.2f} against the total of the B-book table below {close_table:,.2f}: difference {gap:,.2f}."})
+    if page_close is not None:
+        gap = round(total["close"] - page_close, 2) + 0.0
+        checks.append({"id": "close_card", "ok": abs(gap) < SIGN_TOLERANCE, "text": f"Closing balance {total['close']:,.2f} against the balance card at the top (B-book accounts only on this page) {page_close:,.2f}: difference {gap:,.2f}."})
+    else:
+        checks.append({"id": "close_card", "ok": None, "text": "The balance card at the top also holds accounts that are not pure B-book: tick only 'Real, B-book' to compare its closing balance with this total."})
+    return {"head": breakdown_head(period), "rows": rows, "total": total, "negatives": negatives, "mixed": mixed, "mixed_result": mixed_result, "checks": checks,
+            "all_ok": all(c["ok"] is not False for c in checks), "accounts": len(rows)}
+
+
+def breakdown_csv_rows(bd: dict, period) -> list[list]:
+    """The breakdown as lines of cells: the same column names as the page, one line for each account, a total, then the checks."""
+    money = lambda v: round(v, 2) + 0.0       # noqa: E731  (numbers, not text: a text that starts with "-" would get a quote in front of it)
+    out = [bd["head"]]
+    for x in bd["rows"]:
+        out.append([x["login"], money(x["open"]), money(x["deposits"]), money(x["withdrawals"]), money(x["gross"]), money(x["swap"]), money(x["commission"]), money(x["other"]),
+                    money(x["close"]), money(x["own"]), money(x["result"]), money(x["excess"]), money(x["net_credit"]), "yes" if x["negative"] else "no",
+                    "ok" if x["walk_ok"] else f"differs by {x['walk']:.2f}"])
+    t = bd["total"]
+    out.append(["TOTAL", money(t["open"]), money(t["deposits"]), money(t["withdrawals"]), money(t["gross"]), money(t["swap"]), money(t["commission"]), money(t["other"]),
+                money(t["close"]), money(t["own"]), money(t["result"]), money(t["excess"]), money(t["net_credit"]), t["negative"], money(t["walk"])])
+    out += [[], ["Report", "B-book breakdown, from the CRM"], ["Dates", f"{period[0]:%Y-%m-%d} to {period[1]:%Y-%m-%d} (MT5 server days)"],
+            ["Accounts", f"{bd['accounts']} pure B-book accounts; the B-book part of {bd['mixed']} mixed account(s) is not a line"],
+            ["Own money", "opening balance + deposits - withdrawals + other"], ["Client result", "trade profit + swap + commission (fees included)"],
+            ["Excess loss", "max(0, -client result - own money)"], ["Net credit", "credit given - credit removed in the dates"]]
+    out += [["Check " + ("OK" if c["ok"] else "NOT RUN" if c["ok"] is None else "FAILED"), c["text"]] for c in bd["checks"]]
+    return out
+
+
 def with_slippage(table: dict, per_login: dict | None, complete: bool) -> None:
     """Put the slippage memo of this book on each row (per_login: {login: money} of this book, from what the bridge gave)."""
     for x in table["rows"]:

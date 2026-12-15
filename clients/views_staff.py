@@ -939,7 +939,14 @@ def mt5_users(request):
         book_view = mt5_books.book_table([r for r in usd if r.get("close")], book_side, lambda r: ((r["client"].full_name or r["client"].user.username) if r["client"] else r["name"]) or "")
         kept = _kept_slippage(period)
         mt5_books.with_slippage(book_view, kept["logins_book"][book_side] if kept else None, bool(kept) and kept["left"] == 0)
-        if book_side == "b":              # the B-book result by group, divided with the split saved in the CRM (read only)
+        if book_side == "b":
+            # one line for each pure B-book account with own money, excess loss and credit; built from the deals already read for this request
+            closed_now = [r for r in usd if r.get("close")]
+            only_b = bool(closed_now) and all(r["book"] == "B" for r in closed_now)
+            book_view["breakdown"] = mt5_books.b_breakdown(book_view, period, money["b"]["net"] if money else None, totals.get("close_balance") if only_b else None)
+            if request.GET.get("export") == "bbreak":
+                return _export_lines(request, mt5_books.breakdown_csv_rows(book_view["breakdown"], period), f"mt5-b-book-breakdown-{period[0]:%Y-%m-%d}_to_{period[1]:%Y-%m-%d}.csv", "B-book breakdown")
+            # the B-book result by group, divided with the split saved in the CRM (read only)
             book_view["split"] = mt5_books.split_table(book_view, mt5_books.read_splits([x["login"] for x in book_view["rows"]]), money["b"]["net"] if money else None,
                                                        mt5_books.read_group_splits())
             if request.GET.get("export") == "split":

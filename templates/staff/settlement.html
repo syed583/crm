@@ -62,13 +62,19 @@
     <a class="btn" id="ro-excel" href="#" hidden>Download for Excel</a>
     <span class="muted small" id="ro-msg">Choose a group to see its sheet.</span>
   </div>
-  <style>#ro-table th, #ro-table td { padding: 5px 7px; font-size: 12.5px; } #ro-table th { white-space: normal; line-height: 1.25; } #ro-table tfoot th { text-align: right; white-space: nowrap; } #ro-table tfoot th:first-child { text-align: left; } #ro-table td:nth-child(2) { white-space: nowrap; } #ro-table td.r { white-space: nowrap; }</style>
+  <style>#ro-table th, #ro-table td { padding: 5px 7px; font-size: 12.5px; } #ro-table th { white-space: normal; line-height: 1.25; } #ro-table tfoot th { text-align: right; white-space: nowrap; } #ro-table tfoot th:first-child { text-align: left; } #sv-table th, #sv-table td { padding: 5px 7px; font-size: 12.5px; } #sv-table th { white-space: normal; line-height: 1.25; } #sv-table td.r, #sv-table tfoot th.r, #sv-table .sv-sub th.r { text-align: right; white-space: nowrap; } #sv-table .sv-sub th { background: #f7f9fc; } #sv-table tfoot th { text-align: right; } #sv-table tfoot th:first-child { text-align: left; } #sv-table td:nth-child(2) { white-space: nowrap; } #ro-table td:nth-child(2) { white-space: nowrap; } #ro-table td.r { white-space: nowrap; }</style>
   <div class="table-wrap" id="ro-wrap" hidden><table class="grid" id="ro-table"><thead><tr><th>Trade ID</th><th>Group</th><th class="r">Profit and loss</th><th class="r">Deposit</th><th class="r">Company sharing P&amp;L</th><th class="r">Company sharing in deposit</th><th class="r">Client / partner sharing P&amp;L</th><th class="r">Client / partner sharing in deposit</th></tr></thead><tbody></tbody>
     <tfoot><tr><th>Total</th><th></th><th class="r" id="ro-t-pl"></th><th class="r" id="ro-t-deposit"></th><th class="r" id="ro-t-co_pl"></th><th class="r" id="ro-t-co_dep"></th><th class="r" id="ro-t-cl_pl"></th><th class="r" id="ro-t-cl_dep"></th></tr></tfoot></table></div>
   <p class="muted small" id="ro-foot" hidden style="margin:4px 0 0">Figures are shown to 2 decimals; the totals are added from the exact figures, not from the rounded ones. Deposit is the money deposited in the dates (withdrawals are not taken off). Totals are for the whole group even when you search.</p>
-  <h3 style="margin:12px 0 4px;text-transform:none;letter-spacing:0">Saved sheets</h3>
-  <div class="table-wrap"><table class="grid" id="ro-saved"><thead><tr><th>Saved</th><th>Group</th><th>Dates</th><th class="r">Our sharing %</th><th class="r">Accounts</th><th>Admin</th></tr></thead><tbody>
-    {% for sn in snapshots %}<tr><td>{{ sn.created_at|date:"Y-m-d H:i" }}</td><td>{{ sn.group_name }}</td><td>{{ sn.start|date:"Y-m-d" }} to {{ sn.end|date:"Y-m-d" }}</td><td class="r">{% if sn.our_pct is None %}no split set{% else %}{{ sn.our_pct|floatformat:2 }}{% endif %}</td><td class="r">{{ sn.rows|length }}</td><td>#{{ sn.actor_id|default:"-" }}</td></tr>{% empty %}<tr class="none"><td colspan="6" class="muted">Nothing saved yet. Saving only keeps a copy of the sheet: it settles and moves nothing.</td></tr>{% endfor %}</tbody></table></div>
+</div>
+<div class="card" id="saved-sheet" style="margin-top:12px">
+  <h2>Saved sheet <span class="muted small">all groups in one sheet</span> <span class="muted small" id="sv-count"></span></h2>
+  <p class="muted small" style="margin:0 0 6px">Press <b>Save sheet</b> on a group above and it goes into this one sheet; saving the same group again replaces it (no second copy). Here you can <b>change a group's sharing %</b>, <b>remove one account</b> or <b>remove a whole group</b>. This only edits the saved copy: nothing is settled, sent to MT5 or moved, and MT5 is not read again. The Excel file has every group in one sheet.</p>
+  <div class="filters"><a class="btn" id="sv-excel" href="{% url 'settlement_saved_sheet_xlsx' %}" hidden>Download all for Excel</a> <span class="muted small" id="sv-msg"></span></div>
+  <div class="table-wrap" id="sv-wrap" hidden><table class="grid" id="sv-table"><thead><tr><th>Trade ID</th><th>Group</th><th class="r">Profit and loss</th><th class="r">Deposit</th><th class="r">Company sharing P&amp;L</th><th class="r">Company sharing in deposit</th><th class="r">Client / partner sharing P&amp;L</th><th class="r">Client / partner sharing in deposit</th><th></th></tr></thead><tbody></tbody>
+    <tfoot><tr><th>Total of all groups</th><th></th><th class="r" id="sv-t-pl"></th><th class="r" id="sv-t-deposit"></th><th class="r" id="sv-t-co_pl"></th><th class="r" id="sv-t-co_dep"></th><th class="r" id="sv-t-cl_pl"></th><th class="r" id="sv-t-cl_dep"></th><th></th></tr></tfoot></table></div>
+  <p class="muted" id="sv-empty">Nothing saved yet. Pick a group, then press Save sheet.</p>
+  <p class="muted small" id="sv-note" hidden style="margin:4px 0 0"></p>
 </div>
 <div class="card" id="settle-section" style="margin-top:12px">
   <h2>Settlement</h2>
@@ -124,10 +130,8 @@
       .then(function (r) { return r.json(); }).then(function (d) {
         saveBtn.disabled = false;
         if (!d.ok) { msg.textContent = d.error || 'Not saved.'; return; }
-        msg.textContent = 'Saved ' + d.saved + ' (' + d.accounts + ' accounts). Nothing was settled or moved.';
-        var tb = document.querySelector('#ro-saved tbody'), none = tb.querySelector('.none'); if (none) { none.remove(); }
-        var tr = el('tr'); [d.saved, cache.group, cache.from + ' to ' + cache.to, cache.pct === null ? 'no split set' : Number(cache.pct).toFixed(2), String(d.accounts), '#{{ user.pk }}'].forEach(function (v, i) { tr.appendChild(el('td', i === 3 || i === 4 ? {'class': 'r'} : {}, v)); });
-        tb.insertBefore(tr, tb.firstChild);
+        msg.textContent = 'Saved into the one sheet below (' + d.accounts + ' accounts of ' + d.group + '). Nothing was settled or moved.';
+        if (window.loadSaved) { window.loadSaved(); }
       }).catch(function () { saveBtn.disabled = false; msg.textContent = 'Not saved: no connection.'; });
   }
   pick.addEventListener('change', function () { load(false); });
@@ -136,6 +140,63 @@
   document.getElementById('ro-find').addEventListener('input', draw);
   saveBtn.addEventListener('click', saveSheet);
   if (pick.value) { load(false); }
+})();
+</script>
+<script>
+(function () {
+  var body = document.querySelector('#sv-table tbody'), msg = document.getElementById('sv-msg'), KEYS = ['pl', 'deposit', 'co_pl', 'co_dep', 'cl_pl', 'cl_dep'];
+  function el(tag, attrs, text) { var e = document.createElement(tag); for (var k in (attrs || {})) { e.setAttribute(k, attrs[k]); } if (text !== undefined) { e.textContent = text; } return e; }
+  function cell(txt) { return el('td', {'class': 'r' + (txt && txt.charAt(0) === '-' ? ' bad' : '')}, txt === null || txt === undefined ? '-' : txt); }
+  function change(what, group, extra) {
+    var b = new URLSearchParams(); b.set('what', what); b.set('group', group); for (var k in (extra || {})) { b.set(k, extra[k]); }
+    msg.textContent = 'Saving...';
+    fetch('{% url "settlement_saved_sheet_change" %}', {method: 'POST', credentials: 'same-origin', headers: {'X-CSRFToken': '{{ csrf_token }}', 'Content-Type': 'application/x-www-form-urlencoded'}, body: b.toString()})
+      .then(function (r) { return r.json(); }).then(function (d) { draw(d); msg.textContent = d.ok ? 'Done. Only the saved sheet changed.' : d.error; })
+      .catch(function () { msg.textContent = 'Not done: no connection.'; });
+  }
+  function draw(d) {
+    body.textContent = '';
+    var accounts = 0;
+    (d.groups || []).forEach(function (g) {
+      accounts += g.rows.length;
+      var head = el('tr', {'class': 'sv-head'}), h = el('td', {colspan: '9'});
+      h.style.background = 'var(--bg-soft, #f3f5f9)';
+      h.appendChild(el('b', {}, g.group));
+      h.appendChild(el('span', {'class': 'muted small'}, '  ' + g.from + ' to ' + g.to + ' · saved ' + g.saved + '   Our sharing % '));
+      var pct = el('input', {type: 'text', inputmode: 'decimal', size: '5', style: 'width:64px', placeholder: 'none', value: g.pct === null ? '' : String(Number(g.pct)), 'aria-label': 'Our sharing % for ' + g.group});
+      var go = el('button', {type: 'button'}, 'Change %');
+      go.addEventListener('click', function () { change('set_pct', g.group, {pct: pct.value}); });
+      var rm = el('button', {type: 'button', 'class': 'danger'}, 'Remove group');
+      rm.addEventListener('click', function () { if (confirm('Take the whole group ' + g.group + ' (' + g.rows.length + ' accounts) off the saved sheet? Nothing on MT5 changes.')) { change('remove_group', g.group); } });
+      h.appendChild(pct); h.appendChild(document.createTextNode(' ')); h.appendChild(go); h.appendChild(document.createTextNode(' ')); h.appendChild(rm);
+      if (g.pct === null) { h.appendChild(el('span', {'class': 'bad small'}, '  no sharing %: sharing columns are empty')); }
+      head.appendChild(h); body.appendChild(head);
+      g.rows.forEach(function (r) {
+        var tr = el('tr');
+        tr.appendChild(el('td', {}, String(r.login) + (r.demo ? ' (demo)' : '')));
+        tr.appendChild(el('td', {}, g.group));
+        KEYS.forEach(function (k) { tr.appendChild(cell(r.show[k])); });
+        var x = el('button', {type: 'button', title: 'Take this account off the saved sheet'}, '✕');
+        x.addEventListener('click', function () { if (confirm('Take account ' + r.login + ' off the saved sheet?')) { change('remove_account', g.group, {login: String(r.login)}); } });
+        var tx = el('td'); tx.appendChild(x); tr.appendChild(tx);
+        body.appendChild(tr);
+      });
+      var sub = el('tr', {'class': 'sv-sub'});
+      sub.appendChild(el('th', {}, 'Total ' + g.group)); sub.appendChild(el('th'));
+      KEYS.forEach(function (k) { sub.appendChild(el('th', {'class': 'r'}, g.totals_show[k] === null ? '-' : g.totals_show[k])); });
+      sub.appendChild(el('th')); body.appendChild(sub);
+    });
+    KEYS.forEach(function (k) { document.getElementById('sv-t-' + k).textContent = (d.totals_show && d.totals_show[k] !== null && accounts) ? d.totals_show[k] : (accounts ? '-' : ''); });
+    var any = (d.groups || []).length > 0;
+    document.getElementById('sv-wrap').hidden = !any; document.getElementById('sv-empty').hidden = any; document.getElementById('sv-excel').hidden = !any;
+    document.getElementById('sv-count').textContent = any ? '· ' + d.groups.length + ' group' + (d.groups.length === 1 ? '' : 's') + ', ' + accounts + ' account' + (accounts === 1 ? '' : 's') : '';
+    var note = document.getElementById('sv-note');
+    note.hidden = !(d.missing_pct); note.textContent = d.missing_pct ? d.missing_pct + ' group' + (d.missing_pct === 1 ? ' has' : 's have') + ' no sharing %, so the sharing columns of the grand total are empty. Write a % in each group line to fill them.' : '';
+  }
+  window.loadSaved = function () {
+    fetch('{% url "settlement_saved_sheet" %}', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(draw).catch(function () { msg.textContent = 'The saved sheet could not be loaded.'; });
+  };
+  window.loadSaved();
 })();
 </script>
 {% endif %}

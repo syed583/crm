@@ -16,6 +16,8 @@ from __future__ import annotations
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
+from django.db import transaction
+
 from . import group_settlement
 from .models import SheetSnapshot
 
@@ -123,10 +125,142 @@ def as_json(sheet: dict) -> dict:
 
 
 def save_snapshot(sheet: dict, user) -> SheetSnapshot:
-    """Keeps a copy of the sheet as it is. Only writes the snapshot row; nothing else is touched."""
+    """Keeps this group in THE one saved sheet: the group's section is replaced by the sheet as it is now (a second save of the same group does not add a
+    second copy). Only writes the saved-sheet row of this group; nothing else is touched."""
     data = as_json(sheet)
-    return SheetSnapshot.objects.create(group_name=sheet["group"], start=sheet["start"], end=sheet["end"], actor=user,
-                                        our_pct=None if sheet["pct"] is None else sheet["pct"].quantize(Decimal("0.01")), rows=data["rows"], totals=data["totals"])
+    with transaction.atomic():
+        SheetSnapshot.objects.filter(group_name=sheet["group"]).delete()
+        return SheetSnapshot.objects.create(group_name=sheet["group"], start=sheet["start"], end=sheet["end"], actor=user,
+                                            our_pct=None if sheet["pct"] is None else sheet["pct"].quantize(Decimal("0.01")), rows=data["rows"], totals=data["totals"])
+
+
+# ---------------------------------------------------------------- the one saved sheet: every saved group together
+
+def saved_groups() -> list[SheetSnapshot]:
+    """The saved sections, one per group (the newest save of a group if older copies are still there), by group name."""
+    seen, out = set(), []
+    for snap in SheetSnapshot.objects.order_by("-created_at", "-pk"):
+        if snap.group_name not in seen:
+            seen.add(snap.group_name)
+            out.append(snap)
+    return sorted(out, key=lambda x: x.group_name.lower())
+
+
+def _section(snap: SheetSnapshot) -> dict:
+    """One saved group worked out again from its saved profit and loss and deposits with its saved sharing % (no MT5 read)."""
+    pct = snap.our_pct
+    rows = []
+    for r in snap.rows:
+        rows.append({"login": r["login"], "group": snap.group_name, "demo": bool(r.get("demo")), **row_figures(r["pl"], r["deposit"], pct)})
+    rows.sort(key=lambda r: r["login"])
+    return {"group": snap.group_name, "start": snap.start, "end": snap.end, "pct": pct, "saved": snap.created_at, "rows": rows, "totals": totals_of(rows)}
+
+
+def saved_sheet() -> dict:
+    """{"groups": [...], "totals": the sums over every row of every group; a sharing total is empty while a group has no sharing %}."""
+    groups = [_section(s) for s in saved_groups()]
+    return {"groups": groups, "totals": totals_of([r for g in groups for r in g["rows"]]), "missing_pct": sum(1 for g in groups if g["pct"] is None)}
+
+
+def saved_json(data: dict) -> dict:
+    """The saved sheet for the page: figures shown to 2 decimals (the rounding is done here, once)."""
+    from django.utils import timezone
+    shown = lambda t: {k: text(v) for k, v in t.items()}                                           # noqa: E731
+    return {"groups": [{"group": g["group"], "from": g["start"].isoformat(), "to": g["end"].isoformat(), "pct": None if g["pct"] is None else format(g["pct"], "f"),
+                        "saved": timezone.localtime(g["saved"]).strftime("%Y-%m-%d %H:%M"),
+                        "rows": [{"login": r["login"], "demo": r["demo"], "show": {k: text(r[k]) for k in NUMBERS}} for r in g["rows"]],
+                        "totals_show": shown(g["totals"])} for g in data["groups"]],
+            "totals_show": shown(data["totals"]), "missing_pct": data["missing_pct"]}
+
+
+def _newest(group: str) -> SheetSnapshot | None:
+    snaps = list(SheetSnapshot.objects.filter(group_name=group).order_by("-created_at", "-pk"))
+    for old in snaps[1:]:
+        old.delete()                                                                                # an older copy of the same group is not kept
+    return snaps[0] if snaps else None
+
+
+def remove_group(group: str) -> int:
+    """Takes a whole group out of the saved sheet. Returns how many accounts it held."""
+    snap = _newest(group)
+    if snap is None:
+        return 0
+    n = len(snap.rows)
+    SheetSnapshot.objects.filter(group_name=group).delete()
+    return n
+
+
+def remove_account(group: str, login) -> bool:
+    """Takes one account out of a saved group (the group goes too when it was the last). True when the account was there."""
+    snap = _newest(group)
+    if snap is None:
+        return False
+    keep = [r for r in snap.rows if str(r["login"]) != str(login)]
+    if len(keep) == len(snap.rows):
+        return False
+    if not keep:
+        snap.delete()
+        return True
+    snap.rows = keep
+    snap.totals = as_json({"error": "", "group": group, "start": snap.start, "end": snap.end, "pct": snap.our_pct, "pct_source": "split", "split": None,
+                           "rows": _section(snap)["rows"], "totals": _section(snap)["totals"]})["totals"]
+    snap.save(update_fields=["rows", "totals"])
+    return True
+
+
+def set_pct(group: str, pct_text) -> tuple[bool, str]:
+    """Changes the sharing % of a saved group (empty means no sharing). The figures follow from the saved profit and loss and deposits; MT5 is not read."""
+    snap = _newest(group)
+    if snap is None:
+        return False, "That group is not on the saved sheet."
+    text_ = str(pct_text if pct_text is not None else "").strip()
+    pct = parse_pct(text_)
+    if text_ and pct is None:
+        return False, "Our sharing % must be a number from 0 to 100."
+    snap.our_pct = None if pct is None else pct.quantize(Decimal("0.01"))
+    sec = _section(snap)
+    snap.totals = as_json({"error": "", "group": group, "start": snap.start, "end": snap.end, "pct": snap.our_pct, "pct_source": "typed", "split": None,
+                           "rows": sec["rows"], "totals": sec["totals"]})["totals"]
+    snap.save(update_fields=["our_pct", "totals"])
+    return True, ""
+
+
+def saved_workbook_rows(data: dict) -> list[list]:
+    """The whole saved sheet as the rows of one Excel sheet: for each group a line with its name, its sharing % (the cell its formulas read) and dates, its
+    accounts, and its total line; at the end the total of all groups. The sharing columns and every total are formulas."""
+    out = [["Saved sheet (all groups)"], [], [label for _, label in COLUMNS]]
+    subtotals, pct_cells = [], []
+    for g in data["groups"]:
+        head = len(out) + 1
+        out.append([g["group"], "Our sharing %", g["pct"], f"{g['start'].isoformat()} to {g['end'].isoformat()}"])
+        pct_cells.append(f"$C${head}")
+        first = head + 1
+        for i, r in enumerate(g["rows"]):
+            n = first + i
+            out.append([r["login"], r["group"], r["pl"], r["deposit"], {"f": f'IF($C${head}="","",C{n}*$C${head}/100)'}, {"f": f'IF($C${head}="","",D{n}*$C${head}/100)'},
+                        {"f": f'IF($C${head}="","",C{n}-E{n})'}, {"f": f'IF($C${head}="","",D{n}-F{n})'}])
+        last = first + len(g["rows"]) - 1
+        sub = last + 1
+        line = [f"Total {g['group']}", None]
+        for col in "CDEFGH":
+            line.append({"f": f"SUM({col}{first}:{col}{last})"} if col in "CD" else {"f": f'IF($C${head}="","",SUM({col}{first}:{col}{last}))'})
+        out.append(line)
+        subtotals.append(sub)
+    grand = ["Total of all groups", None]
+    blank = ",".join(f'{c}=""' for c in pct_cells)
+    for col in "CDEFGH":
+        cells = ",".join(f"{col}{n}" for n in subtotals)
+        grand.append({"f": f"SUM({cells})"} if col in "CD" else {"f": f'IF(OR({blank}),"",SUM({cells}))'})
+    if subtotals:
+        out.append(grand)
+    return out
+
+
+def write_saved_workbook(data: dict, path: str) -> None:
+    from . import xlsxmini
+    rows = saved_workbook_rows(data)
+    bold = {1, 3} | {i for i, r in enumerate(rows, 1) if r and isinstance(r[0], str) and (r[0].startswith("Total") or (len(r) > 1 and r[1] == "Our sharing %"))}
+    xlsxmini.write_sheet(path, rows, widths=[12, 38, 18, 14, 22, 26, 28, 34], bold_rows=tuple(sorted(bold)), money_columns=(3, 4, 5, 6, 7, 8))
 
 
 def workbook_rows(sheet: dict) -> list[list]:

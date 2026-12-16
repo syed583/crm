@@ -4,6 +4,7 @@ the Excel file, and the checker that compares a manual workbook (like VR 19) wit
 import os
 import tempfile
 from decimal import Decimal as D
+from unittest import mock
 
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
@@ -132,8 +133,13 @@ class SheetTests(TestCase):
         self.assertEqual(ServerOperation.objects.count(), ops)                                               # no settlement recorded
         self.assertEqual(list(BookGroupSplit.objects.values_list("group_name", "c_pct", "a_pct", "b_pct")), splits)
         with override_settings(SETTLEMENT_LIVE=False):
-            self.assertContains(self.client.get(reverse("settlement")), "Saved sheets")
-            self.assertContains(self.client.get(reverse("settlement")), f"{self.b}</td><td>{DAY} to {DAY}")
+            self.assertContains(self.client.get(reverse("settlement")), 'id="saved-sheet"')
+        after = {login: (a["balance"], a["credit"], len(a["deals"])) for login, a in _FAKE_ACCOUNTS.items()}
+        self.assertEqual(after, before)                                                                      # no MT5 balance, credit or deal changed
+        self.assertEqual(ServerOperation.objects.count(), ops)                                               # no settlement recorded
+        self.assertEqual(list(BookGroupSplit.objects.values_list("group_name", "c_pct", "a_pct", "b_pct")), splits)
+        with override_settings(SETTLEMENT_LIVE=False):
+            self.assertContains(self.client.get(reverse("settlement")), 'id="saved-sheet"')
 
     def test_save_without_a_split_keeps_no_percent_and_save_needs_a_post_and_the_desk_login(self):
         self.client.post(reverse("settlement_group_sheet_save"), {"group": self.b, "gfrom": DAY, "gto": DAY})
@@ -239,3 +245,154 @@ class WorkbookCheckTests(SimpleTestCase):
         with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
             for n, b in parts.items():
                 z.writestr(n, b)
+
+@override_settings(CRM_MT5_FAKE="1")
+class SavedSheetTests(TestCase):
+    """THE saved sheet: every saved group together; save replaces a group, accounts and groups can be removed, the sharing % can be changed."""
+    setUp = gs.GroupBoxTests.setUp
+
+    def save_group(self, group, pct=""):
+        return self.client.post(reverse("settlement_group_sheet_save"), {"group": group, "gfrom": DAY, "gto": DAY, "pct": pct}).json()
+
+    def saved(self):
+        return self.client.get(reverse("settlement_saved_sheet")).json()
+
+    def change(self, what, group, **extra):
+        return self.client.post(reverse("settlement_saved_sheet_change"), {"what": what, "group": group, **extra}).json()
+
+    def two_groups(self):
+        BookGroupSplit.objects.create(group_name=self.b, c_pct=D("50"), a_pct=D("10"), b_pct=D("40"))
+        self.save_group(self.b)
+        self.save_group(self.a, "30")
+
+    def test_every_saved_group_is_in_the_one_sheet_with_a_total_of_all(self):
+        self.two_groups()
+        d = self.saved()
+        self.assertEqual([g["group"] for g in d["groups"]], sorted([self.a, self.b], key=str.lower))
+        by = {g["group"]: g for g in d["groups"]}
+        self.assertEqual((by[self.b]["pct"], by[self.a]["pct"]), ("50.00", "30.00"))
+        one = group_sheet.saved_sheet()
+        for k in group_sheet.NUMBERS:
+            self.assertEqual(one["totals"][k], sum((r[k] for g in one["groups"] for r in g["rows"]), D(0)), k)
+        self.assertEqual(d["totals_show"]["pl"], group_sheet.text(one["totals"]["pl"]))
+        self.assertEqual(d["missing_pct"], 0)
+
+    def test_saving_a_group_again_replaces_it_and_does_not_add_a_second_copy(self):
+        self.save_group(self.b)
+        self.save_group(self.b, "40")
+        self.assertEqual(SheetSnapshot.objects.filter(group_name=self.b).count(), 1)
+        self.assertEqual([(g["group"], g["pct"]) for g in self.saved()["groups"]], [(self.b, "40.00")])
+
+    def test_older_copies_of_a_group_from_before_do_not_show_twice(self):
+        SheetSnapshot.objects.create(group_name=self.b, start=DAY, end=DAY, our_pct=D("10"), rows=[{"login": 1, "pl": "5", "deposit": "5", "demo": False}], totals={})
+        SheetSnapshot.objects.create(group_name=self.b, start=DAY, end=DAY, our_pct=D("20"), rows=[{"login": 2, "pl": "6", "deposit": "6", "demo": False}], totals={})
+        groups = self.saved()["groups"]
+        self.assertEqual(len(groups), 1)
+        self.assertEqual((groups[0]["pct"], [r["login"] for r in groups[0]["rows"]]), ("20.00", [2]))                 # the newest copy
+        self.change("set_pct", self.b, pct="25")
+        self.assertEqual(SheetSnapshot.objects.filter(group_name=self.b).count(), 1)                              # the old copy is cleaned away on the first change
+
+    def test_remove_one_account_and_the_totals_follow_and_the_last_account_removes_the_group(self):
+        self.two_groups()
+        rows = next(g for g in group_sheet.saved_sheet()["groups"] if g["group"] == self.b)["rows"]
+        gone = rows[0]["login"]
+        d = self.change("remove_account", self.b, login=str(gone))
+        self.assertTrue(d["ok"])
+        left = next(g for g in group_sheet.saved_sheet()["groups"] if g["group"] == self.b)
+        self.assertEqual([r["login"] for r in left["rows"]], [r["login"] for r in rows[1:]])
+        self.assertEqual(left["totals"]["pl"], sum((r["pl"] for r in rows[1:]), D(0)))
+        self.assertFalse(self.change("remove_account", self.b, login=str(gone))["ok"])                        # it is not there any more
+        for r in rows[1:]:
+            d = self.change("remove_account", self.b, login=str(r["login"]))
+        self.assertEqual([g["group"] for g in d["groups"]], [self.a])                                        # a group without accounts is gone
+
+    def test_remove_a_whole_group(self):
+        self.two_groups()
+        d = self.change("remove_group", self.b)
+        self.assertEqual([g["group"] for g in d["groups"]], [self.a])
+        self.assertFalse(SheetSnapshot.objects.filter(group_name=self.b).exists())
+        self.assertFalse(self.change("remove_group", self.b)["ok"])
+
+    def test_changing_the_percent_works_from_the_saved_figures_without_reading_mt5(self):
+        self.save_group(self.b, "50")
+        before = group_sheet.saved_sheet()["groups"][0]["rows"]
+        with mock.patch.object(gs.group_settlement, "period_figures", side_effect=AssertionError("MT5 was read")), \
+                mock.patch.object(gs.group_settlement, "group_accounts", side_effect=AssertionError("MT5 was read")):
+            d = self.change("set_pct", self.b, pct="40")
+        self.assertTrue(d["ok"])
+        after = group_sheet.saved_sheet()["groups"][0]
+        self.assertEqual(after["pct"], D("40.00"))
+        for b, a in zip(before, after["rows"]):
+            self.assertEqual((a["pl"], a["deposit"]), (b["pl"], b["deposit"]))                                # the saved profit and loss and deposits did not change
+            self.assertEqual(a["co_pl"], b["pl"] * 40 / 100)
+            self.assertEqual(a["cl_dep"], b["deposit"] - b["deposit"] * 40 / 100)
+        self.assertFalse(self.change("set_pct", self.b, pct="150")["ok"])
+        self.assertFalse(self.change("set_pct", "nope", pct="40")["ok"])
+        d = self.change("set_pct", self.b, pct="")
+        self.assertTrue(d["ok"] and d["groups"][0]["pct"] is None and d["groups"][0]["totals_show"]["co_pl"] is None)       # empty: no sharing, never 50
+
+    def test_a_group_without_a_percent_leaves_the_grand_sharing_total_empty_and_says_so(self):
+        self.save_group(self.b, "50")
+        self.save_group(self.a)
+        d = self.saved()
+        self.assertEqual(d["missing_pct"], 1)
+        self.assertIsNone(d["totals_show"]["co_pl"])
+        self.assertIsNotNone(d["totals_show"]["pl"])
+
+    def test_the_changes_touch_only_the_saved_sheet(self):
+        self.two_groups()
+        before = {login: (a["balance"], a["credit"], len(a["deals"])) for login, a in _FAKE_ACCOUNTS.items()}
+        ops, splits = ServerOperation.objects.count(), list(BookGroupSplit.objects.values_list("group_name", "c_pct", "a_pct", "b_pct"))
+        self.change("set_pct", self.b, pct="10")
+        self.change("remove_group", self.a)
+        self.assertEqual({login: (a["balance"], a["credit"], len(a["deals"])) for login, a in _FAKE_ACCOUNTS.items()}, before)
+        self.assertEqual(ServerOperation.objects.count(), ops)
+        self.assertEqual(list(BookGroupSplit.objects.values_list("group_name", "c_pct", "a_pct", "b_pct")), splits)
+        self.assertTrue(AuditLog.objects.filter(action="saved_sheet_set_pct").exists() and AuditLog.objects.filter(action="saved_sheet_remove_group").exists())
+
+    def test_changes_need_a_post_the_desk_login_and_a_known_change(self):
+        self.assertEqual(self.client.get(reverse("settlement_saved_sheet_change")).status_code, 405)
+        self.assertFalse(self.change("something", self.b)["ok"])
+        self.client.logout()
+        self.assertEqual(self.client.post(reverse("settlement_saved_sheet_change"), {"what": "remove_group", "group": self.b}).status_code, 302)
+        self.assertEqual(self.client.get(reverse("settlement_saved_sheet")).status_code, 302)
+        self.assertEqual(self.client.get(reverse("settlement_saved_sheet_xlsx")).status_code, 302)
+
+    def test_one_excel_file_with_every_group_and_formulas(self):
+        self.two_groups()
+        response = self.client.get(reverse("settlement_saved_sheet_xlsx"))
+        fd, path = tempfile.mkstemp(suffix=".xlsx")
+        os.close(fd)
+        self.addCleanup(os.unlink, path)
+        open(path, "wb").write(response.content)
+        cells = xlsxmini.read_cells(path)
+        self.assertEqual([cells[f"{c}3"]["v"] for c in "ABCDEFGH"], [label for _, label in group_sheet.COLUMNS])
+        heads = {ref: c for ref, c in cells.items() if ref[0] == "B" and c["v"] == "Our sharing %"}
+        self.assertEqual(len(heads), 2)                                                                          # one block (and one % cell) for each group
+        groups = group_sheet.saved_sheet()["groups"]
+        row = 4
+        subtotals = []
+        for g in groups:
+            self.assertEqual((cells[f"A{row}"]["v"], cells[f"B{row}"]["v"]), (g["group"], "Our sharing %"))
+            self.assertEqual(cells[f"C{row}"]["v"], g["pct"])
+            head, first = row, row + 1
+            for i, r in enumerate(g["rows"]):
+                n = first + i
+                self.assertEqual((cells[f"A{n}"]["v"], cells[f"C{n}"]["v"], cells[f"D{n}"]["v"]), (r["login"], r["pl"], r["deposit"]))
+                self.assertEqual(cells[f"E{n}"]["f"], f'IF($C${head}="","",C{n}*$C${head}/100)')                    # each row reads its own row and its own group's %
+                self.assertEqual(cells[f"H{n}"]["f"], f'IF($C${head}="","",D{n}-F{n})')
+            last = first + len(g["rows"]) - 1
+            self.assertEqual(cells[f"C{last + 1}"]["f"], f"SUM(C{first}:C{last})")
+            subtotals.append(last + 1)
+            row = last + 2
+        self.assertEqual(cells[f"A{row}"]["v"], "Total of all groups")
+        self.assertEqual(cells[f"C{row}"]["f"], f"SUM({','.join(f'C{n}' for n in subtotals)})")
+        self.assertIn("OR(", cells[f"E{row}"]["f"])                                                              # empty while a group has no %
+
+    def test_the_page_has_the_one_sheet_with_the_buttons(self):
+        with override_settings(SETTLEMENT_LIVE=False):
+            page = self.client.get(reverse("settlement")).content.decode()
+        for text in ('id="saved-sheet"', "Download all for Excel", "Remove group", "Change %", "Total of all groups", "all groups in one sheet"):
+            self.assertIn(text, page)
+        self.assertLess(page.index('id="ro-sheet"'), page.index('id="saved-sheet"'))
+        self.assertLess(page.index('id="saved-sheet"'), page.index('id="settle-section"'))

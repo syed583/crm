@@ -27,7 +27,7 @@ from core.parsing import safe_int
 from mt5.manager_service import ManagerServiceError, get_manager_service
 
 from .desk import _amount, move_money
-from .models import ServerOperation, SheetSnapshot, TradingAccount, log
+from .models import ServerOperation, TradingAccount, log
 from .services import AccountRuleError
 
 # what the form offers: the account desk's action, and the letters written in the reference
@@ -314,7 +314,63 @@ def settlement_group_sheet_save(request):
         return JsonResponse({"ok": False, "error": error})
     snap = group_sheet.save_snapshot(sheet, request.user)
     log("group_sheet_save", actor=request.user, request=request, detail=f"{snap.group_name} {snap.start} to {snap.end}, {len(snap.rows)} accounts")
-    return JsonResponse({"ok": True, "id": snap.pk, "saved": timezone.localtime(snap.created_at).strftime("%Y-%m-%d %H:%M"), "accounts": len(snap.rows)})
+    return JsonResponse({"ok": True, "id": snap.pk, "group": snap.group_name, "saved": timezone.localtime(snap.created_at).strftime("%Y-%m-%d %H:%M"), "accounts": len(snap.rows)})
+
+
+@settlement_required
+def settlement_saved_sheet(request):
+    """THE saved sheet as JSON: every saved group together, with a total for each group and for all of them. Read only."""
+    from . import group_sheet
+    return JsonResponse(group_sheet.saved_json(group_sheet.saved_sheet()))
+
+
+@settlement_required
+def settlement_saved_sheet_change(request):
+    """Edits the saved sheet: take an account out of a group, take a whole group out, or change a group's sharing %. It only edits the saved copy: nothing
+    is settled or sent, and MT5 is not read. Gives back the saved sheet."""
+    from . import group_sheet
+    if request.method != "POST":
+        return JsonResponse({"ok": False, "error": "Use the buttons on the sheet."}, status=405)
+    what, group = request.POST.get("what", ""), (request.POST.get("group") or "").strip()
+    error = ""
+    if what == "remove_account":
+        if group_sheet.remove_account(group, request.POST.get("login", "")):
+            log("saved_sheet_remove_account", actor=request.user, request=request, detail=f"{group} {request.POST.get('login', '')}")
+        else:
+            error = "That account is not on the saved sheet."
+    elif what == "remove_group":
+        n = group_sheet.remove_group(group)
+        if n:
+            log("saved_sheet_remove_group", actor=request.user, request=request, detail=f"{group}, {n} accounts")
+        else:
+            error = "That group is not on the saved sheet."
+    elif what == "set_pct":
+        ok, error = group_sheet.set_pct(group, request.POST.get("pct", ""))
+        if ok:
+            log("saved_sheet_set_pct", actor=request.user, request=request, detail=f"{group} {request.POST.get('pct', '')}")
+    else:
+        error = "Unknown change."
+    return JsonResponse({"ok": not error, "error": error, **group_sheet.saved_json(group_sheet.saved_sheet())})
+
+
+@settlement_required
+def settlement_saved_sheet_xlsx(request):
+    """The whole saved sheet (all groups) as one Excel file."""
+    import os
+    import tempfile
+    from django.http import HttpResponse
+    from . import group_sheet
+    data = group_sheet.saved_sheet()
+    fd, path = tempfile.mkstemp(suffix=".xlsx")
+    os.close(fd)
+    try:
+        group_sheet.write_saved_workbook(data, path)
+        body = open(path, "rb").read()
+    finally:
+        os.unlink(path)
+    response = HttpResponse(body, content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    response["Content-Disposition"] = f'attachment; filename="saved-sheet-{timezone.localdate().isoformat()}.xlsx"'
+    return response
 
 
 @settlement_required
@@ -428,4 +484,4 @@ def settlement(request):
         "login": login or "", "account": account, "nonce": nonce, "ways": [(k, v[2]) for k, v in WAYS.items()],
         "most_reference": MOST_REFERENCE, "history": _history(request.GET), "shown_limit": SHOWN,
         "group_choices": group_settlement.group_choices(), "group_sel": group, "gfrom": gstart, "gto": gend, "gbox": gbox,
-        "live": settings.SETTLEMENT_LIVE, "snapshots": SheetSnapshot.objects.select_related("actor")[:8], "sheet_nonce": sheet_nonce, "sheet_rows": load_draft(), "most_rows": MOST_ROWS, "ways_sheet": [(k, v[2]) for k, v in WAYS.items()]})
+        "live": settings.SETTLEMENT_LIVE, "sheet_nonce": sheet_nonce, "sheet_rows": load_draft(), "most_rows": MOST_ROWS, "ways_sheet": [(k, v[2]) for k, v in WAYS.items()]})

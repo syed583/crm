@@ -18,6 +18,7 @@ from . import mt5_books
 from .models import ServerOperation
 
 LAST_SHOWN = 8
+MOST_LISTED = 3000
 MOST_DAYS = 366
 
 
@@ -28,6 +29,39 @@ def group_choices() -> list[dict]:
     for m in GroupMapping.objects.filter(kind="live").select_related("group").order_by("group__name"):
         out.append({"name": m.group.name, "book": {"A": "A-book", "B": "B-book", "mixed": "mixed A/B"}.get(m.book, "book not set")})
     return out
+
+
+def period_pl(start: date, end: date) -> tuple[dict, str]:
+    """({login: the account's closed P/L for the dates}, error sentence). The same P/L the All MT5 accounts page shows as the client result: trade
+    profit, swap, commission and fees of the deals closed in those days. An account with no deals is simply not in the answer (its P/L is 0)."""
+    from mt5.period import read_period
+    from .views_staff import _mt5_users_rows
+    found, _, _, error = read_period(start, end, until=_mt5_users_rows().get("server_now"))
+    if error:
+        return {}, str(error)
+    return {login: round(f["pl"], 2) for login, f in found.items()}, ""
+
+
+def with_pl(accounts: list[dict], start: date, end: date, problem: str = "") -> dict:
+    """Adds "pl" to each account and says which dates it is for: {"pl_from", "pl_to", "pl_error"}. No P/L (None) when it cannot be read."""
+    pl, error = ({}, problem) if problem else period_pl(start, end)
+    for a in accounts:
+        a["pl"] = None if error else pl.get(a["login"], 0.0)
+    return {"pl_from": start.isoformat(), "pl_to": end.isoformat(), "pl_error": error}
+
+
+def group_accounts(group: str) -> dict:
+    """{"accounts": [...], "error": sentence} for the list under the group picker: every account of the group, with what the desk needs to choose one.
+    Reads only. Names are the ones MT5 holds for the account, as on the page's single-account view."""
+    from mt5.models import GroupMapping
+    from .views_staff import _mt5_users_rows
+    if not GroupMapping.objects.filter(group__name=group, kind="live").exists():
+        return {"accounts": [], "error": "Choose one of the groups in the list."}
+    rows = [r for r in _mt5_users_rows()["rows"] if r["group"] == group]
+    out = [{"login": r["login"], "name": r["name"] or "", "group": group, "currency": r["currency"], "demo": r["kind"] == "demo",
+            "balance": round(r["balance"] or 0, 2), "equity": round(r["equity"] or 0, 2)} for r in rows]
+    out.sort(key=lambda a: a["login"])
+    return {"accounts": out[:MOST_LISTED], "total": len(out), "error": ""}
 
 
 def parse_dates(start_text: str, end_text: str, today: date) -> tuple[date, date, str]:

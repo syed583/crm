@@ -434,6 +434,7 @@ class ServerOperation(models.Model):
     at = models.DateTimeField(auto_now_add=True)
     # settlements only: the A-book % typed for it (the rest is B-book), and the account's balance just before and just after
     a_pct = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    c_pct = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)       # the client / partner share typed for it; our B-book share is the rest after it and the A-book %
     balance_before = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
     balance_after = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
 

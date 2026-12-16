@@ -15,11 +15,17 @@
   <h2>Group: shares and last withdrawal</h2>
   <p class="muted small" style="margin:0 0 6px">Pick an MT5 group and the dates. It shows how the group's result is shared (partner, the A-book % passed to the liquidity provider, and ours) and the last withdrawals made on its accounts. It only reads: nothing is moved here.</p>
   <form method="get" class="filters">
-    <label>Group <select name="group"><option value="">Choose a group</option>{% for g in group_choices %}<option value="{{ g.name }}" {% if g.name == group_sel %}selected{% endif %}>{{ g.name }} ({{ g.book }})</option>{% endfor %}</select></label>
+    <label>Group <select name="group" id="group-pick"><option value="">Choose a group</option>{% for g in group_choices %}<option value="{{ g.name }}" {% if g.name == group_sel %}selected{% endif %}>{{ g.name }} ({{ g.book }})</option>{% endfor %}</select></label>
     <label>From <input type="date" name="gfrom" value="{{ gfrom|date:'Y-m-d' }}"></label>
     <label>To <input type="date" name="gto" value="{{ gto|date:'Y-m-d' }}"></label>
     <button class="primary">Show group</button>
   </form>
+  <div id="acct-list" hidden style="margin-top:10px">
+    <h3 style="margin:0 0 4px;text-transform:none;letter-spacing:0">Accounts of this group <span class="muted small" id="acct-count"></span></h3>
+    <div class="filters"><label>Find <input type="search" id="acct-filter" placeholder="number or name"></label><span class="muted small" id="acct-msg"></span></div>
+    <div class="table-wrap" style="max-height:280px;overflow:auto"><table class="grid" id="acct-table"><thead><tr><th>Account</th><th>Name</th><th class="r">Balance</th><th class="r">Equity</th><th class="r" id="acct-pl-head">P/L</th><th></th></tr></thead><tbody></tbody></table></div>
+    <p class="muted small" style="margin:4px 0 0">Press <b>Add to sheet</b> on an account. You can change the group and add more accounts: the sheet below keeps them.</p>
+  </div>
   {% if gbox.error %}<div class="msg error" style="margin-top:8px">{{ gbox.error }}</div>
   {% elif gbox %}{% with sp=gbox.split w=gbox.withdrawals %}
   <h3 style="margin:10px 0 4px;text-transform:none;letter-spacing:0">{{ gbox.group }} <span class="muted small">&middot; {{ gbox.start|date:"j M Y" }} to {{ gbox.end|date:"j M Y" }} &middot; {{ gbox.accounts }} account{{ gbox.accounts|pluralize }}, {{ gbox.counted }} counted</span></h3>
@@ -40,6 +46,220 @@
   {% endwith %}{% endif %}
 </div>
 
+<form method="post" action="{% url 'settlement_sheet' %}" class="card stack" id="sheet-form" style="margin-top:12px" data-confirm="Do all rows of the sheet now? It cannot be undone, only reversed.">{% csrf_token %}
+  <input type="hidden" name="nonce" value="{{ sheet_nonce }}">
+  <h2>Entry sheet <span class="muted small" id="sheet-count"></span></h2>
+  <p class="muted small" style="margin:0">Add accounts from the lists above (any group) or by number, fill each row, then send the whole sheet. Every row is checked first: one wrong row and nothing is done. A row that MT5 refuses does not stop the others, and it comes back on the sheet.</p>
+  <div class="filters">
+    <label>Add account number <input type="text" id="add-login" inputmode="numeric" placeholder="e.g. 900009"></label><button type="button" id="add-login-btn">Add</button>
+    <span class="muted small" id="add-msg"></span>
+  </div>
+  <div class="table-wrap" id="sheet-wrap" hidden><table class="grid" id="sheet-table"><thead><tr><th>Account</th><th class="r">P/L (dates above)</th><th>What to do</th><th class="r">Amount</th><th class="r">Client / partner %</th><th class="r">A-book % (to LP)</th><th class="r">B-book % (ours)</th><th class="r">Client / partner</th><th class="r">A-book (LP)</th><th class="r">B-book (ours)</th><th>Reference</th><th>Note (not on MT5)</th><th></th></tr></thead><tbody></tbody>
+    <tfoot><tr><th>Total</th><th class="r" id="tot-pl"></th><th></th><th class="r" id="tot-amt"></th><th></th><th></th><th></th><th class="r" id="tot-c"></th><th class="r" id="tot-a"></th><th class="r" id="tot-b"></th><th colspan="3"></th></tr></tfoot></table></div>
+  <p class="muted small" id="sheet-note" hidden style="margin:0">The three amounts on the right are the row's amount shared with the % typed (DR is minus). The P/L is the account's closed P/L for the dates in the group box when it was added.</p>
+  <p class="muted" id="sheet-empty">No rows yet.</p>
+  <div class="filters" id="sheet-fill" hidden>
+    <span class="muted small">Fill the empty boxes of every row:</span>
+    <label>Client / partner % <input type="text" id="fill-c" inputmode="decimal" size="6"></label>
+    <label>A-book % <input type="text" id="fill-a" inputmode="decimal" size="6"></label>
+    <label>Reference <input type="text" id="fill-ref" maxlength="{{ most_reference }}"></label>
+    <button type="button" id="fill-btn">Fill</button>
+  </div>
+  <div><button class="primary" id="sheet-send" disabled>Do the sheet</button> <button type="button" id="sheet-clear">Clear sheet</button></div>
+</form>
+{% if sheet_back is not None %}{{ sheet_back|json_script:"sheet-back" }}{% endif %}
+<script>
+(function () {
+  var FIELDS = ['login', 'way', 'amount', 'c_pct', 'a_pct', 'reference', 'note', 'group', 'name', 'pl', 'pl_from', 'pl_to'];
+  var WAYS = [{% for k, label in ways_sheet %}['{{ k }}', '{{ label|escapejs }}']{% if not forloop.last %}, {% endif %}{% endfor %}];
+  var MOST = {{ most_rows }}, KEY = 'settleSheet';
+  var form = document.getElementById('sheet-form'), body = form.querySelector('tbody');
+  var pick = document.getElementById('group-pick'), list = document.getElementById('acct-list'), listBody = list.querySelector('tbody');
+  var cache = [];
+
+  function el(tag, attrs, text) {
+    var e = document.createElement(tag);
+    for (var k in (attrs || {})) { e.setAttribute(k, attrs[k]); }
+    if (text !== undefined) { e.textContent = text; }
+    return e;
+  }
+  function money(n) { return Number(n || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+  function rowsOnSheet() { return Array.prototype.slice.call(body.querySelectorAll('tr')); }
+  function logins() { return rowsOnSheet().map(function (r) { return r.querySelector('[name=login]').value; }); }
+
+  function save() {
+    var data = rowsOnSheet().map(function (r) {
+      var o = {}; FIELDS.forEach(function (f) { o[f] = r.querySelector('[name=' + f + ']').value; }); return o;
+    });
+    try { sessionStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {}
+  }
+  function parts(tr) {
+    var way = tr.querySelector('[name=way]').value, amt = parseFloat(tr.querySelector('[name=amount]').value.replace(/,/g, ''));
+    var c = num(tr.querySelector('[name=c_pct]')) || 0, a = num(tr.querySelector('[name=a_pct]'));
+    if (!way || isNaN(amt) || a === null || c < 0 || a < 0 || c + a > 100.0001) { return null; }
+    var cents = Math.round(amt * 100) * (way === 'dr' ? -1 : 1), b = 100 - c - a;
+    var out = {c: Math.round(cents * c / 100), a: Math.round(cents * a / 100), b: Math.round(cents * b / 100)};
+    var last = b > 0 ? 'b' : (a > 0 ? 'a' : 'c');                       /* the cent lost to rounding goes to the last part that has a % (as the balance sheet does) */
+    out[last] = cents - (out.c + out.a + out.b - out[last]);
+    return {amt: cents / 100, c: out.c / 100, a: out.a / 100, b: out.b / 100};
+  }
+  function signed(n) { return (n < 0 ? '-' : '') + money(Math.abs(n)); }
+  function refresh() {
+    var n = rowsOnSheet().length, cr = 0, dr = 0, tot = {pl: 0, hasPl: false, amt: 0, c: 0, a: 0, b: 0};
+    rowsOnSheet().forEach(function (tr) {
+      var p = parts(tr), cells = tr.querySelectorAll('td.share');
+      ['c', 'a', 'b'].forEach(function (k, i) { cells[i].textContent = p ? signed(p[k]) : '-'; });
+      if (p) { tot.amt += p.amt; tot.c += p.c; tot.a += p.a; tot.b += p.b; }
+      var pl = tr.querySelector('[name=pl]').value;
+      if (pl !== '') { tot.pl += Number(pl); tot.hasPl = true; }
+    });
+    document.getElementById('tot-pl').textContent = tot.hasPl ? signed(tot.pl) : '';
+    document.getElementById('tot-amt').textContent = signed(tot.amt);
+    document.getElementById('tot-c').textContent = signed(tot.c);
+    document.getElementById('tot-a').textContent = signed(tot.a);
+    document.getElementById('tot-b').textContent = signed(tot.b);
+    document.getElementById('sheet-note').hidden = !n;
+    rowsOnSheet().forEach(function (r) {
+      var v = parseFloat(r.querySelector('[name=amount]').value.replace(/,/g, '')) || 0;
+      if (r.querySelector('[name=way]').value === 'cr') { cr += v; } else if (r.querySelector('[name=way]').value === 'dr') { dr += v; }
+    });
+    document.getElementById('sheet-wrap').hidden = !n;
+    document.getElementById('sheet-fill').hidden = !n;
+    document.getElementById('sheet-empty').hidden = !!n;
+    document.getElementById('sheet-send').disabled = !n;
+    document.getElementById('sheet-send').textContent = n ? 'Do the sheet (' + n + ' row' + (n === 1 ? '' : 's') + ')' : 'Do the sheet';
+    document.getElementById('sheet-count').textContent = n ? '· ' + n + ' row' + (n === 1 ? '' : 's') : '';
+    form.setAttribute('data-confirm', 'Do all ' + n + ' row' + (n === 1 ? '' : 's') + ' of the sheet now? Added (CR) ' + money(cr) + ', withdrawn (DR) ' + money(dr) + '. It cannot be undone, only reversed.');
+    var have = logins();
+    Array.prototype.forEach.call(listBody.querySelectorAll('button'), function (b) {
+      var on = have.indexOf(b.getAttribute('data-login')) >= 0;
+      b.disabled = on; b.textContent = on ? 'On the sheet' : 'Add to sheet';
+    });
+    save();
+  }
+  function num(box) { var t = box.value.trim().replace('%', ''); return t === '' ? null : Number(t); }
+  function fix(n) { return n >= 0 && n <= 100 ? String(Math.round(n * 100) / 100) : ''; }
+  function bFrom(c, a, b) { var x = num(c) || 0, y = num(a); b.value = y === null ? '' : fix(100 - x - y); }
+  function addRow(v) {
+    if (logins().indexOf(String(v.login)) >= 0) { return false; }
+    if (rowsOnSheet().length >= MOST) { document.getElementById('add-msg').textContent = 'At most ' + MOST + ' rows in one sheet.'; return false; }
+    var tr = el('tr');
+    var c0 = el('td');
+    c0.appendChild(el('b', {}, String(v.login)));
+    if (v.demo) { c0.appendChild(el('span', {'class': 'bad small'}, ' demo')); }
+    c0.appendChild(el('div', {'class': 'muted small'}, (v.name || '') + (v.group ? ' · ' + v.group : '')));
+    ['login', 'group', 'name', 'pl_from', 'pl_to'].forEach(function (f) { c0.appendChild(el('input', {type: 'hidden', name: f, value: v[f] || ''})); });
+    var plv = (v.pl === null || v.pl === undefined) ? '' : String(v.pl);
+    c0.appendChild(el('input', {type: 'hidden', name: 'pl', value: plv}));
+    tr.appendChild(c0);
+    var cpl = el('td', {'class': 'r' + (plv !== '' ? (Number(plv) < 0 ? ' bad' : ' ok') : '')}, plv === '' ? '-' : signed(Number(plv)));
+    if (plv !== '' && v.pl_from) { cpl.setAttribute('title', 'Closed P/L ' + v.pl_from + ' to ' + v.pl_to); }
+    tr.appendChild(cpl);
+    var c1 = el('td'), sel = el('select', {name: 'way', required: 'required'});
+    sel.appendChild(el('option', {value: ''}, 'Choose'));
+    WAYS.forEach(function (w) { var o = el('option', {value: w[0]}, w[1]); if (v.way === w[0]) { o.selected = true; } sel.appendChild(o); });
+    c1.appendChild(sel); tr.appendChild(c1);
+    var amount = el('input', {type: 'text', name: 'amount', inputmode: 'decimal', required: 'required', placeholder: '0.00', size: '9', style: 'width:92px', value: v.amount || ''});
+    var c = el('input', {type: 'text', name: 'c_pct', inputmode: 'decimal', required: 'required', placeholder: '0 if none', size: '5', style: 'width:76px', value: v.c_pct || ''});
+    var a = el('input', {type: 'text', name: 'a_pct', inputmode: 'decimal', required: 'required', placeholder: '0-100', size: '5', style: 'width:76px', value: v.a_pct || ''});
+    var b = el('input', {type: 'text', inputmode: 'decimal', placeholder: 'rest', size: '5', style: 'width:76px'});
+    bFrom(c, a, b);
+    var ref = el('input', {type: 'text', name: 'reference', maxlength: '{{ most_reference }}', required: 'required', placeholder: 'slip or ticket no.', style: 'width:150px', value: v.reference || ''});
+    var note = el('input', {type: 'text', name: 'note', maxlength: '255', style: 'width:120px', value: v.note || ''});
+    [[amount, 'r'], [c, 'r'], [a, 'r'], [b, 'r']].forEach(function (p) { var td = el('td', {'class': p[1]}); td.appendChild(p[0]); tr.appendChild(td); });
+    for (var i = 0; i < 3; i++) { tr.appendChild(el('td', {'class': 'r share'}, '-')); }
+    [[ref, ''], [note, '']].forEach(function (p) { var td = el('td'); td.appendChild(p[0]); tr.appendChild(td); });
+    var x = el('button', {type: 'button', title: 'Take this row off the sheet'}, '✕');
+    var cx = el('td'); cx.appendChild(x); tr.appendChild(cx);
+    c.addEventListener('input', function () { bFrom(c, a, b); });
+    a.addEventListener('input', function () { bFrom(c, a, b); });
+    b.addEventListener('input', function () { var x = num(c) || 0, y = num(b); a.value = y === null ? '' : fix(100 - x - y); refresh(); });
+    tr.addEventListener('input', refresh); tr.addEventListener('change', refresh);
+    x.addEventListener('click', function () { tr.remove(); refresh(); });
+    body.appendChild(tr);
+    return true;
+  }
+
+  /* the list of the picked group's accounts, loaded without leaving the page */
+  function drawList() {
+    var f = document.getElementById('acct-filter').value.trim().toLowerCase();
+    listBody.textContent = '';
+    cache.filter(function (a) { return !f || String(a.login).indexOf(f) >= 0 || (a.name || '').toLowerCase().indexOf(f) >= 0; }).forEach(function (a) {
+      var tr = el('tr');
+      tr.appendChild(el('td', {}, String(a.login) + (a.demo ? ' (demo)' : '')));
+      tr.appendChild(el('td', {}, a.name || ''));
+      tr.appendChild(el('td', {'class': 'r'}, money(a.balance)));
+      tr.appendChild(el('td', {'class': 'r'}, money(a.equity)));
+      tr.appendChild(el('td', {'class': 'r' + (a.pl === null || a.pl === undefined ? '' : (a.pl < 0 ? ' bad' : ' ok'))}, a.pl === null || a.pl === undefined ? '-' : signed(a.pl)));
+      var td = el('td'), btn = el('button', {type: 'button', 'data-login': String(a.login)}, 'Add to sheet');
+      btn.addEventListener('click', function () { addRow(a); refresh(); });
+      td.appendChild(btn); tr.appendChild(td); listBody.appendChild(tr);
+    });
+    refresh();
+  }
+  function dates() {
+    var f = document.querySelector('#group-box [name=gfrom]'), t = document.querySelector('#group-box [name=gto]');
+    return '&gfrom=' + encodeURIComponent(f ? f.value : '') + '&gto=' + encodeURIComponent(t ? t.value : '');
+  }
+  function stamp(d) { (d.accounts || []).forEach(function (a) { a.pl_from = d.pl_from; a.pl_to = d.pl_to; }); }
+  function loadGroup() {
+    cache = []; var g = pick.value;
+    list.hidden = !g; listBody.textContent = '';
+    if (!g) { return; }
+    var msg = document.getElementById('acct-msg'); msg.textContent = 'Loading the accounts...';
+    fetch('{% url "settlement_accounts" %}?group=' + encodeURIComponent(g) + dates(), {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
+      if (pick.value !== g) { return; }                                  // another group was picked meanwhile
+      msg.textContent = d.error || (d.pl_error ? 'P/L could not be read: ' + d.pl_error : '');
+      stamp(d);
+      cache = d.accounts || [];
+      document.getElementById('acct-pl-head').textContent = 'P/L ' + (d.pl_from || '') + ' to ' + (d.pl_to || '');
+      document.getElementById('acct-count').textContent = d.error ? '' : '· ' + cache.length + (d.total && d.total > cache.length ? ' of ' + d.total : '') + ' account' + (cache.length === 1 ? '' : 's');
+      drawList();
+    }).catch(function () { msg.textContent = 'The list could not be loaded. Try again.'; });
+  }
+  pick.addEventListener('change', loadGroup);
+  ['gfrom', 'gto'].forEach(function (nm) {
+    var box = document.querySelector('#group-box [name=' + nm + ']');
+    if (box) { box.addEventListener('change', function () { if (pick.value) { loadGroup(); } }); }
+  });
+  document.getElementById('acct-filter').addEventListener('input', drawList);
+
+  /* an account by number */
+  function addByNumber() {
+    var box = document.getElementById('add-login'), msg = document.getElementById('add-msg'), n = box.value.trim();
+    msg.textContent = '';
+    if (!/^[0-9]+$/.test(n)) { msg.textContent = 'Write the MT5 account number.'; return; }
+    if (logins().indexOf(n) >= 0) { msg.textContent = 'Account ' + n + ' is on the sheet already.'; return; }
+    fetch('{% url "settlement_accounts" %}?login=' + encodeURIComponent(n) + dates(), {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
+      if (d.error || !d.accounts.length) { msg.textContent = d.error || 'No such account.'; return; }
+      stamp(d);
+      addRow(d.accounts[0]); box.value = ''; refresh();
+    }).catch(function () { msg.textContent = 'The account could not be read. Try again.'; });
+  }
+  document.getElementById('add-login-btn').addEventListener('click', addByNumber);
+  document.getElementById('add-login').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addByNumber(); } });
+  document.getElementById('fill-btn').addEventListener('click', function () {
+    var cv = document.getElementById('fill-c').value, a = document.getElementById('fill-a').value, r = document.getElementById('fill-ref').value;
+    rowsOnSheet().forEach(function (tr) {
+      var ci = tr.querySelector('[name=c_pct]'), ai = tr.querySelector('[name=a_pct]'), ri = tr.querySelector('[name=reference]');
+      if (cv !== '' && !ci.value) { ci.value = cv; ci.dispatchEvent(new Event('input', {bubbles: true})); }
+      if (a !== '' && !ai.value) { ai.value = a; ai.dispatchEvent(new Event('input', {bubbles: true})); }
+      if (r !== '' && !ri.value) { ri.value = r; }
+    });
+    refresh();
+  });
+  document.getElementById('sheet-clear').addEventListener('click', function () { body.textContent = ''; refresh(); });
+
+  /* what the sheet holds when the page opens: the rows that came back from the server, else what was kept in this browser tab */
+  var back = document.getElementById('sheet-back'), start = null;
+  if (back) { start = JSON.parse(back.textContent); try { sessionStorage.removeItem(KEY); } catch (e) {} }
+  else { try { start = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (e) { start = null; } }
+  (start || []).forEach(addRow);
+  refresh();
+  if (pick.value) { loadGroup(); }
+})();
+</script>
+
 {% if account.error %}<div class="msg error">{{ account.error }}</div>{% elif account %}
 <div class="card" style="margin-top:12px">
   <h2>{{ login }} {{ account.info.name }}</h2>
@@ -56,9 +276,10 @@
   <h2>New settlement on {{ login }}</h2>
   <label>What to do <select name="way" required><option value="">Choose</option>{% for k, label in ways %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></label>
   <label>Amount <input type="text" name="amount" inputmode="decimal" required placeholder="0.00"></label>
-  <div class="two">
-    <label>A-book % <input type="text" name="a_pct" id="a-pct" inputmode="decimal" required placeholder="0 to 100"></label>
-    <label>B-book % <input type="text" id="b-pct" inputmode="decimal" placeholder="the rest"></label>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">
+    <label>Client / partner % <input type="text" name="c_pct" id="c-pct" inputmode="decimal" required placeholder="0 if none"></label>
+    <label>A-book % (to LP) <input type="text" name="a_pct" id="a-pct" inputmode="decimal" required placeholder="0 to 100"></label>
+    <label>B-book % (ours) <input type="text" id="b-pct" inputmode="decimal" placeholder="the rest"></label>
   </div>
   <label>Settlement reference <input type="text" name="reference" maxlength="{{ most_reference }}" required placeholder="e.g. slip or ticket number">
     <span class="helptext">Saved as "Settlement CR by #{{ user.pk }} ..." (DR for a withdrawal). The MT5 deal keeps the first 31 characters; the CRM keeps all of it.</span></label>
@@ -66,15 +287,14 @@
   <button class="primary">Do the settlement</button>
 </form>
 <script>
-/* A and B always make 100: typing one fills the other */
+/* client / partner, A-book and B-book always make 100: typing A or the client share fills B, typing B fills A */
 (function () {
-  var a = document.getElementById('a-pct'), b = document.getElementById('b-pct');
-  function rest(from, to) {
-    var text = from.value.trim().replace('%', ''), n = Number(text);
-    to.value = text !== '' && n >= 0 && n <= 100 ? String(Math.round((100 - n) * 100) / 100) : '';
-  }
-  a.addEventListener('input', function () { rest(a, b); });
-  b.addEventListener('input', function () { rest(b, a); });
+  var c = document.getElementById('c-pct'), a = document.getElementById('a-pct'), b = document.getElementById('b-pct');
+  function num(box) { var t = box.value.trim().replace('%', ''); return t === '' ? null : Number(t); }
+  function fix(n) { return n >= 0 && n <= 100 ? String(Math.round(n * 100) / 100) : ''; }
+  function fillB() { var x = num(c) || 0, y = num(a); b.value = y === null ? '' : fix(100 - x - y); }
+  c.addEventListener('input', fillB); a.addEventListener('input', fillB);
+  b.addEventListener('input', function () { var x = num(c) || 0, y = num(b); a.value = y === null ? '' : fix(100 - x - y); });
 })();
 </script>
 {% endif %}

@@ -18,34 +18,38 @@
   <div class="kpi"><div><div class="num">{{ totals.cr|floatformat:2|intcomma }}</div><div class="lbl">Added (CR)</div></div></div>
   <div class="kpi"><div><div class="num">{{ totals.dr|floatformat:2|intcomma }}</div><div class="lbl">Withdrawn (DR)</div></div></div>
   <div class="kpi"><div><div class="num">{{ totals.net|floatformat:2|intcomma }}</div><div class="lbl">Net (CR - DR)</div></div></div>
-  <div class="kpi"><div><div class="num">{{ totals.a_part|floatformat:2|intcomma }}</div><div class="lbl">A-book</div></div></div>
-  <div class="kpi"><div><div class="num">{{ totals.b_part|floatformat:2|intcomma }}</div><div class="lbl">B-book</div></div></div>
+  <div class="kpi"><div><div class="num">{{ totals.c_part|floatformat:2|intcomma }}</div><div class="lbl">Client / partner</div></div></div>
+  <div class="kpi"><div><div class="num">{{ totals.a_part|floatformat:2|intcomma }}</div><div class="lbl">A-book (to LP)</div></div></div>
+  <div class="kpi"><div><div class="num">{{ totals.b_part|floatformat:2|intcomma }}</div><div class="lbl">B-book (ours)</div></div></div>
 </div>
 {% if totals.no_pct %}<div class="msg error">{{ totals.no_pct|floatformat:2|intcomma }} (net) has no A-book % yet, so it is in neither book. Tick those rows below and write the %.</div>{% endif %}
 
 {% if rows %}
 <div class="card" style="margin-top:12px; overflow-x:auto"><h2>Balance by account</h2>
-  <table class="grid"><thead><tr><th>Account</th><th class="r">Settlements</th><th class="r">Added (CR)</th><th class="r">Withdrawn (DR)</th><th class="r">Net</th><th class="r">A-book</th><th class="r">B-book</th><th class="r">Balance now</th></tr></thead>
+  <table class="grid"><thead><tr><th>Account</th><th class="r">Settlements</th><th class="r">Added (CR)</th><th class="r">Withdrawn (DR)</th><th class="r">Net</th><th class="r">Client / partner</th><th class="r">A-book (LP)</th><th class="r">B-book (ours)</th><th class="r">Balance now</th></tr></thead>
     <tbody>{% for a in accounts %}<tr><td><a href="?find={{ a.login }}">{{ a.login }}</a> <span class="muted small">{{ a.client }}</span></td><td class="r">{{ a.entries }}</td>
       <td class="r">{{ a.cr|floatformat:2|intcomma }}</td><td class="r">{{ a.dr|floatformat:2|intcomma }}</td><td class="r">{{ a.net|floatformat:2|intcomma }}</td>
-      <td class="r">{{ a.a_part|floatformat:2|intcomma }}</td><td class="r">{{ a.b_part|floatformat:2|intcomma }}</td><td class="r"><b>{% if a.balance is None %}-{% else %}{{ a.balance|floatformat:2|intcomma }}{% endif %}</b></td></tr>{% endfor %}</tbody>
+      <td class="r">{{ a.c_part|floatformat:2|intcomma }}</td><td class="r">{{ a.a_part|floatformat:2|intcomma }}</td><td class="r">{{ a.b_part|floatformat:2|intcomma }}</td><td class="r"><b>{% if a.balance is None %}-{% else %}{{ a.balance|floatformat:2|intcomma }}{% endif %}</b></td></tr>{% endfor %}</tbody>
   </table></div>
 
 <form method="post" action="?{{ request.GET.urlencode }}" class="card" style="margin-top:12px">{% csrf_token %}
   <h2>Every settlement</h2>
   <style>.ledger th, .ledger td { padding-left: 6px; padding-right: 6px; }</style>
-  <div style="overflow-x:auto"><table class="grid ledger"><thead><tr><th><input type="checkbox" id="tick-all" aria-label="Tick all"></th><th>Date</th><th>Account</th><th>Reference / admin</th><th class="r">Added (CR)</th><th class="r">Withdrawn (DR)</th><th class="r">A / B %</th><th class="r">A-book</th><th class="r">B-book</th><th class="r">Balance before</th><th class="r">Balance after</th></tr></thead>
+  <div style="overflow-x:auto"><table class="grid ledger"><thead><tr><th><input type="checkbox" id="tick-all" aria-label="Tick all"></th><th>Date</th><th>Account</th><th>Reference / admin</th><th class="r">Added (CR)</th><th class="r">Withdrawn (DR)</th><th class="r">Client / A / B %</th><th class="r">Client / partner</th><th class="r">A-book (LP)</th><th class="r">B-book (ours)</th><th class="r">Balance before</th><th class="r">Balance after</th></tr></thead>
     <tbody>{% for r in rows %}<tr><td><input type="checkbox" class="tick" name="row" value="{{ r.id }}"></td><td class="nowrap">{{ r.at|date:"j M Y" }}<br><span class="muted small">{{ r.at|date:"H:i" }}</span></td>
       <td>{{ r.login }}<br><span class="muted small">{{ r.client }}</span></td><td>{{ r.reference }}<br><span class="muted small">Admin #{{ r.admin|default:"?" }} {{ r.admin_name }}{% if r.note %} &middot; {{ r.note }}{% endif %}</span></td>
       <td class="r ok">{% if r.cr %}{{ r.cr|floatformat:2|intcomma }}{% endif %}</td><td class="r bad">{% if r.dr %}{{ r.dr|floatformat:2|intcomma }}{% endif %}</td>
-      <td class="r nowrap">{% if r.a_pct is None %}-{% else %}{{ r.a_pct|floatformat:"-2" }} / {{ r.b_pct|floatformat:"-2" }}{% endif %}</td>
+      <td class="r nowrap">{% if r.a_pct is None %}-{% else %}{% if r.c_pct is None %}-{% else %}{{ r.c_pct|floatformat:"-2" }}{% endif %} / {{ r.a_pct|floatformat:"-2" }} / {{ r.b_pct|floatformat:"-2" }}{% endif %}</td>
+      <td class="r">{% if r.c_part is None %}-{% else %}{{ r.c_part|floatformat:2|intcomma }}{% endif %}</td>
       <td class="r">{% if r.a_part is None %}-{% else %}{{ r.a_part|floatformat:2|intcomma }}{% endif %}</td><td class="r">{% if r.b_part is None %}-{% else %}{{ r.b_part|floatformat:2|intcomma }}{% endif %}</td>
       <td class="r">{% if r.before is None %}-{% else %}{{ r.before|floatformat:2|intcomma }}{% endif %}</td><td class="r">{% if r.after is None %}-{% else %}<b>{{ r.after|floatformat:2|intcomma }}</b>{% endif %}</td></tr>{% endfor %}</tbody>
-    <tfoot><tr><th></th><th colspan="3">Total ({{ count }})</th><th class="r">{{ totals.cr|floatformat:2|intcomma }}</th><th class="r">{{ totals.dr|floatformat:2|intcomma }}</th><th></th><th class="r">{{ totals.a_part|floatformat:2|intcomma }}</th><th class="r">{{ totals.b_part|floatformat:2|intcomma }}</th><th></th><th></th></tr></tfoot>
+    <tfoot><tr><th></th><th colspan="3">Total ({{ count }})</th><th class="r">{{ totals.cr|floatformat:2|intcomma }}</th><th class="r">{{ totals.dr|floatformat:2|intcomma }}</th><th></th><th class="r">{{ totals.c_part|floatformat:2|intcomma }}</th><th class="r">{{ totals.a_part|floatformat:2|intcomma }}</th><th class="r">{{ totals.b_part|floatformat:2|intcomma }}</th><th></th><th></th></tr></tfoot>
   </table></div>
   {% if count > shown_limit %}<p class="muted small">The newest {{ shown_limit }} of {{ count }} are listed; the totals and the Excel file have all of them.</p>{% endif %}
   <div class="filters">
-    <label>Change the A-book % of the ticked rows to <input type="text" name="a_pct" inputmode="decimal" style="width:90px" placeholder="0 to 100"></label>
+    <span class="muted small">For the ticked rows (leave a box empty to keep it as it is):</span>
+    <label>Client / partner % <input type="text" name="c_pct" inputmode="decimal" style="width:90px" placeholder="0 to 100"></label>
+    <label>A-book % <input type="text" name="a_pct" inputmode="decimal" style="width:90px" placeholder="0 to 100"></label>
     <button>Save the %</button>
   </div>
 </form>

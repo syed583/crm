@@ -34,7 +34,7 @@ NONCE = "desk_nonce"
 
 
 def move_money(login: int, action: str, amount: Decimal, *, reference: str, note: str, method: str, actor, request=None,
-               comment: str = "", record: str = "", a_pct: Decimal | None = None) -> str:
+               comment: str = "", record: str = "", a_pct: Decimal | None = None, c_pct: Decimal | None = None) -> str:
     """Do one movement and return a sentence saying what happened.
 
     comment replaces the comment written on the MT5 deal. record keeps a ServerOperation row under that action name for every movement, a
@@ -64,7 +64,7 @@ def move_money(login: int, action: str, amount: Decimal, *, reference: str, note
     op = ServerOperation(login=login, action=record or action, amount=amount, reference=reference[:120], note=note[:255], actor=actor)
     if record:
         op.ok, op.error = False, "Started, no answer recorded: check MT5 before doing it again."
-        op.a_pct, op.balance_before = a_pct, Decimal(str(round(state.balance, 2)))
+        op.a_pct, op.c_pct, op.balance_before = a_pct, c_pct, Decimal(str(round(state.balance, 2)))
         op.save()
     if account is not None:
         try:

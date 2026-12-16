@@ -2,6 +2,7 @@
 It only reads. The numbers are the ones of the B-book split table on All MT5 accounts (same fake MT5 accounts as that page's tests)."""
 
 from datetime import date
+from unittest import mock
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -23,6 +24,11 @@ class GroupBoxTests(TestCase):
     partner, run_of = recon.BooksAndReconcileTests.partner, recon.BooksAndReconcileTests.run_of      # helpers borrowed as they are (the class itself is not imported to be run twice)
 
     def setUp(self):
+        # the borrowed fixtures keep their deals in lists shared by every test; a settlement adds a deal to one, so each test works on its own copy
+        own = {login: (g, opening, list(deals), shown) for login, (g, opening, deals, shown) in recon.ACCOUNTS.items()}
+        patcher = mock.patch.object(recon, "ACCOUNTS", own)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         recon.BooksAndReconcileTests.setUp(self)                       # the same fake MT5 accounts and groups as the All MT5 accounts tests
         self.settler = person("sam", ROLE_SETTLEMENT)
         self.client.force_login(self.settler)
@@ -141,3 +147,145 @@ class GroupBoxTests(TestCase):
         self.box(self.b)
         self.box(self.a)
         self.assertEqual(ServerOperation.objects.count(), before)
+
+
+@override_settings(CRM_MT5_FAKE="1")
+class EntrySheetTests(TestCase):
+    """The accounts list under the group picker and the entry sheet that sends many rows, from any groups, in one go."""
+    setUp = GroupBoxTests.setUp
+
+    def row(self, login, way="dr", amount="10", a_pct="20", reference="slip 1", note="", group="", name="", c_pct="", pl="", pl_from="", pl_to=""):
+        return {"login": login, "way": way, "amount": amount, "c_pct": c_pct, "a_pct": a_pct, "reference": reference, "note": note, "group": group, "name": name,
+                "pl": pl, "pl_from": pl_from, "pl_to": pl_to}
+
+    def send(self, rows, nonce=None):
+        nonce = nonce or self.client.get(self.url).context["sheet_nonce"]
+        data = {"nonce": nonce}
+        for key in ("login", "way", "amount", "c_pct", "a_pct", "reference", "note", "group", "name", "pl", "pl_from", "pl_to"):
+            data[key] = [r[key] for r in rows]
+        return self.client.post(reverse("settlement_sheet"), data, follow=True), data
+
+    def done(self):
+        return ServerOperation.objects.filter(action__in=("settle_cr", "settle_dr"), ok=True)
+
+    # ---------------------------------------------------------------- the list under the picker
+
+    def test_a_group_gives_its_accounts_and_an_account_by_number_gives_itself(self):
+        got = self.client.get(reverse("settlement_accounts"), {"group": self.b}).json()
+        self.assertEqual(got["error"], "")
+        self.assertEqual({a["login"] for a in got["accounts"]}, {881102, 881107, 881109})
+        self.assertTrue(all(a["group"] == self.b and a["name"] for a in got["accounts"]))
+        one = self.client.get(reverse("settlement_accounts"), {"login": 881102}).json()
+        self.assertEqual((one["error"], one["accounts"][0]["login"], one["accounts"][0]["balance"]), ("", 881102, 417.0))
+
+    def test_an_unknown_group_or_account_gives_a_plain_message(self):
+        self.assertEqual(self.client.get(reverse("settlement_accounts"), {"group": "real\\Nope"}).json()["error"], "Choose one of the groups in the list.")
+        self.assertIn("no account 999999", self.client.get(reverse("settlement_accounts"), {"login": 999999}).json()["error"])
+
+    def test_only_the_desk_login_can_use_the_list_and_the_sheet(self):
+        self.client.logout()
+        self.assertEqual(self.client.get(reverse("settlement_accounts"), {"group": self.b}).status_code, 302)
+        self.client.force_login(get_user_model().objects.get(username="boss"))
+        self.assertEqual(self.client.get(reverse("settlement_accounts"), {"group": self.b}).status_code, 302)
+        self.assertEqual(self.client.post(reverse("settlement_sheet"), {"nonce": "x", "login": ["881102"]}).status_code, 302)
+        self.assertEqual(self.done().count(), 0)
+
+    # ---------------------------------------------------------------- sending the sheet
+
+    def test_the_page_has_the_sheet_and_a_new_number_each_time(self):
+        first = self.client.get(self.url)
+        self.assertContains(first, 'id="sheet-form"')
+        self.assertContains(first, 'id="acct-list"')
+        self.assertNotEqual(first.context["sheet_nonce"], self.client.get(self.url).context["sheet_nonce"])
+
+    def test_rows_from_two_groups_are_done_together_each_with_its_own_record(self):
+        page, _ = self.send([self.row(881102, "dr", "10", "20", "slip 1"), self.row(881101, "cr", "5", "0", "slip 2")])
+        self.assertContains(page, "All 2 rows worked")
+        ops = {o.login: o for o in self.done()}
+        self.assertEqual((ops[881102].action, ops[881102].amount, ops[881102].a_pct), ("settle_dr", Decimal("10.00"), Decimal("20.00")))
+        self.assertEqual((ops[881101].action, ops[881101].amount, ops[881101].a_pct), ("settle_cr", Decimal("5.00"), Decimal("0.00")))
+        self.assertIn(f"Settlement DR by #{self.settler.pk} slip 1", ops[881102].reference)
+        from mt5.manager_service import _FAKE_ACCOUNTS
+        self.assertEqual((_FAKE_ACCOUNTS[881102]["balance"], _FAKE_ACCOUNTS[881101]["balance"]), (407.0, 1100.0))
+        self.assertEqual(self.client.get(self.url).context["sheet_back"], None)            # the page was shown once with the clear mark, then it is gone
+
+    def test_one_wrong_row_and_nothing_at_all_is_done(self):
+        page, _ = self.send([self.row(881102, reference="slip 1"), self.row(881101, "cr", "5", "0", reference="")])
+        self.assertContains(page, "Nothing was done. Row 2 (account 881101): Write the settlement reference.")
+        self.assertEqual(self.done().count(), 0)
+        self.assertEqual([r["login"] for r in page.context["sheet_back"]], ["881102", "881101"])     # both rows are back on the sheet
+
+    def test_a_row_that_mt5_refuses_does_not_stop_the_others_and_comes_back(self):
+        page, _ = self.send([self.row(881109, "dr", "500", "10", "too much"), self.row(881102, "dr", "10", "20", "slip 1")])
+        self.assertContains(page, "1 of 2 rows worked")
+        self.assertEqual([o.login for o in self.done()], [881102])
+        self.assertEqual([(r["login"], r["amount"]) for r in page.context["sheet_back"]], [("881109", "500")])
+        from mt5.manager_service import _FAKE_ACCOUNTS
+        self.assertEqual(_FAKE_ACCOUNTS[881109]["balance"], 10.0)
+
+    def test_sending_the_same_sheet_twice_never_repeats_the_money(self):
+        rows = [self.row(881102)]
+        _, data = self.send(rows)
+        again = self.client.post(reverse("settlement_sheet"), data, follow=True)
+        self.assertContains(again, "already sent")
+        self.assertEqual(self.done().count(), 1)
+
+    def test_an_empty_sheet_a_wrong_percent_and_too_many_rows_are_refused(self):
+        self.assertContains(self.send([])[0], "The sheet is empty")
+        self.assertContains(self.send([self.row(881102, a_pct="140")])[0], "A percentage is from 0 to 100")
+        self.assertContains(self.send([self.row(881102, amount="0")])[0], "The amount must be more than 0")
+        many = self.send([self.row(881102)] * 41)[0]
+        self.assertContains(many, "At most 40 rows")
+        self.assertEqual(self.done().count(), 0)
+
+    def test_a_get_to_the_send_address_only_goes_back(self):
+        self.assertRedirects(self.client.get(reverse("settlement_sheet")), self.url)
+
+    def test_the_client_share_is_saved_with_each_row_and_must_fit_with_the_a_book_percent(self):
+        page, _ = self.send([self.row(881102, "dr", "10", "20", "slip 1", c_pct="30"), self.row(881101, "cr", "5", "0", "slip 2")])
+        self.assertContains(page, "All 2 rows worked")
+        ops = {o.login: o for o in self.done()}
+        self.assertEqual((ops[881102].c_pct, ops[881102].a_pct), (Decimal("30.00"), Decimal("20.00")))
+        self.assertIsNone(ops[881101].c_pct)                                                       # left empty: not typed
+        before = self.done().count()
+        refused = self.send([self.row(881102, "dr", "10", "80", "slip 3", c_pct="30")])[0]
+        self.assertContains(refused, "Client / partner % and A-book % together cannot be more than 100")
+        self.assertEqual(self.done().count(), before)
+
+    def test_the_page_asks_for_the_client_share_in_the_sheet_and_the_single_form(self):
+        sheet = self.client.get(self.url)
+        self.assertContains(sheet, "Client / partner %")
+        self.assertContains(sheet, "fill-c")
+        single = self.client.get(self.url, {"login": 881102})
+        self.assertContains(single, 'name="c_pct"')
+
+    # ---------------------------------------------------------------- the account's P/L for the dates
+
+    def test_the_list_gives_each_accounts_closed_pl_for_the_dates(self):
+        got = self.client.get(reverse("settlement_accounts"), {"group": self.b, "gfrom": DAY, "gto": DAY}).json()
+        self.assertEqual((got["pl_from"], got["pl_to"], got["pl_error"]), (DAY, DAY, ""))
+        self.assertEqual({a["login"]: a["pl"] for a in got["accounts"]}, {881102: -83.0, 881107: 59.0, 881109: 0.0})
+        one = self.client.get(reverse("settlement_accounts"), {"login": 881102, "gfrom": DAY, "gto": DAY}).json()
+        self.assertEqual((one["accounts"][0]["pl"], one["pl_from"]), (-83.0, DAY))
+
+    def test_the_same_pl_as_the_all_mt5_accounts_page(self):
+        got = {a["login"]: a["pl"] for a in self.client.get(reverse("settlement_accounts"), {"group": self.b, "gfrom": DAY, "gto": DAY}).json()["accounts"]}
+        self.client.force_login(get_user_model().objects.get(username="boss"))
+        page = self.client.get(reverse("staff_mt5_users"), {**self.params, "book": "b"})
+        theirs = {r["login"]: r["period"]["pl"] for r in page.context["rows"] if r["login"] in got}
+        self.assertEqual(got, {k: round(v, 2) for k, v in theirs.items()})
+
+    def test_wrong_dates_give_no_pl_and_say_why(self):
+        got = self.client.get(reverse("settlement_accounts"), {"group": self.b, "gfrom": "2026-12-10", "gto": "2026-12-01"}).json()
+        self.assertEqual(got["pl_error"], "The first day is after the last day.")
+        self.assertTrue(all(a["pl"] is None for a in got["accounts"]))
+
+    def test_the_pl_comes_back_with_a_row_that_was_refused(self):
+        page, _ = self.send([self.row(881102, "dr", "10", "20", "", pl="-83.0", pl_from=DAY, pl_to=DAY)])
+        back = page.context["sheet_back"][0]
+        self.assertEqual((back["pl"], back["pl_from"], back["pl_to"]), ("-83.0", DAY, DAY))
+
+    def test_the_sheet_has_the_pl_and_the_share_columns_and_totals(self):
+        page = self.client.get(self.url)
+        for text in ("P/L (dates above)", 'id="tot-pl"', 'id="tot-c"', 'id="tot-a"', 'id="tot-b"', "Client / partner", "B-book (ours)"):
+            self.assertContains(page, text)

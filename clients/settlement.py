@@ -15,6 +15,7 @@ from functools import wraps
 from django.contrib import messages
 from django.contrib.auth.views import redirect_to_login
 from django.db.models import Sum
+from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -32,6 +33,10 @@ from .services import AccountRuleError
 WAYS = {"cr": ("add_balance", "CR", "Add funds (CR)"), "dr": ("remove_balance", "DR", "Withdraw funds (DR)")}
 RECORDS = {"settle_cr": "CR", "settle_dr": "DR"}            # ServerOperation.action of a settlement
 NONCE = "settle_nonce"
+SHEET_NONCE = "settle_sheet_nonce"            # one number for the whole entry sheet: sending it twice never repeats the money movements
+SHEET_BACK = "settle_sheet_back"              # the rows to show again on the page (the ones that did not work, or all when the sheet was refused)
+MOST_ROWS = 40
+SHEET_FIELDS = ("login", "way", "amount", "c_pct", "a_pct", "reference", "note", "group", "name", "pl", "pl_from", "pl_to")      # the last three are only carried along so the sheet comes back as it was
 MOST_REFERENCE = 80
 SHOWN = 500
 
@@ -67,7 +72,7 @@ def split(amount, a_pct: Decimal) -> tuple[float, float]:
     return float(a), float(whole - a)
 
 
-def settle(login: int, way: str, amount: Decimal, *, a_pct: Decimal | None, reference: str, note: str, actor, request=None) -> str:
+def settle(login: int, way: str, amount: Decimal, *, a_pct: Decimal | None, reference: str, note: str, actor, request=None, c_pct: Decimal | None = None) -> str:
     """Add (cr) or withdraw (dr) funds on one MT5 login, keep its A-book % and record who did it. Returns a sentence saying what happened."""
     if way not in WAYS:
         raise AccountRuleError("Choose whether to add or withdraw.")
@@ -77,11 +82,13 @@ def settle(login: int, way: str, amount: Decimal, *, a_pct: Decimal | None, refe
         raise AccountRuleError("Write the settlement reference.")
     if a_pct is None:
         raise AccountRuleError("Write the A-book % (0 when all of it is B-book).")
+    if c_pct is not None and c_pct + a_pct > 100:
+        raise AccountRuleError("Client / partner % and A-book % together cannot be more than 100.")
     text = f"Settlement {code} by #{actor.pk} {reference}"
     with only_one(f"settle-{login}"):                        # two withdrawals at once must not both pass the balance check
         done = move_money(login, action, amount, reference=text, note=note, method="internal", actor=actor, request=request,
-                          comment=text[:31], record=f"settle_{way}", a_pct=a_pct)
-    log("settlement", actor=actor, request=request, detail=f"{login} {code} {amount} A {a_pct}% ref {reference}"[:255])
+                          comment=text[:31], record=f"settle_{way}", a_pct=a_pct, c_pct=c_pct)
+    log("settlement", actor=actor, request=request, detail=f"{login} {code} {amount} client {'-' if c_pct is None else c_pct}% A {a_pct}% ref {reference}"[:255])
     return f"{done} Reference on it: {text}. It is on the A / B balance sheet."
 
 
@@ -128,6 +135,128 @@ def _history(params) -> dict:
             "net": totals["CR"] - totals["DR"]}
 
 
+def parse_sheet(post) -> list[dict]:
+    """The rows of the entry sheet as typed. All of them are checked before any money moves: one wrong row and nothing is done."""
+    cols = {k: post.getlist(k) for k in SHEET_FIELDS}
+    count = len(cols["login"])
+    if not count:
+        raise AccountRuleError("The sheet is empty. Add an account to it first.")
+    if count > MOST_ROWS:
+        raise AccountRuleError(f"At most {MOST_ROWS} rows in one sheet.")
+    rows, problems = [], []
+    for i in range(count):
+        typed = {k: (cols[k][i] if i < len(cols[k]) else "").strip() for k in SHEET_FIELDS}
+        row = dict(typed, number=i + 1, login_n=safe_int(typed["login"], 0, 0))
+        try:
+            if not row["login_n"]:
+                raise AccountRuleError("Write the MT5 account number.")
+            if typed["way"] not in WAYS:
+                raise AccountRuleError("Choose add (CR) or withdraw (DR).")
+            row["amount_n"] = _amount(typed["amount"])
+            if row["amount_n"] <= 0:
+                raise AccountRuleError("The amount must be more than 0.")
+            row["a_pct_n"] = percent(typed["a_pct"])
+            if row["a_pct_n"] is None:
+                raise AccountRuleError("Write the A-book % (0 when all of it is B-book).")
+            row["c_pct_n"] = percent(typed["c_pct"])
+            if row["c_pct_n"] is not None and row["c_pct_n"] + row["a_pct_n"] > 100:
+                raise AccountRuleError("Client / partner % and A-book % together cannot be more than 100.")
+            if not " ".join(typed["reference"].split()):
+                raise AccountRuleError("Write the settlement reference.")
+        except AccountRuleError as exc:
+            problems.append(f"Row {i + 1} (account {typed['login'] or '?'}): {exc}")
+        rows.append(row)
+    if problems:
+        raise AccountRuleError("Nothing was done. " + " ".join(problems))
+    return rows
+
+
+def run_sheet(rows: list[dict], *, actor, request=None) -> list[dict]:
+    """Do the rows one after the other, each through the same settle() as the single form (same checks, same record). A row that fails does not stop
+    the others; every row says what happened."""
+    out = []
+    for row in rows:
+        try:
+            text, ok = settle(row["login_n"], row["way"], row["amount_n"], a_pct=row["a_pct_n"], reference=row["reference"], note=row["note"],
+                              actor=actor, request=request, c_pct=row["c_pct_n"]), True
+        except (AccountRuleError, ValueError) as exc:
+            text, ok = str(exc), False
+        except ManagerServiceError as exc:
+            text, ok = f"MT5 refused it: {exc}", False
+        out.append({"row": row, "ok": ok, "text": text})
+    return out
+
+
+def _typed(row: dict) -> dict:
+    return {k: row.get(k, "") for k in SHEET_FIELDS}
+
+
+@settlement_required
+def settlement_sheet(request):
+    """The entry sheet is sent here: many accounts, from any groups, in one go."""
+    if request.method != "POST":
+        return redirect("settlement")
+    back = redirect("settlement")
+    nonce = request.POST.get("nonce", "")
+    if not nonce or request.session.pop(SHEET_NONCE, None) != nonce:
+        messages.error(request, "That sheet was already sent or the page is out of date. Nothing was done; check the history, then fill the sheet again.")
+        return back
+    try:
+        rows = parse_sheet(request.POST)
+    except AccountRuleError as exc:
+        messages.error(request, str(exc))
+        cols = {k: request.POST.getlist(k) for k in SHEET_FIELDS}
+        request.session[SHEET_BACK] = [{k: (cols[k][i] if i < len(cols[k]) else "") for k in SHEET_FIELDS} for i in range(min(len(cols["login"]), MOST_ROWS))]
+        return back
+    results = run_sheet(rows, actor=request.user, request=request)
+    for r in results:
+        line = f"Row {r['row']['number']}, account {r['row']['login_n']}: {r['text']}"
+        (messages.success if r["ok"] else messages.error)(request, line)
+    worked = sum(1 for r in results if r["ok"])
+    log("settlement_sheet", actor=request.user, request=request, detail=f"{worked} of {len(results)} rows worked")
+    failed = [_typed(r["row"]) for r in results if not r["ok"]]
+    if failed:
+        request.session[SHEET_BACK] = failed
+        messages.error(request, f"{worked} of {len(results)} rows worked. The {len(failed)} that did not are back on the sheet: nothing was done for them. Do not send the rows that worked again.")
+    else:
+        request.session[SHEET_BACK] = []                    # an empty list: the page clears the sheet it kept
+        messages.success(request, f"All {len(results)} rows worked. They are in the history below and on the A / B balance sheet.")
+    return back
+
+
+@settlement_required
+def settlement_accounts(request):
+    """The accounts of a group (?group=NAME) or one account (?login=N), as JSON for the entry sheet's list. Reads only."""
+    from . import group_settlement
+    login = safe_int(request.GET.get("login"), 0, 0)
+    start, end, problem = group_settlement.parse_dates(request.GET.get("gfrom"), request.GET.get("gto"), timezone.localdate())
+    if login:
+        try:
+            got = _account(login)
+        except ManagerServiceError as exc:
+            return JsonResponse({"accounts": [], "error": f"MT5 could not be read: {exc}"})
+        if got.get("error"):
+            return JsonResponse({"accounts": [], "error": got["error"]})
+        info, state = got["info"], got["state"]
+        accounts = [{"login": login, "name": info.name or "", "group": info.group, "currency": "", "demo": got["demo"],
+                     "balance": round(state.balance, 2), "equity": round(state.equity, 2)}]
+        try:
+            period = group_settlement.with_pl(accounts, start, end, problem)
+        except ManagerServiceError as exc:
+            period = group_settlement.with_pl(accounts, start, end, f"P/L could not be read: {exc}")
+        return JsonResponse({"error": "", "accounts": accounts, **period})
+    try:
+        got = group_settlement.group_accounts((request.GET.get("group") or "").strip())
+        if not got["error"]:
+            try:
+                got.update(group_settlement.with_pl(got["accounts"], start, end, problem))
+            except ManagerServiceError as exc:
+                got.update(group_settlement.with_pl(got["accounts"], start, end, f"P/L could not be read: {exc}"))
+        return JsonResponse(got)
+    except ManagerServiceError as exc:
+        return JsonResponse({"accounts": [], "error": f"MT5 could not be read: {exc}"})
+
+
 @settlement_required
 def settlement(request):
     if request.method == "POST":
@@ -139,7 +268,7 @@ def settlement(request):
             return back
         try:
             messages.success(request, settle(login, request.POST.get("way", ""), _amount(request.POST.get("amount", "")),
-                                             a_pct=percent(request.POST.get("a_pct", "")), reference=request.POST.get("reference", ""), note=request.POST.get("note", ""),
+                                             a_pct=percent(request.POST.get("a_pct", "")), c_pct=percent(request.POST.get("c_pct", "")), reference=request.POST.get("reference", ""), note=request.POST.get("note", ""),
                                              actor=request.user, request=request))
         except (AccountRuleError, ValueError) as exc:
             messages.error(request, str(exc))
@@ -158,6 +287,9 @@ def settlement(request):
     if account and not account.get("error"):
         nonce = secrets.token_urlsafe(16)
         request.session[NONCE] = f"{nonce}:{login}"
+    sheet_nonce = secrets.token_urlsafe(16)
+    request.session[SHEET_NONCE] = sheet_nonce
+    sheet_back = request.session.pop(SHEET_BACK, None)
     # the group box: read only, nothing is written by it
     from . import group_settlement
     group = (request.GET.get("group") or "").strip()
@@ -174,4 +306,5 @@ def settlement(request):
     return render(request, "staff/settlement.html", {
         "login": login or "", "account": account, "nonce": nonce, "ways": [(k, v[2]) for k, v in WAYS.items()],
         "most_reference": MOST_REFERENCE, "history": _history(request.GET), "shown_limit": SHOWN,
-        "group_choices": group_settlement.group_choices(), "group_sel": group, "gfrom": gstart, "gto": gend, "gbox": gbox})
+        "group_choices": group_settlement.group_choices(), "group_sel": group, "gfrom": gstart, "gto": gend, "gbox": gbox,
+        "sheet_nonce": sheet_nonce, "sheet_back": sheet_back, "most_rows": MOST_ROWS, "ways_sheet": [(k, v[2]) for k, v in WAYS.items()]})

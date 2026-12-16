@@ -83,7 +83,7 @@ class SheetTests(TestCase):
             self.assertEqual({r["login"] for r in d["rows"]}, set(want))
             for r in d["rows"]:
                 self.assertEqual((D(r["deposit"]), D(r["pl"])), (D(str(want[r["login"]][0])) - D(str(want[r["login"]][1])), D(str(want[r["login"]][8]))), r["login"])      # net: deposits less withdrawals
-                self.assertEqual(set(r), {"login", "group", "demo", "pl", "deposit", "co_pl", "co_dep", "cl_pl", "cl_dep", "withdraw", "now", "show"})        # no name
+                self.assertEqual(set(r), {"login", "group", "demo", "pl", "deposit", "co_pl", "co_dep", "cl_pl", "cl_dep", "withdraw", "now", "gross", "show"})        # no name
         self.assertNotIn("Account 881", str(self.sheet()))
 
     def test_a_group_with_no_split_has_no_sharing_and_is_not_50(self):
@@ -587,3 +587,20 @@ class WithdrawAndBalanceNowTests(TestCase):
             self.assertTrue(head.index("No.") < head.index("<th>Trade ID</th>" if table != "ov-table" else "<th>Group</th>"), table)
         for text in ('id="ro-t-withdraw"', 'id="ro-t-now"', 'id="sv-t-withdraw"', "Balance when saved", 'id="ov-t-withdraw"'):
             self.assertIn(text, page)
+
+    def test_a_group_saved_while_deposit_was_gross_shows_net_without_saving_again(self):
+        old = [{"login": 1, "pl": "10", "deposit": "100", "withdraw": "30", "now": "70", "demo": False},                 # saved by the gross version: it has withdraw but no gross
+               {"login": 2, "pl": "0", "deposit": "50", "withdraw": "0", "now": "50", "demo": False}]
+        SheetSnapshot.objects.create(group_name=self.a, start=D0, end=D0, our_pct=D("50"), rows=old, totals={})
+        rows = {r["login"]: r for r in group_sheet.saved_sheet()["groups"][0]["rows"]}
+        self.assertEqual((rows[1]["deposit"], rows[1]["co_dep"], rows[1]["withdraw"]), (D("70"), D("35"), D("30")))     # 100 less the 30 taken out
+        self.assertEqual(rows[2]["deposit"], D("50"))
+        self.assertEqual(group_sheet.saved_sheet()["totals"]["deposit"], D("120"))
+
+    def test_a_save_made_now_is_not_netted_twice_and_a_very_old_save_without_withdraw_is_left_as_it_was(self):
+        self.client.post(reverse("settlement_group_sheet_save"), {"group": self.a, "gfrom": DAY, "gto": DAY, "pct": "50"})
+        row = next(r for r in group_sheet.saved_sheet()["groups"][0]["rows"] if r["login"] == self.LOGIN)
+        self.assertEqual((row["deposit"], row["withdraw"]), (D("300"), D("200")))                                        # 500 - 200 once, not again
+        SheetSnapshot.objects.all().delete()
+        SheetSnapshot.objects.create(group_name=self.a, start=D0, end=D0, our_pct=D("50"), rows=[{"login": 1, "pl": "5", "deposit": "5", "demo": False}], totals={})
+        self.assertEqual(group_sheet.saved_sheet()["groups"][0]["rows"][0]["deposit"], D("5"))

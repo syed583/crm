@@ -102,7 +102,7 @@ def build(group: str, start: date, end: date, pct_text=None) -> dict:
         mine = figures.get(a["login"], {"pl": 0.0, "deposit": 0.0, "withdraw": 0.0})
         withdraw = to_decimal(repr(mine.get("withdraw", 0.0)))
         row = row_figures(repr(mine["pl"]), to_decimal(repr(mine["deposit"])) - withdraw, pct)             # net: what was taken out is already off the deposit
-        row.update(login=a["login"], group=a["group"], demo=a["demo"], withdraw=to_decimal(repr(mine.get("withdraw", 0.0))), now=to_decimal(repr(a["balance"])))
+        row.update(login=a["login"], group=a["group"], demo=a["demo"], gross=to_decimal(repr(mine["deposit"])), withdraw=to_decimal(repr(mine.get("withdraw", 0.0))), now=to_decimal(repr(a["balance"])))
         rows.append(row)
     return {"error": "", "group": group, "start": start, "end": end, "pct": pct, "pct_source": source, "split": share["split"],
             "rows": rows, "totals": totals_of(rows)}
@@ -123,7 +123,7 @@ def as_json(sheet: dict) -> dict:
     exact = lambda v: None if v is None else format(v, "f")                                      # noqa: E731
     return {"error": "", "group": sheet["group"], "from": sheet["start"].isoformat(), "to": sheet["end"].isoformat(),
             "pct": exact(sheet["pct"]), "pct_source": sheet["pct_source"], "split": sheet["split"],
-            "rows": [{"login": r["login"], "group": r["group"], "demo": r["demo"], **{k: exact(r.get(k)) for k in NUMBERS + EXTRAS}, "show": {k: text(r.get(k)) for k in NUMBERS + EXTRAS}}
+            "rows": [{"login": r["login"], "group": r["group"], "demo": r["demo"], **{k: exact(r.get(k)) for k in NUMBERS + EXTRAS + ("gross",)}, "show": {k: text(r.get(k)) for k in NUMBERS + EXTRAS}}
                      for r in sheet["rows"]],
             "totals": {k: exact(v) for k, v in sheet["totals"].items()}, "totals_show": {k: text(v) for k, v in sheet["totals"].items()}}
 
@@ -156,7 +156,10 @@ def _section(snap: SheetSnapshot) -> dict:
     rows = []
     for r in snap.rows:
         extras = {k: (to_decimal(r[k]) if r.get(k) is not None else None) for k in EXTRAS}            # an older save has none: shown as "-"
-        rows.append({"login": r["login"], "group": snap.group_name, "demo": bool(r.get("demo")), **row_figures(r["pl"], r["deposit"], pct), **extras})
+        deposit = r["deposit"]
+        if r.get("gross") is None and r.get("withdraw") is not None:                                   # saved while Deposit was still the gross figure: take the withdrawals off
+            deposit = to_decimal(r["deposit"]) - to_decimal(r["withdraw"])
+        rows.append({"login": r["login"], "group": snap.group_name, "demo": bool(r.get("demo")), **row_figures(r["pl"], deposit, pct), **extras})
     rows.sort(key=lambda r: r["login"])
     return {"group": snap.group_name, "start": snap.start, "end": snap.end, "pct": pct, "saved": snap.created_at, "rows": rows, "totals": totals_of(rows)}
 

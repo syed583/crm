@@ -719,3 +719,12 @@ class PartnerSettlement(models.Model):
 
     def __str__(self) -> str:
         return f"#{self.pk} {self.partner_code} {self.start} to {self.end}"
+
+
+class SheetDraft(models.Model):
+    """The settlement desk's entry sheet as it is being filled (one sheet for the desk). It is kept here, not only in the browser, so it is the same after
+    a reload or on another screen. Rows leave it when they are sent and worked; a row MT5 refused stays. Nothing here moves money."""
+
+    rows = models.JSONField(default=list)
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")

@@ -12,6 +12,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from functools import wraps
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.views import redirect_to_login
 from django.db.models import Sum
@@ -34,9 +35,8 @@ WAYS = {"cr": ("add_balance", "CR", "Add funds (CR)"), "dr": ("remove_balance", 
 RECORDS = {"settle_cr": "CR", "settle_dr": "DR"}            # ServerOperation.action of a settlement
 NONCE = "settle_nonce"
 SHEET_NONCE = "settle_sheet_nonce"            # one number for the whole entry sheet: sending it twice never repeats the money movements
-SHEET_BACK = "settle_sheet_back"              # the rows to show again on the page (the ones that did not work, or all when the sheet was refused)
 MOST_ROWS = 40
-SHEET_FIELDS = ("login", "way", "amount", "c_pct", "a_pct", "reference", "note", "group", "name", "pl", "pl_from", "pl_to")      # the last three are only carried along so the sheet comes back as it was
+SHEET_FIELDS = ("login", "way", "amount", "c_pct", "a_pct", "reference", "note", "group", "name", "pl", "pl_from", "pl_to", "bal", "close")      # the last five are only carried along so the sheet comes back as it was
 MOST_REFERENCE = 80
 SHOWN = 500
 
@@ -188,7 +188,59 @@ def run_sheet(rows: list[dict], *, actor, request=None) -> list[dict]:
 
 
 def _typed(row: dict) -> dict:
-    return {k: row.get(k, "") for k in SHEET_FIELDS}
+    return {k: str(row.get(k, ""))[:300] for k in SHEET_FIELDS}
+
+
+def posted_rows(post) -> list[dict]:
+    """The rows of a posted sheet exactly as typed (strings), at most MOST_ROWS."""
+    cols = {k: post.getlist(k) for k in SHEET_FIELDS}
+    return [_typed({k: (cols[k][i] if i < len(cols[k]) else "") for k in SHEET_FIELDS}) for i in range(min(len(cols["login"]), MOST_ROWS))]
+
+
+def load_draft() -> list[dict]:
+    """The rows of the entry sheet as they were last saved (the same for everyone at the desk and after a reload)."""
+    from .models import SheetDraft
+    draft = SheetDraft.objects.filter(pk=1).first()
+    rows = draft.rows if draft and isinstance(draft.rows, list) else []
+    return [_typed(r) for r in rows if isinstance(r, dict)][:MOST_ROWS]
+
+
+def save_draft(rows: list[dict], user) -> list[dict]:
+    """Keeps these rows as the entry sheet. A login is on it once; at most MOST_ROWS rows. Returns what was kept."""
+    from .models import SheetDraft
+    seen, kept = set(), []
+    for r in rows:
+        r = _typed(r) if isinstance(r, dict) else None
+        if r and r["login"] and r["login"] not in seen and len(kept) < MOST_ROWS:
+            seen.add(r["login"])
+            kept.append(r)
+    SheetDraft.objects.update_or_create(pk=1, defaults={"rows": kept, "updated_by": user})
+    return kept
+
+
+def _after_send(posted: list[dict], keep: set, user, present: set | None = None) -> None:
+    """The saved sheet after some of its rows were sent: the rows that were not sent stay as they were, and of the sent ones only those in `keep` stay (as typed).
+    `present` (when the page says which accounts were on its sheet) drops the rows the desk took off the sheet a moment before sending."""
+    posted_by = {r["login"]: r for r in posted}
+    old = [r for r in load_draft() if present is None or r["login"] in present or r["login"] in posted_by]
+    out = [posted_by[r["login"]] if r["login"] in posted_by and r["login"] in keep else r for r in old if r["login"] not in posted_by or r["login"] in keep]
+    out += [r for r in posted if r["login"] in keep and r["login"] not in {o["login"] for o in old}]
+    save_draft(out, user)
+
+
+@settlement_required
+def settlement_sheet_save(request):
+    """The page saves the sheet here every time it changes (JSON: {"rows": [...]}). Nothing is sent to MT5."""
+    import json
+    if request.method != "POST":
+        return JsonResponse({"ok": False}, status=405)
+    try:
+        rows = json.loads(request.body or b"{}").get("rows", [])
+    except (ValueError, AttributeError):
+        return JsonResponse({"ok": False, "error": "Could not read the sheet."}, status=400)
+    if not isinstance(rows, list):
+        return JsonResponse({"ok": False, "error": "Could not read the sheet."}, status=400)
+    return JsonResponse({"ok": True, "count": len(save_draft(rows, request.user))})
 
 
 @settlement_required
@@ -197,16 +249,20 @@ def settlement_sheet(request):
     if request.method != "POST":
         return redirect("settlement")
     back = redirect("settlement")
+    if not settings.SETTLEMENT_LIVE:
+        messages.error(request, "Settlement is switched off for now: this desk is read only. Nothing was done.")
+        return back
     nonce = request.POST.get("nonce", "")
     if not nonce or request.session.pop(SHEET_NONCE, None) != nonce:
         messages.error(request, "That sheet was already sent or the page is out of date. Nothing was done; check the history, then fill the sheet again.")
         return back
+    posted = posted_rows(request.POST)
+    present = {x.strip() for x in request.POST["sheet_logins"].split(",")} if "sheet_logins" in request.POST else None
     try:
         rows = parse_sheet(request.POST)
     except AccountRuleError as exc:
         messages.error(request, str(exc))
-        cols = {k: request.POST.getlist(k) for k in SHEET_FIELDS}
-        request.session[SHEET_BACK] = [{k: (cols[k][i] if i < len(cols[k]) else "") for k in SHEET_FIELDS} for i in range(min(len(cols["login"]), MOST_ROWS))]
+        _after_send(posted, {r["login"] for r in posted}, request.user, present)           # nothing was done: what was typed is kept
         return back
     results = run_sheet(rows, actor=request.user, request=request)
     for r in results:
@@ -214,12 +270,11 @@ def settlement_sheet(request):
         (messages.success if r["ok"] else messages.error)(request, line)
     worked = sum(1 for r in results if r["ok"])
     log("settlement_sheet", actor=request.user, request=request, detail=f"{worked} of {len(results)} rows worked")
-    failed = [_typed(r["row"]) for r in results if not r["ok"]]
+    failed = {str(r["row"]["login_n"]) for r in results if not r["ok"]}
+    _after_send(posted, failed, request.user, present)                                      # the rows that worked leave the saved sheet, the others stay
     if failed:
-        request.session[SHEET_BACK] = failed
-        messages.error(request, f"{worked} of {len(results)} rows worked. The {len(failed)} that did not are back on the sheet: nothing was done for them. Do not send the rows that worked again.")
+        messages.error(request, f"{worked} of {len(results)} rows worked. The {len(failed)} that did not are still on the sheet: nothing was done for them. Do not send the rows that worked again.")
     else:
-        request.session[SHEET_BACK] = []                    # an empty list: the page clears the sheet it kept
         messages.success(request, f"All {len(results)} rows worked. They are in the history below and on the A / B balance sheet.")
     return back
 
@@ -241,17 +296,18 @@ def settlement_accounts(request):
         accounts = [{"login": login, "name": info.name or "", "group": info.group, "currency": "", "demo": got["demo"],
                      "balance": round(state.balance, 2), "equity": round(state.equity, 2)}]
         try:
-            period = group_settlement.with_pl(accounts, start, end, problem)
+            period = group_settlement.with_period(accounts, start, end, problem)
         except ManagerServiceError as exc:
-            period = group_settlement.with_pl(accounts, start, end, f"P/L could not be read: {exc}")
+            period = group_settlement.with_period(accounts, start, end, f"P/L could not be read: {exc}")
         return JsonResponse({"error": "", "accounts": accounts, **period})
     try:
         got = group_settlement.group_accounts((request.GET.get("group") or "").strip())
+        got.update(group_settlement.group_sharing((request.GET.get("group") or "").strip()))
         if not got["error"]:
             try:
-                got.update(group_settlement.with_pl(got["accounts"], start, end, problem))
+                got.update(group_settlement.with_period(got["accounts"], start, end, problem))
             except ManagerServiceError as exc:
-                got.update(group_settlement.with_pl(got["accounts"], start, end, f"P/L could not be read: {exc}"))
+                got.update(group_settlement.with_period(got["accounts"], start, end, f"P/L could not be read: {exc}"))
         return JsonResponse(got)
     except ManagerServiceError as exc:
         return JsonResponse({"accounts": [], "error": f"MT5 could not be read: {exc}"})
@@ -260,6 +316,9 @@ def settlement_accounts(request):
 @settlement_required
 def settlement(request):
     if request.method == "POST":
+        if not settings.SETTLEMENT_LIVE:
+            messages.error(request, "Settlement is switched off for now: this desk is read only. Nothing was done.")
+            return redirect("settlement")
         login = safe_int(request.POST.get("login"), 0, 0)
         back = redirect(f"{reverse('settlement')}?login={login}")
         # one form, one movement, for the login that was on the screen: a double click or a refresh never repeats it
@@ -289,7 +348,6 @@ def settlement(request):
         request.session[NONCE] = f"{nonce}:{login}"
     sheet_nonce = secrets.token_urlsafe(16)
     request.session[SHEET_NONCE] = sheet_nonce
-    sheet_back = request.session.pop(SHEET_BACK, None)
     # the group box: read only, nothing is written by it
     from . import group_settlement
     group = (request.GET.get("group") or "").strip()
@@ -307,4 +365,4 @@ def settlement(request):
         "login": login or "", "account": account, "nonce": nonce, "ways": [(k, v[2]) for k, v in WAYS.items()],
         "most_reference": MOST_REFERENCE, "history": _history(request.GET), "shown_limit": SHOWN,
         "group_choices": group_settlement.group_choices(), "group_sel": group, "gfrom": gstart, "gto": gend, "gbox": gbox,
-        "sheet_nonce": sheet_nonce, "sheet_back": sheet_back, "most_rows": MOST_ROWS, "ways_sheet": [(k, v[2]) for k, v in WAYS.items()]})
+        "live": settings.SETTLEMENT_LIVE, "sheet_nonce": sheet_nonce, "sheet_rows": load_draft(), "most_rows": MOST_ROWS, "ways_sheet": [(k, v[2]) for k, v in WAYS.items()]})

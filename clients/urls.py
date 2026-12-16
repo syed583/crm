@@ -34,6 +34,7 @@ urlpatterns = [
     path("mt5/account/<int:login>/", desk.account_desk, name="account_desk"),
     path("settlement/", settlement.settlement, name="settlement"),
     path("settlement/sheet/", settlement.settlement_sheet, name="settlement_sheet"),
+    path("settlement/sheet/save/", settlement.settlement_sheet_save, name="settlement_sheet_save"),
     path("settlement/accounts/", settlement.settlement_accounts, name="settlement_accounts"),
     path("settlement/login/", desk_login.DeskLoginView.as_view(), name="settlement_login"),
     path("settlement/logout/", desk_login.DeskLogoutView.as_view(), name="settlement_logout"),

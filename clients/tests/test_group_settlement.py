@@ -158,9 +158,11 @@ class EntrySheetTests(TestCase):
         return {"login": login, "way": way, "amount": amount, "c_pct": c_pct, "a_pct": a_pct, "reference": reference, "note": note, "group": group, "name": name,
                 "pl": pl, "pl_from": pl_from, "pl_to": pl_to}
 
-    def send(self, rows, nonce=None):
+    def send(self, rows, nonce=None, sheet_logins=None):
         nonce = nonce or self.client.get(self.url).context["sheet_nonce"]
         data = {"nonce": nonce}
+        if sheet_logins is not None:
+            data["sheet_logins"] = sheet_logins
         for key in ("login", "way", "amount", "c_pct", "a_pct", "reference", "note", "group", "name", "pl", "pl_from", "pl_to"):
             data[key] = [r[key] for r in rows]
         return self.client.post(reverse("settlement_sheet"), data, follow=True), data
@@ -207,19 +209,19 @@ class EntrySheetTests(TestCase):
         self.assertIn(f"Settlement DR by #{self.settler.pk} slip 1", ops[881102].reference)
         from mt5.manager_service import _FAKE_ACCOUNTS
         self.assertEqual((_FAKE_ACCOUNTS[881102]["balance"], _FAKE_ACCOUNTS[881101]["balance"]), (407.0, 1100.0))
-        self.assertEqual(self.client.get(self.url).context["sheet_back"], None)            # the page was shown once with the clear mark, then it is gone
+        self.assertEqual(self.client.get(self.url).context["sheet_rows"], [])               # the rows that worked left the saved sheet
 
     def test_one_wrong_row_and_nothing_at_all_is_done(self):
         page, _ = self.send([self.row(881102, reference="slip 1"), self.row(881101, "cr", "5", "0", reference="")])
         self.assertContains(page, "Nothing was done. Row 2 (account 881101): Write the settlement reference.")
         self.assertEqual(self.done().count(), 0)
-        self.assertEqual([r["login"] for r in page.context["sheet_back"]], ["881102", "881101"])     # both rows are back on the sheet
+        self.assertEqual([r["login"] for r in page.context["sheet_rows"]], ["881102", "881101"])     # both rows are still on the saved sheet
 
     def test_a_row_that_mt5_refuses_does_not_stop_the_others_and_comes_back(self):
         page, _ = self.send([self.row(881109, "dr", "500", "10", "too much"), self.row(881102, "dr", "10", "20", "slip 1")])
         self.assertContains(page, "1 of 2 rows worked")
         self.assertEqual([o.login for o in self.done()], [881102])
-        self.assertEqual([(r["login"], r["amount"]) for r in page.context["sheet_back"]], [("881109", "500")])
+        self.assertEqual([(r["login"], r["amount"]) for r in page.context["sheet_rows"]], [("881109", "500")])
         from mt5.manager_service import _FAKE_ACCOUNTS
         self.assertEqual(_FAKE_ACCOUNTS[881109]["balance"], 10.0)
 
@@ -282,7 +284,7 @@ class EntrySheetTests(TestCase):
 
     def test_the_pl_comes_back_with_a_row_that_was_refused(self):
         page, _ = self.send([self.row(881102, "dr", "10", "20", "", pl="-83.0", pl_from=DAY, pl_to=DAY)])
-        back = page.context["sheet_back"][0]
+        back = page.context["sheet_rows"][0]
         self.assertEqual((back["pl"], back["pl_from"], back["pl_to"]), ("-83.0", DAY, DAY))
 
     def test_the_sheet_has_the_pl_and_the_share_columns_and_totals(self):
@@ -307,3 +309,102 @@ class EntrySheetTests(TestCase):
         self.assertContains(page, "Groups with no accounts on MT5")
         self.assertContains(page, f"{self.b} (B-book, 3 accounts)")
         self.assertContains(page, f"{empty.name} (B-book, no accounts)")
+
+    # ---------------------------------------------------------------- the balance and the closing balance
+
+    def test_the_list_gives_the_balance_now_and_the_closing_balance_for_the_dates(self):
+        got = self.client.get(reverse("settlement_accounts"), {"group": self.b, "gfrom": DAY, "gto": DAY}).json()
+        by = {a["login"]: a for a in got["accounts"]}
+        self.assertEqual((by[881102]["balance"], by[881102]["close"]), (417.0, 417.0))
+        self.assertEqual((by[881109]["balance"], by[881109]["close"]), (10.0, 10.0))
+        one = self.client.get(reverse("settlement_accounts"), {"login": 881107, "gfrom": DAY, "gto": DAY}).json()["accounts"][0]
+        self.assertEqual((one["balance"], one["close"]), (309.0, 309.0))
+
+    def test_wrong_dates_give_no_closing_balance_either(self):
+        got = self.client.get(reverse("settlement_accounts"), {"group": self.b, "gfrom": "2026-12-10", "gto": "2026-12-01"}).json()
+        self.assertTrue(all(a["close"] is None and a["pl"] is None for a in got["accounts"]))
+
+    # ---------------------------------------------------------------- the sheet is kept on the server, by group
+
+    def save(self, rows):
+        import json
+        return self.client.post(reverse("settlement_sheet_save"), json.dumps({"rows": rows}), content_type="application/json")
+
+    def test_the_sheet_is_saved_on_the_server_and_comes_back_after_a_reload(self):
+        rows = [self.row(881102, group=self.b, name="x", pl="-83.0", pl_from=DAY, pl_to=DAY), self.row(881101, "cr", "5", "0", "s2", group=self.a)]
+        self.assertEqual(self.save(rows).json(), {"ok": True, "count": 2})
+        back = self.client.get(self.url).context["sheet_rows"]
+        self.assertEqual([(r["login"], r["group"], r["pl"]) for r in back], [("881102", self.b, "-83.0"), ("881101", self.a, "")])
+        self.assertContains(self.client.get(self.url), 'id="sheet-rows"')
+
+    def test_an_account_is_on_the_saved_sheet_once_and_the_sheet_has_a_limit(self):
+        self.save([self.row(881102), self.row(881102, amount="99"), self.row(881101)] + [self.row(900000 + i) for i in range(60)])
+        rows = self.client.get(self.url).context["sheet_rows"]
+        self.assertEqual(len(rows), 40)
+        self.assertEqual([r["amount"] for r in rows if r["login"] == "881102"], ["10"])
+
+    def test_saving_needs_the_desk_login_and_a_post(self):
+        self.assertEqual(self.client.get(reverse("settlement_sheet_save")).status_code, 405)
+        self.assertEqual(self.client.post(reverse("settlement_sheet_save"), "not json", content_type="application/json").status_code, 400)
+        self.client.logout()
+        self.assertEqual(self.save([self.row(881102)]).status_code, 302)
+
+    def test_sending_one_groups_rows_leaves_the_other_groups_on_the_saved_sheet(self):
+        self.save([self.row(881102, group=self.b), self.row(881101, "cr", "5", "0", "s2", group=self.a)])
+        page, _ = self.send([self.row(881102, group=self.b)])                                       # the group B tab only
+        self.assertContains(page, "All 1 rows worked")
+        self.assertEqual([r["login"] for r in page.context["sheet_rows"]], ["881101"])             # the A-book row is still there, not sent
+        self.assertEqual([o.login for o in self.done()], [881102])
+
+    def test_a_refused_row_stays_on_the_saved_sheet_with_what_was_typed(self):
+        self.save([self.row(881109, "dr", "500", "10", "too much", group=self.b), self.row(881101, group=self.a)])
+        page, _ = self.send([self.row(881109, "dr", "500", "10", "too much", group=self.b)])
+        self.assertEqual([(r["login"], r["amount"]) for r in page.context["sheet_rows"]], [("881109", "500"), ("881101", "10")])
+
+    def test_a_row_taken_off_the_sheet_just_before_sending_does_not_come_back(self):
+        self.save([self.row(881102, group=self.b), self.row(881101, "cr", "5", "0", "s2", group=self.b)])      # both are saved
+        page, _ = self.send([self.row(881102, group=self.b)], sheet_logins="881102")                          # 881101 was taken off, the page did not save it yet
+        self.assertEqual(page.context["sheet_rows"], [])
+
+    def test_the_page_has_the_group_tabs_the_overall_view_and_the_balance_columns(self):
+        page = self.client.get(self.url)
+        for text in ('id="sheet-tabs"', 'id="sheet-groups"', "Totals by group", "Balance now", "Closing balance", 'id="tot-bal"', 'id="tot-close"', "Clear this view", 'id="sheet-logins"'):
+            self.assertContains(page, text)
+
+    # ---------------------------------------------------------------- read only: settlement switched off
+
+    def test_the_accounts_list_gives_our_sharing_from_the_group_split(self):
+        BookGroupSplit.objects.create(group_name=self.b, c_pct=Decimal("50"), a_pct=Decimal("10"), b_pct=Decimal("40"))
+        got = self.client.get(reverse("settlement_accounts"), {"group": self.b, "gfrom": DAY, "gto": DAY}).json()
+        self.assertEqual((got["our_pct"], got["split"]), ("50.00", {"c": "50.00", "a": "10.00", "b": "40.00"}))
+        again = self.client.get(reverse("settlement_accounts"), {"group": self.b.upper(), "gfrom": DAY, "gto": DAY}).json()      # the letter case does not matter
+        self.assertEqual(again["our_pct"], "50.00")
+
+    def test_a_group_without_a_split_gives_no_sharing_to_fill_in(self):
+        got = self.client.get(reverse("settlement_accounts"), {"group": self.a, "gfrom": DAY, "gto": DAY}).json()
+        self.assertEqual((got["our_pct"], got["split"]), (None, None))
+
+    @override_settings(SETTLEMENT_LIVE=False)
+    def test_switched_off_the_page_is_a_read_only_group_sheet(self):
+        page = self.client.get(self.url)
+        for text in ('id="ro-sheet"', "Profit n Loss", "CO sharing P&amp;L", "CO sharing in Bal", 'id="ro-pct"', "Read only for now"):
+            self.assertContains(page, text)
+        for text in ('id="sheet-form"', 'id="acct-list"', "Do the sheet"):
+            self.assertNotContains(page, text)
+        one = self.client.get(self.url, {"login": 881102})
+        self.assertNotContains(one, "New settlement on")                                              # the account is shown, there is no form to settle it
+        self.assertContains(one, "881102")
+
+    @override_settings(SETTLEMENT_LIVE=False)
+    def test_switched_off_no_money_moves_from_the_page_or_the_sheet(self):
+        nonce = self.client.get(self.url).context["sheet_nonce"]
+        page, _ = self.send([self.row(881102, group=self.b)], nonce=nonce)
+        self.assertContains(page, "switched off")
+        single = self.client.post(self.url, {"nonce": "x", "login": "881102", "way": "dr", "amount": "10", "a_pct": "20", "reference": "slip"}, follow=True)
+        self.assertContains(single, "switched off")
+        self.assertEqual(list(self.done()), [])
+
+    def test_switched_on_the_entry_sheet_and_settle_form_are_there(self):
+        self.assertContains(self.client.get(self.url), 'id="sheet-form"')
+        self.assertContains(self.client.get(self.url, {"login": 881102}), "New settlement on")
+        self.assertNotContains(self.client.get(self.url), 'id="ro-sheet"')

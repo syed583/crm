@@ -3,7 +3,7 @@
 {% block title %}Settlement{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Settlement</h1>
-  <p class="muted">Add or withdraw a client's funds. Your admin number is <b>#{{ user.pk }}</b>: it is written in the reference of everything you do here.</p></div>
+  <p class="muted">{% if live %}Add or withdraw a client's funds. Your admin number is <b>#{{ user.pk }}</b>: it is written in the reference of everything you do here.{% else %}<b>Read only for now:</b> pick a group to see its accounts, their profit and loss and balance, and our sharing of them. No money is moved and nothing is sent to MT5.{% endif %}</p></div>
   <div><a class="btn primary" href="{% url 'book_sheet' %}">A / B balance sheet</a></div></div>
 
 <form method="get" class="card filters">
@@ -22,12 +22,14 @@
     <label>To <input type="date" name="gto" value="{{ gto|date:'Y-m-d' }}"></label>
     <button class="primary">Show group</button>
   </form>
+  {% if live %}
   <div id="acct-list" hidden style="margin-top:10px">
     <h3 style="margin:0 0 4px;text-transform:none;letter-spacing:0">Accounts of this group <span class="muted small" id="acct-count"></span></h3>
     <div class="filters"><label>Find <input type="search" id="acct-filter" placeholder="number or name"></label><span class="muted small" id="acct-msg"></span></div>
-    <div class="table-wrap" style="max-height:280px;overflow:auto"><table class="grid" id="acct-table"><thead><tr><th>Account</th><th>Name</th><th class="r">Balance</th><th class="r">Equity</th><th class="r" id="acct-pl-head">P/L</th><th></th></tr></thead><tbody></tbody></table></div>
+    <div class="table-wrap" style="max-height:280px;overflow:auto"><table class="grid" id="acct-table"><thead><tr><th>Account</th><th>Name</th><th class="r">Balance</th><th class="r">Equity</th><th class="r" id="acct-close-head">Closing balance</th><th class="r" id="acct-pl-head">P/L</th><th></th></tr></thead><tbody></tbody></table></div>
     <p class="muted small" style="margin:4px 0 0">Press <b>Add to sheet</b> on an account. You can change the group and add more accounts: the sheet below keeps them.</p>
   </div>
+  {% endif %}
   {% if gbox.error %}<div class="msg error" style="margin-top:8px">{{ gbox.error }}</div>
   {% elif gbox %}{% with sp=gbox.split w=gbox.withdrawals %}
   <h3 style="margin:10px 0 4px;text-transform:none;letter-spacing:0">{{ gbox.group }} <span class="muted small">&middot; {{ gbox.start|date:"j M Y" }} to {{ gbox.end|date:"j M Y" }} &middot; {{ gbox.accounts }} account{{ gbox.accounts|pluralize }}, {{ gbox.counted }} counted</span></h3>
@@ -48,18 +50,115 @@
   {% endwith %}{% endif %}
 </div>
 
+{% if not live %}
+<div class="card" id="ro-sheet" style="margin-top:12px">
+  <h2>Group sheet <span class="muted small" id="ro-count"></span></h2>
+  <p class="muted small" style="margin:0 0 6px">Pick the group and the dates above: every account of the group is listed with its profit and loss for the dates and its balance at the end of them. <b>Our sharing</b> is taken from the group's split typed on All MT5 accounts (ours = 100 minus the client / partner %); you can type another % to see the figures with it. Read only: nothing is saved, sent or moved.</p>
+  <div class="filters">
+    <label>Our sharing % <input type="text" id="ro-pct" inputmode="decimal" size="6" placeholder="e.g. 50"></label>
+    <span class="muted small" id="ro-pct-note"></span>
+    <label>Find <input type="search" id="ro-find" placeholder="account number"></label>
+    <button type="button" id="ro-csv" disabled>Download for Excel</button>
+    <span class="muted small" id="ro-msg">Choose a group to see its sheet.</span>
+  </div>
+  <div class="table-wrap" id="ro-wrap" hidden><table class="grid" id="ro-table"><thead><tr><th>Trade Id</th><th>Group</th><th class="r" id="ro-pl-head">Profit n Loss</th><th class="r" id="ro-bal-head">Balance</th><th class="r">CO sharing P&amp;L</th><th class="r">CO sharing in Bal</th></tr></thead><tbody></tbody>
+    <tfoot><tr><th>Total</th><th></th><th class="r" id="ro-t-pl"></th><th class="r" id="ro-t-bal"></th><th class="r" id="ro-t-copl"></th><th class="r" id="ro-t-cobal"></th></tr></tfoot></table></div>
+</div>
+<script>
+(function () {
+  var pick = document.getElementById('group-pick'), body = document.querySelector('#ro-table tbody'), cache = [], range = {from: '', to: ''}, split = null;
+  var pct = document.getElementById('ro-pct'), msg = document.getElementById('ro-msg'), csv = document.getElementById('ro-csv');
+  function el(tag, attrs, text) { var e = document.createElement(tag); for (var k in (attrs || {})) { e.setAttribute(k, attrs[k]); } if (text !== undefined) { e.textContent = text; } return e; }
+  function money(n) { return Number(n).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+  function r2(n) { return Math.round(n * 100) / 100; }
+  function share() { var t = pct.value.trim().replace('%', ''); if (t === '') { return null; } var n = Number(t); return (isNaN(n) || n < 0 || n > 100) ? null : n; }
+  function visible() { var f = document.getElementById('ro-find').value.trim(); return cache.filter(function (a) { return !f || String(a.login).indexOf(f) >= 0; }); }
+  function figures(a, p) {
+    return {pl: a.pl === null || a.pl === undefined ? null : a.pl, bal: a.close === null || a.close === undefined ? null : a.close,
+            copl: p === null || a.pl === null || a.pl === undefined ? null : r2(a.pl * p / 100), cobal: p === null || a.close === null || a.close === undefined ? null : r2(a.close * p / 100)};
+  }
+  function cell(v, cls) { return el('td', {'class': 'r' + (cls && v !== null ? (v < 0 ? ' bad' : v > 0 ? ' ok' : '') : '')}, v === null ? '-' : money(v)); }
+  function draw() {
+    var p = share(), rows = visible(), t = {pl: 0, bal: 0, copl: 0, cobal: 0};
+    body.textContent = '';
+    rows.forEach(function (a) {
+      var f = figures(a, p), tr = el('tr');
+      tr.appendChild(el('td', {}, String(a.login) + (a.demo ? ' (demo)' : '')));
+      tr.appendChild(el('td', {}, a.group || ''));
+      tr.appendChild(cell(f.pl, true)); tr.appendChild(cell(f.bal, false)); tr.appendChild(cell(f.copl, true)); tr.appendChild(cell(f.cobal, false));
+      body.appendChild(tr);
+      ['pl', 'bal', 'copl', 'cobal'].forEach(function (k) { if (f[k] !== null) { t[k] = r2(t[k] + f[k]); } });
+    });
+    document.getElementById('ro-t-pl').textContent = money(t.pl);
+    document.getElementById('ro-t-bal').textContent = money(t.bal);
+    document.getElementById('ro-t-copl').textContent = p === null ? '-' : money(t.copl);
+    document.getElementById('ro-t-cobal').textContent = p === null ? '-' : money(t.cobal);
+    document.getElementById('ro-wrap').hidden = !cache.length;
+    document.getElementById('ro-count').textContent = cache.length ? '· ' + rows.length + (rows.length === cache.length ? '' : ' of ' + cache.length) + ' account' + (cache.length === 1 ? '' : 's') : '';
+    csv.disabled = !rows.length;
+    window.roTotals = t;
+  }
+  function load() {
+    var g = pick.value; cache = []; split = null; pct.value = '';
+    document.getElementById('ro-pct-note').textContent = '';
+    if (!g) { msg.textContent = 'Choose a group to see its sheet.'; draw(); return; }
+    var f = document.querySelector('#group-box [name=gfrom]'), t = document.querySelector('#group-box [name=gto]');
+    msg.textContent = 'Loading the accounts...';
+    fetch('{% url "settlement_accounts" %}?group=' + encodeURIComponent(g) + '&gfrom=' + encodeURIComponent(f ? f.value : '') + '&gto=' + encodeURIComponent(t ? t.value : ''), {credentials: 'same-origin'})
+      .then(function (r) { return r.json(); }).then(function (d) {
+        if (pick.value !== g) { return; }
+        cache = d.accounts || []; range = {from: d.pl_from || '', to: d.pl_to || ''}; split = d.split || null;
+        msg.textContent = d.error || (!cache.length ? 'This group has no accounts on MT5. Choose a group from the top of the list: those have accounts.' : (d.pl_error ? 'Profit and loss could not be read: ' + d.pl_error : ''));
+        document.getElementById('ro-pl-head').textContent = 'Profit n Loss ' + range.from + ' to ' + range.to;
+        document.getElementById('ro-bal-head').textContent = 'Balance ' + range.to;
+        if (d.our_pct !== null && d.our_pct !== undefined) {
+          pct.value = String(Number(d.our_pct));
+          document.getElementById('ro-pct-note').textContent = 'from the group split: client / partner ' + split.c + ' %, A-book ' + split.a + ' %, B-book ' + split.b + ' %';
+        } else if (cache.length) {
+          document.getElementById('ro-pct-note').textContent = 'No split is typed for this group on All MT5 accounts: write our sharing % yourself.';
+        }
+        draw();
+      }).catch(function () { msg.textContent = 'The list could not be loaded. Try again.'; });
+  }
+  function download() {
+    var p = share(), q = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+    var lines = [[q(range.from + ' to ' + range.to), '', '', '', q('Our sharing % ' + (p === null ? '' : p)), ''].join(','),
+                 ['Trade Id', 'Group', 'Profit n Loss', 'Balance', 'CO SHARING P&L', 'CO SHARING IN BAL'].map(q).join(',')];
+    visible().forEach(function (a) {
+      var f = figures(a, p);
+      lines.push([a.login, q(a.group || ''), f.pl === null ? '' : f.pl, f.bal === null ? '' : f.bal, f.copl === null ? '' : f.copl, f.cobal === null ? '' : f.cobal].join(','));
+    });
+    var t = window.roTotals || {pl: 0, bal: 0, copl: 0, cobal: 0};
+    lines.push([q('TOTAL'), '', t.pl, t.bal, p === null ? '' : t.copl, p === null ? '' : t.cobal].join(','));
+    var a = el('a', {href: URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], {type: 'text/csv;charset=utf-8'})), download: 'group-sheet-' + (range.to || 'today') + '.csv'});
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+  pick.addEventListener('change', load);
+  ['gfrom', 'gto'].forEach(function (nm) { var box = document.querySelector('#group-box [name=' + nm + ']'); if (box) { box.addEventListener('change', function () { if (pick.value) { load(); } }); } });
+  pct.addEventListener('input', draw);
+  document.getElementById('ro-find').addEventListener('input', draw);
+  csv.addEventListener('click', download);
+  if (pick.value) { load(); }
+})();
+</script>
+{% endif %}
+
+{% if live %}
 <form method="post" action="{% url 'settlement_sheet' %}" class="card stack" id="sheet-form" style="margin-top:12px" data-confirm="Do all rows of the sheet now? It cannot be undone, only reversed.">{% csrf_token %}
-  <input type="hidden" name="nonce" value="{{ sheet_nonce }}">
+  <input type="hidden" name="nonce" value="{{ sheet_nonce }}"><input type="hidden" name="sheet_logins" id="sheet-logins" value="">
   <h2>Entry sheet <span class="muted small" id="sheet-count"></span></h2>
-  <p class="muted small" style="margin:0">Add accounts from the lists above (any group) or by number, fill each row, then send the whole sheet. Every row is checked first: one wrong row and nothing is done. A row that MT5 refuses does not stop the others, and it comes back on the sheet.</p>
+  <p class="muted small" style="margin:0">Add accounts from the lists above (any group) or by number and fill each row. The sheet is saved by itself and has one tab per group: change the group and its sheet opens, and <b>Overall</b> shows all groups with the totals. The button sends the rows of the tab you are on. Every row is checked first: one wrong row and nothing is done. A row that MT5 refuses does not stop the others, and it comes back on the sheet.</p>
   <div class="filters">
     <label>Add account number <input type="text" id="add-login" inputmode="numeric" placeholder="e.g. 900009"></label><button type="button" id="add-login-btn">Add</button>
     <span class="muted small" id="add-msg"></span>
   </div>
-  <div class="table-wrap" id="sheet-wrap" hidden><table class="grid" id="sheet-table"><thead><tr><th>Account</th><th class="r">P/L (dates above)</th><th>What to do</th><th class="r">Amount</th><th class="r">Client / partner %</th><th class="r">A-book % (to LP)</th><th class="r">B-book % (we keep)</th><th class="r">Client / partner</th><th class="r">A-book (LP)</th><th class="r">B-book (we keep)</th><th class="r">Our sharing (A + B)</th><th>Reference</th><th>Note (not on MT5)</th><th></th></tr></thead><tbody></tbody>
-    <tfoot><tr><th>Total</th><th class="r" id="tot-pl"></th><th></th><th class="r" id="tot-amt"></th><th></th><th></th><th></th><th class="r" id="tot-c"></th><th class="r" id="tot-a"></th><th class="r" id="tot-b"></th><th class="r" id="tot-o"></th><th colspan="3"></th></tr></tfoot></table></div>
+  <div class="filters" id="sheet-tabs" role="tablist" aria-label="Sheet by group"></div>
+  <div class="table-wrap" id="sheet-wrap" hidden><table class="grid" id="sheet-table"><thead><tr><th>Account</th><th class="r">P/L (dates above)</th><th class="r">Balance now</th><th class="r">Closing balance</th><th>What to do</th><th class="r">Amount</th><th class="r">Client / partner %</th><th class="r">A-book % (to LP)</th><th class="r">B-book % (we keep)</th><th class="r">Client / partner</th><th class="r">A-book (LP)</th><th class="r">B-book (we keep)</th><th class="r">Our sharing (A + B)</th><th>Reference</th><th>Note (not on MT5)</th><th></th></tr></thead><tbody></tbody>
+    <tfoot><tr><th>Total</th><th class="r" id="tot-pl"></th><th class="r" id="tot-bal"></th><th class="r" id="tot-close"></th><th></th><th class="r" id="tot-amt"></th><th></th><th></th><th></th><th class="r" id="tot-c"></th><th class="r" id="tot-a"></th><th class="r" id="tot-b"></th><th class="r" id="tot-o"></th><th colspan="3"></th></tr></tfoot></table></div>
   <p class="muted small" id="sheet-note" hidden style="margin:0">The amounts on the right are the row's amount shared with the % typed (DR is minus): client / partner, A-book (passed to the LP), B-book (we keep) and our sharing (A-book + B-book: what is ours before the LP part is passed on). The P/L is the account's closed P/L for the dates in the group box when it was added.</p>
   <p class="muted" id="sheet-empty">No rows yet.</p>
+  <div id="sheet-groups" hidden><h3 style="margin:6px 0 4px;text-transform:none;letter-spacing:0">Totals by group</h3>
+    <div class="table-wrap"><table class="grid" id="groups-table"><thead><tr><th>Group</th><th class="r">Rows</th><th class="r">Amount</th><th class="r">Client / partner</th><th class="r">A-book (LP)</th><th class="r">B-book (we keep)</th><th class="r">Our sharing (A + B)</th></tr></thead><tbody></tbody></table></div></div>
   <div class="filters" id="sheet-fill" hidden>
     <span class="muted small">Fill the empty boxes of every row:</span>
     <label>Client / partner % <input type="text" id="fill-c" inputmode="decimal" size="6" placeholder="e.g. 50"></label>
@@ -69,14 +168,14 @@
     <label>Reference <input type="text" id="fill-ref" maxlength="{{ most_reference }}"></label>
     <button type="button" id="fill-btn">Fill</button>
   </div>
-  <div><button class="primary" id="sheet-send" disabled>Do the sheet</button> <button type="button" id="sheet-clear">Clear sheet</button></div>
+  <div><button class="primary" id="sheet-send" disabled>Do the sheet</button> <button type="button" id="sheet-clear">Clear this view</button> <span class="muted small" id="sheet-saved"></span></div>
 </form>
-{% if sheet_back is not None %}{{ sheet_back|json_script:"sheet-back" }}{% endif %}
+{{ sheet_rows|json_script:"sheet-rows" }}
 <script>
 (function () {
-  var FIELDS = ['login', 'way', 'amount', 'c_pct', 'a_pct', 'reference', 'note', 'group', 'name', 'pl', 'pl_from', 'pl_to'];
+  var FIELDS = ['login', 'way', 'amount', 'c_pct', 'a_pct', 'reference', 'note', 'group', 'name', 'pl', 'pl_from', 'pl_to', 'bal', 'close'];
   var WAYS = [{% for k, label in ways_sheet %}['{{ k }}', '{{ label|escapejs }}']{% if not forloop.last %}, {% endif %}{% endfor %}];
-  var MOST = {{ most_rows }}, KEY = 'settleSheet';
+  var MOST = {{ most_rows }}, active = '', ready = false, sending = false, timer = null;
   var form = document.getElementById('sheet-form'), body = form.querySelector('tbody');
   var pick = document.getElementById('group-pick'), list = document.getElementById('acct-list'), listBody = list.querySelector('tbody');
   var cache = [];
@@ -91,11 +190,40 @@
   function rowsOnSheet() { return Array.prototype.slice.call(body.querySelectorAll('tr')); }
   function logins() { return rowsOnSheet().map(function (r) { return r.querySelector('[name=login]').value; }); }
 
+  function groupOf(tr) { return tr.querySelector('[name=group]').value; }
+  function visibleRows() { return rowsOnSheet().filter(function (r) { return !r.hidden; }); }
+  /* the sheet is kept on the server: saved a moment after every change (not while it is being sent) */
   function save() {
-    var data = rowsOnSheet().map(function (r) {
-      var o = {}; FIELDS.forEach(function (f) { o[f] = r.querySelector('[name=' + f + ']').value; }); return o;
-    });
-    try { sessionStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {}
+    if (!ready || sending) { return; }
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      if (sending) { return; }
+      var data = rowsOnSheet().map(function (r) {
+        var o = {}; FIELDS.forEach(function (f) { o[f] = r.querySelector('[name=' + f + ']').value; }); return o;
+      });
+      var note = document.getElementById('sheet-saved');
+      fetch('{% url "settlement_sheet_save" %}', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-CSRFToken': form.querySelector('[name=csrfmiddlewaretoken]').value}, body: JSON.stringify({rows: data})})
+        .then(function (r) { return r.json(); }).then(function (d) { note.textContent = d.ok ? 'Saved ' + new Date().toLocaleTimeString() : 'Not saved: ' + (d.error || 'try again'); })
+        .catch(function () { note.textContent = 'Not saved: no connection'; });
+    }, 700);
+  }
+  function groupNames() {
+    var seen = [];
+    rowsOnSheet().forEach(function (r) { var g = groupOf(r); if (g && seen.indexOf(g) < 0) { seen.push(g); } });
+    if (pick.value && seen.indexOf(pick.value) < 0) { seen.push(pick.value); }
+    if (active && seen.indexOf(active) < 0) { seen.push(active); }
+    return seen;
+  }
+  function drawTabs() {
+    var box = document.getElementById('sheet-tabs'); box.textContent = '';
+    var all = rowsOnSheet();
+    function tab(label, group, count) {
+      var b = el('button', {type: 'button', role: 'tab', 'class': active === group ? 'primary' : '', title: group || 'All groups'}, label + ' (' + count + ')');
+      b.addEventListener('click', function () { active = group; refresh(); });
+      box.appendChild(b);
+    }
+    tab('Overall', '', all.length);
+    groupNames().forEach(function (g) { tab(g, g, all.filter(function (r) { return groupOf(r) === g; }).length); });
   }
   function parts(tr) {
     var way = tr.querySelector('[name=way]').value, amt = parseFloat(tr.querySelector('[name=amount]').value.replace(/,/g, ''));
@@ -109,14 +237,35 @@
   }
   function signed(n) { return (n < 0 ? '-' : '') + money(Math.abs(n)); }
   function refresh() {
-    var n = rowsOnSheet().length, cr = 0, dr = 0, tot = {pl: 0, hasPl: false, amt: 0, c: 0, a: 0, b: 0, o: 0};
+    rowsOnSheet().forEach(function (tr) {                                /* only the rows of the tab are shown, added up and sent */
+      var on = !active || groupOf(tr) === active;
+      tr.hidden = !on;
+      Array.prototype.forEach.call(tr.querySelectorAll('input, select'), function (e) { e.disabled = !on; });
+    });
+    var shown = visibleRows(), n = shown.length, cr = 0, dr = 0, tot = {pl: 0, hasPl: false, bal: 0, hasBal: false, close: 0, hasClose: false, amt: 0, c: 0, a: 0, b: 0, o: 0}, byGroup = {};
     rowsOnSheet().forEach(function (tr) {
       var p = parts(tr), cells = tr.querySelectorAll('td.share');
       ['c', 'a', 'b', 'o'].forEach(function (k, i) { cells[i].textContent = p ? signed(p[k]) : '-'; });
+      var g = groupOf(tr) || '(no group)', t = byGroup[g] = byGroup[g] || {rows: 0, amt: 0, c: 0, a: 0, b: 0, o: 0};
+      t.rows += 1;
+      if (p) { t.amt += p.amt; t.c += p.c; t.a += p.a; t.b += p.b; t.o += p.o; }
+      if (tr.hidden) { return; }
       if (p) { tot.amt += p.amt; tot.c += p.c; tot.a += p.a; tot.b += p.b; tot.o += p.o; }
-      var pl = tr.querySelector('[name=pl]').value;
+      var pl = tr.querySelector('[name=pl]').value, bal = tr.querySelector('[name=bal]').value, cl = tr.querySelector('[name=close]').value;
       if (pl !== '') { tot.pl += Number(pl); tot.hasPl = true; }
+      if (bal !== '') { tot.bal += Number(bal); tot.hasBal = true; }
+      if (cl !== '') { tot.close += Number(cl); tot.hasClose = true; }
     });
+    document.getElementById('tot-bal').textContent = tot.hasBal ? money(tot.bal) : '';
+    document.getElementById('tot-close').textContent = tot.hasClose ? money(tot.close) : '';
+    var gt = document.querySelector('#groups-table tbody'); gt.textContent = '';
+    Object.keys(byGroup).sort().forEach(function (g) {
+      var t = byGroup[g], tr = el('tr');
+      [g, String(t.rows), signed(t.amt), signed(t.c), signed(t.a), signed(t.b), signed(t.o)].forEach(function (v, i) { tr.appendChild(el('td', i ? {'class': 'r'} : {}, v)); });
+      gt.appendChild(tr);
+    });
+    document.getElementById('sheet-groups').hidden = !!active || !rowsOnSheet().length;
+    drawTabs();
     document.getElementById('tot-pl').textContent = tot.hasPl ? signed(tot.pl) : '';
     document.getElementById('tot-amt').textContent = signed(tot.amt);
     document.getElementById('tot-c').textContent = signed(tot.c);
@@ -124,17 +273,20 @@
     document.getElementById('tot-b').textContent = signed(tot.b);
     document.getElementById('tot-o').textContent = signed(tot.o);
     document.getElementById('sheet-note').hidden = !n;
-    rowsOnSheet().forEach(function (r) {
+    shown.forEach(function (r) {
       var v = parseFloat(r.querySelector('[name=amount]').value.replace(/,/g, '')) || 0;
       if (r.querySelector('[name=way]').value === 'cr') { cr += v; } else if (r.querySelector('[name=way]').value === 'dr') { dr += v; }
     });
+    document.getElementById('sheet-logins').value = logins().join(',');
+    var what = active ? 'group ' + active : 'the whole sheet';
     document.getElementById('sheet-wrap').hidden = !n;
-    document.getElementById('sheet-fill').hidden = !n;
+    document.getElementById('sheet-fill').hidden = !rowsOnSheet().length;
     document.getElementById('sheet-empty').hidden = !!n;
+    document.getElementById('sheet-empty').textContent = active ? 'No rows for this group yet. Add its accounts from the list above.' : 'No rows yet.';
     document.getElementById('sheet-send').disabled = !n;
-    document.getElementById('sheet-send').textContent = n ? 'Do the sheet (' + n + ' row' + (n === 1 ? '' : 's') + ')' : 'Do the sheet';
-    document.getElementById('sheet-count').textContent = n ? '· ' + n + ' row' + (n === 1 ? '' : 's') : '';
-    form.setAttribute('data-confirm', 'Do all ' + n + ' row' + (n === 1 ? '' : 's') + ' of the sheet now? Added (CR) ' + money(cr) + ', withdrawn (DR) ' + money(dr) + '. It cannot be undone, only reversed.');
+    document.getElementById('sheet-send').textContent = n ? (active ? 'Do this group' : 'Do the sheet') + ' (' + n + ' row' + (n === 1 ? '' : 's') + ')' : 'Do the sheet';
+    document.getElementById('sheet-count').textContent = rowsOnSheet().length ? '· ' + rowsOnSheet().length + ' row' + (rowsOnSheet().length === 1 ? '' : 's') + ' in all' : '';
+    form.setAttribute('data-confirm', 'Do ' + n + ' row' + (n === 1 ? '' : 's') + ' of ' + what + ' now? Added (CR) ' + money(cr) + ', withdrawn (DR) ' + money(dr) + '. It cannot be undone, only reversed.');
     var have = logins();
     Array.prototype.forEach.call(listBody.querySelectorAll('button'), function (b) {
       var on = have.indexOf(b.getAttribute('data-login')) >= 0;
@@ -154,12 +306,20 @@
     if (v.demo) { c0.appendChild(el('span', {'class': 'bad small'}, ' demo')); }
     c0.appendChild(el('div', {'class': 'muted small'}, (v.name || '') + (v.group ? ' · ' + v.group : '')));
     ['login', 'group', 'name', 'pl_from', 'pl_to'].forEach(function (f) { c0.appendChild(el('input', {type: 'hidden', name: f, value: v[f] || ''})); });
+    var balv = v.bal !== undefined ? v.bal : v.balance, closev = v.close;
+    balv = (balv === null || balv === undefined) ? '' : String(balv); closev = (closev === null || closev === undefined) ? '' : String(closev);
+    c0.appendChild(el('input', {type: 'hidden', name: 'bal', value: balv}));
+    c0.appendChild(el('input', {type: 'hidden', name: 'close', value: closev}));
     var plv = (v.pl === null || v.pl === undefined) ? '' : String(v.pl);
     c0.appendChild(el('input', {type: 'hidden', name: 'pl', value: plv}));
     tr.appendChild(c0);
     var cpl = el('td', {'class': 'r' + (plv !== '' ? (Number(plv) < 0 ? ' bad' : ' ok') : '')}, plv === '' ? '-' : signed(Number(plv)));
     if (plv !== '' && v.pl_from) { cpl.setAttribute('title', 'Closed P/L ' + v.pl_from + ' to ' + v.pl_to); }
     tr.appendChild(cpl);
+    tr.appendChild(el('td', {'class': 'r'}, balv === '' ? '-' : money(Number(balv))));
+    var ccl = el('td', {'class': 'r'}, closev === '' ? '-' : money(Number(closev)));
+    if (closev !== '' && v.pl_to) { ccl.setAttribute('title', 'Balance at the end of ' + v.pl_to); }
+    tr.appendChild(ccl);
     var c1 = el('td'), sel = el('select', {name: 'way', required: 'required'});
     sel.appendChild(el('option', {value: ''}, 'Choose'));
     WAYS.forEach(function (w) { var o = el('option', {value: w[0]}, w[1]); if (v.way === w[0]) { o.selected = true; } sel.appendChild(o); });
@@ -195,9 +355,10 @@
       tr.appendChild(el('td', {}, a.name || ''));
       tr.appendChild(el('td', {'class': 'r'}, money(a.balance)));
       tr.appendChild(el('td', {'class': 'r'}, money(a.equity)));
+      tr.appendChild(el('td', {'class': 'r'}, a.close === null || a.close === undefined ? '-' : money(a.close)));
       tr.appendChild(el('td', {'class': 'r' + (a.pl === null || a.pl === undefined ? '' : (a.pl < 0 ? ' bad' : ' ok'))}, a.pl === null || a.pl === undefined ? '-' : signed(a.pl)));
       var td = el('td'), btn = el('button', {type: 'button', 'data-login': String(a.login)}, 'Add to sheet');
-      btn.addEventListener('click', function () { addRow(a); refresh(); });
+      btn.addEventListener('click', function () { addRow(a); if (!active) { /* overall stays overall */ } refresh(); });
       td.appendChild(btn); tr.appendChild(td); listBody.appendChild(tr);
     });
     refresh();
@@ -218,11 +379,12 @@
       stamp(d);
       cache = d.accounts || [];
       document.getElementById('acct-pl-head').textContent = 'P/L ' + (d.pl_from || '') + ' to ' + (d.pl_to || '');
+      document.getElementById('acct-close-head').textContent = 'Closing balance ' + (d.pl_to || '');
       document.getElementById('acct-count').textContent = d.error ? '' : '· ' + cache.length + (d.total && d.total > cache.length ? ' of ' + d.total : '') + ' account' + (cache.length === 1 ? '' : 's');
       drawList();
     }).catch(function () { msg.textContent = 'The list could not be loaded. Try again.'; });
   }
-  pick.addEventListener('change', loadGroup);
+  pick.addEventListener('change', function () { if (pick.value) { active = pick.value; } loadGroup(); refresh(); });
   ['gfrom', 'gto'].forEach(function (nm) {
     var box = document.querySelector('#group-box [name=' + nm + ']');
     if (box) { box.addEventListener('change', function () { if (pick.value) { loadGroup(); } }); }
@@ -238,7 +400,9 @@
     fetch('{% url "settlement_accounts" %}?login=' + encodeURIComponent(n) + dates(), {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
       if (d.error || !d.accounts.length) { msg.textContent = d.error || 'No such account.'; return; }
       stamp(d);
-      addRow(d.accounts[0]); box.value = ''; refresh();
+      addRow(d.accounts[0]); box.value = '';
+      if (active && d.accounts[0].group !== active) { active = d.accounts[0].group; }
+      refresh();
     }).catch(function () { msg.textContent = 'The account could not be read. Try again.'; });
   }
   document.getElementById('add-login-btn').addEventListener('click', addByNumber);
@@ -266,17 +430,20 @@
     });
     refresh();
   });
-  document.getElementById('sheet-clear').addEventListener('click', function () { body.textContent = ''; refresh(); });
+  document.getElementById('sheet-clear').addEventListener('click', function () { visibleRows().forEach(function (r) { r.remove(); }); refresh(); });
+  form.addEventListener('submit', function () { sending = true; clearTimeout(timer); });       /* a late save must not bring back rows that were just sent */
 
-  /* what the sheet holds when the page opens: the rows that came back from the server, else what was kept in this browser tab */
-  var back = document.getElementById('sheet-back'), start = null;
-  if (back) { start = JSON.parse(back.textContent); try { sessionStorage.removeItem(KEY); } catch (e) {} }
-  else { try { start = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (e) { start = null; } }
-  (start || []).forEach(addRow);
+  /* what the sheet holds when the page opens: the saved sheet from the server */
+  var start = [];
+  try { start = JSON.parse(document.getElementById('sheet-rows').textContent) || []; } catch (e) { start = []; }
+  start.forEach(addRow);
+  if (pick.value) { active = pick.value; }
   refresh();
+  ready = true;
   if (pick.value) { loadGroup(); }
 })();
 </script>
+{% endif %}
 
 {% if account.error %}<div class="msg error">{{ account.error }}</div>{% elif account %}
 <div class="card" style="margin-top:12px">
@@ -289,6 +456,7 @@
     <div class="kpi"><div><div class="num">{{ account.free|floatformat:2|intcomma }}</div><div class="lbl">Can be withdrawn now</div></div></div>
   </div>
 </div>
+{% if live %}
 <form method="post" class="card stack" style="margin-top:12px" data-confirm="Do this settlement on MT5 account {{ login }} ({{ account.info.name }}) now? It cannot be undone, only reversed.">{% csrf_token %}
   <input type="hidden" name="nonce" value="{{ nonce }}"><input type="hidden" name="login" value="{{ login }}">
   <h2>New settlement on {{ login }}</h2>
@@ -315,6 +483,7 @@
   b.addEventListener('input', function () { var x = num(c) || 0, y = num(b); a.value = y === null ? '' : fix(100 - x - y); });
 })();
 </script>
+{% endif %}
 {% endif %}
 
 <div class="card" style="margin-top:12px">

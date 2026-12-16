@@ -120,6 +120,9 @@ _db_url = os.environ.get('CRM_DB_URL', '').strip()
 _db_placeholder = 'PASTE_' in _db_url or '[YOUR-' in _db_url        # Supabase writes [YOUR-DATABASE-PASSWORD] where the password goes
 # the automatic tests always use a throw-away SQLite database, never the database named in .env
 _running_tests = _sys.argv[1:2] == ['test']
+# The Settlement desk moves real money on MT5 (add / withdraw funds) only when this is on. It is OFF until the Owner says so: the desk is then read-only
+# (group sheet with the sharing figures, history, balance sheets). The automatic tests run with it on, so the money code stays tested.
+SETTLEMENT_LIVE = os.environ.get('CRM_SETTLEMENT_LIVE', '0') == '1' or _running_tests
 if _running_tests:     # the automatic tests never reach the real Sumsub account
     for _k in ('SUMSUB_APP_TOKEN', 'SUMSUB_SECRET_KEY', 'SUMSUB_LEVEL_NAME', 'SUMSUB_WEBHOOK_SECRET'):
         os.environ[_k] = ''

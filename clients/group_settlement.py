@@ -48,23 +48,45 @@ def group_choices() -> list[dict]:
     return out
 
 
-def period_pl(start: date, end: date) -> tuple[dict, str]:
-    """({login: the account's closed P/L for the dates}, error sentence). The same P/L the All MT5 accounts page shows as the client result: trade
-    profit, swap, commission and fees of the deals closed in those days. An account with no deals is simply not in the answer (its P/L is 0)."""
-    from mt5.period import read_period
+def period_figures(start: date, end: date) -> tuple[dict, str]:
+    """({login: {"pl", "close"}}, error sentence) for the dates. pl is the account's closed P/L, the same the All MT5 accounts page shows as the client
+    result (trade profit, swap, commission and fees of the deals closed in those days). close is its balance at the end of the last day, worked out
+    as that page does (the balance now less everything MT5 booked after that day); None for an account opened after the last day."""
+    from mt5.period import balance_statement, blank, read_period
     from .views_staff import _mt5_users_rows
-    found, _, _, error = read_period(start, end, until=_mt5_users_rows().get("server_now"))
+    data = _mt5_users_rows()
+    found, after_end, after_open, error = read_period(start, end, until=data.get("server_now"))
     if error:
         return {}, str(error)
-    return {login: round(f["pl"], 2) for login, f in found.items()}, ""
+    day_start = datetime.combine(start, time.min, tzinfo=dt_timezone.utc)
+    day_end = datetime.combine(end, time.max, tzinfo=dt_timezone.utc)
+    zero = {"balance": 0.0, "credit": 0.0}
+    out = {}
+    for r in data["rows"]:
+        f = found.get(r["login"], blank())
+        got = balance_statement(r["balance"], r["registration"], after_end.get(r["login"], zero)["balance"], after_open.get(r["login"], zero)["balance"], f, day_start, day_end)
+        out[r["login"]] = {"pl": round(f["pl"], 2), "close": None if got is None else got[1]}
+    return out, ""
 
 
-def with_pl(accounts: list[dict], start: date, end: date, problem: str = "") -> dict:
-    """Adds "pl" to each account and says which dates it is for: {"pl_from", "pl_to", "pl_error"}. No P/L (None) when it cannot be read."""
-    pl, error = ({}, problem) if problem else period_pl(start, end)
+def with_period(accounts: list[dict], start: date, end: date, problem: str = "") -> dict:
+    """Adds "pl" (closed P/L for the dates) and "close" (balance at the end of them) to each account, and says which dates: {"pl_from", "pl_to",
+    "pl_error"}. Both are None when they cannot be read."""
+    figures, error = ({}, problem) if problem else period_figures(start, end)
     for a in accounts:
-        a["pl"] = None if error else pl.get(a["login"], 0.0)
+        mine = None if error else figures.get(a["login"], {"pl": 0.0, "close": None})
+        a["pl"], a["close"] = (None, None) if mine is None else (mine["pl"], mine["close"])
     return {"pl_from": start.isoformat(), "pl_to": end.isoformat(), "pl_error": error}
+
+
+def group_sharing(group: str) -> dict:
+    """The split typed for this group on the All MT5 accounts page, for the read-only sheet: {"our_pct": "50.00" (what we share = 100 - client / partner %,
+    that is A-book + B-book) or None, "split": {"c", "a", "b"} or None}. Read only."""
+    from .models import BookGroupSplit
+    row = BookGroupSplit.objects.filter(group_name__iexact=group).first() if group else None
+    if row is None:
+        return {"our_pct": None, "split": None}
+    return {"our_pct": f"{Decimal(100) - row.c_pct:.2f}", "split": {"c": f"{row.c_pct:.2f}", "a": f"{row.a_pct:.2f}", "b": f"{row.b_pct:.2f}"}}
 
 
 def group_accounts(group: str) -> dict:

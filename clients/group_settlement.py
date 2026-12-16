@@ -1,0 +1,113 @@
+"""The Settlement page's group box: pick an MT5 group and some dates and see, read only,
+
+- the split saved for the group (client / partner %, A-book % passed to the liquidity provider, B-book % that stays with us) and where it comes from,
+- the money of those dates divided with it: client result, client / partner part, passed to the A-book (LP), our B-book amount,
+- the last withdrawals (DR) made on accounts of the group with the A-book % typed for each.
+
+It reads the same figures, with the same functions, as the B-book split table on All MT5 accounts, so the numbers are the same. Nothing is written.
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime, time, timezone as dt_timezone
+from decimal import Decimal
+
+from django.db.models import Sum
+
+from . import mt5_books
+from .models import ServerOperation
+
+LAST_SHOWN = 8
+MOST_DAYS = 366
+
+
+def group_choices() -> list[dict]:
+    """The MT5 groups of real accounts a desk person can pick, with their book as set on Group mapping."""
+    from mt5.models import GroupMapping
+    out = []
+    for m in GroupMapping.objects.filter(kind="live").select_related("group").order_by("group__name"):
+        out.append({"name": m.group.name, "book": {"A": "A-book", "B": "B-book", "mixed": "mixed A/B"}.get(m.book, "book not set")})
+    return out
+
+
+def parse_dates(start_text: str, end_text: str, today: date) -> tuple[date, date, str]:
+    """(from, to, problem). Empty dates mean this month so far; a problem is a sentence for the screen."""
+    def day(text, default):
+        try:
+            return date.fromisoformat((text or "").strip())
+        except ValueError:
+            return default
+    start, end = day(start_text, today.replace(day=1)), day(end_text, today)
+    if start > end:
+        return start, end, "The first day is after the last day."
+    if (end - start).days >= MOST_DAYS:
+        return start, end, "Choose dates that are less than a year apart."
+    return start, end, ""
+
+
+def _rows_with_period(group: str, start: date, end: date):
+    """The group's USD live accounts with their figures for the dates and their balance at both ends, the way the All MT5 accounts page builds them."""
+    from mt5.period import balance_statement, blank, read_period
+    from .views_staff import _mt5_users_rows
+    data = _mt5_users_rows()
+    rows = [r for r in data["rows"] if r["group"] == group]
+    found, after_end, after_open, error = read_period(start, end, until=data.get("server_now"))
+    if error:
+        return rows, [], error
+    day_start = datetime.combine(start, time.min, tzinfo=dt_timezone.utc)
+    day_end = datetime.combine(end, time.max, tzinfo=dt_timezone.utc)
+    zero = {"balance": 0.0, "credit": 0.0}
+    closed = []
+    for r in rows:
+        if r["currency"] != "USD" or r["kind"] == "demo":
+            continue
+        r["period"] = found.get(r["login"], blank())
+        ch, op = after_end.get(r["login"], zero), after_open.get(r["login"], zero)
+        got = balance_statement(r["balance"], r["registration"], ch["balance"], op["balance"], r["period"], day_start, day_end)
+        if got is None:
+            r["close"] = None
+            continue
+        opening, close, other = got
+        r["close"] = {"balance": close, "credit": round((r["credit"] or 0) - ch["credit"], 2), "open": opening, "other": other}
+        closed.append(r)
+    return rows, closed, ""
+
+
+def _withdrawals(logins: list[int], start: date, end: date) -> dict:
+    ops = ServerOperation.objects.filter(action="settle_dr", ok=True, login__in=logins).select_related("actor")
+    last = list(ops.order_by("-at")[:LAST_SHOWN])
+    in_dates = ops.filter(at__date__gte=start, at__date__lte=end).aggregate(s=Sum("amount"))["s"] or Decimal("0")
+    return {"last": last, "newest": last[0] if last else None, "in_dates": in_dates}
+
+
+def group_box(group: str, start: date, end: date) -> dict:
+    """Everything the box shows for one group. {"error": sentence} when something cannot be read."""
+    from mt5.models import GroupMapping
+    mapping = GroupMapping.objects.filter(group__name=group, kind="live").select_related("group").first()
+    if mapping is None:
+        return {"error": "Choose one of the groups in the list."}
+    rows, closed, error = _rows_with_period(group, start, end)
+    if error:
+        return {"error": f"MT5 could not be read for those dates: {error}"}
+    logins = [r["login"] for r in rows]
+    box = {"group": group, "start": start, "end": end, "book": mapping.book, "accounts": len(rows), "counted": len(closed), "error": "",
+           "withdrawals": _withdrawals(logins, start, end), "split": None, "a_side": None, "note": ""}
+    name_of = lambda r: ""                                                                                   # noqa: E731  (logins only, no names)
+    b_table = mt5_books.book_table(closed, "b", name_of)
+    a_table = mt5_books.book_table(closed, "a", name_of)
+    if a_table["rows"]:
+        box["a_side"] = {"accounts": a_table["accounts"], "result": a_table["total"]["result"]}
+    if b_table["rows"]:
+        splits = mt5_books.read_splits([x["login"] for x in b_table["rows"]])
+        table = mt5_books.split_table(b_table, splits, None, mt5_books.read_group_splits())
+        box["split"] = next((x for x in table["rows"] if x["group"] == group), None)
+        box["parts_ok"] = table["parts_ok"]
+    elif mapping.book == "A":
+        box["note"] = "This is an A-book group: nothing stays as B-book, the clients' whole result is passed to the liquidity provider."
+    else:
+        box["note"] = "No B-book trading in these dates for this group."
+    last = box["withdrawals"]["newest"]
+    split = box["split"]
+    # the A-book % typed on the last withdrawal against the group's own A-book %: a difference is shown, not hidden
+    box["a_pct_differs"] = bool(last and last.a_pct is not None and split and split["a"] is not None and Decimal(str(split["a"])) != last.a_pct)
+    return box

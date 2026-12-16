@@ -11,6 +11,35 @@
   <button class="primary">Find account</button>
 </form>
 
+<div class="card" id="group-box" style="margin-top:12px">
+  <h2>Group: shares and last withdrawal</h2>
+  <p class="muted small" style="margin:0 0 6px">Pick an MT5 group and the dates. It shows how the group's result is shared (partner, the A-book % passed to the liquidity provider, and ours) and the last withdrawals made on its accounts. It only reads: nothing is moved here.</p>
+  <form method="get" class="filters">
+    <label>Group <select name="group"><option value="">Choose a group</option>{% for g in group_choices %}<option value="{{ g.name }}" {% if g.name == group_sel %}selected{% endif %}>{{ g.name }} ({{ g.book }})</option>{% endfor %}</select></label>
+    <label>From <input type="date" name="gfrom" value="{{ gfrom|date:'Y-m-d' }}"></label>
+    <label>To <input type="date" name="gto" value="{{ gto|date:'Y-m-d' }}"></label>
+    <button class="primary">Show group</button>
+  </form>
+  {% if gbox.error %}<div class="msg error" style="margin-top:8px">{{ gbox.error }}</div>
+  {% elif gbox %}{% with sp=gbox.split w=gbox.withdrawals %}
+  <h3 style="margin:10px 0 4px;text-transform:none;letter-spacing:0">{{ gbox.group }} <span class="muted small">&middot; {{ gbox.start|date:"j M Y" }} to {{ gbox.end|date:"j M Y" }} &middot; {{ gbox.accounts }} account{{ gbox.accounts|pluralize }}, {{ gbox.counted }} counted</span></h3>
+  {% if gbox.note %}<p class="muted">{{ gbox.note }}</p>{% endif %}
+  {% if sp %}<div class="table-wrap"><table class="grid" id="group-split"><thead><tr><th class="r">Client / partner %</th><th class="r">A-book % (to LP)</th><th class="r">B-book % (ours)</th><th class="r">Client result</th><th class="r">Client / partner part</th><th class="r">Passed to A-book (LP)</th><th class="r">Our B-book amount</th><th class="r">Our profit / loss</th></tr></thead>
+    <tbody><tr>{% if sp.status == "set" %}<td class="r">{{ sp.c|floatformat:2 }}</td><td class="r"><strong>{{ sp.a|floatformat:2 }}</strong></td><td class="r">{{ sp.b|floatformat:2 }}</td>
+      <td class="r">{{ sp.result|floatformat:2|intcomma }}</td><td class="r">{{ sp.c_amt|floatformat:2|intcomma }}</td><td class="r"><strong>{{ sp.a_amt|floatformat:2|intcomma }}</strong></td><td class="r">{{ sp.b_amt|floatformat:2|intcomma }}</td><td class="r {% if sp.our_pl < 0 %}bad{% endif %}">{{ sp.our_pl|floatformat:2|intcomma }}</td>
+      {% else %}<td colspan="3" class="muted">{{ sp.note|default:"No split set" }}</td><td class="r">{{ sp.result|floatformat:2|intcomma }}</td><td colspan="4" class="muted">not divided</td>{% endif %}</tr></tbody></table></div>
+    <p class="muted small" style="margin:4px 0">{% if sp.source == "group" %}Split typed for this group by the Owner on All MT5 accounts.{% elif sp.source == "partner" %}Split from the partner's latest saved Partner settlement run{% if sp.partners %} ({{ sp.partners }}){% endif %}.{% else %}Set the split for this group on All MT5 accounts (Owner), under the B-book table.{% endif %}
+      Amounts are signed like the client result: plus means the clients won.</p>{% endif %}
+  {% if gbox.a_side %}<p class="small">A-book part ({{ gbox.a_side.accounts }} account{{ gbox.a_side.accounts|pluralize }} of this group): the clients' result of <strong>{{ gbox.a_side.result|floatformat:2|intcomma }}</strong> is passed to the liquidity provider in full.</p>{% endif %}
+  <h3 style="margin:10px 0 4px;text-transform:none;letter-spacing:0">Last withdrawals (DR) on this group's accounts</h3>
+  {% if w.last %}<p class="small">Last: <strong>{{ w.newest.amount|floatformat:2|intcomma }}</strong> on account {{ w.newest.login }}, {{ w.newest.at|date:"j M Y H:i" }}{% if w.newest.a_pct is not None %}, A-book % typed: <strong>{{ w.newest.a_pct|floatformat:2 }}</strong>{% endif %}.
+      {% if gbox.a_pct_differs %}<span class="bad">The group's A-book % is {{ sp.a|floatformat:2 }}: it is not the same.</span>{% endif %} Withdrawn on this group's accounts in these dates: <strong>{{ w.in_dates|floatformat:2|intcomma }}</strong>.</p>
+    <div class="table-wrap"><table class="grid" id="group-withdrawals"><thead><tr><th>When</th><th>Account</th><th class="r">Amount</th><th class="r">A-book %</th><th>Reference</th><th>Admin</th></tr></thead>
+    <tbody>{% for o in w.last %}<tr><td>{{ o.at|date:"j M Y H:i" }}</td><td>{{ o.login }}</td><td class="r">{{ o.amount|floatformat:2|intcomma }}</td><td class="r">{% if o.a_pct is not None %}{{ o.a_pct|floatformat:2 }}{% endif %}</td><td class="small">{{ o.reference }}</td><td>{% if o.actor_id %}#{{ o.actor_id }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}<p class="muted">No withdrawal has been made on this group's accounts yet.</p>{% endif %}
+  {% endwith %}{% endif %}
+</div>
+
 {% if account.error %}<div class="msg error">{{ account.error }}</div>{% elif account %}
 <div class="card" style="margin-top:12px">
   <h2>{{ login }} {{ account.info.name }}</h2>

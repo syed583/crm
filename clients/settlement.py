@@ -17,6 +17,7 @@ from django.contrib.auth.views import redirect_to_login
 from django.db.models import Sum
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.utils import timezone
 
 from core.locks import only_one
 from core.models import can_settle
@@ -157,6 +158,20 @@ def settlement(request):
     if account and not account.get("error"):
         nonce = secrets.token_urlsafe(16)
         request.session[NONCE] = f"{nonce}:{login}"
+    # the group box: read only, nothing is written by it
+    from . import group_settlement
+    group = (request.GET.get("group") or "").strip()
+    gstart, gend, gproblem = group_settlement.parse_dates(request.GET.get("gfrom"), request.GET.get("gto"), timezone.localdate())
+    gbox = None
+    if group:
+        if gproblem:
+            gbox = {"error": gproblem}
+        else:
+            try:
+                gbox = group_settlement.group_box(group, gstart, gend)
+            except ManagerServiceError as exc:
+                gbox = {"error": f"MT5 could not be read: {exc}"}
     return render(request, "staff/settlement.html", {
         "login": login or "", "account": account, "nonce": nonce, "ways": [(k, v[2]) for k, v in WAYS.items()],
-        "most_reference": MOST_REFERENCE, "history": _history(request.GET), "shown_limit": SHOWN})
+        "most_reference": MOST_REFERENCE, "history": _history(request.GET), "shown_limit": SHOWN,
+        "group_choices": group_settlement.group_choices(), "group_sel": group, "gfrom": gstart, "gto": gend, "gbox": gbox})

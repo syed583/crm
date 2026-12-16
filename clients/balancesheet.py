@@ -24,7 +24,7 @@ from .services import AccountRuleError
 from .settlement import RECORDS, _day, percent, settlement_required, split
 
 SHOWN = 500
-AMOUNTS = ("cr", "dr", "net", "c_part", "a_part", "b_part", "no_pct")
+AMOUNTS = ("cr", "dr", "net", "c_part", "a_part", "b_part", "our_part", "no_pct")
 
 
 def rows_for(params) -> tuple[list[dict], dict]:
@@ -59,7 +59,7 @@ def rows_for(params) -> tuple[list[dict], dict]:
         rows.append({"id": o.pk, "at": o.at, "login": o.login, "client": client.full_name if client else "", "reference": o.reference,
                      "note": o.note, "way": way, "cr": float(o.amount) if way == "CR" else 0.0, "dr": float(o.amount) if way == "DR" else 0.0,
                      "net": signed, "c_pct": o.c_pct, "a_pct": o.a_pct, "b_pct": None if o.a_pct is None else 100 - (o.c_pct or 0) - o.a_pct,
-                     "c_part": c_part, "a_part": a_part, "b_part": b_part,
+                     "c_part": c_part, "a_part": a_part, "b_part": b_part, "our_part": None if a_part is None else round(a_part + b_part, 2),
                      "before": o.balance_before, "after": o.balance_after, "ticket": o.ticket, "admin": o.actor.pk if o.actor else None,
                      "admin_name": (o.actor.get_full_name() or o.actor.username) if o.actor else ""})
     return rows, {"start": start, "end": end, "find": find or "", "by": by}
@@ -78,6 +78,7 @@ def totals_of(rows: list[dict]) -> dict:
             out["c_part"] += r["c_part"] or 0
             out["a_part"] += r["a_part"]
             out["b_part"] += r["b_part"]
+            out["our_part"] += r["our_part"]
     return {key: round(value, 2) for key, value in out.items()}
 
 
@@ -104,16 +105,16 @@ def _csv(rows: list[dict]) -> HttpResponse:
     response["Content-Disposition"] = f'attachment; filename="ab-balance-sheet-{timezone.localdate():%Y-%m-%d}.csv"'
     response.write("﻿")                                    # so Excel reads names in any language correctly
     w = csv.writer(response)
-    w.writerow(["Date", "Account", "Client", "Reference", "Added (CR)", "Withdrawn (DR)", "Client / partner %", "A-book %", "B-book %", "Client / partner", "A-book", "B-book",
+    w.writerow(["Date", "Account", "Client", "Reference", "Added (CR)", "Withdrawn (DR)", "Client / partner %", "A-book %", "B-book %", "Client / partner", "A-book", "B-book", "Our sharing (A + B)",
                 "Balance before", "Balance after", "Admin number", "Admin", "MT5 deal", "Note"])
     blank_if_none = lambda v: "" if v is None else v                                   # noqa: E731
     for r in reversed(rows):                                    # oldest first, as a ledger reads
         w.writerow(spreadsheet_row([timezone.localtime(r["at"]).strftime("%Y-%m-%d %H:%M"), r["login"], r["client"], r["reference"],
                                     r["cr"] or "", r["dr"] or "", blank_if_none(r["c_pct"]), blank_if_none(r["a_pct"]), blank_if_none(r["b_pct"]),
-                                    blank_if_none(r["c_part"]), blank_if_none(r["a_part"]), blank_if_none(r["b_part"]), blank_if_none(r["before"]), blank_if_none(r["after"]), r["admin"] or "",
+                                    blank_if_none(r["c_part"]), blank_if_none(r["a_part"]), blank_if_none(r["b_part"]), blank_if_none(r["our_part"]), blank_if_none(r["before"]), blank_if_none(r["after"]), r["admin"] or "",
                                     r["admin_name"], r["ticket"] or "", r["note"]]))
     t = totals_of(rows)
-    w.writerow(["TOTAL", f"{len(rows)} settlement(s)", "", "", t["cr"], t["dr"], "", "", "", t["c_part"], t["a_part"], t["b_part"]])
+    w.writerow(["TOTAL", f"{len(rows)} settlement(s)", "", "", t["cr"], t["dr"], "", "", "", t["c_part"], t["a_part"], t["b_part"], t["our_part"]])
     w.writerow(["Net (CR - DR)", t["net"]])
     if t["no_pct"]:
         w.writerow(["Without an A-book % (in neither book)", t["no_pct"]])

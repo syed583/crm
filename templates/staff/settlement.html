@@ -15,7 +15,9 @@
   <h2>Group: shares and last withdrawal</h2>
   <p class="muted small" style="margin:0 0 6px">Pick an MT5 group and the dates. It shows how the group's result is shared (partner, the A-book % passed to the liquidity provider, and ours) and the last withdrawals made on its accounts. It only reads: nothing is moved here.</p>
   <form method="get" class="filters">
-    <label>Group <select name="group" id="group-pick"><option value="">Choose a group</option>{% for g in group_choices %}<option value="{{ g.name }}" {% if g.name == group_sel %}selected{% endif %}>{{ g.name }} ({{ g.book }})</option>{% endfor %}</select></label>
+    <label>Group <select name="group" id="group-pick"><option value="">Choose a group</option>
+      <optgroup label="Groups with accounts">{% for g in group_choices %}{% if g.accounts != 0 %}<option value="{{ g.name }}" {% if g.name == group_sel %}selected{% endif %}>{{ g.name }} ({{ g.book }}{% if g.accounts is not None %}, {{ g.accounts }} account{{ g.accounts|pluralize }}{% endif %})</option>{% endif %}{% endfor %}</optgroup>
+      <optgroup label="Groups with no accounts on MT5">{% for g in group_choices %}{% if g.accounts == 0 %}<option value="{{ g.name }}" {% if g.name == group_sel %}selected{% endif %}>{{ g.name }} ({{ g.book }}, no accounts)</option>{% endif %}{% endfor %}</optgroup></select></label>
     <label>From <input type="date" name="gfrom" value="{{ gfrom|date:'Y-m-d' }}"></label>
     <label>To <input type="date" name="gto" value="{{ gto|date:'Y-m-d' }}"></label>
     <button class="primary">Show group</button>
@@ -30,7 +32,7 @@
   {% elif gbox %}{% with sp=gbox.split w=gbox.withdrawals %}
   <h3 style="margin:10px 0 4px;text-transform:none;letter-spacing:0">{{ gbox.group }} <span class="muted small">&middot; {{ gbox.start|date:"j M Y" }} to {{ gbox.end|date:"j M Y" }} &middot; {{ gbox.accounts }} account{{ gbox.accounts|pluralize }}, {{ gbox.counted }} counted</span></h3>
   {% if gbox.note %}<p class="muted">{{ gbox.note }}</p>{% endif %}
-  {% if sp %}<div class="table-wrap"><table class="grid" id="group-split"><thead><tr><th class="r">Client / partner %</th><th class="r">A-book % (to LP)</th><th class="r">B-book % (ours)</th><th class="r">Client result</th><th class="r">Client / partner part</th><th class="r">Passed to A-book (LP)</th><th class="r">Our B-book amount</th><th class="r">Our profit / loss</th></tr></thead>
+  {% if sp %}<div class="table-wrap"><table class="grid" id="group-split"><thead><tr><th class="r">Client / partner %</th><th class="r">A-book % (to LP)</th><th class="r">B-book % (we keep)</th><th class="r">Client result</th><th class="r">Client / partner part</th><th class="r">Passed to A-book (LP)</th><th class="r">Our B-book amount</th><th class="r">Our profit / loss</th></tr></thead>
     <tbody><tr>{% if sp.status == "set" %}<td class="r">{{ sp.c|floatformat:2 }}</td><td class="r"><strong>{{ sp.a|floatformat:2 }}</strong></td><td class="r">{{ sp.b|floatformat:2 }}</td>
       <td class="r">{{ sp.result|floatformat:2|intcomma }}</td><td class="r">{{ sp.c_amt|floatformat:2|intcomma }}</td><td class="r"><strong>{{ sp.a_amt|floatformat:2|intcomma }}</strong></td><td class="r">{{ sp.b_amt|floatformat:2|intcomma }}</td><td class="r {% if sp.our_pl < 0 %}bad{% endif %}">{{ sp.our_pl|floatformat:2|intcomma }}</td>
       {% else %}<td colspan="3" class="muted">{{ sp.note|default:"No split set" }}</td><td class="r">{{ sp.result|floatformat:2|intcomma }}</td><td colspan="4" class="muted">not divided</td>{% endif %}</tr></tbody></table></div>
@@ -54,14 +56,16 @@
     <label>Add account number <input type="text" id="add-login" inputmode="numeric" placeholder="e.g. 900009"></label><button type="button" id="add-login-btn">Add</button>
     <span class="muted small" id="add-msg"></span>
   </div>
-  <div class="table-wrap" id="sheet-wrap" hidden><table class="grid" id="sheet-table"><thead><tr><th>Account</th><th class="r">P/L (dates above)</th><th>What to do</th><th class="r">Amount</th><th class="r">Client / partner %</th><th class="r">A-book % (to LP)</th><th class="r">B-book % (ours)</th><th class="r">Client / partner</th><th class="r">A-book (LP)</th><th class="r">B-book (ours)</th><th>Reference</th><th>Note (not on MT5)</th><th></th></tr></thead><tbody></tbody>
-    <tfoot><tr><th>Total</th><th class="r" id="tot-pl"></th><th></th><th class="r" id="tot-amt"></th><th></th><th></th><th></th><th class="r" id="tot-c"></th><th class="r" id="tot-a"></th><th class="r" id="tot-b"></th><th colspan="3"></th></tr></tfoot></table></div>
-  <p class="muted small" id="sheet-note" hidden style="margin:0">The three amounts on the right are the row's amount shared with the % typed (DR is minus). The P/L is the account's closed P/L for the dates in the group box when it was added.</p>
+  <div class="table-wrap" id="sheet-wrap" hidden><table class="grid" id="sheet-table"><thead><tr><th>Account</th><th class="r">P/L (dates above)</th><th>What to do</th><th class="r">Amount</th><th class="r">Client / partner %</th><th class="r">A-book % (to LP)</th><th class="r">B-book % (we keep)</th><th class="r">Client / partner</th><th class="r">A-book (LP)</th><th class="r">B-book (we keep)</th><th class="r">Our sharing (A + B)</th><th>Reference</th><th>Note (not on MT5)</th><th></th></tr></thead><tbody></tbody>
+    <tfoot><tr><th>Total</th><th class="r" id="tot-pl"></th><th></th><th class="r" id="tot-amt"></th><th></th><th></th><th></th><th class="r" id="tot-c"></th><th class="r" id="tot-a"></th><th class="r" id="tot-b"></th><th class="r" id="tot-o"></th><th colspan="3"></th></tr></tfoot></table></div>
+  <p class="muted small" id="sheet-note" hidden style="margin:0">The amounts on the right are the row's amount shared with the % typed (DR is minus): client / partner, A-book (passed to the LP), B-book (we keep) and our sharing (A-book + B-book: what is ours before the LP part is passed on). The P/L is the account's closed P/L for the dates in the group box when it was added.</p>
   <p class="muted" id="sheet-empty">No rows yet.</p>
   <div class="filters" id="sheet-fill" hidden>
     <span class="muted small">Fill the empty boxes of every row:</span>
-    <label>Client / partner % <input type="text" id="fill-c" inputmode="decimal" size="6"></label>
-    <label>A-book % <input type="text" id="fill-a" inputmode="decimal" size="6"></label>
+    <label>Client / partner % <input type="text" id="fill-c" inputmode="decimal" size="6" placeholder="e.g. 50"></label>
+    <label>A-book % (to LP) <input type="text" id="fill-a" inputmode="decimal" size="6" placeholder="e.g. 10"></label>
+    <label>B-book % (we keep) <input type="text" id="fill-b" inputmode="decimal" size="6" placeholder="the rest"></label>
+    <label>Our sharing % <input type="text" id="fill-o" inputmode="decimal" size="6" placeholder="A + B"></label>
     <label>Reference <input type="text" id="fill-ref" maxlength="{{ most_reference }}"></label>
     <button type="button" id="fill-btn">Fill</button>
   </div>
@@ -101,15 +105,15 @@
     var out = {c: Math.round(cents * c / 100), a: Math.round(cents * a / 100), b: Math.round(cents * b / 100)};
     var last = b > 0 ? 'b' : (a > 0 ? 'a' : 'c');                       /* the cent lost to rounding goes to the last part that has a % (as the balance sheet does) */
     out[last] = cents - (out.c + out.a + out.b - out[last]);
-    return {amt: cents / 100, c: out.c / 100, a: out.a / 100, b: out.b / 100};
+    return {amt: cents / 100, c: out.c / 100, a: out.a / 100, b: out.b / 100, o: (out.a + out.b) / 100};
   }
   function signed(n) { return (n < 0 ? '-' : '') + money(Math.abs(n)); }
   function refresh() {
-    var n = rowsOnSheet().length, cr = 0, dr = 0, tot = {pl: 0, hasPl: false, amt: 0, c: 0, a: 0, b: 0};
+    var n = rowsOnSheet().length, cr = 0, dr = 0, tot = {pl: 0, hasPl: false, amt: 0, c: 0, a: 0, b: 0, o: 0};
     rowsOnSheet().forEach(function (tr) {
       var p = parts(tr), cells = tr.querySelectorAll('td.share');
-      ['c', 'a', 'b'].forEach(function (k, i) { cells[i].textContent = p ? signed(p[k]) : '-'; });
-      if (p) { tot.amt += p.amt; tot.c += p.c; tot.a += p.a; tot.b += p.b; }
+      ['c', 'a', 'b', 'o'].forEach(function (k, i) { cells[i].textContent = p ? signed(p[k]) : '-'; });
+      if (p) { tot.amt += p.amt; tot.c += p.c; tot.a += p.a; tot.b += p.b; tot.o += p.o; }
       var pl = tr.querySelector('[name=pl]').value;
       if (pl !== '') { tot.pl += Number(pl); tot.hasPl = true; }
     });
@@ -118,6 +122,7 @@
     document.getElementById('tot-c').textContent = signed(tot.c);
     document.getElementById('tot-a').textContent = signed(tot.a);
     document.getElementById('tot-b').textContent = signed(tot.b);
+    document.getElementById('tot-o').textContent = signed(tot.o);
     document.getElementById('sheet-note').hidden = !n;
     rowsOnSheet().forEach(function (r) {
       var v = parseFloat(r.querySelector('[name=amount]').value.replace(/,/g, '')) || 0;
@@ -167,7 +172,7 @@
     var ref = el('input', {type: 'text', name: 'reference', maxlength: '{{ most_reference }}', required: 'required', placeholder: 'slip or ticket no.', style: 'width:150px', value: v.reference || ''});
     var note = el('input', {type: 'text', name: 'note', maxlength: '255', style: 'width:120px', value: v.note || ''});
     [[amount, 'r'], [c, 'r'], [a, 'r'], [b, 'r']].forEach(function (p) { var td = el('td', {'class': p[1]}); td.appendChild(p[0]); tr.appendChild(td); });
-    for (var i = 0; i < 3; i++) { tr.appendChild(el('td', {'class': 'r share'}, '-')); }
+    for (var i = 0; i < 4; i++) { tr.appendChild(el('td', {'class': 'r share'}, '-')); }
     [[ref, ''], [note, '']].forEach(function (p) { var td = el('td'); td.appendChild(p[0]); tr.appendChild(td); });
     var x = el('button', {type: 'button', title: 'Take this row off the sheet'}, '✕');
     var cx = el('td'); cx.appendChild(x); tr.appendChild(cx);
@@ -209,7 +214,7 @@
     var msg = document.getElementById('acct-msg'); msg.textContent = 'Loading the accounts...';
     fetch('{% url "settlement_accounts" %}?group=' + encodeURIComponent(g) + dates(), {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
       if (pick.value !== g) { return; }                                  // another group was picked meanwhile
-      msg.textContent = d.error || (d.pl_error ? 'P/L could not be read: ' + d.pl_error : '');
+      msg.textContent = d.error || (!(d.accounts || []).length ? 'This group has no accounts on MT5. Choose a group from the top of the list: those have accounts.' : (d.pl_error ? 'P/L could not be read: ' + d.pl_error : ''));
       stamp(d);
       cache = d.accounts || [];
       document.getElementById('acct-pl-head').textContent = 'P/L ' + (d.pl_from || '') + ' to ' + (d.pl_to || '');
@@ -238,6 +243,19 @@
   }
   document.getElementById('add-login-btn').addEventListener('click', addByNumber);
   document.getElementById('add-login').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addByNumber(); } });
+  /* the four boxes of the fill line always agree: client + A-book + B-book = 100, and our sharing = A-book + B-book = 100 - client */
+  (function () {
+    var fc = document.getElementById('fill-c'), fa = document.getElementById('fill-a'), fb = document.getElementById('fill-b'), fo = document.getElementById('fill-o');
+    function put(box, n) { box.value = n === null ? '' : fix(n); }
+    function link(from) {
+      var c = num(fc), a = num(fa), b = num(fb), o = num(fo);
+      if (from === 'c') { put(fo, c === null ? null : 100 - c); if (c !== null && a !== null) { put(fb, 100 - c - a); } else if (c !== null && b !== null) { put(fa, 100 - c - b); } }
+      else if (from === 'o') { put(fc, o === null ? null : 100 - o); if (o !== null && a !== null) { put(fb, o - a); } else if (o !== null && b !== null) { put(fa, o - b); } }
+      else if (from === 'a') { if (c !== null && a !== null) { put(fb, 100 - c - a); } else if (b !== null && a !== null) { put(fc, 100 - a - b); put(fo, a + b); } }
+      else if (from === 'b') { if (c !== null && b !== null) { put(fa, 100 - c - b); } else if (a !== null && b !== null) { put(fc, 100 - a - b); put(fo, a + b); } }
+    }
+    [['c', fc], ['a', fa], ['b', fb], ['o', fo]].forEach(function (p) { p[1].addEventListener('input', function () { link(p[0]); }); });
+  })();
   document.getElementById('fill-btn').addEventListener('click', function () {
     var cv = document.getElementById('fill-c').value, a = document.getElementById('fill-a').value, r = document.getElementById('fill-ref').value;
     rowsOnSheet().forEach(function (tr) {
@@ -279,7 +297,7 @@
   <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">
     <label>Client / partner % <input type="text" name="c_pct" id="c-pct" inputmode="decimal" required placeholder="0 if none"></label>
     <label>A-book % (to LP) <input type="text" name="a_pct" id="a-pct" inputmode="decimal" required placeholder="0 to 100"></label>
-    <label>B-book % (ours) <input type="text" id="b-pct" inputmode="decimal" placeholder="the rest"></label>
+    <label>B-book % (we keep) <input type="text" id="b-pct" inputmode="decimal" placeholder="the rest"></label>
   </div>
   <label>Settlement reference <input type="text" name="reference" maxlength="{{ most_reference }}" required placeholder="e.g. slip or ticket number">
     <span class="helptext">Saved as "Settlement CR by #{{ user.pk }} ..." (DR for a withdrawal). The MT5 deal keeps the first 31 characters; the CRM keeps all of it.</span></label>

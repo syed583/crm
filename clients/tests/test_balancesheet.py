@@ -98,8 +98,10 @@ class BalanceSheetTests(SettlementTests.__bases__[0]):
         self.assertEqual((row["c_pct"], row["a_pct"], row["b_pct"]), (20, 30, 50))
         self.assertEqual(round(row["c_part"] + row["a_part"] + row["b_part"], 2), 100.01)         # the cent lost to rounding goes to the last part
         self.assertEqual((row["c_part"], row["a_part"], row["b_part"]), (20.0, 30.0, 50.01))
+        self.assertEqual(row["our_part"], 80.01)                                                   # our sharing = the A-book part + the B-book part = the amount less the client's part
         t = page.context["totals"]
-        self.assertEqual((t["c_part"], t["a_part"], t["b_part"]), (20.0, 30.0, 50.01))
+        self.assertEqual((t["c_part"], t["a_part"], t["b_part"], t["our_part"]), (20.0, 30.0, 50.01, 80.01))
+        self.assertContains(page, "Our sharing")
         self.assertContains(page, "Client / partner")
         self.assertContains(page, "20 / 30 / 50")
 
@@ -125,7 +127,8 @@ class BalanceSheetTests(SettlementTests.__bases__[0]):
         lines = list(csv.reader(StringIO(self.client.get(self.sheet, {"csv": "1"}).content.decode("utf-8").lstrip("\ufeff"))))
         head, row = lines[0], lines[1]
         col = {name: i for i, name in enumerate(head)}
-        self.assertEqual([row[col[k]] for k in ("Client / partner %", "A-book %", "B-book %", "Client / partner", "A-book", "B-book")], ["20.00", "30.00", "50.00", "20.0", "30.0", "50.0"])
+        self.assertEqual([row[col[k]] for k in ("Client / partner %", "A-book %", "B-book %", "Client / partner", "A-book", "B-book", "Our sharing (A + B)")],
+                         ["20.00", "30.00", "50.00", "20.0", "30.0", "50.0", "80.0"])
 
     def test_the_client_share_can_be_written_or_corrected_and_one_row_over_100_changes_nothing(self):
         self.url = reverse("settlement")
@@ -145,3 +148,10 @@ class BalanceSheetTests(SettlementTests.__bases__[0]):
         two.refresh_from_db()
         self.assertEqual(((one.c_pct, one.a_pct), (two.c_pct, two.a_pct)), ((10, 60), (10, 60)))
         self.assertEqual(_FAKE_ACCOUNTS[777]["balance"], 300.0)                                    # no money moved by the corrections
+
+    def test_the_owners_example_client_50_a_book_10_b_book_40_our_sharing_50(self):
+        self.url = reverse("settlement")
+        self.send(777, "cr", "1000", "example", a_pct="10", c_pct="50")
+        row = self.client.get(self.sheet).context["rows"][0]
+        self.assertEqual((row["c_pct"], row["a_pct"], row["b_pct"]), (50, 10, 40))
+        self.assertEqual((row["c_part"], row["a_part"], row["b_part"], row["our_part"]), (500.0, 100.0, 400.0, 500.0))      # pay the client 500, the LP 100, keep 400: ours is 500 in all

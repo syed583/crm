@@ -287,5 +287,23 @@ class EntrySheetTests(TestCase):
 
     def test_the_sheet_has_the_pl_and_the_share_columns_and_totals(self):
         page = self.client.get(self.url)
-        for text in ("P/L (dates above)", 'id="tot-pl"', 'id="tot-c"', 'id="tot-a"', 'id="tot-b"', "Client / partner", "B-book (ours)"):
+        for text in ("P/L (dates above)", 'id="tot-pl"', 'id="tot-c"', 'id="tot-a"', 'id="tot-b"', 'id="tot-o"', "Client / partner", "B-book (we keep)", "Our sharing (A + B)",
+                     'id="fill-c"', 'id="fill-a"', 'id="fill-b"', 'id="fill-o"'):
             self.assertContains(page, text)
+
+    # ---------------------------------------------------------------- the picker says which groups have accounts
+
+    def test_the_picker_counts_the_accounts_of_each_group_and_puts_the_empty_ones_last(self):
+        from mt5.models import GroupMapping, MT5Group
+        empty = MT5Group.objects.exclude(name__in=[self.a, self.b]).exclude(name__icontains="Mix").first()
+        mapping, _ = GroupMapping.objects.get_or_create(group=empty)
+        mapping.kind, mapping.book = "live", "B"
+        mapping.save()
+        page = self.client.get(self.url)
+        counts = {g["name"]: g["accounts"] for g in page.context["group_choices"]}
+        self.assertEqual((counts[self.b], counts[empty.name]), (3, 0))
+        self.assertGreater(counts[self.a], 3)
+        self.assertContains(page, "Groups with accounts")
+        self.assertContains(page, "Groups with no accounts on MT5")
+        self.assertContains(page, f"{self.b} (B-book, 3 accounts)")
+        self.assertContains(page, f"{empty.name} (B-book, no accounts)")

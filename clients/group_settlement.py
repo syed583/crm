@@ -22,12 +22,29 @@ MOST_LISTED = 3000
 MOST_DAYS = 366
 
 
+def _account_counts() -> dict | None:
+    """{group name in lower case: how many MT5 accounts it holds}, or None when MT5 cannot be read now (the picker then shows no counts)."""
+    from mt5.manager_service import ManagerServiceError
+    from .views_staff import _mt5_users_rows
+    try:
+        rows = _mt5_users_rows()["rows"]
+    except ManagerServiceError:
+        return None
+    counts: dict[str, int] = {}
+    for r in rows:
+        counts[r["group"].lower()] = counts.get(r["group"].lower(), 0) + 1
+    return counts
+
+
 def group_choices() -> list[dict]:
-    """The MT5 groups of real accounts a desk person can pick, with their book as set on Group mapping."""
+    """The MT5 groups of real accounts a desk person can pick, with their book as set on Group mapping and how many accounts each holds (None when
+    it cannot be read). Groups with accounts come first."""
     from mt5.models import GroupMapping
+    counts = _account_counts()
     out = []
     for m in GroupMapping.objects.filter(kind="live").select_related("group").order_by("group__name"):
-        out.append({"name": m.group.name, "book": {"A": "A-book", "B": "B-book", "mixed": "mixed A/B"}.get(m.book, "book not set")})
+        out.append({"name": m.group.name, "book": {"A": "A-book", "B": "B-book", "mixed": "mixed A/B"}.get(m.book, "book not set"),
+                    "accounts": None if counts is None else counts.get(m.group.name.lower(), 0)})
     return out
 
 
@@ -57,7 +74,7 @@ def group_accounts(group: str) -> dict:
     from .views_staff import _mt5_users_rows
     if not GroupMapping.objects.filter(group__name=group, kind="live").exists():
         return {"accounts": [], "error": "Choose one of the groups in the list."}
-    rows = [r for r in _mt5_users_rows()["rows"] if r["group"] == group]
+    rows = [r for r in _mt5_users_rows()["rows"] if r["group"].lower() == group.lower()]      # the same group, whatever the letter case MT5 holds it in
     out = [{"login": r["login"], "name": r["name"] or "", "group": group, "currency": r["currency"], "demo": r["kind"] == "demo",
             "balance": round(r["balance"] or 0, 2), "equity": round(r["equity"] or 0, 2)} for r in rows]
     out.sort(key=lambda a: a["login"])

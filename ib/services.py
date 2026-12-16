@@ -582,6 +582,19 @@ def invite_sub_ib(parent: IBProfile, *, name: str, email: str, country: str, rat
     return inv, token
 
 
+def reissue_invitation(inv: IBInvitation, *, actor) -> str:
+    """A fresh link for an invitation that is still waiting; the old link stops working. Only a hash of the link is kept, so a link that was lost
+    cannot be shown again: this makes a new one (valid 14 days from now). Returns the secret token, shown once."""
+    if inv.status != IBInvitation.Status.OPEN:
+        raise AccountRuleError("Only a waiting invitation can get a new link.")
+    token = secrets.token_urlsafe(24)
+    inv.token_hash = _hash(token)
+    inv.expires_at = timezone.now() + timezone.timedelta(days=14)
+    inv.save(update_fields=["token_hash", "expires_at"])
+    log("ib_invitation_relinked", actor=actor, client=inv.parent.client, detail=f"{inv.parent.code} new link for {inv.name}")
+    return token
+
+
 def invitation_for(token: str) -> IBInvitation | None:
     return IBInvitation.objects.filter(token_hash=_hash(token or "")).select_related("parent__client__user", "parent__plan").first()
 

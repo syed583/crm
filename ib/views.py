@@ -18,7 +18,7 @@ from core.parsing import safe_int
 from mt5.instruments import CATEGORIES
 
 from .models import IBCommission, IBPlan, IBPlanRate, IBProfile, IBSpreadOption
-from .services import (retry_failed_payout, accept_invitation, assign_client, categories, invitation_for, invite_sub_ib, reverse_commission, set_parent, subtree_over_cap,
+from .services import (retry_failed_payout, accept_invitation, assign_client, categories, invitation_for, invite_sub_ib, reissue_invitation, reverse_commission, set_parent, subtree_over_cap,
                        max_depth, add_proofs, apply_for_ib, approve_ib, attribute_referral, pay_out, reject_ib, request_payout, run_commissions, set_spread,
                        apply_spread_to_accounts, ib_target_group, placed_message, markup_cap, create_ib_group, change_ib_markup)
 
@@ -95,15 +95,28 @@ RateFormSet = forms.modelformset_factory(IBPlanRate, fields=["plan", "symbol_mas
                                          widgets={"symbol_mask": forms.TextInput(attrs={"size": 10})})
 
 
+def _public_base(request) -> str:
+    """The web address people outside use: the PUBLIC_URL setting when there is one, else the address this request came to."""
+    from django.conf import settings
+    return (getattr(settings, "PUBLIC_URL", "") or "").rstrip("/") or request.build_absolute_uri("/").rstrip("/")
+
+
 def referral_link(request, ib) -> str:
     """The one link a partner shares: https://<public address>/r/<CODE>/. Opening it and registering links the new client to the partner."""
-    from django.conf import settings
-    base = (getattr(settings, "PUBLIC_URL", "") or "").rstrip("/") or request.build_absolute_uri("/").rstrip("/")
-    return f"{base}/r/{ib.code}/"
+    return f"{_public_base(request)}/r/{ib.code}/"
+
+
+def invite_link(request, token: str) -> str:
+    """The link a parent IB sends to a person they invite as a sub-IB: the same public address as the partner's own link."""
+    return f"{_public_base(request)}{reverse('partner_invite', args=[token])}"
 
 
 def referral_redirect(request, code):
     """The short link: remember the partner for this visitor, then open the sign-up page."""
+    if request.user.is_authenticated:
+        # a logged-in person (often the partner testing their own link) cannot sign up again: say so instead of silently opening the home page
+        messages.info(request, "This link is for new clients. You are logged in, so it cannot put you under a partner. To try it, open it in a private window or log out first.")
+        return redirect("post_login")
     return redirect(reverse("register") + "?ref=" + (code or "").strip().upper())
 
 
@@ -220,8 +233,16 @@ def partner(request):
             rates.update({"@" + key: request.POST.get("rate_" + key) for key, _ in categories()})
             inv, token = invite_sub_ib(ib, name=request.POST.get("name", ""), email=request.POST.get("email", ""), country=request.POST.get("country", ""),
                                        rates=rates, created_by=request.user, markups=_markups_from(request.POST))
-            link = request.build_absolute_uri(reverse("partner_invite", args=[token]))
-            request.session["new_invite"] = {"name": inv.name, "link": link}
+            request.session["new_invite"] = {"name": inv.name, "link": invite_link(request, token)}
+        except AccountRuleError as exc:
+            messages.error(request, str(exc))
+        return redirect("partner_home")
+    if request.method == "POST" and ib is not None and request.POST.get("action") == "new_invite_link":
+        inv = ib.invitations.filter(pk=safe_int(request.POST.get("invite"), 0), status="open").first()
+        try:
+            if inv is None:
+                raise AccountRuleError("That invitation is not waiting any more.")
+            request.session["new_invite"] = {"name": inv.name, "link": invite_link(request, reissue_invitation(inv, actor=request.user))}
         except AccountRuleError as exc:
             messages.error(request, str(exc))
         return redirect("partner_home")
@@ -337,6 +358,9 @@ def partner_invite(request, token):
         client = getattr(request.user, "client", None)
         if client is None:
             ctx["problem"] = "Staff accounts cannot become partners."
+        elif IBProfile.objects.filter(client=client).exists():
+            ctx["problem"] = ("You are logged in as a partner already, so this invitation cannot be accepted here. "
+                              "Send the link to the person you invited, or open it in a private window to try it.")
         elif request.method == "POST":
             try:
                 accept_invitation(inv, client)
@@ -366,18 +390,61 @@ def partner_invite(request, token):
     return render(request, "ib/invite.html", ctx)
 
 
+def _quick_ib_action(request, action: str) -> None:
+    """The one-click buttons of the IB list: activate, allow invitations, suspend, turn down. Everything else stays on the IB's own page."""
+    ib = IBProfile.objects.select_related("client__user", "parent").filter(pk=safe_int(request.POST.get("ib"), 0)).first()
+    if ib is None:
+        raise AccountRuleError("That partner was not found.")
+    if action == "quick_activate":
+        if ib.status == IBProfile.Status.ACTIVE:
+            raise AccountRuleError(f"{ib.code} is active already.")
+        plan = None
+        if ib.parent_id is None:                                  # a top partner needs a plan (a sub-IB keeps the rates its parent gave)
+            plan = IBPlan.objects.filter(pk=safe_int(request.POST.get("plan"), 0), active=True, owner_ib__isnull=True).first() or ib.plan
+            if plan is None:
+                raise AccountRuleError(f"Choose a plan for {ib.code} first: without one the partner would earn nothing.")
+        approve_ib(ib, plan=plan, payout_account=None, actor=request.user, request=request)
+        ib.can_invite = request.POST.get("can_invite") == "on"
+        ib.save(update_fields=["can_invite"])
+        messages.success(request, f"{ib.code} is active{' and may invite sub-IBs' if ib.can_invite else ''}. Their link: {referral_link(request, ib)}")
+    elif action == "quick_toggle_invite":
+        ib.can_invite = not ib.can_invite
+        ib.save(update_fields=["can_invite"])
+        log("ib_invite_right", actor=request.user, client=ib.client, request=request, detail=f"{ib.code} may invite: {ib.can_invite}")
+        messages.success(request, f"{ib.code} " + ("may now invite sub-IBs." if ib.can_invite else "may no longer invite sub-IBs."))
+    elif action == "quick_suspend":
+        if ib.status != IBProfile.Status.ACTIVE:
+            raise AccountRuleError(f"{ib.code} is not active.")
+        ib.status = IBProfile.Status.SUSPENDED
+        ib.save(update_fields=["status"])
+        log("ib_suspended", actor=request.user, client=ib.client, request=request, detail=ib.code)
+        messages.success(request, f"{ib.code} is suspended: their link stops linking new clients.")
+    elif action == "quick_reject":
+        reject_ib(ib, reason=request.POST.get("reason", ""), actor=request.user, request=request)
+        messages.success(request, f"{ib.code} was turned down. The applicant sees your reason.")
+
+
 @money_role_required
 def ib_list(request):
     if request.method == "POST":
         action = request.POST.get("action")
+        if action.startswith("quick_") if action else False:
+            try:
+                _quick_ib_action(request, action)
+            except AccountRuleError as exc:
+                messages.error(request, str(exc))
+            return redirect("staff_ibs")
         if action == "run":
             r = run_commissions(days=safe_int(request.POST.get("days"), 2, 1), payout=request.POST.get("payout") == "on", actor=request.user)
             messages.success(request, f"Scanned {r['accounts']} account(s), {r['deals']} closed deal(s), {r['commissions']} new commission(s). "
                              + (" Payouts: " + "; ".join(f"{c}: {m}" for c, m in r["payouts"]) if r["payouts"] else "") + (f" Error: {r['error']}" if r["error"] else ""))
         return redirect("staff_ibs")
     ibs = IBProfile.objects.select_related("client__user", "plan", "payout_account").order_by("status", "-created_at")
-    rows = [{"ib": ib, "referrals": ib.referrals.count(), "pending": ib.pending_total(), "paid": ib.paid_total(), "depth": ib.depth} for ib in ibs]
-    return render(request, "ib/staff_list.html", {"rows": rows, "plans": IBPlan.objects.filter(active=True, owner_ib__isnull=True)})
+    rows = [{"ib": ib, "referrals": ib.referrals.count(), "pending": ib.pending_total(), "paid": ib.paid_total(), "depth": ib.depth,
+             "blocked": bool(ib.parent_id and ib.parent.status != IBProfile.Status.ACTIVE)} for ib in ibs]
+    plans = list(IBPlan.objects.filter(active=True, owner_ib__isnull=True).order_by("name"))
+    return render(request, "ib/staff_list.html", {"rows": rows, "plans": plans, "waiting": [r for r in rows if r["ib"].status == IBProfile.Status.PENDING],
+                                                  "only_plan": plans[0] if len(plans) == 1 else None})
 
 
 @money_role_required

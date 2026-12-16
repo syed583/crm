@@ -387,7 +387,7 @@ class EntrySheetTests(TestCase):
     @override_settings(SETTLEMENT_LIVE=False)
     def test_switched_off_the_page_is_a_read_only_group_sheet(self):
         page = self.client.get(self.url)
-        for text in ('id="ro-sheet"', "Profit n Loss", "CO sharing P&amp;L", "CO sharing in Bal", 'id="ro-pct"', "Read only for now"):
+        for text in ('id="ro-sheet"', "Profit and loss", "Company sharing P&amp;L", "Company sharing in deposit", "Client / partner sharing in deposit", 'id="ro-pct"', "Read only for now"):
             self.assertContains(page, text)
         for text in ('id="sheet-form"', 'id="acct-list"', "Do the sheet"):
             self.assertNotContains(page, text)

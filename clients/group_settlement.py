@@ -49,7 +49,8 @@ def group_choices() -> list[dict]:
 
 
 def period_figures(start: date, end: date) -> tuple[dict, str]:
-    """({login: {"pl", "close"}}, error sentence) for the dates. pl is the account's closed P/L, the same the All MT5 accounts page shows as the client
+    """({login: {"pl", "deposit", "close"}}, error sentence) for the dates. deposit is the money deposited on the account in those days (balance entries
+    of the deposit kind, withdrawals are not taken off). Values are MT5 cents, rounded to the cent only to remove floating point noise. pl is the account's closed P/L, the same the All MT5 accounts page shows as the client
     result (trade profit, swap, commission and fees of the deals closed in those days). close is its balance at the end of the last day, worked out
     as that page does (the balance now less everything MT5 booked after that day); None for an account opened after the last day."""
     from mt5.period import balance_statement, blank, read_period
@@ -65,7 +66,7 @@ def period_figures(start: date, end: date) -> tuple[dict, str]:
     for r in data["rows"]:
         f = found.get(r["login"], blank())
         got = balance_statement(r["balance"], r["registration"], after_end.get(r["login"], zero)["balance"], after_open.get(r["login"], zero)["balance"], f, day_start, day_end)
-        out[r["login"]] = {"pl": round(f["pl"], 2), "close": None if got is None else got[1]}
+        out[r["login"]] = {"pl": round(f["pl"], 2), "deposit": round(f["deposits"], 2), "close": None if got is None else got[1]}
     return out, ""
 
 
@@ -89,7 +90,7 @@ def group_sharing(group: str) -> dict:
     return {"our_pct": f"{Decimal(100) - row.c_pct:.2f}", "split": {"c": f"{row.c_pct:.2f}", "a": f"{row.a_pct:.2f}", "b": f"{row.b_pct:.2f}"}}
 
 
-def group_accounts(group: str) -> dict:
+def group_accounts(group: str, limit: int | None = MOST_LISTED) -> dict:
     """{"accounts": [...], "error": sentence} for the list under the group picker: every account of the group, with what the desk needs to choose one.
     Reads only. Names are the ones MT5 holds for the account, as on the page's single-account view."""
     from mt5.models import GroupMapping
@@ -100,7 +101,7 @@ def group_accounts(group: str) -> dict:
     out = [{"login": r["login"], "name": r["name"] or "", "group": group, "currency": r["currency"], "demo": r["kind"] == "demo",
             "balance": round(r["balance"] or 0, 2), "equity": round(r["equity"] or 0, 2)} for r in rows]
     out.sort(key=lambda a: a["login"])
-    return {"accounts": out[:MOST_LISTED], "total": len(out), "error": ""}
+    return {"accounts": out if limit is None else out[:limit], "total": len(out), "error": ""}
 
 
 def parse_dates(start_text: str, end_text: str, today: date) -> tuple[date, date, str]:

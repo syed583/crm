@@ -728,3 +728,20 @@ class SheetDraft(models.Model):
     rows = models.JSONField(default=list)
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+
+class SheetSnapshot(models.Model):
+    """A saved copy of the Settlement page's read-only Group sheet: the group, the dates, the our-sharing % used, and every row and total as they were
+    when the desk pressed Save. It is a record only: it never settles, sends or moves anything, and the sheet's figures are always read fresh from MT5."""
+
+    group_name = models.CharField(max_length=190)
+    start = models.DateField()
+    end = models.DateField()
+    our_pct = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)       # empty: no split was set and none was typed
+    rows = models.JSONField(default=list)
+    totals = models.JSONField(default=dict)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]

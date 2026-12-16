@@ -53,92 +53,89 @@
 {% if not live %}
 <div class="card" id="ro-sheet" style="margin-top:12px">
   <h2>Group sheet <span class="muted small" id="ro-count"></span></h2>
-  <p class="muted small" style="margin:0 0 6px">Pick the group and the dates above: every account of the group is listed with its profit and loss for the dates and its balance at the end of them. <b>Our sharing</b> is taken from the group's split typed on All MT5 accounts (ours = 100 minus the client / partner %); you can type another % to see the figures with it. Read only: nothing is saved, sent or moved.</p>
+  <p class="muted small" style="margin:0 0 6px">Pick the group and the dates above. Every account of the group is listed with its profit and loss and its deposits for the dates. <b>Company sharing</b> is our share: P&amp;L &times; our sharing % and deposit &times; our sharing %. <b>Client / partner sharing</b> is what is left: the P&amp;L (or deposit) minus the company sharing. Our sharing % comes from the group's split typed on All MT5 accounts (ours = 100 minus client / partner %). If the group has no split the % stays empty and the sharing columns are empty: nothing is assumed. You can type another % to see the figures with it; that saves nothing. Read only: nothing is settled, sent to MT5 or moved.</p>
   <div class="filters">
-    <label>Our sharing % <input type="text" id="ro-pct" inputmode="decimal" size="6" placeholder="e.g. 50"></label>
+    <label>Our sharing % <input type="text" id="ro-pct" inputmode="decimal" size="6" placeholder="no split set"></label>
     <span class="muted small" id="ro-pct-note"></span>
-    <label>Find <input type="search" id="ro-find" placeholder="account number"></label>
-    <button type="button" id="ro-csv" disabled>Download for Excel</button>
+    <label>Find <input type="search" id="ro-find" placeholder="trade ID"></label>
+    <button type="button" id="ro-save" disabled>Save sheet</button>
+    <a class="btn" id="ro-excel" href="#" hidden>Download for Excel</a>
     <span class="muted small" id="ro-msg">Choose a group to see its sheet.</span>
   </div>
-  <div class="table-wrap" id="ro-wrap" hidden><table class="grid" id="ro-table"><thead><tr><th>Trade Id</th><th>Group</th><th class="r" id="ro-pl-head">Profit n Loss</th><th class="r" id="ro-bal-head">Balance</th><th class="r">CO sharing P&amp;L</th><th class="r">CO sharing in Bal</th></tr></thead><tbody></tbody>
-    <tfoot><tr><th>Total</th><th></th><th class="r" id="ro-t-pl"></th><th class="r" id="ro-t-bal"></th><th class="r" id="ro-t-copl"></th><th class="r" id="ro-t-cobal"></th></tr></tfoot></table></div>
+  <style>#ro-table th, #ro-table td { padding: 5px 7px; font-size: 12.5px; } #ro-table th { white-space: normal; line-height: 1.25; } #ro-table tfoot th { text-align: right; white-space: nowrap; } #ro-table tfoot th:first-child { text-align: left; } #ro-table td:nth-child(2) { white-space: nowrap; } #ro-table td.r { white-space: nowrap; }</style>
+  <div class="table-wrap" id="ro-wrap" hidden><table class="grid" id="ro-table"><thead><tr><th>Trade ID</th><th>Group</th><th class="r">Profit and loss</th><th class="r">Deposit</th><th class="r">Company sharing P&amp;L</th><th class="r">Company sharing in deposit</th><th class="r">Client / partner sharing P&amp;L</th><th class="r">Client / partner sharing in deposit</th></tr></thead><tbody></tbody>
+    <tfoot><tr><th>Total</th><th></th><th class="r" id="ro-t-pl"></th><th class="r" id="ro-t-deposit"></th><th class="r" id="ro-t-co_pl"></th><th class="r" id="ro-t-co_dep"></th><th class="r" id="ro-t-cl_pl"></th><th class="r" id="ro-t-cl_dep"></th></tr></tfoot></table></div>
+  <p class="muted small" id="ro-foot" hidden style="margin:4px 0 0">Figures are shown to 2 decimals; the totals are added from the exact figures, not from the rounded ones. Deposit is the money deposited in the dates (withdrawals are not taken off). Totals are for the whole group even when you search.</p>
+  <h3 style="margin:12px 0 4px;text-transform:none;letter-spacing:0">Saved sheets</h3>
+  <div class="table-wrap"><table class="grid" id="ro-saved"><thead><tr><th>Saved</th><th>Group</th><th>Dates</th><th class="r">Our sharing %</th><th class="r">Accounts</th><th>Admin</th></tr></thead><tbody>
+    {% for sn in snapshots %}<tr><td>{{ sn.created_at|date:"Y-m-d H:i" }}</td><td>{{ sn.group_name }}</td><td>{{ sn.start|date:"Y-m-d" }} to {{ sn.end|date:"Y-m-d" }}</td><td class="r">{% if sn.our_pct is None %}no split set{% else %}{{ sn.our_pct|floatformat:2 }}{% endif %}</td><td class="r">{{ sn.rows|length }}</td><td>#{{ sn.actor_id|default:"-" }}</td></tr>{% empty %}<tr class="none"><td colspan="6" class="muted">Nothing saved yet. Saving only keeps a copy of the sheet: it settles and moves nothing.</td></tr>{% endfor %}</tbody></table></div>
+</div>
+<div class="card" id="settle-section" style="margin-top:12px">
+  <h2>Settlement</h2>
+  <p class="muted" style="margin:0">Settlement is <b>off</b>. Nothing on this page moves money, and nothing here changes the figures of the sheet above. It stays off until the Owner switches it on on the server.</p>
 </div>
 <script>
 (function () {
-  var pick = document.getElementById('group-pick'), body = document.querySelector('#ro-table tbody'), cache = [], range = {from: '', to: ''}, split = null;
-  var pct = document.getElementById('ro-pct'), msg = document.getElementById('ro-msg'), csv = document.getElementById('ro-csv');
+  var pick = document.getElementById('group-pick'), body = document.querySelector('#ro-table tbody'), cache = null, timer = null;
+  var pct = document.getElementById('ro-pct'), msg = document.getElementById('ro-msg'), saveBtn = document.getElementById('ro-save'), excel = document.getElementById('ro-excel');
+  var KEYS = ['pl', 'deposit', 'co_pl', 'co_dep', 'cl_pl', 'cl_dep'];
   function el(tag, attrs, text) { var e = document.createElement(tag); for (var k in (attrs || {})) { e.setAttribute(k, attrs[k]); } if (text !== undefined) { e.textContent = text; } return e; }
-  function money(n) { return Number(n).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
-  function r2(n) { return Math.round(n * 100) / 100; }
-  function share() { var t = pct.value.trim().replace('%', ''); if (t === '') { return null; } var n = Number(t); return (isNaN(n) || n < 0 || n > 100) ? null : n; }
-  function visible() { var f = document.getElementById('ro-find').value.trim(); return cache.filter(function (a) { return !f || String(a.login).indexOf(f) >= 0; }); }
-  function figures(a, p) {
-    return {pl: a.pl === null || a.pl === undefined ? null : a.pl, bal: a.close === null || a.close === undefined ? null : a.close,
-            copl: p === null || a.pl === null || a.pl === undefined ? null : r2(a.pl * p / 100), cobal: p === null || a.close === null || a.close === undefined ? null : r2(a.close * p / 100)};
-  }
-  function cell(v, cls) { return el('td', {'class': 'r' + (cls && v !== null ? (v < 0 ? ' bad' : v > 0 ? ' ok' : '') : '')}, v === null ? '-' : money(v)); }
+  function dates() { var f = document.querySelector('#group-box [name=gfrom]'), t = document.querySelector('#group-box [name=gto]'); return 'gfrom=' + encodeURIComponent(f ? f.value : '') + '&gto=' + encodeURIComponent(t ? t.value : ''); }
+  function query() { return 'group=' + encodeURIComponent(pick.value) + '&' + dates() + '&pct=' + encodeURIComponent(pct.value.trim()); }
+  function cell(txt) { return el('td', {'class': 'r' + (txt && txt.charAt(0) === '-' ? ' bad' : '')}, txt === null || txt === undefined ? '-' : txt); }
   function draw() {
-    var p = share(), rows = visible(), t = {pl: 0, bal: 0, copl: 0, cobal: 0};
     body.textContent = '';
-    rows.forEach(function (a) {
-      var f = figures(a, p), tr = el('tr');
-      tr.appendChild(el('td', {}, String(a.login) + (a.demo ? ' (demo)' : '')));
-      tr.appendChild(el('td', {}, a.group || ''));
-      tr.appendChild(cell(f.pl, true)); tr.appendChild(cell(f.bal, false)); tr.appendChild(cell(f.copl, true)); tr.appendChild(cell(f.cobal, false));
+    var f = document.getElementById('ro-find').value.trim();
+    var rows = cache ? cache.rows.filter(function (r) { return !f || String(r.login).indexOf(f) >= 0; }) : [];
+    rows.forEach(function (r) {
+      var tr = el('tr');
+      tr.appendChild(el('td', {}, String(r.login) + (r.demo ? ' (demo)' : '')));
+      tr.appendChild(el('td', {}, r.group));
+      KEYS.forEach(function (k) { tr.appendChild(cell(r.show[k])); });
       body.appendChild(tr);
-      ['pl', 'bal', 'copl', 'cobal'].forEach(function (k) { if (f[k] !== null) { t[k] = r2(t[k] + f[k]); } });
     });
-    document.getElementById('ro-t-pl').textContent = money(t.pl);
-    document.getElementById('ro-t-bal').textContent = money(t.bal);
-    document.getElementById('ro-t-copl').textContent = p === null ? '-' : money(t.copl);
-    document.getElementById('ro-t-cobal').textContent = p === null ? '-' : money(t.cobal);
-    document.getElementById('ro-wrap').hidden = !cache.length;
-    document.getElementById('ro-count').textContent = cache.length ? '· ' + rows.length + (rows.length === cache.length ? '' : ' of ' + cache.length) + ' account' + (cache.length === 1 ? '' : 's') : '';
-    csv.disabled = !rows.length;
-    window.roTotals = t;
+    KEYS.forEach(function (k) { document.getElementById('ro-t-' + k).textContent = cache ? (cache.totals_show[k] === null ? '-' : cache.totals_show[k]) : ''; });
+    document.getElementById('ro-wrap').hidden = !cache;
+    document.getElementById('ro-foot').hidden = !cache;
+    document.getElementById('ro-count').textContent = cache ? '· ' + rows.length + (rows.length === cache.rows.length ? '' : ' of ' + cache.rows.length) + ' account' + (cache.rows.length === 1 ? '' : 's') : '';
   }
-  function load() {
-    var g = pick.value; cache = []; split = null; pct.value = '';
-    document.getElementById('ro-pct-note').textContent = '';
+  function load(keepPct) {
+    var g = pick.value; cache = null; saveBtn.disabled = true; excel.hidden = true;
+    if (!keepPct) { pct.value = ''; document.getElementById('ro-pct-note').textContent = ''; }
     if (!g) { msg.textContent = 'Choose a group to see its sheet.'; draw(); return; }
-    var f = document.querySelector('#group-box [name=gfrom]'), t = document.querySelector('#group-box [name=gto]');
     msg.textContent = 'Loading the accounts...';
-    fetch('{% url "settlement_accounts" %}?group=' + encodeURIComponent(g) + '&gfrom=' + encodeURIComponent(f ? f.value : '') + '&gto=' + encodeURIComponent(t ? t.value : ''), {credentials: 'same-origin'})
+    fetch('{% url "settlement_group_sheet" %}?' + query(), {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
+      if (pick.value !== g) { return; }
+      if (d.error) { msg.textContent = d.error; draw(); return; }
+      cache = d;
+      if (!keepPct && d.pct_source === 'split') { pct.value = String(Number(d.pct)); }
+      document.getElementById('ro-pct-note').textContent = d.pct_source === 'split' ? 'from the group split: client / partner ' + d.split.c + ' %, A-book ' + d.split.a + ' %, B-book ' + d.split.b + ' %'
+        : d.pct_source === 'typed' ? 'typed by you (not saved)' : 'no split set for this group: write our sharing % to see the sharing columns';
+      msg.textContent = d.rows.length ? '' : 'This group has no accounts on MT5. Choose a group from the top of the list: those have accounts.';
+      saveBtn.disabled = !d.rows.length;
+      excel.href = '{% url "settlement_group_sheet_xlsx" %}?' + query(); excel.hidden = !d.rows.length;
+      draw();
+    }).catch(function () { msg.textContent = 'The sheet could not be loaded. Try again.'; });
+  }
+  function saveSheet() {
+    saveBtn.disabled = true; msg.textContent = 'Saving...';
+    var body = new URLSearchParams(query());
+    fetch('{% url "settlement_group_sheet_save" %}', {method: 'POST', credentials: 'same-origin', headers: {'X-CSRFToken': '{{ csrf_token }}', 'Content-Type': 'application/x-www-form-urlencoded'}, body: body.toString()})
       .then(function (r) { return r.json(); }).then(function (d) {
-        if (pick.value !== g) { return; }
-        cache = d.accounts || []; range = {from: d.pl_from || '', to: d.pl_to || ''}; split = d.split || null;
-        msg.textContent = d.error || (!cache.length ? 'This group has no accounts on MT5. Choose a group from the top of the list: those have accounts.' : (d.pl_error ? 'Profit and loss could not be read: ' + d.pl_error : ''));
-        document.getElementById('ro-pl-head').textContent = 'Profit n Loss ' + range.from + ' to ' + range.to;
-        document.getElementById('ro-bal-head').textContent = 'Balance ' + range.to;
-        if (d.our_pct !== null && d.our_pct !== undefined) {
-          pct.value = String(Number(d.our_pct));
-          document.getElementById('ro-pct-note').textContent = 'from the group split: client / partner ' + split.c + ' %, A-book ' + split.a + ' %, B-book ' + split.b + ' %';
-        } else if (cache.length) {
-          document.getElementById('ro-pct-note').textContent = 'No split is typed for this group on All MT5 accounts: write our sharing % yourself.';
-        }
-        draw();
-      }).catch(function () { msg.textContent = 'The list could not be loaded. Try again.'; });
+        saveBtn.disabled = false;
+        if (!d.ok) { msg.textContent = d.error || 'Not saved.'; return; }
+        msg.textContent = 'Saved ' + d.saved + ' (' + d.accounts + ' accounts). Nothing was settled or moved.';
+        var tb = document.querySelector('#ro-saved tbody'), none = tb.querySelector('.none'); if (none) { none.remove(); }
+        var tr = el('tr'); [d.saved, cache.group, cache.from + ' to ' + cache.to, cache.pct === null ? 'no split set' : Number(cache.pct).toFixed(2), String(d.accounts), '#{{ user.pk }}'].forEach(function (v, i) { tr.appendChild(el('td', i === 3 || i === 4 ? {'class': 'r'} : {}, v)); });
+        tb.insertBefore(tr, tb.firstChild);
+      }).catch(function () { saveBtn.disabled = false; msg.textContent = 'Not saved: no connection.'; });
   }
-  function download() {
-    var p = share(), q = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
-    var lines = [[q(range.from + ' to ' + range.to), '', '', '', q('Our sharing % ' + (p === null ? '' : p)), ''].join(','),
-                 ['Trade Id', 'Group', 'Profit n Loss', 'Balance', 'CO SHARING P&L', 'CO SHARING IN BAL'].map(q).join(',')];
-    visible().forEach(function (a) {
-      var f = figures(a, p);
-      lines.push([a.login, q(a.group || ''), f.pl === null ? '' : f.pl, f.bal === null ? '' : f.bal, f.copl === null ? '' : f.copl, f.cobal === null ? '' : f.cobal].join(','));
-    });
-    var t = window.roTotals || {pl: 0, bal: 0, copl: 0, cobal: 0};
-    lines.push([q('TOTAL'), '', t.pl, t.bal, p === null ? '' : t.copl, p === null ? '' : t.cobal].join(','));
-    var a = el('a', {href: URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], {type: 'text/csv;charset=utf-8'})), download: 'group-sheet-' + (range.to || 'today') + '.csv'});
-    document.body.appendChild(a); a.click(); a.remove();
-  }
-  pick.addEventListener('change', load);
-  ['gfrom', 'gto'].forEach(function (nm) { var box = document.querySelector('#group-box [name=' + nm + ']'); if (box) { box.addEventListener('change', function () { if (pick.value) { load(); } }); } });
-  pct.addEventListener('input', draw);
+  pick.addEventListener('change', function () { load(false); });
+  ['gfrom', 'gto'].forEach(function (nm) { var box = document.querySelector('#group-box [name=' + nm + ']'); if (box) { box.addEventListener('change', function () { if (pick.value) { load(true); } }); } });
+  pct.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(function () { if (pick.value) { load(true); } }, 500); });
   document.getElementById('ro-find').addEventListener('input', draw);
-  csv.addEventListener('click', download);
-  if (pick.value) { load(); }
+  saveBtn.addEventListener('click', saveSheet);
+  if (pick.value) { load(false); }
 })();
 </script>
 {% endif %}

@@ -27,7 +27,7 @@ from core.parsing import safe_int
 from mt5.manager_service import ManagerServiceError, get_manager_service
 
 from .desk import _amount, move_money
-from .models import ServerOperation, TradingAccount, log
+from .models import ServerOperation, SheetSnapshot, TradingAccount, log
 from .services import AccountRuleError
 
 # what the form offers: the account desk's action, and the letters written in the reference
@@ -279,6 +279,69 @@ def settlement_sheet(request):
     return back
 
 
+def _sheet_for(request, params):
+    """The Group sheet for ?group=&gfrom=&gto=&pct= (read only). (sheet, error sentence)."""
+    from . import group_settlement, group_sheet
+    group = (params.get("group") or "").strip()
+    if not group:
+        return None, "Choose a group."
+    start, end, problem = group_settlement.parse_dates(params.get("gfrom"), params.get("gto"), timezone.localdate())
+    if problem:
+        return None, problem
+    try:
+        sheet = group_sheet.build(group, start, end, params.get("pct"))
+    except ManagerServiceError as exc:
+        return None, f"MT5 could not be read: {exc}"
+    return (None, sheet["error"]) if sheet.get("error") else (sheet, "")
+
+
+@settlement_required
+def settlement_group_sheet(request):
+    """The Group sheet as JSON (read only): every account of the group with its profit and loss, deposit and the sharing columns."""
+    from . import group_sheet
+    sheet, error = _sheet_for(request, request.GET)
+    return JsonResponse({"error": error} if error else group_sheet.as_json(sheet))
+
+
+@settlement_required
+def settlement_group_sheet_save(request):
+    """Save: keeps a copy of the sheet as it is now (group, dates, our sharing %, rows, totals, who and when). It settles nothing and moves nothing."""
+    from . import group_sheet
+    if request.method != "POST":
+        return JsonResponse({"ok": False, "error": "Use the Save button."}, status=405)
+    sheet, error = _sheet_for(request, request.POST)
+    if error:
+        return JsonResponse({"ok": False, "error": error})
+    snap = group_sheet.save_snapshot(sheet, request.user)
+    log("group_sheet_save", actor=request.user, request=request, detail=f"{snap.group_name} {snap.start} to {snap.end}, {len(snap.rows)} accounts")
+    return JsonResponse({"ok": True, "id": snap.pk, "saved": timezone.localtime(snap.created_at).strftime("%Y-%m-%d %H:%M"), "accounts": len(snap.rows)})
+
+
+@settlement_required
+def settlement_group_sheet_xlsx(request):
+    """The same sheet as an Excel file: same columns, same order, same names, totals as formulas."""
+    import os
+    import re
+    import tempfile
+    from django.http import HttpResponse
+    from . import group_sheet
+    sheet, error = _sheet_for(request, request.GET)
+    if error:
+        messages.error(request, error)
+        return redirect("settlement")
+    fd, path = tempfile.mkstemp(suffix=".xlsx")
+    os.close(fd)
+    try:
+        group_sheet.write_workbook(sheet, path)
+        data = open(path, "rb").read()
+    finally:
+        os.unlink(path)
+    name = re.sub(r"[^A-Za-z0-9_.-]+", "_", f"group-sheet-{sheet['group']}-{sheet['start']}-{sheet['end']}").strip("_")
+    response = HttpResponse(data, content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    response["Content-Disposition"] = f'attachment; filename="{name}.xlsx"'
+    return response
+
+
 @settlement_required
 def settlement_accounts(request):
     """The accounts of a group (?group=NAME) or one account (?login=N), as JSON for the entry sheet's list. Reads only."""
@@ -365,4 +428,4 @@ def settlement(request):
         "login": login or "", "account": account, "nonce": nonce, "ways": [(k, v[2]) for k, v in WAYS.items()],
         "most_reference": MOST_REFERENCE, "history": _history(request.GET), "shown_limit": SHOWN,
         "group_choices": group_settlement.group_choices(), "group_sel": group, "gfrom": gstart, "gto": gend, "gbox": gbox,
-        "live": settings.SETTLEMENT_LIVE, "sheet_nonce": sheet_nonce, "sheet_rows": load_draft(), "most_rows": MOST_ROWS, "ways_sheet": [(k, v[2]) for k, v in WAYS.items()]})
+        "live": settings.SETTLEMENT_LIVE, "snapshots": SheetSnapshot.objects.select_related("actor")[:8], "sheet_nonce": sheet_nonce, "sheet_rows": load_draft(), "most_rows": MOST_ROWS, "ways_sheet": [(k, v[2]) for k, v in WAYS.items()]})

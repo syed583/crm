@@ -2,7 +2,8 @@
 
 Read only. Nothing here settles, sends to MT5 or moves money; saving a sheet only stores a copy of what is on the screen.
 
-One formula per column, the same for every row (P = profit and loss of the period, D = deposits of the period, S = our sharing %):
+One formula per column, the same for every row (P = profit and loss of the period, D = NET deposit of the period = money deposited less money withdrawn, as in the manager's Deposit and
+Withdrawal report and the manual VR 19 sheet, S = our sharing %):
     company sharing P&L              = P * S / 100
     company sharing in deposit       = D * S / 100
     client / partner sharing P&L     = P - company sharing P&L
@@ -21,7 +22,7 @@ from django.db import transaction
 from . import group_settlement
 from .models import SheetSnapshot
 
-COLUMNS = (("login", "Trade ID"), ("group", "Group"), ("pl", "Profit and loss"), ("deposit", "Deposit"),
+COLUMNS = (("login", "Trade ID"), ("group", "Group"), ("pl", "Profit and loss"), ("deposit", "Deposit (net)"),
            ("co_pl", "Company sharing P&L"), ("co_dep", "Company sharing in deposit"),
            ("cl_pl", "Client / partner sharing P&L"), ("cl_dep", "Client / partner sharing in deposit"))
 NUMBERS = ("pl", "deposit", "co_pl", "co_dep", "cl_pl", "cl_dep")
@@ -99,7 +100,8 @@ def build(group: str, start: date, end: date, pct_text=None) -> dict:
     rows = []
     for a in got["accounts"]:
         mine = figures.get(a["login"], {"pl": 0.0, "deposit": 0.0, "withdraw": 0.0})
-        row = row_figures(repr(mine["pl"]), repr(mine["deposit"]), pct)
+        withdraw = to_decimal(repr(mine.get("withdraw", 0.0)))
+        row = row_figures(repr(mine["pl"]), to_decimal(repr(mine["deposit"])) - withdraw, pct)             # net: what was taken out is already off the deposit
         row.update(login=a["login"], group=a["group"], demo=a["demo"], withdraw=to_decimal(repr(mine.get("withdraw", 0.0))), now=to_decimal(repr(a["balance"])))
         rows.append(row)
     return {"error": "", "group": group, "start": start, "end": end, "pct": pct, "pct_source": source, "split": share["split"],
@@ -323,8 +325,8 @@ def overview(start: date, end: date) -> dict:
             continue
         mine = [figures.get(login, {"pl": 0.0, "deposit": 0.0, "withdraw": 0.0, "close": None}) for login in logins]
         pl = sum((Decimal(repr(m["pl"])) for m in mine), Decimal(0))
-        deposit = sum((Decimal(repr(m["deposit"])) for m in mine), Decimal(0))
         withdraw = sum((Decimal(repr(m.get("withdraw", 0.0))) for m in mine), Decimal(0))
+        deposit = sum((Decimal(repr(m["deposit"])) for m in mine), Decimal(0)) - withdraw                  # net, the same as the group's own sheet
         balance = sum((Decimal(repr(m["close"])) for m in mine if m["close"] is not None), Decimal(0))
         split = splits.get(g["name"].lower())
         pct = None if split is None else HUNDRED - split.c_pct
@@ -351,7 +353,7 @@ def overview_json(data: dict) -> dict:
 def overview_workbook_rows(data: dict) -> list[list]:
     out = [["All groups overview", f"{data['start'].isoformat()} to {data['end'].isoformat()}"],
            [f"Sharing totals count only the {data['with_pct']} groups that have a sharing %; {data['without_pct']} groups have none."],
-           ["Group", "Book", "Accounts", "Profit and loss", "Deposit", "Balance", "Our sharing %", "Company sharing P&L", "Company sharing in balance", "Withdraw"]]
+           ["Group", "Book", "Accounts", "Profit and loss", "Deposit (net)", "Balance", "Our sharing %", "Company sharing P&L", "Company sharing in balance", "Withdraw"]]
     first = len(out) + 1
     for i, g in enumerate(data["groups"]):
         n = first + i

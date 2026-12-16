@@ -82,7 +82,7 @@ class SheetTests(TestCase):
             want = {login: shown for login, (g, _, _, shown) in recon.ACCOUNTS.items() if self.groups[g] == group}
             self.assertEqual({r["login"] for r in d["rows"]}, set(want))
             for r in d["rows"]:
-                self.assertEqual((D(r["deposit"]), D(r["pl"])), (D(str(want[r["login"]][0])), D(str(want[r["login"]][8]))), r["login"])
+                self.assertEqual((D(r["deposit"]), D(r["pl"])), (D(str(want[r["login"]][0])) - D(str(want[r["login"]][1])), D(str(want[r["login"]][8]))), r["login"])      # net: deposits less withdrawals
                 self.assertEqual(set(r), {"login", "group", "demo", "pl", "deposit", "co_pl", "co_dep", "cl_pl", "cl_dep", "withdraw", "now", "show"})        # no name
         self.assertNotIn("Account 881", str(self.sheet()))
 
@@ -187,7 +187,7 @@ class SheetTests(TestCase):
     @override_settings(SETTLEMENT_LIVE=False)
     def test_the_page_shows_the_eight_columns_in_order_and_the_settlement_section_below_it_is_off(self):
         page = self.client.get(reverse("settlement")).content.decode()
-        heads = ["Trade ID", "Group", "Profit and loss", "Deposit", "Company sharing P&amp;L", "Company sharing in deposit", "Client / partner sharing P&amp;L", "Client / partner sharing in deposit"]
+        heads = ["Trade ID", "Group", "Profit and loss", "Deposit (net)", "Company sharing P&amp;L", "Company sharing in deposit", "Client / partner sharing P&amp;L", "Client / partner sharing in deposit"]
         at = [page.index(f">{h}</th>", page.index('id="ro-table"')) for h in heads]
         self.assertEqual(at, sorted(at))
         self.assertLess(page.index('id="ro-sheet"'), page.index('id="settle-section"'))
@@ -470,7 +470,7 @@ class OverviewTests(TestCase):
         open(path, "wb").write(response.content)
         cells = xlsxmini.read_cells(path)
         data = group_sheet.overview(D0, D0)
-        self.assertEqual([cells[f"{c}3"]["v"] for c in "ABCDEFGHI"][:6], ["Group", "Book", "Accounts", "Profit and loss", "Deposit", "Balance"])
+        self.assertEqual([cells[f"{c}3"]["v"] for c in "ABCDEFGHI"][:6], ["Group", "Book", "Accounts", "Profit and loss", "Deposit (net)", "Balance"])
         for i, g in enumerate(data["groups"]):
             n = 4 + i
             self.assertEqual((cells[f"A{n}"]["v"], cells[f"D{n}"]["v"], cells[f"F{n}"]["v"]), (g["group"], g["pl"], g["balance"]))
@@ -500,11 +500,31 @@ class WithdrawAndBalanceNowTests(TestCase):
 
     def test_a_withdrawal_in_the_dates_shows_on_that_account_and_the_balance_now_is_what_it_holds(self):
         row = next(r for r in self.sheet()["rows"] if r["login"] == self.LOGIN)
-        self.assertEqual((D(row["deposit"]), D(row["withdraw"]), D(row["now"])), (D("500"), D("200"), D("508")))
+        self.assertEqual((D(row["deposit"]), D(row["withdraw"]), D(row["now"])), (D("300"), D("200"), D("508")))                      # 500 deposited less 200 withdrawn
         self.assertEqual(row["show"]["withdraw"], "200.00")
         self.assertEqual(row["show"]["now"], "508.00")
         other = next(r for r in self.sheet()["rows"] if r["login"] == 881101)
         self.assertEqual((D(other["withdraw"]), D(other["now"])), (D("0"), D("1095")))                            # nothing taken out: 0, not blank
+
+    def test_deposit_is_net_of_withdrawals_and_the_company_share_of_the_deposit_is_taken_on_the_net(self):
+        BookGroupSplit.objects.create(group_name=self.a, c_pct=D("50"), a_pct=D("10"), b_pct=D("40"))
+        d = self.sheet()
+        row = next(r for r in d["rows"] if r["login"] == self.LOGIN)
+        self.assertEqual(D(row["deposit"]) + D(row["withdraw"]), D("500"))                                        # net + what was taken out = what was deposited
+        self.assertEqual((D(row["co_dep"]), D(row["cl_dep"])), (D("150"), D("150")))                              # 50% of the net 300, not of the 500
+        self.assertEqual(D(d["totals"]["deposit"]), sum((D(r["deposit"]) for r in d["rows"]), D(0)))
+        self.assertEqual(D(d["totals"]["co_dep"]), D(d["totals"]["deposit"]) * D("50") / 100)
+
+    def test_the_overview_deposit_is_the_net_of_the_groups_own_sheet(self):
+        BookGroupSplit.objects.create(group_name=self.a, c_pct=D("50"), a_pct=D("10"), b_pct=D("40"))
+        line = next(g for g in group_sheet.overview(D0, D0)["groups"] if g["group"] == self.a)
+        sheet = group_sheet.build(self.a, D0, D0, "")
+        self.assertEqual((line["deposit"], line["withdraw"]), (sheet["totals"]["deposit"], sheet["totals"]["withdraw"]))
+
+    def test_a_net_deposit_can_be_negative_when_more_was_taken_out_than_put_in(self):
+        row = group_sheet.row_figures("0", D("408") - D("431.37"), D("50"))
+        self.assertEqual((row["deposit"], row["co_dep"], row["cl_dep"]), (D("-23.37"), D("-11.685"), D("-11.685")))
+        self.assertEqual(group_sheet.text(row["deposit"]), "-23.37")
 
     def test_the_totals_add_them_up_and_they_are_never_shared(self):
         BookGroupSplit.objects.create(group_name=self.a, c_pct=D("50"), a_pct=D("10"), b_pct=D("40"))
@@ -530,7 +550,7 @@ class WithdrawAndBalanceNowTests(TestCase):
         cells = xlsxmini.read_cells(path)
         self.assertEqual([cells[f"{c}5"]["v"] for c in "ABCDEFGHIJ"], [label for _, label in group_sheet.COLUMNS + group_sheet.EXTRA_LABELS])
         n = next(r for r in range(6, 40) if cells.get(f"A{r}", {}).get("v") == self.LOGIN)
-        self.assertEqual((cells[f"C{n}"]["v"], cells[f"D{n}"]["v"], cells[f"I{n}"]["v"], cells[f"J{n}"]["v"]), (D("10"), D("500"), D("200"), D("508")))
+        self.assertEqual((cells[f"C{n}"]["v"], cells[f"D{n}"]["v"], cells[f"I{n}"]["v"], cells[f"J{n}"]["v"]), (D("10"), D("300"), D("200"), D("508")))
         self.assertEqual(cells[f"E{n}"]["f"], f'IF($B$3="","",C{n}*$B$3/100)')                                    # the VR 19 formulas are where they were
         last = max(int(ref[1:]) for ref in cells if ref[0] == "A")
         self.assertEqual((cells[f"I{last}"]["f"], cells[f"J{last}"]["f"]), (f"SUM(I6:I{last - 1})", f"SUM(J6:J{last - 1})"))

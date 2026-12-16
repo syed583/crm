@@ -318,6 +318,46 @@ def settlement_group_sheet_save(request):
 
 
 @settlement_required
+def settlement_overview(request):
+    """The overview of all groups as JSON (read only): one line per live group with accounts, and the total."""
+    from . import group_settlement, group_sheet
+    start, end, problem = group_settlement.parse_dates(request.GET.get("gfrom"), request.GET.get("gto"), timezone.localdate())
+    if problem:
+        return JsonResponse({"error": problem})
+    try:
+        return JsonResponse(group_sheet.overview_json(group_sheet.overview(start, end)))
+    except ManagerServiceError as exc:
+        return JsonResponse({"error": f"MT5 could not be read: {exc}"})
+
+
+@settlement_required
+def settlement_overview_xlsx(request):
+    """The overview of all groups as an Excel file."""
+    import os
+    import tempfile
+    from django.http import HttpResponse
+    from . import group_settlement, group_sheet
+    start, end, problem = group_settlement.parse_dates(request.GET.get("gfrom"), request.GET.get("gto"), timezone.localdate())
+    try:
+        data = {"error": problem} if problem else group_sheet.overview(start, end)
+    except ManagerServiceError as exc:
+        data = {"error": f"MT5 could not be read: {exc}"}
+    if data.get("error"):
+        messages.error(request, data["error"])
+        return redirect("settlement")
+    fd, path = tempfile.mkstemp(suffix=".xlsx")
+    os.close(fd)
+    try:
+        group_sheet.write_overview_workbook(data, path)
+        body = open(path, "rb").read()
+    finally:
+        os.unlink(path)
+    response = HttpResponse(body, content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    response["Content-Disposition"] = f'attachment; filename="all-groups-{start}-{end}.xlsx"'
+    return response
+
+
+@settlement_required
 def settlement_saved_sheet(request):
     """THE saved sheet as JSON: every saved group together, with a total for each group and for all of them. Read only."""
     from . import group_sheet

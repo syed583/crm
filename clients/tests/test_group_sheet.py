@@ -3,6 +3,7 @@ the Excel file, and the checker that compares a manual workbook (like VR 19) wit
 
 import os
 import tempfile
+from datetime import date
 from decimal import Decimal as D
 from unittest import mock
 
@@ -16,6 +17,7 @@ from clients.tests import test_group_settlement as gs
 from mt5.manager_service import _FAKE_ACCOUNTS
 
 DAY = recon.DAY
+D0 = date.fromisoformat(DAY)
 
 
 class FormulaTests(SimpleTestCase):
@@ -81,7 +83,7 @@ class SheetTests(TestCase):
             self.assertEqual({r["login"] for r in d["rows"]}, set(want))
             for r in d["rows"]:
                 self.assertEqual((D(r["deposit"]), D(r["pl"])), (D(str(want[r["login"]][0])), D(str(want[r["login"]][8]))), r["login"])
-                self.assertEqual(set(r), {"login", "group", "demo", "pl", "deposit", "co_pl", "co_dep", "cl_pl", "cl_dep", "show"})        # no name
+                self.assertEqual(set(r), {"login", "group", "demo", "pl", "deposit", "co_pl", "co_dep", "cl_pl", "cl_dep", "withdraw", "now", "show"})        # no name
         self.assertNotIn("Account 881", str(self.sheet()))
 
     def test_a_group_with_no_split_has_no_sharing_and_is_not_50(self):
@@ -396,3 +398,172 @@ class SavedSheetTests(TestCase):
             self.assertIn(text, page)
         self.assertLess(page.index('id="ro-sheet"'), page.index('id="saved-sheet"'))
         self.assertLess(page.index('id="saved-sheet"'), page.index('id="settle-section"'))
+
+@override_settings(CRM_MT5_FAKE="1")
+class OverviewTests(TestCase):
+    """The overview of all groups: one line per group with accounts, P&L, deposit, balance and the total; the same figures as each group's sheet."""
+    setUp = gs.GroupBoxTests.setUp
+
+    def overview(self, **extra):
+        return self.client.get(reverse("settlement_overview"), {"gfrom": DAY, "gto": DAY, **extra}).json()
+
+    def test_every_group_with_accounts_has_a_line_and_the_total_is_their_sum(self):
+        BookGroupSplit.objects.create(group_name=self.b, c_pct=D("50"), a_pct=D("10"), b_pct=D("40"))
+        data = group_sheet.overview(D0, D0)
+        names = [g["group"] for g in data["groups"]]
+        self.assertIn(self.b, names)
+        self.assertEqual(names, sorted(names, key=str.lower))
+        self.assertTrue(all(g["accounts"] > 0 for g in data["groups"]))
+        for k in ("pl", "deposit", "balance"):
+            self.assertEqual(data["totals"][k], sum((g[k] for g in data["groups"]), D(0)), k)
+        self.assertEqual(data["totals"]["accounts"], sum(g["accounts"] for g in data["groups"]))
+
+    def test_a_group_line_is_the_total_of_that_groups_own_sheet(self):
+        BookGroupSplit.objects.create(group_name=self.b, c_pct=D("50"), a_pct=D("10"), b_pct=D("40"))
+        line = next(g for g in group_sheet.overview(D0, D0)["groups"] if g["group"] == self.b)
+        sheet = group_sheet.build(self.b, D0, D0, "")
+        self.assertEqual((line["pl"], line["deposit"], line["pct"]), (sheet["totals"]["pl"], sheet["totals"]["deposit"], sheet["pct"]))
+        self.assertEqual(line["co_pl"], sheet["totals"]["co_pl"])
+        self.assertEqual(line["accounts"], len(sheet["rows"]))
+
+    def test_the_balance_is_the_money_on_the_accounts_at_the_end_of_the_last_day(self):
+        figures, _ = gs.group_settlement.period_figures(D0, D0)
+        line = next(g for g in group_sheet.overview(D0, D0)["groups"] if g["group"] == self.b)
+        from clients.views_staff import _mt5_users_rows
+        logins = [r["login"] for r in _mt5_users_rows()["rows"] if r["group"].lower() == self.b.lower()]
+        want = sum((D(repr(figures[x]["close"])) for x in logins if x in figures and figures[x]["close"] is not None), D(0))
+        self.assertEqual(line["balance"], want)
+
+    def test_a_group_without_a_split_has_no_sharing_and_is_left_out_of_the_sharing_totals(self):
+        BookGroupSplit.objects.create(group_name=self.b, c_pct=D("50"), a_pct=D("10"), b_pct=D("40"))
+        data = group_sheet.overview(D0, D0)
+        other = [g for g in data["groups"] if g["group"] != self.b]
+        self.assertTrue(other)
+        self.assertTrue(all(g["pct"] is None and g["co_pl"] is None for g in other))               # never a default 50
+        mine = next(g for g in data["groups"] if g["group"] == self.b)
+        self.assertEqual((mine["pct"], data["with_pct"], data["without_pct"]), (D("50"), 1, len(other)))
+        self.assertEqual(data["totals"]["co_pl"], mine["co_pl"])
+        self.assertEqual(data["totals"]["co_bal"], mine["co_bal"])
+
+    def test_the_json_shows_two_decimals_and_dates_the_wrong_way_round_are_an_error_not_a_crash(self):
+        d = self.overview()
+        self.assertEqual(d["error"], "")
+        self.assertEqual(d["totals_show"]["accounts"], str(sum(g["accounts"] for g in d["groups"])))
+        self.assertEqual(d["totals_show"]["pl"], group_sheet.text(group_sheet.overview(D0, D0)["totals"]["pl"]))
+        self.assertEqual(self.overview(gfrom="2026-12-31", gto="2026-01-01")["error"], "The first day is after the last day.")
+
+    def test_it_only_reads_nothing_is_saved_or_moved(self):
+        before = {login: (a["balance"], a["credit"], len(a["deals"])) for login, a in _FAKE_ACCOUNTS.items()}
+        ops, saved = ServerOperation.objects.count(), SheetSnapshot.objects.count()
+        self.overview()
+        self.client.get(reverse("settlement_overview_xlsx"), {"gfrom": DAY, "gto": DAY})
+        self.assertEqual({login: (a["balance"], a["credit"], len(a["deals"])) for login, a in _FAKE_ACCOUNTS.items()}, before)
+        self.assertEqual((ServerOperation.objects.count(), SheetSnapshot.objects.count()), (ops, saved))
+
+    def test_the_excel_file_has_a_line_per_group_with_formulas_and_the_total(self):
+        BookGroupSplit.objects.create(group_name=self.b, c_pct=D("50"), a_pct=D("10"), b_pct=D("40"))
+        response = self.client.get(reverse("settlement_overview_xlsx"), {"gfrom": DAY, "gto": DAY})
+        self.assertEqual(response.status_code, 200)
+        fd, path = tempfile.mkstemp(suffix=".xlsx")
+        os.close(fd)
+        self.addCleanup(os.unlink, path)
+        open(path, "wb").write(response.content)
+        cells = xlsxmini.read_cells(path)
+        data = group_sheet.overview(D0, D0)
+        self.assertEqual([cells[f"{c}3"]["v"] for c in "ABCDEFGHI"][:6], ["Group", "Book", "Accounts", "Profit and loss", "Deposit", "Balance"])
+        for i, g in enumerate(data["groups"]):
+            n = 4 + i
+            self.assertEqual((cells[f"A{n}"]["v"], cells[f"D{n}"]["v"], cells[f"F{n}"]["v"]), (g["group"], g["pl"], g["balance"]))
+            self.assertEqual(cells[f"H{n}"]["f"], f'IF(G{n}="","",D{n}*G{n}/100)')
+        last = 3 + len(data["groups"])
+        self.assertEqual(cells[f"A{last + 1}"]["v"], "Total of all groups")
+        self.assertEqual(cells[f"D{last + 1}"]["f"], f"SUM(D4:D{last})")
+
+    def test_the_desk_login_only_and_the_page_has_the_overview_card(self):
+        with override_settings(SETTLEMENT_LIVE=False):
+            page = self.client.get(reverse("settlement")).content.decode()
+        for text in ('id="overview"', "All groups overview", "Show all groups", "Total of all groups", "Find"):
+            self.assertIn(text, page)
+        self.assertLess(page.index('id="ro-sheet"'), page.index('id="overview"'))
+        self.client.logout()
+        self.assertEqual(self.client.get(reverse("settlement_overview")).status_code, 302)
+        self.assertEqual(self.client.get(reverse("settlement_overview_xlsx")).status_code, 302)
+
+@override_settings(CRM_MT5_FAKE="1")
+class WithdrawAndBalanceNowTests(TestCase):
+    """The Withdraw and Balance now columns (account 881103 deposits 500 and withdraws 200 and holds 508 now), the running No., on every sheet."""
+    setUp = gs.GroupBoxTests.setUp
+    LOGIN = 881103
+
+    def sheet(self, group=None, **extra):
+        return self.client.get(reverse("settlement_group_sheet"), {"group": group or self.a, "gfrom": DAY, "gto": DAY, **extra}).json()
+
+    def test_a_withdrawal_in_the_dates_shows_on_that_account_and_the_balance_now_is_what_it_holds(self):
+        row = next(r for r in self.sheet()["rows"] if r["login"] == self.LOGIN)
+        self.assertEqual((D(row["deposit"]), D(row["withdraw"]), D(row["now"])), (D("500"), D("200"), D("508")))
+        self.assertEqual(row["show"]["withdraw"], "200.00")
+        self.assertEqual(row["show"]["now"], "508.00")
+        other = next(r for r in self.sheet()["rows"] if r["login"] == 881101)
+        self.assertEqual((D(other["withdraw"]), D(other["now"])), (D("0"), D("1095")))                            # nothing taken out: 0, not blank
+
+    def test_the_totals_add_them_up_and_they_are_never_shared(self):
+        BookGroupSplit.objects.create(group_name=self.a, c_pct=D("50"), a_pct=D("10"), b_pct=D("40"))
+        d = self.sheet()
+        self.assertEqual(D(d["totals"]["withdraw"]), sum((D(r["withdraw"]) for r in d["rows"]), D(0)))
+        self.assertEqual(D(d["totals"]["now"]), sum((D(r["now"]) for r in d["rows"]), D(0)))
+        self.assertEqual([k for k in d["rows"][0] if k.startswith(("co_", "cl_"))], ["co_pl", "co_dep", "cl_pl", "cl_dep"])   # no sharing columns for them
+        self.assertEqual(D(d["totals"]["co_pl"]), D(d["totals"]["pl"]) * D("50") / 100)                            # the sharing figures did not change
+
+    def test_the_withdrawal_is_only_counted_in_the_dates_and_nothing_is_changed_by_reading(self):
+        before = {login: (a["balance"], a["credit"], len(a["deals"])) for login, a in _FAKE_ACCOUNTS.items()}
+        d = self.client.get(reverse("settlement_group_sheet"), {"group": self.a, "gfrom": "2000-01-01", "gto": "2000-01-02"}).json()
+        self.assertTrue(all(D(r["withdraw"]) == 0 for r in d["rows"]))                                            # none in those days
+        self.assertEqual(D(next(r for r in d["rows"] if r["login"] == self.LOGIN)["now"]), D("508"))              # the balance now does not depend on the dates
+        self.assertEqual({login: (a["balance"], a["credit"], len(a["deals"])) for login, a in _FAKE_ACCOUNTS.items()}, before)
+
+    def test_the_group_excel_has_the_two_columns_at_the_end_and_the_old_ones_did_not_move(self):
+        response = self.client.get(reverse("settlement_group_sheet_xlsx"), {"group": self.a, "gfrom": DAY, "gto": DAY, "pct": "50"})
+        fd, path = tempfile.mkstemp(suffix=".xlsx")
+        os.close(fd)
+        self.addCleanup(os.unlink, path)
+        open(path, "wb").write(response.content)
+        cells = xlsxmini.read_cells(path)
+        self.assertEqual([cells[f"{c}5"]["v"] for c in "ABCDEFGHIJ"], [label for _, label in group_sheet.COLUMNS + group_sheet.EXTRA_LABELS])
+        n = next(r for r in range(6, 40) if cells.get(f"A{r}", {}).get("v") == self.LOGIN)
+        self.assertEqual((cells[f"C{n}"]["v"], cells[f"D{n}"]["v"], cells[f"I{n}"]["v"], cells[f"J{n}"]["v"]), (D("10"), D("500"), D("200"), D("508")))
+        self.assertEqual(cells[f"E{n}"]["f"], f'IF($B$3="","",C{n}*$B$3/100)')                                    # the VR 19 formulas are where they were
+        last = max(int(ref[1:]) for ref in cells if ref[0] == "A")
+        self.assertEqual((cells[f"I{last}"]["f"], cells[f"J{last}"]["f"]), (f"SUM(I6:I{last - 1})", f"SUM(J6:J{last - 1})"))
+
+    def test_the_saved_sheet_keeps_them_and_an_older_save_without_them_shows_a_dash(self):
+        self.client.post(reverse("settlement_group_sheet_save"), {"group": self.a, "gfrom": DAY, "gto": DAY, "pct": "50"})
+        g = self.client.get(reverse("settlement_saved_sheet")).json()["groups"][0]
+        row = next(r for r in g["rows"] if r["login"] == self.LOGIN)
+        self.assertEqual((row["show"]["withdraw"], row["show"]["now"]), ("200.00", "508.00"))
+        self.assertEqual(g["totals_show"]["withdraw"], group_sheet.text(sum((D(r["show"]["withdraw"].replace(",", "")) for r in g["rows"]), D(0))))
+        SheetSnapshot.objects.all().delete()
+        SheetSnapshot.objects.create(group_name=self.a, start=D0, end=D0, our_pct=D("50"), rows=[{"login": 1, "pl": "5", "deposit": "5", "demo": False}], totals={})
+        old = self.client.get(reverse("settlement_saved_sheet")).json()["groups"][0]
+        self.assertEqual((old["rows"][0]["show"]["withdraw"], old["rows"][0]["show"]["now"], old["totals_show"]["withdraw"]), (None, None, None))
+
+    def test_the_saved_excel_and_the_overview_carry_withdraw_too(self):
+        self.client.post(reverse("settlement_group_sheet_save"), {"group": self.a, "gfrom": DAY, "gto": DAY, "pct": "50"})
+        fd, path = tempfile.mkstemp(suffix=".xlsx")
+        os.close(fd)
+        self.addCleanup(os.unlink, path)
+        open(path, "wb").write(self.client.get(reverse("settlement_saved_sheet_xlsx")).content)
+        cells = xlsxmini.read_cells(path)
+        self.assertEqual((cells["I3"]["v"], cells["J3"]["v"]), ("Withdraw", "Balance now"))
+        line = next(g for g in group_sheet.overview(D0, D0)["groups"] if g["group"] == self.a)
+        self.assertEqual(line["withdraw"], D("200"))
+        self.assertEqual(self.client.get(reverse("settlement_overview"), {"gfrom": DAY, "gto": DAY}).json()["totals_show"]["withdraw"], group_sheet.text(group_sheet.overview(D0, D0)["totals"]["withdraw"]))
+
+    def test_the_pages_have_the_number_column_first_and_the_new_columns(self):
+        with override_settings(SETTLEMENT_LIVE=False):
+            page = self.client.get(reverse("settlement")).content.decode()
+        for table in ("ro-table", "sv-table", "ov-table"):
+            head = page[page.index(f'id="{table}"'):]
+            head = head[:head.index("</thead>")]
+            self.assertTrue(head.index("No.") < head.index("<th>Trade ID</th>" if table != "ov-table" else "<th>Group</th>"), table)
+        for text in ('id="ro-t-withdraw"', 'id="ro-t-now"', 'id="sv-t-withdraw"', "Balance when saved", 'id="ov-t-withdraw"'):
+            self.assertIn(text, page)

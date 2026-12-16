@@ -49,8 +49,8 @@ def group_choices() -> list[dict]:
 
 
 def period_figures(start: date, end: date) -> tuple[dict, str]:
-    """({login: {"pl", "deposit", "close"}}, error sentence) for the dates. deposit is the money deposited on the account in those days (balance entries
-    of the deposit kind, withdrawals are not taken off). Values are MT5 cents, rounded to the cent only to remove floating point noise. pl is the account's closed P/L, the same the All MT5 accounts page shows as the client
+    """({login: {"pl", "deposit", "withdraw", "close"}}, error sentence) for the dates. deposit is the money deposited on the account in those days (balance entries
+    of the deposit kind, withdrawals are not taken off); withdraw is the money taken out of the account in those days (balance entries of the withdrawal kind, as a positive amount). Values are MT5 cents, rounded to the cent only to remove floating point noise. pl is the account's closed P/L, the same the All MT5 accounts page shows as the client
     result (trade profit, swap, commission and fees of the deals closed in those days). close is its balance at the end of the last day, worked out
     as that page does (the balance now less everything MT5 booked after that day); None for an account opened after the last day."""
     from mt5.period import balance_statement, blank, read_period
@@ -66,7 +66,7 @@ def period_figures(start: date, end: date) -> tuple[dict, str]:
     for r in data["rows"]:
         f = found.get(r["login"], blank())
         got = balance_statement(r["balance"], r["registration"], after_end.get(r["login"], zero)["balance"], after_open.get(r["login"], zero)["balance"], f, day_start, day_end)
-        out[r["login"]] = {"pl": round(f["pl"], 2), "deposit": round(f["deposits"], 2), "close": None if got is None else got[1]}
+        out[r["login"]] = {"pl": round(f["pl"], 2), "deposit": round(f["deposits"], 2), "withdraw": round(f["withdrawals"], 2), "close": None if got is None else got[1]}
     return out, ""
 
 

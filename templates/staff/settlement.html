@@ -101,7 +101,7 @@ window.wireMore = function (btnId, tableId) {
     #sel-table td.num, #sel-table th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     #sel-table th.sh, #sel-table td.sh { background: #f1f5f2; } #sel-table td.pos { color: #15803d; } #sel-table td.neg { color: #dc2626; }
     #sel-table tr.grp td { border-top: 1px solid #e5e9f0; } #sel-table tr.acct td { background: #fafbfc; font-size: 12.5px; color: #374151; } #sel-table tr.acct td.sh { background: #f4f7f5; } #sel-table tr.acct td:first-child { padding-left: 34px; }
-    #sel-table tr.tot td { font-weight: 700; background: #eef2ee; border-top: 2px solid #cfd8cf; } #sel-table .tw { cursor: pointer; color: #6b7280; display: inline-block; width: 16px; } #sel-table .rm { font-size: 11px; margin-left: 8px; padding: 1px 6px; border: 1px solid #d1d5db; border-radius: 4px; background: #fff; cursor: pointer; color: #4b5563; }
+    #sel-table tr.tot td { font-weight: 700; background: #eef2ee; border-top: 2px solid #cfd8cf; } #sel-table .tw { cursor: pointer; color: #374151; display: inline-block; width: 22px; font-size: 15px; } #sel-table tr.grp { cursor: pointer; } #sel-table tr.grp:hover td { background: #f3f6fb; } #sel-table tr.grp:hover td.sh { background: #e8efe9; } #sel-table .rm { font-size: 11px; margin-left: 8px; padding: 1px 6px; border: 1px solid #d1d5db; border-radius: 4px; background: #fff; cursor: pointer; color: #4b5563; }
     #sel-table td:first-child { min-width: 250px; } #sel-table .rm { display: block; margin: 3px 0 0 16px; width: max-content; }
     #sel-table .pcttag { margin-left: 6px; font-size: 11px; color: #6b7280; } #sel-table .demo { margin-left: 6px; font-size: 10px; color: #9ca3af; }
   </style>
@@ -164,7 +164,9 @@ window.wireMore = function (btnId, tableId) {
     var body = document.querySelector('#sel-table tbody'); body.textContent = '';
     data.groups.forEach(function (g) {
       var r = el('tr', {'class': 'grp'}), first = el('td'), isOpen = !!open[g.group];
-      var tw = el('span', {'class': 'tw', title: 'Show the accounts'}, isOpen ? '\u25be' : '\u25b8'); tw.addEventListener('click', function () { open[g.group] = !open[g.group]; draw(); });
+      var tw = el('span', {'class': 'tw', title: isOpen ? 'Hide the accounts' : 'Show the accounts'}, isOpen ? '\u25be' : '\u25b8');
+      r.title = isOpen ? 'Click the line to hide its accounts' : 'Click the line to show its accounts';
+      r.addEventListener('click', function (ev) { if (ev.target.closest('button')) { return; } open[g.group] = !open[g.group]; draw(); });
       first.appendChild(tw); first.appendChild(document.createTextNode(g.group));
       if (g.pct !== null) { first.appendChild(el('span', {'class': 'pcttag'}, g.pct + '%')); } else { first.appendChild(el('span', {'class': 'pcttag'}, 'no sharing %')); }
       var rm = el('button', {type: 'button', 'class': 'rm'}, '\u00d7 remove'); rm.addEventListener('click', function () { groups = groups.filter(function (x) { return x !== g.group; }); store(); load(); }); first.appendChild(rm);
@@ -190,7 +192,7 @@ window.wireMore = function (btnId, tableId) {
     msg.textContent = 'Loading...'; var mine = query();
     fetch('{% url "settlement_selected" %}?' + mine, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
       if (mine !== query()) { return; } data = d;
-      if (d.error) { msg.textContent = d.error; } else { msg.textContent = groups.length + ' group' + (groups.length === 1 ? '' : 's') + ' shown.'; } chips(); draw();
+      if (d.error) { msg.textContent = d.error; } else { msg.textContent = groups.length + ' group' + (groups.length === 1 ? '' : 's') + ' shown. Click a group line to open its accounts.'; } chips(); draw();
     }).catch(function () { msg.textContent = 'The groups could not be loaded.'; });
   }
   function later() { clearTimeout(timer); timer = setTimeout(load, 400); }
@@ -206,6 +208,8 @@ window.wireMore = function (btnId, tableId) {
   document.getElementById('sel-open').addEventListener('click', function () { allOpen = !allOpen; data && data.groups.forEach(function (g) { open[g.group] = allOpen; }); draw(); });
   document.getElementById('sel-clear').addEventListener('click', function () { groups = []; open = {}; allOpen = false; load(); });
   ['gfrom', 'gto'].forEach(function (n) { var i = document.querySelector('#group-box [name=' + n + ']'); if (i) { i.addEventListener('change', later); } });
+  document.addEventListener('click', function (ev) { var d = document.querySelector('#sel-card details.add'); if (d && d.open && !d.contains(ev.target)) { d.open = false; } });
+  document.addEventListener('keydown', function (ev) { var d = document.querySelector('#sel-card details.add'); if (ev.key === 'Escape' && d) { d.open = false; } });
   menu(); load();
 })();
 </script>

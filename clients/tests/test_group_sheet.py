@@ -846,7 +846,7 @@ class SelectedGroupsTests(TestCase):
     def test_the_page_has_the_card_and_it_is_only_for_the_desk_login(self):
         with override_settings(SETTLEMENT_LIVE=False):
             page = self.client.get(reverse("settlement")).content.decode()
-        for text in ('id="sel-card"', "Selected groups", 'id="sel-find"', 'id="sel-pct"', "+ Add column", "Download sheet", 'id="sel-table"', "Show all accounts"):
+        for text in ('id="sel-card"', "Selected groups", 'id="sel-find"', 'id="sel-pct"', "+ Add column", "Download sheet", 'id="sel-table"', "Show all accounts", "Click a group line to open its accounts", "ev.target.closest('button')"):
             self.assertIn(text, page)
         self.client.logout()
         self.assertEqual(self.client.get(reverse("settlement_selected"), {"groups": [self.a]}).status_code, 302)

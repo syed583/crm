@@ -76,6 +76,40 @@ class MoneyTests(TestCase):
                                                        "method": "bank"}, follow=True)
         self.assertContains(r, "Withdrawals need approved KYC")
 
+    def test_the_top_bar_switches_between_the_client_portal_and_the_ib_portal(self):
+        page = self.client.get(reverse("client_money")).content.decode()
+        self.assertIn('class="portal-switch"', page)
+        self.assertRegex(page, r'<a href="/client/" class="on"[^>]*>Client portal</a><a href="/partner/" class="" >IB portal</a>')
+        partner = self.client.get(reverse("partner_home")).content.decode()
+        self.assertRegex(partner, r'<a href="/client/" class="" >Client portal</a><a href="/partner/" class="on"[^>]*>IB portal</a>')
+        self.client.logout(); self.client.force_login(self.staff)
+        self.assertNotIn("portal-switch", self.client.get(reverse("staff_transactions")).content.decode())
+
+    def test_leverage_is_offered_up_to_500_only(self):
+        from clients.models import active_leverages
+        high = LeverageOption.objects.create(value=1000)
+        top = LeverageOption.objects.create(value=500)
+        offered = [o.value for o in active_leverages()]
+        self.assertIn(500, offered)
+        self.assertNotIn(1000, offered)
+        with self.assertRaisesMessage(AccountRuleError, "up to 1:500 only"):
+            open_account(self.client_obj, self.live, high, "live", actor=self.staff)
+        account, _ = open_account(self.client_obj, self.live, top, "live", actor=self.staff)
+        self.assertEqual(account.kind, "live")
+
+    def test_an_unverified_client_can_deposit_but_not_withdraw(self):
+        self.client_obj.kyc_status = Client.KYC.NOT_STARTED
+        self.client_obj.save()
+        r = self.client.get(reverse("client_money"))
+        self.assertContains(r, "You can deposit now")
+        r = self.client.post(reverse("client_money"), {"account": self.account.pk, "type": "deposit", "amount": "100.00", "method": "bank", "reference": "TRX-9"}, follow=True)
+        self.assertContains(r, "Deposit request of 100.00 USD received")
+        self.assertEqual(Transaction.objects.filter(type="deposit", status="pending").count(), 1)
+        r = self.client.post(reverse("client_money"), {"account": self.account.pk, "type": "withdrawal", "amount": "10", "holder": "A Client", "bank": "Test Bank",
+                                                       "number": "AE070331234567890123456", "method": "bank"}, follow=True)
+        self.assertContains(r, "Withdrawals need approved KYC")
+        self.assertFalse(Transaction.objects.filter(type="withdrawal").exists())
+
     def test_staff_post_bonus_and_credit(self):
         self.client.logout(); self.client.force_login(self.staff)
         r = self.client.post(reverse("staff_post_transaction", args=[self.client_obj.pk]),

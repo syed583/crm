@@ -59,4 +59,4 @@ class PagePieces(TestCase):
         self.assertContains(page, 'id="load-more"')
         html = page.content.decode()
         self.assertTrue(re.search(r'<td data-label="Tick"><input type="checkbox" class="pick"', html) or "No account matches" in html or "server could not be read" in html)
-        self.assertContains(page, "?v=38")                       # the stylesheet address changed, so phones fetch the new one
+        self.assertContains(page, "?v=39")                       # the stylesheet address changed, so phones fetch the new one

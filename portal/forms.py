@@ -1,7 +1,7 @@
 from django import forms
 from django.forms import modelformset_factory
 
-from mt5.models import GroupMapping, LeverageOption, ProductTier
+from mt5.models import MAX_LEVERAGE, GroupMapping, LeverageOption, ProductTier
 
 
 class GroupMappingForm(forms.ModelForm):
@@ -14,7 +14,7 @@ class GroupMappingForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields["product"].queryset = ProductTier.objects.filter(active=True)
         self.fields["product"].empty_label = "-- no product --"
-        self.fields["default_leverage"].queryset = LeverageOption.objects.filter(active=True)
+        self.fields["default_leverage"].queryset = LeverageOption.objects.filter(active=True, value__lte=MAX_LEVERAGE)
         self.fields["default_leverage"].empty_label = "-- group default --"
 
 

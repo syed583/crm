@@ -13,7 +13,7 @@ from django.dispatch import receiver
 from django.utils import timezone
 
 from core.private_storage import get_private_storage
-from mt5.models import GroupMapping, LeverageOption, MT5Group, ProductTier
+from mt5.models import MAX_LEVERAGE, GroupMapping, LeverageOption, MT5Group, ProductTier
 
 
 class Client(models.Model):
@@ -92,7 +92,8 @@ class Client(models.Model):
 
     @property
     def can_open_live(self) -> bool:
-        return self.kyc_approved
+        """Any client may open a real account and deposit; only withdrawals (and moving money out) need approved KYC."""
+        return True
 
     @property
     def can_open_demo(self) -> bool:
@@ -283,7 +284,7 @@ def staff_openable_mappings(kind: str):
 
 
 def active_leverages():
-    return LeverageOption.objects.filter(active=True)
+    return LeverageOption.objects.filter(active=True, value__lte=MAX_LEVERAGE)
 
 
 class Transaction(models.Model):

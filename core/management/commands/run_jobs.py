@@ -1,6 +1,6 @@
 """python manage.py run_jobs [--every SECONDS]
 
-Does the automatic work: read the MT5 group list once a day and every account's balance and P/L every 15 minutes
+Does the automatic work: read the MT5 group list once a day and every account's balance and P/L on every run (at most once a minute)
 (read only), record partner earnings and pay them, release or expire bonus credit, collect copy-trading
 fees when due, and update
 competitions (paying prizes when they finish). With --every it repeats until stopped.
@@ -49,7 +49,7 @@ class Command(BaseCommand):
 
     def mt5_balances(self):
         from mt5.sync import sync_accounts
-        return sync_accounts()        # every 15 minutes: balance, equity, credit and floating P/L, read only
+        return sync_accounts()        # on every run: balance, equity, credit and floating P/L, read only
 
     def partners(self):
         r = run_commissions(days=2, payout=True)

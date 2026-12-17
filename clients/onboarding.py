@@ -22,7 +22,7 @@ from core.models import ROLE_COMPLIANCE, ROLE_OWNER, ROLE_SALES, Setting
 from core.parsing import safe_int
 from core.uploads import check_upload
 from mt5.manager_service import ManagerServiceError
-from mt5.models import LeverageOption
+from mt5.models import MAX_LEVERAGE, LeverageOption
 
 from .decorators import client_required
 from .models import Client, CompanyPerson, CompanyProfile, Declaration, KYCDocument, TradingAccount, log, openable_mappings
@@ -52,7 +52,7 @@ def missing(client: Client) -> list[str]:
 def auto_open_account(client: Client, *, actor, request=None) -> TradingAccount | None:
     """After identity is approved, open the live account the owner chose for this (off unless chosen)."""
     mapping = openable_mappings("live").filter(pk=safe_int(Setting.get("auto_account_mapping"), 0)).first()
-    leverage = LeverageOption.objects.filter(pk=safe_int(Setting.get("auto_account_leverage"), 0), active=True).first()
+    leverage = LeverageOption.objects.filter(pk=safe_int(Setting.get("auto_account_leverage"), 0), active=True, value__lte=MAX_LEVERAGE).first()
     if mapping is None or leverage is None or client.accounts.filter(kind="live").exists():
         return None
     try:
@@ -64,12 +64,47 @@ def auto_open_account(client: Client, *, actor, request=None) -> TradingAccount 
     return account
 
 
+OCCUPATIONS = ["Employed (job)", "Self-employed", "Business owner", "Retired", "Student", "Homemaker", "Unemployed", "Other"]
+TAX_NUMBER_NA = "N/A"                                                                        # what is kept when the client has no tax number
+
+
 class DeclarationForm(forms.ModelForm):
+    """Declarations: occupation and tax country are picked from lists, the tax number is first answered applicable / not applicable, and the
+    politically exposed question is Yes / No. The values are kept as before (text and True / False), so nothing in the database changes."""
+    occupation = forms.ChoiceField(label="Occupation (or the company's business)", choices=[("", "Select")] + [(o, o) for o in OCCUPATIONS])
+    tax_country = forms.ChoiceField(label="Country where you pay tax", choices=[("", "Select")] + list(COUNTRY_CHOICES))
+    tax_number_status = forms.ChoiceField(label="Tax number", required=False, choices=[("applicable", "Applicable (I have one)"), ("na", "Not applicable")])
+    pep = forms.TypedChoiceField(label="Are you a politically exposed person (or closely linked to one)?", required=False, coerce=lambda v: v == "yes",
+                                 empty_value=False, choices=[("no", "No"), ("yes", "Yes")], initial="no")
     confirm = forms.BooleanField(label="I confirm that these answers are true and I will tell you if they change.")
 
     class Meta:
         model = Declaration
         fields = ["occupation", "source_of_funds", "annual_income", "experience", "tax_country", "tax_number", "pep", "us_person"]
+        labels = {"tax_number": "Tax number (if applicable)"}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        d = self.instance if self.instance.pk else None
+        if d is not None:
+            if d.occupation and d.occupation not in OCCUPATIONS:                           # an older free-text answer stays selectable
+                self.fields["occupation"].choices = list(self.fields["occupation"].choices) + [(d.occupation, d.occupation)]
+            self.initial["pep"] = "yes" if d.pep else "no"
+            self.initial["tax_number_status"] = "applicable" if d.tax_number and d.tax_number != TAX_NUMBER_NA else "na"
+        else:
+            self.initial.setdefault("tax_number_status", "applicable")
+        self.fields["tax_number"].required = False
+        self.order_fields(["occupation", "source_of_funds", "annual_income", "experience", "tax_country", "tax_number_status", "tax_number", "pep", "us_person", "confirm"])
+
+    def clean(self):
+        data = super().clean()
+        number = (data.get("tax_number") or "").strip()
+        status = data.get("tax_number_status") or ("applicable" if number else "na")          # a form without the choice: a number means applicable
+        if status == "na":
+            data["tax_number"] = TAX_NUMBER_NA
+        elif not number or number == TAX_NUMBER_NA:
+            self.add_error("tax_number", "Enter your tax number, or choose Not applicable.")
+        return data
 
 
 class CompanyForm(forms.ModelForm):

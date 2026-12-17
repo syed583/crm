@@ -99,7 +99,7 @@ class AutomaticKYCTests(TestCase):
         page, _ = self.open_page(GREEN)
         self.assertContains(page, "Your identity is confirmed")
         self.assertEqual(self.amy.kyc_status, "pending")
-        data = {"section": "declaration", "occupation": "Engineer", "source_of_funds": "salary", "annual_income": "under_25k",
+        data = {"section": "declaration", "occupation": "Employed (job)", "source_of_funds": "salary", "annual_income": "under_25k",
                 "experience": "none", "tax_country": "India", "confirm": "on"}
         self.client.post(reverse("client_application"), data)
         self.amy.refresh_from_db()

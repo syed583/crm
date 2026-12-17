@@ -1,4 +1,4 @@
-"""The CRM keeps itself in step with MT5, reading only: new groups daily (closed), balances and P/L every 15 minutes."""
+"""The CRM keeps itself in step with MT5, reading only: new groups daily (closed), balances and P/L on every run of the job loop."""
 
 import time
 from unittest import mock
@@ -95,7 +95,7 @@ class BalanceSyncTests(TestCase):
         self.assertIsNotNone(self.acc.last_synced_at)
         self.closed.refresh_from_db()
         self.assertIsNone(self.closed.last_synced_at)                     # disabled accounts are left alone
-        self.assertEqual(sync.sync_accounts(), "refreshed less than 15 minutes ago")
+        self.assertEqual(sync.sync_accounts(), "refreshed less than a minute ago")
 
     def test_the_staff_client_page_shows_floating_pl(self):
         sync.sync_accounts(force=True)

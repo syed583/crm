@@ -2,7 +2,7 @@
 
 - Once a day: the group list. New MT5 groups are added CLOSED for new accounts; groups already in the CRM keep every setting
   (live/demo, product, leverage, open or closed). Their account and position counts are refreshed.
-- Every 15 minutes: balance, equity, credit and floating P/L of every active account the CRM knows.
+- Every run of the job loop (at most once a minute): balance, equity, credit and floating P/L of every active account the CRM knows.
 
 Called by `manage.py run_jobs` (the STG-CRM-Jobs task, every 5 minutes); each part waits until it is due.
 """
@@ -18,7 +18,7 @@ GROUPS_KEY = "mt5_groups_synced_at"
 ACCOUNTS_KEY = "mt5_accounts_synced_at"
 NEW_GROUPS_KEY = "mt5_new_groups"
 GROUPS_EVERY = 24 * 3600
-ACCOUNTS_EVERY = 15 * 60
+ACCOUNTS_EVERY = 60            # seconds: the job loop decides how often (run_jobs --every); never more than once a minute
 RETRY_AFTER = 3600              # after a failed group check, try again in an hour, not every 5 minutes
 
 
@@ -76,7 +76,7 @@ def sync_accounts(force: bool = False) -> str:
     from clients.models import TradingAccount
     from .manager_service import ManagerServiceError, get_manager_service
     if not force and not _due(ACCOUNTS_KEY, ACCOUNTS_EVERY):
-        return "refreshed less than 15 minutes ago"
+        return "refreshed less than a minute ago"
     accounts = list(TradingAccount.objects.filter(status=TradingAccount.Status.ACTIVE))
     if not accounts:
         Setting.set(ACCOUNTS_KEY, str(int(time.time())))

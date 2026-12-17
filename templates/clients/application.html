@@ -11,6 +11,15 @@
   <h2>Declarations</h2>{% if declaration %}<p class="muted small">Last confirmed {{ declaration.declared_at|date:"j M Y H:i" }}.</p>{% endif %}
   <div class="form-grid">{% for field in declaration_form %}<div class="fg {% if field.widget_type == 'checkbox' %}fg-check fg-wide{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>{% endfor %}</div>
   <button class="primary">Save declarations</button></form>
+<script>
+(function () {
+  var st = document.getElementById('id_tax_number_status'), num = document.getElementById('id_tax_number');
+  if (!st || !num) { return; }
+  var box = num.closest('.fg');
+  function sync() { var na = st.value === 'na'; box.hidden = na; if (na) { num.value = ''; } }
+  st.addEventListener('change', sync); sync();
+})();
+</script>
 
 {% if client.entity_type == "company" %}
 <form method="post" class="card stack" style="margin-top:12px">{% csrf_token %}<input type="hidden" name="section" value="company"><h2>Company</h2>

@@ -82,7 +82,7 @@
         <p class="muted small">Check these carefully. They are stored encrypted and only our finance team can read them.</p>
       </fieldset>
 
-      <div class="money-rule" id="rule-deposit">Deposits are credited to your MT5 account as soon as our finance team confirms the payment. Bonus offers you have claimed are added automatically.</div>
+      <div class="money-rule" id="rule-deposit">{% if client.kyc_status != 'approved' %}You can deposit now. Verify your identity before you withdraw. <a href="{% url 'client_kyc' %}">Verify now</a>.<br>{% endif %}Deposits are credited to your MT5 account as soon as our finance team confirms the payment. Bonus offers you have claimed are added automatically.</div>
       <div class="money-rule warn" id="rule-withdraw" hidden>
         {% if client.kyc_status == 'approved' %}Withdrawals need a free balance on the account: open positions and credit are not withdrawable. Money goes back to the method you deposited with.
         {% else %}Withdrawals are available after your identity is verified. <a href="{% url 'client_kyc' %}">Complete verification</a>.{% endif %}

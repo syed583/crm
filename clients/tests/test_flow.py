@@ -50,13 +50,13 @@ class ClientFlowTests(TestCase):
         self.assertEqual(client.kyc_status, Client.KYC.NOT_STARTED)
         r = self.client.get(reverse("client_home"))
         self.assertContains(r, "Welcome, Alice")
-        self.assertContains(r, "Real account (after KYC)")
+        self.assertContains(r, "Open real account")
         # clients cannot reach staff pages
         self.assertEqual(self.client.get(reverse("group_mapping")).status_code, 302)
         self.assertEqual(self.client.get(reverse("staff_clients")).status_code, 302)
         self.assertEqual(self.client.get(reverse("staff_client_detail", args=[client.pk])).status_code, 302)
 
-    def test_demo_without_kyc_but_live_needs_kyc(self):
+    def test_demo_and_live_without_kyc_because_only_withdrawal_needs_it(self):
         client = self.register()
         # signing up already opened the client's one demo account and showed its login
         self.assertContains(self.register_response, "Copy these details now")
@@ -66,11 +66,12 @@ class ClientFlowTests(TestCase):
         r = self.client.get(reverse("client_account_created", args=[acc.pk]), follow=True)
         self.assertContains(r, "shown once already")
         self.assertTrue(AuditLog.objects.filter(action="credentials_shown", account=acc).exists())
-        # live refused
-        r = self.client.get(reverse("client_open_account", args=["live"]), follow=True)
-        self.assertContains(r, "needs approved KYC")
-        with self.assertRaises(AccountRuleError):
-            open_account(client, self.live, self.lev100, "live")
+        # a real account opens without verification (deposits work); withdrawals still need approved KYC
+        self.assertEqual(client.kyc_status, "not_started")
+        r = self.client.get(reverse("client_open_account", args=["live"]))
+        self.assertEqual(r.status_code, 200)
+        account, _ = open_account(client, self.live, self.lev100, "live")
+        self.assertEqual((account.kind, client.can_open_live), ("live", True))
 
     def test_kyc_upload_submit_review_then_live_account(self):
         client = self.register()

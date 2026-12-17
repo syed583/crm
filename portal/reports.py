@@ -6,7 +6,7 @@ from __future__ import annotations
 import csv
 import time
 from collections import defaultdict
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from django.db.models import Count, Sum
 from django.db.models.functions import TruncMonth
@@ -30,10 +30,34 @@ def _period(request):
     return days, timezone.now() - timedelta(days=days)
 
 
-def _real_money(since=None):
+def _money_range(request):
+    """The period of the Money in & out tab: Today, From / To dates (whole days, our time), or the last N days. Returns (days, since, until, label, params)."""
+    from django.utils.dateparse import parse_date
+    now = timezone.now()
+    midnight = lambda d: timezone.make_aware(datetime.combine(d, datetime.min.time()))          # noqa: E731
+    if request.GET.get("today"):
+        today = timezone.localdate()
+        return 1, midnight(today), None, "Today", "today=1"
+    start, end = parse_date(request.GET.get("gfrom") or ""), parse_date(request.GET.get("gto") or "")
+    if start or end:
+        since = midnight(start) if start else None
+        until = midnight(end + timedelta(days=1)) if end else None
+        label = f"{start.isoformat() if start else 'the beginning'} to {end.isoformat() if end else 'today'}"
+        params = "&".join(p for p in (f"gfrom={start.isoformat()}" if start else "", f"gto={end.isoformat()}" if end else "") if p)
+        days = max(1, ((until or now) - (since or (now - timedelta(days=30)))).days)
+        return days, since, until, label, params
+    days, since = _period(request)
+    return days, since, None, f"Last {days} days", f"days={days}"
+
+
+def _real_money(since=None, until=None):
     """Completed deposits and withdrawals on real accounts. Moves between a client's own accounts are not money in or out."""
     q = Transaction.objects.filter(status="completed").exclude(account__kind="demo").exclude(method="internal")
-    return q.filter(reviewed_at__gte=since) if since is not None else q
+    if since is not None:
+        q = q.filter(reviewed_at__gte=since)
+    if until is not None:
+        q = q.filter(reviewed_at__lt=until)
+    return q
 
 
 @staff_required
@@ -87,9 +111,10 @@ def reports_sales(request):
 @staff_required
 def reports_money(request):
     """Money in and out: the period, month by month, and (Owner / Finance) the biggest groups."""
-    days, since = _period(request)
-    ctx = {"days": days, "tab": "money", "can_money": has_role(request.user, *MONEY_ROLES)}
-    ctx["money"] = _real_money(since).values("type").annotate(n=Count("id"), amount=Sum("amount")).order_by("type")
+    days, since, until, label, params = _money_range(request)
+    ctx = {"days": days, "tab": "money", "can_money": has_role(request.user, *MONEY_ROLES), "period_label": label, "period_params": params,
+           "is_today": bool(request.GET.get("today")), "gfrom": request.GET.get("gfrom", ""), "gto": request.GET.get("gto", "")}
+    ctx["money"] = _real_money(since, until).values("type").annotate(n=Count("id"), amount=Sum("amount")).order_by("type")
     ctx["funded_per_month"] = (_real_money().filter(type="deposit").annotate(m=TruncMonth("reviewed_at"))
                                .values("m").annotate(clients=Count("client", distinct=True), amount=Sum("amount")).order_by("-m")[:12])
     if ctx["can_money"]:
@@ -97,14 +122,42 @@ def reports_money(request):
     return render(request, "portal/reports_money.html", ctx)
 
 
+@staff_required
+def reports_daily(request):
+    """Net deposit day by day: completed deposits less completed withdrawals on real accounts, for Today, a date range or the last N days."""
+    from decimal import Decimal
+    from django.db.models.functions import TruncDate
+    days, since, until, label, params = _money_range(request)
+    if since is None and not request.GET.get("today"):
+        since = timezone.now() - timedelta(days=30)
+    per_day = defaultdict(lambda: {"deposit": Decimal(0), "withdrawal": Decimal(0), "deposits": 0, "withdrawals": 0})
+    rows = (_real_money(since, until).annotate(day=TruncDate("reviewed_at", tzinfo=timezone.get_current_timezone()))
+            .values("day", "type").annotate(n=Count("id"), amount=Sum("amount")))
+    for r in rows:
+        if r["type"] in ("deposit", "withdrawal"):
+            per_day[r["day"]][r["type"]] += r["amount"] or Decimal(0)
+            per_day[r["day"]][r["type"] + "s"] += r["n"]
+    table = [{"day": d, **v, "net": v["deposit"] - v["withdrawal"]} for d, v in sorted(per_day.items(), reverse=True)]
+    totals = {k: sum((r[k] for r in table), Decimal(0)) for k in ("deposit", "withdrawal", "net")}
+    totals.update({k: sum(r[k] for r in table) for k in ("deposits", "withdrawals")})
+    ctx = {"days": days, "tab": "daily", "table": table, "totals": totals, "period_label": label, "period_params": params,
+           "is_today": bool(request.GET.get("today")), "gfrom": request.GET.get("gfrom", ""), "gto": request.GET.get("gto", "")}
+    return render(request, "portal/reports_daily.html", ctx)
+
+
 @money_role_required
 def money_csv(request):
-    days, since = _period(request)
+    days, since, until, label, params = _money_range(request)
     resp = HttpResponse(content_type="text/csv")
     resp["Content-Disposition"] = f'attachment; filename="transactions_{days}d.csv"'
     w = csv.writer(resp)
     w.writerow(["requested_at", "client", "email", "login", "type", "amount", "currency", "method", "reference", "status", "mt5_deal", "reviewed_by", "reviewed_at"])
-    for t in Transaction.objects.filter(requested_at__gte=since).select_related("client__user", "account", "reviewed_by"):
+    rows = Transaction.objects.all()
+    if since is not None:
+        rows = rows.filter(requested_at__gte=since)
+    if until is not None:
+        rows = rows.filter(requested_at__lt=until)
+    for t in rows.select_related("client__user", "account", "reviewed_by"):
         w.writerow(spreadsheet_row([t.requested_at.isoformat(), str(t.client), t.client.email, t.account.login, t.type, t.amount, t.currency, t.method,
                                     t.reference, t.status, t.mt5_deal or "", str(t.reviewed_by or ""), t.reviewed_at.isoformat() if t.reviewed_at else ""]))
     return resp

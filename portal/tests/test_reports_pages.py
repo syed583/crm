@@ -98,6 +98,48 @@ class PagesTests(TestCase):
         money = list(self.client.get(reverse("reports_money")).context["money"])
         self.assertEqual([(r["type"], r["amount"]) for r in money], [("deposit", Decimal("300.00"))])
 
+    def test_money_tab_filters_by_today_and_by_dates(self):
+        from datetime import timedelta
+        c = self.person("kim")
+        acc, _ = open_account(c, self.m, self.lev, "live", actor=self.staff)
+        old = staff_post_transaction(acc, "deposit", Decimal("40"), method="bank", reference="", note="", actor=self.staff)
+        staff_post_transaction(acc, "deposit", Decimal("300"), method="bank", reference="", note="", actor=self.staff)
+        ten_days_ago = timezone.now() - timedelta(days=10)
+        Transaction.objects.filter(pk=old.pk).update(reviewed_at=ten_days_ago, requested_at=ten_days_ago)
+        self.client.force_login(self.staff)
+        get = lambda **q: self.client.get(reverse("reports_money"), q)                                   # noqa: E731
+        amount = lambda r: [(x["type"], x["amount"]) for x in r.context["money"]]                         # noqa: E731
+        today = get(today=1)
+        self.assertEqual((amount(today), today.context["period_label"]), ([("deposit", Decimal("300.00"))], "Today"))
+        self.assertContains(today, 'name="gfrom"')
+        day = ten_days_ago.astimezone(timezone.get_current_timezone()).date().isoformat()
+        one_day = get(gfrom=day, gto=day)
+        self.assertEqual(amount(one_day), [("deposit", Decimal("40.00"))])
+        self.assertEqual(one_day.context["period_label"], f"{day} to {day}")
+        self.assertEqual(amount(get(gfrom=day)), [("deposit", Decimal("340.00"))])                        # from that day until now
+        self.assertEqual(amount(get(days=30)), [("deposit", Decimal("340.00"))])
+        self.assertEqual(amount(get(days=7)), [("deposit", Decimal("300.00"))])
+        self.assertEqual(self.client.get(reverse("money_csv"), {"today": 1}).content.decode().count("\n"), 2)   # the header and today's one deposit
+
+    def test_daily_net_deposit_tab_shows_deposits_less_withdrawals_per_day(self):
+        from datetime import timedelta
+        c = self.person("lee")
+        acc, _ = open_account(c, self.m, self.lev, "live", actor=self.staff)
+        old = staff_post_transaction(acc, "deposit", Decimal("500"), method="bank", reference="", note="", actor=self.staff)
+        staff_post_transaction(acc, "deposit", Decimal("300"), method="bank", reference="", note="", actor=self.staff)
+        staff_post_transaction(acc, "withdrawal", Decimal("120"), method="bank", reference="", note="", actor=self.staff)
+        staff_post_transaction(acc, "deposit", Decimal("77"), method="internal", reference="move", note="", actor=self.staff)      # a move: not counted
+        before = timezone.now() - timedelta(days=3)
+        Transaction.objects.filter(pk=old.pk).update(reviewed_at=before)
+        self.client.force_login(self.staff)
+        page = self.client.get(reverse("reports_daily"))
+        table = page.context["table"]
+        self.assertEqual([(r["deposit"], r["withdrawal"], r["net"]) for r in table], [(Decimal("300.00"), Decimal("120.00"), Decimal("180.00")), (Decimal("500.00"), Decimal(0), Decimal("500.00"))])
+        self.assertEqual((page.context["totals"]["net"], page.context["totals"]["deposits"], page.context["totals"]["withdrawals"]), (Decimal("680.00"), 2, 1))
+        self.assertContains(page, "Daily net deposit")
+        self.assertEqual(len(self.client.get(reverse("reports_daily"), {"today": 1}).context["table"]), 1)
+        self.assertContains(self.client.get(reverse("reports_money")), "Daily net deposit")                                        # the tab is in the report tabs
+
     # ---- the team report
     def test_clients_and_accounts_brought_in_from_mt5_are_not_new_registrations_or_new_accounts(self):
         real = self.person("eve")

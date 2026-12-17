@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Daily net deposit{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Daily net deposit</h1><p class="muted">Every day: completed deposits less completed withdrawals on real accounts (net deposit). Moves between a client's own accounts are not counted. Days are in our time.</p></div>
+<div><form method="get" class="filters"><a class="btn {% if is_today %}primary{% endif %}" href="?today=1">Today</a> <label class="small">From <input type="date" name="gfrom" value="{{ gfrom }}"></label> <label class="small">To <input type="date" name="gto" value="{{ gto }}"></label> <button class="btn">Show</button> <select name="days" onchange="this.form.gfrom.value='';this.form.gto.value='';this.form.submit()"><option value="7" {% if days == 7 and not gfrom and not gto and not is_today %}selected{% endif %}>7 days</option><option value="30" {% if days == 30 and not gfrom and not gto and not is_today %}selected{% endif %}>30 days</option><option value="90" {% if days == 90 and not gfrom and not gto and not is_today %}selected{% endif %}>90 days</option><option value="365" {% if days == 365 and not gfrom and not gto and not is_today %}selected{% endif %}>365 days</option></select></form></div></div>
+{% include "portal/_report_tabs.html" %}
+<div class="card"><h2>{{ period_label }}</h2>
+  <table class="plain"><tr><th>Day</th><th class="r">Deposits</th><th class="r">Deposited</th><th class="r">Withdrawals</th><th class="r">Withdrawn</th><th class="r">Net deposit</th></tr>
+  {% for r in table %}<tr><td>{{ r.day|date:"D j M Y" }}</td><td class="r">{{ r.deposits }}</td><td class="r">{{ r.deposit|floatformat:2 }}</td><td class="r">{{ r.withdrawals }}</td><td class="r">{{ r.withdrawal|floatformat:2 }}</td><td class="r {% if r.net < 0 %}bad{% endif %}"><strong>{{ r.net|floatformat:2 }}</strong></td></tr>
+  {% empty %}<tr><td colspan="6" class="muted">No completed deposits or withdrawals in this period.</td></tr>{% endfor %}
+  {% if table %}<tr><th>Total</th><th class="r">{{ totals.deposits }}</th><th class="r">{{ totals.deposit|floatformat:2 }}</th><th class="r">{{ totals.withdrawals }}</th><th class="r">{{ totals.withdrawal|floatformat:2 }}</th><th class="r {% if totals.net < 0 %}bad{% endif %}">{{ totals.net|floatformat:2 }}</th></tr>{% endif %}
+  </table>
+</div>
+{% endblock %}

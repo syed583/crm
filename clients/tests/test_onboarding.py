@@ -14,7 +14,7 @@ from mt5.importer import import_groups
 from mt5.models import GroupMapping, LeverageOption
 from mt5.tests.test_importer import SAMPLE
 
-DECLARE = {"section": "declaration", "occupation": "Trader", "source_of_funds": "business", "annual_income": "25k_100k", "experience": "1_3",
+DECLARE = {"section": "declaration", "occupation": "Self-employed", "source_of_funds": "business", "annual_income": "25k_100k", "experience": "1_3",
            "tax_country": "India", "confirm": "on"}
 
 
@@ -94,3 +94,60 @@ class OnboardingTests(TestCase):
         self.client.post(reverse("client_application"), {"section": "document", "doc_type": "memorandum",
                                                          "file": SimpleUploadedFile("x.pdf", b"<html>", content_type="application/pdf")})
         self.assertFalse(KYCDocument.objects.exists())
+
+
+class DeclarationFormTests(TestCase):
+    """Occupation and tax country are lists, the tax number is applicable / not applicable, and politically exposed is Yes / No."""
+    BASE = {"occupation": "Retired", "source_of_funds": "salary", "annual_income": "under_25k", "experience": "none", "tax_country": "India", "confirm": "on"}
+
+    def form(self, **extra):
+        from clients.onboarding import DeclarationForm
+        return DeclarationForm({**self.BASE, **extra})
+
+    def test_the_page_fields_are_lists_in_the_asked_order(self):
+        from clients.onboarding import DeclarationForm
+        f = DeclarationForm()
+        self.assertEqual(f.fields["occupation"].widget.__class__.__name__, "Select")
+        self.assertEqual(f.fields["tax_country"].widget.__class__.__name__, "Select")
+        names = list(f.fields)
+        self.assertLess(names.index("tax_number_status"), names.index("tax_number"))
+        self.assertEqual([c[1] for c in f.fields["pep"].choices], ["No", "Yes"])
+        self.assertIn("Retired", [c[0] for c in f.fields["occupation"].choices])
+
+    def test_an_occupation_or_country_outside_the_lists_is_refused(self):
+        self.assertFalse(self.form(occupation="Astronaut").is_valid())
+        self.assertFalse(self.form(tax_country="Narnia").is_valid())
+
+    def test_not_applicable_keeps_na_and_applicable_needs_a_number(self):
+        f = self.form(tax_number_status="na", tax_number="123")
+        self.assertTrue(f.is_valid(), f.errors)
+        self.assertEqual(f.cleaned_data["tax_number"], "N/A")
+        self.assertFalse(self.form(tax_number_status="applicable", tax_number="").is_valid())
+        g = self.form(tax_number_status="applicable", tax_number="ABCDE1234F")
+        self.assertTrue(g.is_valid(), g.errors)
+        self.assertEqual(g.cleaned_data["tax_number"], "ABCDE1234F")
+
+    def cleaned(self, **extra):
+        f = self.form(**extra)
+        self.assertTrue(f.is_valid(), f.errors)
+        return f.cleaned_data
+
+    def test_a_post_without_the_choice_follows_the_number(self):
+        self.assertEqual(self.cleaned(tax_number="777")["tax_number"], "777")
+        self.assertEqual(self.cleaned()["tax_number"], "N/A")
+
+    def test_politically_exposed_yes_no_is_kept_as_true_false(self):
+        self.assertIs(self.cleaned(pep="yes")["pep"], True)
+        self.assertIs(self.cleaned(pep="no")["pep"], False)
+        self.assertIs(self.cleaned()["pep"], False)
+
+    def test_a_saved_declaration_comes_back_as_it_was(self):
+        from clients.models import Client, Declaration
+        from clients.onboarding import DeclarationForm
+        u = get_user_model().objects.create_user("dec", password=PASSWORD)
+        c = Client.objects.create(user=u, country="AE")
+        d = Declaration.objects.create(client=c, occupation="Old free text", source_of_funds="salary", annual_income="under_25k", experience="none",
+                                       tax_country="India", tax_number="", pep=True)
+        f = DeclarationForm(instance=d)
+        self.assertEqual((f.initial["pep"], f.initial["tax_number_status"]), ("yes", "na"))
+        self.assertIn("Old free text", [c[0] for c in f.fields["occupation"].choices])

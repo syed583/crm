@@ -354,7 +354,7 @@ def staff_pamm(request):
     """All funds, and a one-form way to create a new one."""
     from clients.models import Client, log
     from clients.services import open_account
-    from mt5.models import LeverageOption
+    from mt5.models import MAX_LEVERAGE, LeverageOption
     from clients.models import openable_mappings
     if request.method == "POST" and request.POST.get("action") == "create":
         try:
@@ -368,7 +368,7 @@ def staff_pamm(request):
             created = None
             if request.POST.get("account") == "new":
                 mapping = openable_mappings("live").filter(pk=safe_int(request.POST.get("mapping"), 0)).first()
-                leverage = LeverageOption.objects.filter(pk=safe_int(request.POST.get("leverage"), 0), active=True).first()
+                leverage = LeverageOption.objects.filter(pk=safe_int(request.POST.get("leverage"), 0), active=True, value__lte=MAX_LEVERAGE).first()
                 if mapping is None or leverage is None:
                     raise AccountRuleError("Choose the account type and leverage for the new account.")
                 account, created = open_account(manager, mapping, leverage, "live", actor=request.user, request=request)
@@ -400,7 +400,7 @@ def staff_pamm(request):
     return render(request, "trading/staff_pamm.html", {
         "funds": [_fund_view(f) for f in funds], "managers": managers,
         "accounts": TradingAccount.objects.filter(kind="live", status="active", client__in=managers, pamm_fund__isnull=True).select_related("client__user"),
-        "mappings": openable_mappings("live"), "leverages": LeverageOption.objects.filter(active=True)})
+        "mappings": openable_mappings("live"), "leverages": LeverageOption.objects.filter(active=True, value__lte=MAX_LEVERAGE)})
 
 
 @money_role_required

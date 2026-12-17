@@ -6,7 +6,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from mt5.manager_service import AccountCreated, ManagerServiceError, get_manager_service
-from mt5.models import GroupMapping, LeverageOption
+from mt5.models import MAX_LEVERAGE, GroupMapping, LeverageOption
 
 from .models import Client, KYCDocument, TradingAccount, log
 
@@ -28,7 +28,7 @@ def check_can_open(client: Client, mapping: GroupMapping, leverage: LeverageOpti
     if kind not in (TradingAccount.Kind.LIVE, TradingAccount.Kind.DEMO):
         raise AccountRuleError("Unknown account kind.")
     if kind == TradingAccount.Kind.LIVE and not client.can_open_live:
-        raise AccountRuleError("A live account needs approved KYC first.")
+        raise AccountRuleError("This client cannot open a live account.")
     from core.access import is_blocked
     if is_blocked(client.country):
         raise AccountRuleError(f"We cannot open accounts for residents of {client.country}.")
@@ -44,6 +44,8 @@ def check_can_open(client: Client, mapping: GroupMapping, leverage: LeverageOpti
             "'Enable connection' is off), so accounts in it could not log in. Enable it in MT5 Administrator or pick another group.")
     if not leverage.active:
         raise AccountRuleError(f"Leverage 1:{leverage.value} is not offered any more.")
+    if leverage.value > MAX_LEVERAGE:
+        raise AccountRuleError(f"Leverage is offered up to 1:{MAX_LEVERAGE} only.")
     top = mapping.product.max_leverage if mapping.product else None
     if top and leverage.value > top:
         raise AccountRuleError(f"{mapping.product.name} accounts offer leverage up to 1:{top}.")

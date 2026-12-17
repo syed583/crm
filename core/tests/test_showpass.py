@@ -23,7 +23,7 @@ class ShowPasswordTests(TestCase):
             self.assertEqual(r.status_code, 200, name)
             self.assertContains(r, SCRIPT, msg_prefix=name)
             self.assertContains(r, 'type="password"', msg_prefix=name)
-            self.assertContains(r, "css/app.css?v=38", msg_prefix=name)
+            self.assertContains(r, "css/app.css?v=39", msg_prefix=name)
 
     def test_the_invitation_template_names_the_script(self):
         text = open(os.path.join(settings.BASE_DIR, "templates", "ib", "invite.html"), encoding="utf-8").read()

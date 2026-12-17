@@ -11,7 +11,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from mt5.importer import ImportError_, fetch_live, import_groups, load_verified_json, record_failure
-from mt5.models import GroupMapping, ImportRun, LeverageOption, MT5Group, ProductTier
+from mt5.models import MAX_LEVERAGE, GroupMapping, ImportRun, LeverageOption, MT5Group, ProductTier
 
 from .forms import GroupFilterForm, GroupMappingFormSet, LeverageFormSet, ProductFormSet
 
@@ -179,7 +179,7 @@ def group_mapping(request):
         "last_import": ImportRun.objects.filter(ok=True).first(),
         "json_path": Path(settings.MT5_GROUPS_JSON).name,
         "products": ProductTier.objects.filter(active=True),
-        "leverages": LeverageOption.objects.filter(active=True),
+        "leverages": LeverageOption.objects.filter(active=True, value__lte=MAX_LEVERAGE),
         "kinds": GroupMapping.Kind.choices,
         "filtered_accounts": sum(m.group.account_count for m in qs),
         "group_counts": _group_counts(qs),

@@ -23,7 +23,7 @@ import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 
-from .models import BACKSLASH, GroupMapping, LeverageOption, MT5Group, ProductTier
+from .models import BACKSLASH, MAX_LEVERAGE, GroupMapping, LeverageOption, MT5Group, ProductTier
 
 MIN_SIMILARITY = 0.30          # below this, two symbol lists are not alike enough to decide a product
 CURRENCIES = {"USD", "EUR", "GBP", "USC", "USDC", "USDT", "INR", "AED", "CNT", "JPY"}
@@ -105,7 +105,7 @@ def choose(group_name: str, votes=None, lev=None) -> Choice:
         leverage = LeverageOption.objects.filter(pk=lev[product.pk].most_common(1)[0][0]).first()
         lev_why = "leverage most used by this product's groups"
     elif product.max_leverage:
-        leverage = LeverageOption.objects.filter(value=product.max_leverage, active=True).first()
+        leverage = LeverageOption.objects.filter(value=product.max_leverage, active=True, value__lte=MAX_LEVERAGE).first()
         lev_why = "the product's highest leverage" if leverage else "no leverage option matches the product's highest leverage"
     else:
         lev_why = "no leverage known for this product"
@@ -141,7 +141,7 @@ def auto_map_new(names) -> list[Choice]:
 
 
 def _leverage_option(value):
-    return LeverageOption.objects.filter(value=value, active=True).first() if value else None
+    return LeverageOption.objects.filter(value=value, active=True, value__lte=MAX_LEVERAGE).first() if value else None
 
 
 class Members:

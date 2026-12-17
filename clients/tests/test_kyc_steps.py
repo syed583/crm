@@ -36,7 +36,7 @@ class KYCStepTests(TestCase):
         self.post(section="face", **{f"face_{p}": jpg(f"{p}.jpg") for p in ("front", "left", "right", "up", "down")})
         self.amy.refresh_from_db()
         self.assertEqual(self.amy.kyc_status, "not_started")                  # the declarations are missing
-        r = self.client.post(reverse("client_application"), {"section": "declaration", "occupation": "Engineer", "source_of_funds": "salary",
+        r = self.client.post(reverse("client_application"), {"section": "declaration", "occupation": "Employed (job)", "source_of_funds": "salary",
                              "annual_income": "under_25k", "experience": "none", "tax_country": "India", "confirm": "on"}, follow=True)
         self.amy.refresh_from_db()
         self.assertEqual(self.amy.kyc_status, "pending")

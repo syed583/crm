@@ -19,6 +19,7 @@ urlpatterns = [
     path("reports/", reports.reports, name="reports"),
     path("reports/sales/", reports.reports_sales, name="reports_sales"),
     path("reports/money/", reports.reports_money, name="reports_money"),
+    path("reports/daily/", reports.reports_daily, name="reports_daily"),
     path("reports/accounts/", reports.client_accounts, name="client_accounts"),
     path("reports/managers/", managers_report.managers_report, name="reports_managers"),
     path("reports/money.csv", reports.money_csv, name="money_csv"),

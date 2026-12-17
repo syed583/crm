@@ -535,7 +535,7 @@ def settlement_selected(request):
     if problem:
         return JsonResponse({"error": problem})
     try:
-        return JsonResponse(group_sheet.selection_json(group_sheet.selection(request.GET.getlist("groups"), start, end, request.GET.get("pct"))))
+        return JsonResponse(group_sheet.selection_json(group_sheet.selection(request.GET.getlist("groups"), start, end, request.GET.get("pct"), request.GET.get("apct"))))
     except ManagerServiceError as exc:
         return JsonResponse({"error": f"MT5 could not be read: {exc}"})
 
@@ -549,7 +549,7 @@ def settlement_selected_xlsx(request):
     from . import group_settlement, group_sheet
     start, end, problem = group_settlement.parse_dates(request.GET.get("gfrom"), request.GET.get("gto"), timezone.localdate())
     try:
-        data = {"error": problem} if problem else group_sheet.selection(request.GET.getlist("groups"), start, end, request.GET.get("pct"))
+        data = {"error": problem} if problem else group_sheet.selection(request.GET.getlist("groups"), start, end, request.GET.get("pct"), request.GET.get("apct"))
     except ManagerServiceError as exc:
         data = {"error": f"MT5 could not be read: {exc}"}
     if data.get("error"):

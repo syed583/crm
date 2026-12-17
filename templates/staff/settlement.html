@@ -110,6 +110,7 @@ window.wireMore = function (btnId, tableId) {
     <label>Add a group <input type="search" id="sel-find" list="sel-list" placeholder="type a letter or part of the name" size="36" autocomplete="off"></label>
     <datalist id="sel-list">{% for g in group_choices %}{% if g.accounts != 0 %}<option value="{{ g.name }}">{{ g.book }}{% if g.accounts is not None %}, {{ g.accounts }} account{{ g.accounts|pluralize }}{% endif %}</option>{% endif %}{% endfor %}</datalist>
     <label>Our sharing % <input type="text" id="sel-pct" inputmode="decimal" size="6" placeholder="group's own"></label>
+    <label>A-book % to pay <input type="text" id="sel-apct" inputmode="decimal" size="6" placeholder="group's own"></label>
     <span class="muted small" id="sel-msg">Choose a group to start. The dates are the ones in the Group box above.</span>
   </div>
   <div class="chips" id="sel-chips" hidden><span class="muted small"><b>Your columns</b></span><span id="sel-chip-list" class="chips" style="margin:0"></span>
@@ -127,22 +128,26 @@ window.wireMore = function (btnId, tableId) {
     {k: 'deposit', label: 'Net deposit', color: true, on: true},
     {k: 'co_pl', label: 'Co sharing P&L', share: 'pl', color: true, on: true}, {k: 'co_dep', label: 'Co sharing in deposit', share: 'deposit', color: true, on: true},
     {k: 'cl_pl', label: 'Client / partner sharing P&L', share: 'pl', color: true}, {k: 'cl_dep', label: 'Client / partner sharing in deposit', share: 'deposit', color: true},
-    {k: 'ib', label: 'IB commission', on: true}, {k: 'co_net', label: 'Company result after IB', color: true, on: true}];
+    {k: 'ib', label: 'IB commission', on: true}, {k: 'co_net', label: 'Company result after IB', color: true, on: true},
+    {k: 'a_pay', label: 'To pay A-book (LP)', share: 'a', on: true}];
   var saved = {}; try { saved = JSON.parse(localStorage.getItem('sel-cols') || '{}'); } catch (e) { saved = {}; }
   COLS.forEach(function (c) { if (!c.fixed) { c.vis = saved[c.k] === undefined ? !!c.on : !!saved[c.k]; } else { c.vis = true; } });
   var groups = []; try { groups = JSON.parse(localStorage.getItem('sel-groups') || '[]'); } catch (e) { groups = []; }
   var open = {}, data = null, allOpen = false, timer = null;
-  var find = document.getElementById('sel-find'), pct = document.getElementById('sel-pct'), msg = document.getElementById('sel-msg');
+  var find = document.getElementById('sel-find'), pct = document.getElementById('sel-pct'), apct = document.getElementById('sel-apct'), msg = document.getElementById('sel-msg');
   function el(tag, attrs, text) { var e = document.createElement(tag); for (var k in (attrs || {})) { e.setAttribute(k, attrs[k]); } if (text !== undefined && text !== null) { e.textContent = text; } return e; }
   function dates() { var f = document.querySelector('#group-box [name=gfrom]'), t = document.querySelector('#group-box [name=gto]'); return 'gfrom=' + encodeURIComponent(f ? f.value : '') + '&gto=' + encodeURIComponent(t ? t.value : ''); }
-  function query() { return groups.map(function (g) { return 'groups=' + encodeURIComponent(g); }).join('&') + '&' + dates() + '&pct=' + encodeURIComponent(pct.value); }
+  function query() { return groups.map(function (g) { return 'groups=' + encodeURIComponent(g); }).join('&') + '&' + dates() + '&pct=' + encodeURIComponent(pct.value) + '&apct=' + encodeURIComponent(apct.value); }
   function store() { localStorage.setItem('sel-groups', JSON.stringify(groups)); }
   function tone(c, v) { return c.color && v && v !== '-' ? (v.charAt(0) === '-' ? ' neg' : (parseFloat(v.replace(/,/g, '')) > 0 ? ' pos' : '')) : ''; }
-  function sub(c) { if (!c.share) { return ''; } var p = pct.value.trim() || (data && data.typed_pct) ; return p ? Number(p) + '% of ' + (c.share === 'pl' ? 'Realized P&L' : 'Net deposit') : "group's own % of " + (c.share === 'pl' ? 'Realized P&L' : 'Net deposit'); }
+  function sub(c) {
+    if (!c.share) { return ''; }
+    if (c.share === 'a') { var q = apct.value.trim(); return (q ? Number(q) + '%' : "group's own A-book %") + ' of the loss; + we pay, - LP pays us'; }
+    var p = pct.value.trim() || (data && data.typed_pct); return p ? Number(p) + '% of ' + (c.share === 'pl' ? 'Realized P&L' : 'Net deposit') : "group's own % of " + (c.share === 'pl' ? 'Realized P&L' : 'Net deposit'); }
   function chips() {
     var list = document.getElementById('sel-chip-list'); list.textContent = '';
     COLS.forEach(function (c) { if (c.share && c.vis) {
-      var ch = el('span', {'class': 'chip'}); ch.appendChild(el('b', {}, c.label.toUpperCase())); ch.appendChild(document.createTextNode(' = ' + sub(c)));
+      var ch = el('span', {'class': 'chip'}); ch.appendChild(el('b', {}, c.label.toUpperCase())); ch.appendChild(document.createTextNode(' = ' + (c.share === 'a' ? (apct.value.trim() ? Number(apct.value.trim()) + '% of the clients\' loss' : "group's own A-book % of the clients' loss") : sub(c))));
       var x = el('button', {type: 'button', title: 'Hide this column'}, '\u00d7'); x.addEventListener('click', function () { c.vis = false; saveCols(); menu(); chips(); draw(); }); ch.appendChild(x); list.appendChild(ch); } });
     document.getElementById('sel-chips').hidden = groups.length === 0;
   }
@@ -168,7 +173,7 @@ window.wireMore = function (btnId, tableId) {
       r.title = isOpen ? 'Click the line to hide its accounts' : 'Click the line to show its accounts';
       r.addEventListener('click', function (ev) { if (ev.target.closest('button')) { return; } open[g.group] = !open[g.group]; draw(); });
       first.appendChild(tw); first.appendChild(document.createTextNode(g.group));
-      if (g.pct !== null) { first.appendChild(el('span', {'class': 'pcttag'}, g.pct + '%')); } else { first.appendChild(el('span', {'class': 'pcttag'}, 'no sharing %')); }
+      first.appendChild(el('span', {'class': 'pcttag'}, (g.pct !== null ? g.pct + '%' : 'no sharing %') + (g.a_pct !== null ? ' \u00b7 A-book ' + g.a_pct + '%' : ' \u00b7 no A-book %')));
       var rm = el('button', {type: 'button', 'class': 'rm'}, '\u00d7 remove'); rm.addEventListener('click', function () { groups = groups.filter(function (x) { return x !== g.group; }); store(); load(); }); first.appendChild(rm);
       r.appendChild(first);
       vis.forEach(function (c) { r.appendChild(c.k === 'accounts' ? el('td', {'class': 'num'}, String(g.accounts)) : c.k === 'traded' ? el('td', {'class': 'num'}, String(g.traded)) : tdv(c, g.show[c.k])); });
@@ -183,7 +188,10 @@ window.wireMore = function (btnId, tableId) {
     sum.textContent = ''; sum.appendChild(el('b', {}, data.groups.length + ' group' + (data.groups.length === 1 ? '' : 's') + ' selected'));
     sum.appendChild(document.createTextNode(' \u00b7 ')); sum.appendChild(el('b', {}, String(data.accounts))); sum.appendChild(document.createTextNode(' accounts selected \u00b7 ' + data.traded + ' of them traded in these dates \u00b7 ' + data.from + ' to ' + data.to + ', MT5 server time'));
     sum.hidden = false; wrap.hidden = false;
-    note.hidden = !(data.without_pct); note.textContent = data.without_pct ? data.without_pct + ' group' + (data.without_pct === 1 ? ' has' : 's have') + ' no sharing %, so they are left out of the sharing totals. Type our sharing % above to use one % for all the groups.' : '';
+    var notes = [];
+    if (data.without_pct) { notes.push(data.without_pct + ' group' + (data.without_pct === 1 ? ' has' : 's have') + ' no sharing %, so ' + (data.without_pct === 1 ? 'it is' : 'they are') + ' left out of the sharing totals. Type our sharing % above to use one % for all the groups.'); }
+    if (data.without_a) { notes.push(data.without_a + ' group' + (data.without_a === 1 ? ' has' : 's have') + ' no A-book %, so ' + (data.without_a === 1 ? 'it is' : 'they are') + ' left out of the A-book total. Type the A-book % above to use one % for all the groups.'); }
+    note.hidden = notes.length === 0; note.textContent = notes.join(' ');
     document.getElementById('sel-excel').href = '{% url "settlement_selected_xlsx" %}?' + query();
   }
   function load() {
@@ -204,7 +212,7 @@ window.wireMore = function (btnId, tableId) {
     if (!hit) { msg.textContent = 'No single group matches "' + v + '". Keep typing and pick one from the list.'; return; }
     if (groups.indexOf(hit) < 0) { groups.push(hit); } find.value = ''; load();
   });
-  pct.addEventListener('input', function () { chips(); later(); });
+  pct.addEventListener('input', function () { chips(); later(); }); apct.addEventListener('input', function () { chips(); later(); });
   document.getElementById('sel-open').addEventListener('click', function () { allOpen = !allOpen; data && data.groups.forEach(function (g) { open[g.group] = allOpen; }); draw(); });
   document.getElementById('sel-clear').addEventListener('click', function () { groups = []; open = {}; allOpen = false; load(); });
   ['gfrom', 'gto'].forEach(function (n) { var i = document.querySelector('#group-box [name=' + n + ']'); if (i) { i.addEventListener('change', later); } });

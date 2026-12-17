@@ -825,7 +825,7 @@ class SelectedGroupsTests(TestCase):
         self.assertEqual(res.status_code, 200)
         open(path, "wb").write(res.content)
         cells = xlsxmini.read_cells(path)
-        self.assertEqual([cells[f"{c}4"]["v"] for c in "ABCDEFGHIJKLM"], ["Group", "Accounts", "Traded", "Realized P&L", "Balance now", "Deposits", "Withdrawals", "Net deposit", "Our sharing %", "Company sharing P&L", "Company sharing in deposit", "IB commission", "Company result after IB"])
+        self.assertEqual([cells[f"{c}4"]["v"] for c in "ABCDEFGHIJKLMNO"], ["Group", "Accounts", "Traded", "Realized P&L", "Balance now", "Deposits", "Withdrawals", "Net deposit", "Our sharing %", "Company sharing P&L", "Company sharing in deposit", "IB commission", "Company result after IB", "A-book %", "To pay A-book (LP)"])
         self.assertEqual(cells["A5"]["v"], self.a)
         self.assertEqual((cells["H5"]["f"], cells["I5"]["v"], cells["J5"]["f"], cells["M5"]["f"]), ("F5+G5", D("50"), 'IF(I5="","",D5*I5/100)', 'IF(I5="","",J5-L5)'))
         self.assertEqual(cells["D7"]["f"], "SUM(D5:D6)")
@@ -846,7 +846,7 @@ class SelectedGroupsTests(TestCase):
     def test_the_page_has_the_card_and_it_is_only_for_the_desk_login(self):
         with override_settings(SETTLEMENT_LIVE=False):
             page = self.client.get(reverse("settlement")).content.decode()
-        for text in ('id="sel-card"', "Selected groups", 'id="sel-find"', 'id="sel-pct"', "+ Add column", "Download sheet", 'id="sel-table"', "Show all accounts", "Click a group line to open its accounts", "ev.target.closest('button')"):
+        for text in ('id="sel-card"', "Selected groups", 'id="sel-find"', 'id="sel-pct"', "+ Add column", "Download sheet", 'id="sel-table"', "Show all accounts", 'id="sel-apct"', "To pay A-book (LP)", "Click a group line to open its accounts", "ev.target.closest('button')"):
             self.assertIn(text, page)
         self.client.logout()
         self.assertEqual(self.client.get(reverse("settlement_selected"), {"groups": [self.a]}).status_code, 302)
@@ -857,3 +857,69 @@ class SelectedGroupsTests(TestCase):
         self.sel(pct="50")
         self.client.get(reverse("settlement_selected_xlsx"), {"groups": [self.a], "gfrom": DAY, "gto": DAY})
         self.assertEqual((SheetSnapshot.objects.count(), ServerOperation.objects.count(), AuditLog.objects.count()), before)
+
+
+@override_settings(CRM_MT5_FAKE="1")
+class ABookToPayTests(TestCase):
+    """The A-book box: what we pay the liquidity provider = the A-book % of the clients' loss (minus the result); a win comes back as a minus."""
+    setUp = gs.GroupBoxTests.setUp
+
+    def data(self, groups=None, apct="", **extra):
+        return group_sheet.selection(groups or [self.a, self.b], D0, D0, "50", apct)
+
+    def test_to_pay_is_minus_the_result_times_the_a_book_percent(self):
+        d = self.data(apct="30")
+        for g in d["groups"]:
+            self.assertEqual(g["a_pct"], D("30"))
+            for r in g["rows"]:
+                self.assertEqual(r["a_pay"], -r["pl"] * D("30") / 100)
+            self.assertEqual(g["totals"]["a_pay"], -g["totals"]["pl"] * D("30") / 100)
+        self.assertEqual(d["totals"]["a_pay"], -d["totals"]["pl"] * D("30") / 100)
+        self.assertEqual(d["without_a"], 0)
+
+    def test_a_losing_client_means_we_pay_and_a_winning_one_means_the_lp_pays_us(self):
+        d = self.data(apct="100")
+        lost = next(r for g in d["groups"] for r in g["rows"] if r["pl"] < 0)
+        won = next((r for g in d["groups"] for r in g["rows"] if r["pl"] > 0), None)
+        self.assertGreater(lost["a_pay"], 0)
+        if won is not None:
+            self.assertLess(won["a_pay"], 0)
+
+    def test_without_a_typed_percent_each_group_uses_its_own_split_and_a_group_with_none_is_left_out(self):
+        BookGroupSplit.objects.create(group_name=self.b, c_pct=D("50"), a_pct=D("20"), b_pct=D("30"))
+        d = self.data()
+        by = {g["group"]: g for g in d["groups"]}
+        self.assertEqual(by[self.b]["a_pct"], D("20"))
+        self.assertIsNone(by[self.a]["a_pct"])
+        self.assertIsNone(by[self.a]["totals"]["a_pay"])
+        self.assertEqual(d["without_a"], 1)
+        self.assertEqual(d["totals"]["a_pay"], by[self.b]["totals"]["a_pay"])                  # only the group that has an A-book % is in the total
+        typed = self.data(apct="40")
+        self.assertEqual({g["a_pct"] for g in typed["groups"]}, {D("40")})                      # a typed % wins over the group's own
+
+    def test_the_json_and_the_page_carry_it(self):
+        BookGroupSplit.objects.create(group_name=self.b, c_pct=D("50"), a_pct=D("20"), b_pct=D("30"))
+        j = self.client.get(reverse("settlement_selected"), {"groups": [self.a, self.b], "gfrom": DAY, "gto": DAY, "pct": "50"}).json()
+        by = {g["group"]: g for g in j["groups"]}
+        self.assertEqual((by[self.b]["a_pct"], by[self.a]["a_pct"]), ("20", None))
+        self.assertIsNone(by[self.a]["show"]["a_pay"])
+        self.assertEqual(j["without_a"], 1)
+        typed = self.client.get(reverse("settlement_selected"), {"groups": [self.a], "gfrom": DAY, "gto": DAY, "pct": "50", "apct": "25"}).json()
+        want = group_sheet.text(-group_sheet.build(self.a, D0, D0, "50")["totals"]["pl"] * D("25") / 100)
+        self.assertEqual((typed["groups"][0]["a_pct"], typed["groups"][0]["show"]["a_pay"], typed["totals_show"]["a_pay"]), ("25", want, want))
+
+    def test_the_excel_has_the_a_book_columns_with_formulas(self):
+        fd, path = tempfile.mkstemp(suffix=".xlsx")
+        os.close(fd)
+        self.addCleanup(os.unlink, path)
+        open(path, "wb").write(self.client.get(reverse("settlement_selected_xlsx"), {"groups": [self.a, self.b], "gfrom": DAY, "gto": DAY, "pct": "50", "apct": "30"}).content)
+        cells = xlsxmini.read_cells(path)
+        self.assertEqual((cells["N5"]["v"], cells["O5"]["f"], cells["O7"]["f"]), (D("30"), 'IF(N5="","",-D5*N5/100)', "SUM(O5:O6)"))
+        first = next(r for r in range(9, 60) if cells.get(f"A{r}", {}).get("v") == "Group") + 1
+        self.assertEqual((cells[f"N{first}"]["f"], cells[f"O{first}"]["f"]), ('IF($N$5="","",$N$5)', f'IF(N{first}="","",-D{first}*N{first}/100)'))
+
+    def test_a_bad_percent_is_ignored_and_nothing_is_written(self):
+        before = (SheetSnapshot.objects.count(), ServerOperation.objects.count())
+        d = self.data(apct="abc")
+        self.assertIsNone(d["typed_a"])
+        self.assertEqual((SheetSnapshot.objects.count(), ServerOperation.objects.count()), before)

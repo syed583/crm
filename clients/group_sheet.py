@@ -420,10 +420,12 @@ MOST_GROUPS = 40
 SEL_KEYS = ("pl", "now", "gross", "wd", "deposit", "co_pl", "co_dep", "cl_pl", "cl_dep", "ib", "co_net")
 
 
-def selection(groups, start: date, end: date, pct_text=None) -> dict:
+def selection(groups, start: date, end: date, pct_text=None, a_text=None) -> dict:
     """The groups the desk picked, side by side for the dates: for each group its accounts, how many of them traded in the dates (closed at least one position),
     profit and loss, balance now, deposits, withdrawals, net deposit and our sharing, and the total. Every figure is the one the group's own sheet shows (the same
-    build()), MT5 is read once for all of them. pct_text is typed once for all groups; empty means each group's own split. Read only."""
+    build()), MT5 is read once for all of them. pct_text is typed once for all groups; empty means each group's own split. a_text is the A-book % the same
+    way (empty = the A-book % of the group's own split). A-book to pay = minus the clients' result times the A-book %: when the clients lose we pay the liquidity
+    provider, when they win it pays us (a minus figure). Read only."""
     names = []
     for g in groups or []:
         g = (g or "").strip()
@@ -437,11 +439,17 @@ def selection(groups, start: date, end: date, pct_text=None) -> dict:
     if error:
         return {"error": f"Profit and loss and deposits could not be read: {error}"}
     lines = []
+    typed_a = parse_pct(a_text)
     for name in names:
         sheet = build(name, start, end, pct_text, figures=figures)
         if sheet.get("error"):
             return {"error": f"{name}: {sheet['error']}"}
-        lines.append({"group": sheet["group"], "pct": sheet["pct"], "pct_source": sheet["pct_source"], "accounts": len(sheet["rows"]),
+        own = (group_settlement.group_sharing(name)["split"] or {}).get("a")
+        a_pct = typed_a if typed_a is not None else (None if own is None else Decimal(own))
+        for r in sheet["rows"]:
+            r["a_pay"] = None if a_pct is None else -r["pl"] * a_pct / HUNDRED
+        sheet["totals"]["a_pay"] = None if a_pct is None else sum((r["a_pay"] for r in sheet["rows"]), Decimal(0))
+        lines.append({"group": sheet["group"], "pct": sheet["pct"], "pct_source": sheet["pct_source"], "a_pct": a_pct, "accounts": len(sheet["rows"]),
                       "traded": sum(1 for r in sheet["rows"] if r["trades"]), "rows": sheet["rows"], "totals": sheet["totals"]})
     every = [r for line in lines for r in line["rows"]]
     totals = totals_of(every)
@@ -449,23 +457,28 @@ def selection(groups, start: date, end: date, pct_text=None) -> dict:
     for k, v in totals_of(shared).items():
         if k in ("co_pl", "co_dep", "cl_pl", "cl_dep", "co_net"):
             totals[k] = v
+    with_a = [r for r in every if r["a_pay"] is not None]                              # a group with no A-book % is left out of that total
+    totals["a_pay"] = sum((r["a_pay"] for r in with_a), Decimal(0)) if with_a else None
     return {"error": "", "start": start, "end": end, "groups": lines, "totals": totals, "accounts": len(every), "traded": sum(line["traded"] for line in lines),
-            "without_pct": sum(1 for line in lines if line["pct"] is None), "typed_pct": parse_pct(pct_text)}
+            "without_pct": sum(1 for line in lines if line["pct"] is None), "without_a": sum(1 for line in lines if line["a_pct"] is None), "typed_pct": parse_pct(pct_text),
+            "typed_a": typed_a}
 
 
 def _shown(t: dict) -> dict:
     """The figures of one total or one account for the screen. Withdrawals are shown as a minus, the way MT5 books them."""
     return {"pl": text(t.get("pl")), "now": text(t.get("now")), "gross": text(t.get("gross")), "wd": text(None if t.get("withdraw") is None else -t["withdraw"]),
             "deposit": text(t.get("deposit")), "co_pl": text(t.get("co_pl")), "co_dep": text(t.get("co_dep")), "cl_pl": text(t.get("cl_pl")), "cl_dep": text(t.get("cl_dep")),
-            "ib": text(t.get("ib")), "co_net": text(t.get("co_net"))}
+            "ib": text(t.get("ib")), "co_net": text(t.get("co_net")), "a_pay": text(t.get("a_pay"))}
 
 
 def selection_json(data: dict) -> dict:
     if data.get("error"):
         return {"error": data["error"]}
     return {"error": "", "from": data["start"].isoformat(), "to": data["end"].isoformat(), "accounts": data["accounts"], "traded": data["traded"],
-            "without_pct": data["without_pct"], "typed_pct": None if data["typed_pct"] is None else format(data["typed_pct"].normalize(), "f"),
-            "groups": [{"group": g["group"], "pct": None if g["pct"] is None else format(g["pct"].normalize(), "f"), "accounts": g["accounts"], "traded": g["traded"],
+            "without_pct": data["without_pct"], "without_a": data["without_a"], "typed_pct": None if data["typed_pct"] is None else format(data["typed_pct"].normalize(), "f"),
+            "typed_a": None if data["typed_a"] is None else format(data["typed_a"].normalize(), "f"),
+            "groups": [{"group": g["group"], "pct": None if g["pct"] is None else format(g["pct"].normalize(), "f"), "a_pct": None if g["a_pct"] is None else format(g["a_pct"].normalize(), "f"),
+                        "accounts": g["accounts"], "traded": g["traded"],
                         "show": _shown(g["totals"]),
                         "rows": [{"login": r["login"], "demo": r["demo"], "traded": bool(r["trades"]), "show": _shown(r)} for r in g["rows"]]} for g in data["groups"]],
             "totals_show": _shown(data["totals"])}
@@ -473,7 +486,7 @@ def selection_json(data: dict) -> dict:
 
 def selection_workbook_rows(data: dict) -> list[list]:
     """The groups on top (one line each, added up from the accounts below with real formulas), the accounts of every group below them. Net deposit = Deposits +
-    Withdrawals (withdrawals are negative); the sharing columns and the result after IB are formulas on the % cell of the group's line."""
+    Withdrawals (withdrawals are negative); the sharing columns, the result after IB and the A-book amount are formulas on the % cells of the group's line."""
     n_groups = len(data["groups"])
     g_first = 5
     g_last = g_first + n_groups - 1
@@ -482,7 +495,7 @@ def selection_workbook_rows(data: dict) -> list[list]:
     out = [["Selected groups", f"{data['start'].isoformat()} to {data['end'].isoformat()}"],
            [f"{n_groups} groups, {data['accounts']} accounts, {data['traded']} of them traded in these dates. Withdrawals are negative. Sharing columns are empty for a group with no sharing %."],
            [],
-           ["Group", "Accounts", "Traded", "Realized P&L", "Balance now", "Deposits", "Withdrawals", "Net deposit", "Our sharing %", "Company sharing P&L", "Company sharing in deposit", "IB commission", "Company result after IB"]]
+           ["Group", "Accounts", "Traded", "Realized P&L", "Balance now", "Deposits", "Withdrawals", "Net deposit", "Our sharing %", "Company sharing P&L", "Company sharing in deposit", "IB commission", "Company result after IB", "A-book %", "To pay A-book (LP)"]]
     blocks, row_no = [], acc_first_header + 1
     for g in data["groups"]:
         blocks.append((row_no, row_no + len(g["rows"]) - 1))
@@ -491,18 +504,20 @@ def selection_workbook_rows(data: dict) -> list[list]:
         n = g_first + i
         a, b = blocks[i]
         if not g["rows"]:                                                           # a group with no accounts: a line of zeros (a reversed range would add the wrong rows)
-            out.append([g["group"], 0, 0, 0, 0, 0, 0, {"f": f"F{n}+G{n}"}, g["pct"], {"f": f'IF(I{n}="","",D{n}*I{n}/100)'}, {"f": f'IF(I{n}="","",H{n}*I{n}/100)'}, 0, {"f": f'IF(I{n}="","",J{n}-L{n})'}])
+            out.append([g["group"], 0, 0, 0, 0, 0, 0, {"f": f"F{n}+G{n}"}, g["pct"], {"f": f'IF(I{n}="","",D{n}*I{n}/100)'}, {"f": f'IF(I{n}="","",H{n}*I{n}/100)'}, 0, {"f": f'IF(I{n}="","",J{n}-L{n})'}, g["a_pct"], {"f": f'IF(N{n}="","",-D{n}*N{n}/100)'}])
             continue
         out.append([g["group"], {"f": f"COUNT(B{a}:B{b})"}, {"f": f'COUNTIF(C{a}:C{b},"Yes")'}] + [{"f": f"SUM({c}{a}:{c}{b})"} for c in "DEFG"] + [{"f": f"F{n}+G{n}"}, g["pct"],
-                    {"f": f'IF(I{n}="","",D{n}*I{n}/100)'}, {"f": f'IF(I{n}="","",H{n}*I{n}/100)'}, {"f": f"SUM(L{a}:L{b})"}, {"f": f'IF(I{n}="","",J{n}-L{n})'}])
-    out.append(["Total of the groups"] + [{"f": f"SUM({c}{g_first}:{c}{g_last})"} for c in "BCDEFGH"] + [None] + [{"f": f"SUM({c}{g_first}:{c}{g_last})"} for c in "JKLM"])
-    out += [[], ["Accounts of each group"], ["Group", "Trade ID", "Traded", "Realized P&L", "Balance now", "Deposits", "Withdrawals", "Net deposit", "Our sharing %", "Company sharing P&L", "Company sharing in deposit", "IB commission", "Company result after IB"]]
+                    {"f": f'IF(I{n}="","",D{n}*I{n}/100)'}, {"f": f'IF(I{n}="","",H{n}*I{n}/100)'}, {"f": f"SUM(L{a}:L{b})"}, {"f": f'IF(I{n}="","",J{n}-L{n})'},
+                    g["a_pct"], {"f": f'IF(N{n}="","",-D{n}*N{n}/100)'}])
+    out.append(["Total of the groups"] + [{"f": f"SUM({c}{g_first}:{c}{g_last})"} for c in "BCDEFGH"] + [None] + [{"f": f"SUM({c}{g_first}:{c}{g_last})"} for c in "JKLM"] + [None, {"f": f"SUM(O{g_first}:O{g_last})"}])
+    out += [[], ["Accounts of each group"], ["Group", "Trade ID", "Traded", "Realized P&L", "Balance now", "Deposits", "Withdrawals", "Net deposit", "Our sharing %", "Company sharing P&L", "Company sharing in deposit", "IB commission", "Company result after IB", "A-book %", "To pay A-book (LP)"]]
     for i, g in enumerate(data["groups"]):
         gl = g_first + i
         for j, r in enumerate(g["rows"]):
             n = blocks[i][0] + j
             out.append([g["group"], r["login"], "Yes" if r["trades"] else "No", r["pl"], r["now"], r["gross"], -r["withdraw"], {"f": f"F{n}+G{n}"}, {"f": f'IF($I${gl}="","",$I${gl})'},
-                        {"f": f'IF(I{n}="","",D{n}*I{n}/100)'}, {"f": f'IF(I{n}="","",H{n}*I{n}/100)'}, r["ib"], {"f": f'IF(I{n}="","",J{n}-L{n})'}])
+                        {"f": f'IF(I{n}="","",D{n}*I{n}/100)'}, {"f": f'IF(I{n}="","",H{n}*I{n}/100)'}, r["ib"], {"f": f'IF(I{n}="","",J{n}-L{n})'},
+                        {"f": f'IF($N${gl}="","",$N${gl})'}, {"f": f'IF(N{n}="","",-D{n}*N{n}/100)'}])
     return out
 
 
@@ -510,4 +525,4 @@ def write_selection_workbook(data: dict, path: str) -> None:
     from . import xlsxmini
     rows = selection_workbook_rows(data)
     head_rows = {1, 4, len(data["groups"]) + 5, len(data["groups"]) + 7, len(data["groups"]) + 8}
-    xlsxmini.write_sheet(path, rows, widths=[58, 12, 10, 16, 16, 14, 14, 14, 14, 20, 24, 16, 24], bold_rows=tuple(sorted(head_rows)), money_columns=(4, 5, 6, 7, 8, 10, 11, 12, 13))
+    xlsxmini.write_sheet(path, rows, widths=[58, 12, 10, 16, 16, 14, 14, 14, 14, 20, 24, 16, 24, 12, 20], bold_rows=tuple(sorted(head_rows)), money_columns=(4, 5, 6, 7, 8, 10, 11, 12, 13, 15))

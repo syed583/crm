@@ -156,14 +156,35 @@ def as_json(sheet: dict) -> dict:
             "totals": {k: exact(v) for k, v in sheet["totals"].items()}, "totals_show": {k: text(v) for k, v in sheet["totals"].items()}}
 
 
+def _own_a(group: str) -> Decimal | None:
+    """The A-book % of the group's own split (typed on All MT5 accounts), or None."""
+    own = (group_settlement.group_sharing(group)["split"] or {}).get("a")
+    return None if own is None else Decimal(own)
+
+
+def saved_a_pct(snap: SheetSnapshot) -> Decimal | None:
+    """The A-book % of a saved group: the one kept with the save (typed on the saved sheet; the key is there but empty when it was removed), else the A-book %
+    of the group's own split. It is kept inside the saved totals, so no new column is needed."""
+    if "a_pct" in (snap.totals or {}):
+        v = snap.totals["a_pct"]
+        return None if v in (None, "") else Decimal(str(v))
+    return _own_a(snap.group_name)
+
+
+def _with_a(totals: dict, a_pct: Decimal | None) -> dict:
+    return {**totals, "a_pct": None if a_pct is None else format(a_pct, "f")}
+
+
 def save_snapshot(sheet: dict, user) -> SheetSnapshot:
     """Keeps this group in THE one saved sheet: the group's section is replaced by the sheet as it is now (a second save of the same group does not add a
     second copy). Only writes the saved-sheet row of this group; nothing else is touched."""
     data = as_json(sheet)
     with transaction.atomic():
+        before = SheetSnapshot.objects.filter(group_name=sheet["group"]).order_by("-created_at", "-pk").first()
+        a_pct = saved_a_pct(before) if before is not None else _own_a(sheet["group"])               # saving again keeps the A-book % that was typed on the saved sheet
         SheetSnapshot.objects.filter(group_name=sheet["group"]).delete()
         return SheetSnapshot.objects.create(group_name=sheet["group"], start=sheet["start"], end=sheet["end"], actor=user,
-                                            our_pct=None if sheet["pct"] is None else sheet["pct"].quantize(Decimal("0.01")), rows=data["rows"], totals=data["totals"])
+                                            our_pct=None if sheet["pct"] is None else sheet["pct"].quantize(Decimal("0.01")), rows=data["rows"], totals=_with_a(data["totals"], a_pct))
 
 
 # ---------------------------------------------------------------- the one saved sheet: every saved group together
@@ -181,6 +202,7 @@ def saved_groups() -> list[SheetSnapshot]:
 def _section(snap: SheetSnapshot) -> dict:
     """One saved group worked out again from its saved profit and loss and deposits with its saved sharing % (no MT5 read)."""
     pct = snap.our_pct
+    a_pct = saved_a_pct(snap)
     rows = []
     for r in snap.rows:
         extras = {k: (to_decimal(r[k]) if r.get(k) is not None else None) for k in EXTRAS}            # an older save has none: shown as "-"
@@ -189,15 +211,22 @@ def _section(snap: SheetSnapshot) -> dict:
             deposit = to_decimal(r["deposit"]) - to_decimal(r["withdraw"])
         row = {"login": r["login"], "group": snap.group_name, "demo": bool(r.get("demo")), **row_figures(r["pl"], deposit, pct), **extras}
         row["co_net"] = after_ib(row)                                                                  # follows the % when it is changed; empty for a save without an IB figure
+        row["a_pay"] = None if a_pct is None else -row["pl"] * a_pct / HUNDRED                         # we pay the liquidity provider when the clients lost
         rows.append(row)
     rows.sort(key=lambda r: r["login"])
-    return {"group": snap.group_name, "start": snap.start, "end": snap.end, "pct": pct, "saved": snap.created_at, "rows": rows, "totals": totals_of(rows)}
+    totals = totals_of(rows)
+    totals["a_pay"] = None if a_pct is None else sum((r["a_pay"] for r in rows), Decimal(0))
+    return {"group": snap.group_name, "start": snap.start, "end": snap.end, "pct": pct, "a_pct": a_pct, "saved": snap.created_at, "rows": rows, "totals": totals}
 
 
 def saved_sheet() -> dict:
     """{"groups": [...], "totals": the sums over every row of every group; a sharing total is empty while a group has no sharing %}."""
     groups = [_section(s) for s in saved_groups()]
-    return {"groups": groups, "totals": totals_of([r for g in groups for r in g["rows"]]), "missing_pct": sum(1 for g in groups if g["pct"] is None)}
+    every = [r for g in groups for r in g["rows"]]
+    totals = totals_of(every)
+    with_a = [r for r in every if r["a_pay"] is not None]                                                # a group with no A-book % is left out of that total
+    totals["a_pay"] = sum((r["a_pay"] for r in with_a), Decimal(0)) if with_a else None
+    return {"groups": groups, "totals": totals, "missing_pct": sum(1 for g in groups if g["pct"] is None), "missing_a": sum(1 for g in groups if g["a_pct"] is None)}
 
 
 def saved_json(data: dict) -> dict:
@@ -205,10 +234,10 @@ def saved_json(data: dict) -> dict:
     from django.utils import timezone
     shown = lambda t: {k: text(v) for k, v in t.items()}                                           # noqa: E731
     return {"groups": [{"group": g["group"], "from": g["start"].isoformat(), "to": g["end"].isoformat(), "pct": None if g["pct"] is None else format(g["pct"], "f"),
-                        "saved": timezone.localtime(g["saved"]).strftime("%Y-%m-%d %H:%M"),
-                        "rows": [{"login": r["login"], "demo": r["demo"], "show": {k: text(r[k]) for k in NUMBERS + EXTRAS + AFTER}} for r in g["rows"]],
+                        "a_pct": None if g["a_pct"] is None else format(g["a_pct"], "f"), "saved": timezone.localtime(g["saved"]).strftime("%Y-%m-%d %H:%M"),
+                        "rows": [{"login": r["login"], "demo": r["demo"], "show": {**{k: text(r[k]) for k in NUMBERS + EXTRAS + AFTER}, "a_pay": text(r["a_pay"])}} for r in g["rows"]],
                         "totals_show": shown(g["totals"])} for g in data["groups"]],
-            "totals_show": shown(data["totals"]), "missing_pct": data["missing_pct"]}
+            "totals_show": shown(data["totals"]), "missing_pct": data["missing_pct"], "missing_a": data["missing_a"]}
 
 
 def _newest(group: str) -> SheetSnapshot | None:
@@ -239,15 +268,19 @@ def remove_account(group: str, login) -> bool:
     if not keep:
         snap.delete()
         return True
+    a_pct = saved_a_pct(snap)
     snap.rows = keep
-    snap.totals = as_json({"error": "", "group": group, "start": snap.start, "end": snap.end, "pct": snap.our_pct, "pct_source": "split", "split": None,
-                           "rows": _section(snap)["rows"], "totals": _section(snap)["totals"]})["totals"]
+    snap.totals = _with_a(snap.totals, a_pct)                                                       # the A-book % stays with the save while its figures are worked out again
+    sec = _section(snap)
+    snap.totals = _with_a(as_json({"error": "", "group": group, "start": snap.start, "end": snap.end, "pct": snap.our_pct, "pct_source": "split", "split": None,
+                                   "rows": sec["rows"], "totals": sec["totals"]})["totals"], a_pct)
     snap.save(update_fields=["rows", "totals"])
     return True
 
 
-def set_pct(group: str, pct_text) -> tuple[bool, str]:
-    """Changes the sharing % of a saved group (empty means no sharing). The figures follow from the saved profit and loss and deposits; MT5 is not read."""
+def set_pct(group: str, pct_text, a_text=None) -> tuple[bool, str]:
+    """Changes the sharing % of a saved group (empty means no sharing) and, when a_text is given, its A-book % (empty removes it). The figures follow from the
+    saved profit and loss and deposits; MT5 is not read."""
     snap = _newest(group)
     if snap is None:
         return False, "That group is not on the saved sheet."
@@ -255,10 +288,18 @@ def set_pct(group: str, pct_text) -> tuple[bool, str]:
     pct = parse_pct(text_)
     if text_ and pct is None:
         return False, "Our sharing % must be a number from 0 to 100."
+    a_pct = saved_a_pct(snap)
+    if a_text is not None:
+        a_clean = str(a_text).strip()
+        a_new = parse_pct(a_clean)
+        if a_clean and a_new is None:
+            return False, "The A-book % must be a number from 0 to 100."
+        a_pct = None if a_new is None else a_new.quantize(Decimal("0.01"))
     snap.our_pct = None if pct is None else pct.quantize(Decimal("0.01"))
+    snap.totals = _with_a(snap.totals, a_pct)
     sec = _section(snap)
-    snap.totals = as_json({"error": "", "group": group, "start": snap.start, "end": snap.end, "pct": snap.our_pct, "pct_source": "typed", "split": None,
-                           "rows": sec["rows"], "totals": sec["totals"]})["totals"]
+    snap.totals = _with_a(as_json({"error": "", "group": group, "start": snap.start, "end": snap.end, "pct": snap.our_pct, "pct_source": "typed", "split": None,
+                                   "rows": sec["rows"], "totals": sec["totals"]})["totals"], a_pct)
     snap.save(update_fields=["our_pct", "totals"])
     return True, ""
 
@@ -266,18 +307,18 @@ def set_pct(group: str, pct_text) -> tuple[bool, str]:
 def saved_workbook_rows(data: dict) -> list[list]:
     """The whole saved sheet as the rows of one Excel sheet: for each group a line with its name, its sharing % (the cell its formulas read) and dates, its
     accounts, and its total line; at the end the total of all groups. The sharing columns and every total are formulas."""
-    out = [["Saved sheet (all groups)"], [], [label for _, label in ALL_COLUMNS]]
+    out = [["Saved sheet (all groups)"], [], [label for _, label in ALL_COLUMNS] + ["To pay A-book (LP)"]]
     subtotals, pct_cells = [], []
     for g in data["groups"]:
         head = len(out) + 1
-        out.append([g["group"], "Our sharing %", g["pct"], f"{g['start'].isoformat()} to {g['end'].isoformat()}"])
+        out.append([g["group"], "Our sharing %", g["pct"], f"{g['start'].isoformat()} to {g['end'].isoformat()}", "A-book %", g["a_pct"]])
         pct_cells.append(f"$C${head}")
         first = head + 1
         for i, r in enumerate(g["rows"]):
             n = first + i
             out.append([r["login"], r["group"], r["pl"], r["deposit"], {"f": f'IF($C${head}="","",C{n}*$C${head}/100)'}, {"f": f'IF($C${head}="","",D{n}*$C${head}/100)'},
                         {"f": f'IF($C${head}="","",C{n}-E{n})'}, {"f": f'IF($C${head}="","",D{n}-F{n})'}, r.get("withdraw"), r.get("now"), r.get("ib"),
-                        {"f": f'IF(OR($C${head}="",K{n}=""),"",E{n}-K{n})'}])
+                        {"f": f'IF(OR($C${head}="",K{n}=""),"",E{n}-K{n})'}, {"f": f'IF($F${head}="","",-C{n}*$F${head}/100)'}])
         last = first + len(g["rows"]) - 1
         sub = last + 1
         line = [f"Total {g['group']}", None]
@@ -285,6 +326,7 @@ def saved_workbook_rows(data: dict) -> list[list]:
             line.append({"f": f"SUM({col}{first}:{col}{last})"} if col in "CD" else {"f": f'IF($C${head}="","",SUM({col}{first}:{col}{last}))'})
         line += [{"f": f"SUM({col}{first}:{col}{last})"} for col in "IJK"]
         line.append({"f": f'IF(OR($C${head}="",COUNT(K{first}:K{last})<{len(g["rows"])}),"",SUM(L{first}:L{last}))'})
+        line.append({"f": f'IF($F${head}="","",SUM(M{first}:M{last}))'})
         out.append(line)
         subtotals.append(sub)
     grand = ["Total of all groups", None]
@@ -294,6 +336,7 @@ def saved_workbook_rows(data: dict) -> list[list]:
         grand.append({"f": f"SUM({cells})"} if col in "CD" else {"f": f'IF(OR({blank}),"",SUM({cells}))'})
     grand += [{"f": f"SUM({','.join(f'{col}{n}' for n in subtotals)})"} for col in "IJK"]
     grand.append({"f": f'IF(OR({blank}),"",SUM({",".join(f"L{n}" for n in subtotals)}))'})
+    grand.append({"f": f"SUM({','.join(f'M{n}' for n in subtotals)})"})                                   # only the groups that have an A-book % are in it
     if subtotals:
         out.append(grand)
     return out
@@ -303,7 +346,7 @@ def write_saved_workbook(data: dict, path: str) -> None:
     from . import xlsxmini
     rows = saved_workbook_rows(data)
     bold = {1, 3} | {i for i, r in enumerate(rows, 1) if r and isinstance(r[0], str) and (r[0].startswith("Total") or (len(r) > 1 and r[1] == "Our sharing %"))}
-    xlsxmini.write_sheet(path, rows, widths=[12, 38, 18, 14, 22, 26, 28, 34, 14, 16, 16, 24], bold_rows=tuple(sorted(bold)), money_columns=(3, 4, 5, 6, 7, 8, 9, 10, 11, 12))
+    xlsxmini.write_sheet(path, rows, widths=[12, 38, 18, 14, 22, 26, 28, 34, 14, 16, 16, 24, 20], bold_rows=tuple(sorted(bold)), money_columns=(3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13))
 
 
 def workbook_rows(sheet: dict) -> list[list]:

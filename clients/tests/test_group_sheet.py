@@ -127,7 +127,8 @@ class SheetTests(TestCase):
         snap = SheetSnapshot.objects.get()
         self.assertEqual((snap.group_name, str(snap.start), str(snap.end), snap.our_pct, snap.actor), (self.b, DAY, DAY, D("50.00"), self.settler))
         shown = self.sheet()
-        self.assertEqual((snap.rows, snap.totals), (shown["rows"], shown["totals"]))
+        self.assertEqual((snap.rows, {k: v for k, v in snap.totals.items() if k != "a_pct"}), (shown["rows"], shown["totals"]))
+        self.assertEqual(snap.totals["a_pct"], "10.00")                                                      # the group's own A-book % is kept with the save
         self.assertEqual(len(snap.rows), len(shown["rows"]))
         self.assertTrue(AuditLog.objects.filter(action="group_sheet_save").exists())
         after = {login: (a["balance"], a["credit"], len(a["deals"])) for login, a in _FAKE_ACCOUNTS.items()}
@@ -394,7 +395,7 @@ class SavedSheetTests(TestCase):
     def test_the_page_has_the_one_sheet_with_the_buttons(self):
         with override_settings(SETTLEMENT_LIVE=False):
             page = self.client.get(reverse("settlement")).content.decode()
-        for text in ('id="saved-sheet"', "Download all for Excel", "Remove group", "Change %", "Total of all groups", "all groups in one sheet"):
+        for text in ('id="saved-sheet"', "Download all for Excel", "Remove group", "Save both %", "Total of all groups", "all groups in one sheet"):
             self.assertIn(text, page)
         self.assertLess(page.index('id="ro-sheet"'), page.index('id="saved-sheet"'))
         self.assertLess(page.index('id="saved-sheet"'), page.index('id="settle-section"'))
@@ -846,7 +847,7 @@ class SelectedGroupsTests(TestCase):
     def test_the_page_has_the_card_and_it_is_only_for_the_desk_login(self):
         with override_settings(SETTLEMENT_LIVE=False):
             page = self.client.get(reverse("settlement")).content.decode()
-        for text in ('id="sel-card"', "Selected groups", 'id="sel-find"', 'id="sel-pct"', "+ Add column", "Download sheet", 'id="sel-table"', "Show all accounts", 'id="sel-apct"', "To pay A-book (LP)", "Click a group line to open its accounts", "ev.target.closest('button')"):
+        for text in ('id="sel-card"', "Selected groups", 'id="sel-find"', 'id="sel-pct"', "+ Add column", "Download sheet", 'id="sel-table"', "Show all accounts", 'id="sel-apct"', "To pay A-book (LP)", "Click a group line to open its accounts", "ev.target.closest('button')", "sel-state", "remembered when you reload"):
             self.assertIn(text, page)
         self.client.logout()
         self.assertEqual(self.client.get(reverse("settlement_selected"), {"groups": [self.a]}).status_code, 302)
@@ -923,3 +924,101 @@ class ABookToPayTests(TestCase):
         d = self.data(apct="abc")
         self.assertIsNone(d["typed_a"])
         self.assertEqual((SheetSnapshot.objects.count(), ServerOperation.objects.count()), before)
+
+@override_settings(CRM_MT5_FAKE="1")
+class SavedABookTests(TestCase):
+    """The A-book % on the saved sheet: kept with each saved group, typed or removed next to the sharing %, never lost by a re-save or a removed account."""
+    setUp = gs.GroupBoxTests.setUp
+
+    def save_b(self, pct="50"):
+        BookGroupSplit.objects.update_or_create(group_name=self.b, defaults={"c_pct": D("50"), "a_pct": D("10"), "b_pct": D("40")})
+        self.client.post(reverse("settlement_group_sheet_save"), {"group": self.b, "gfrom": DAY, "gto": DAY, "pct": pct})
+        return group_sheet.saved_sheet()["groups"][0]
+
+    def change(self, **post):
+        return self.client.post(reverse("settlement_saved_sheet_change"), {"what": "set_pct", "group": self.b, **post}).json()
+
+    def test_a_new_save_starts_with_the_a_book_percent_of_the_groups_own_split_and_works_out_what_to_pay(self):
+        g = self.save_b()
+        self.assertEqual(g["a_pct"], D("10.00"))
+        for r in g["rows"]:
+            self.assertEqual(r["a_pay"], -r["pl"] * D("10") / 100)
+        self.assertEqual(g["totals"]["a_pay"], -g["totals"]["pl"] * D("10") / 100)
+        self.assertEqual(group_sheet.saved_sheet()["totals"]["a_pay"], g["totals"]["a_pay"])
+
+    def test_save_both_percentages_then_remove_one_and_save_again(self):
+        self.save_b()
+        d = self.change(pct="40", apct="25")
+        self.assertTrue(d["ok"])
+        g = d["groups"][0]
+        self.assertEqual((g["pct"], g["a_pct"]), ("40.00", "25.00"))
+        gg = group_sheet.saved_sheet()["groups"][0]
+        self.assertEqual(gg["totals"]["a_pay"], -gg["totals"]["pl"] * D("25") / 100)
+        d = self.change(pct="40", apct="")                                                          # remove the A-book %, keep the sharing %
+        g = d["groups"][0]
+        self.assertEqual((g["pct"], g["a_pct"], g["totals_show"]["a_pay"]), ("40.00", None, None))
+        self.assertEqual(d["missing_a"], 1)
+        d = self.change(pct="", apct="30")                                                          # remove the sharing %, add the A-book % again
+        g = d["groups"][0]
+        self.assertEqual((g["pct"], g["a_pct"]), (None, "30.00"))
+        self.assertIsNone(g["totals_show"]["co_pl"])
+
+    def test_without_the_a_book_box_in_the_request_only_the_sharing_percent_changes(self):
+        self.save_b()
+        self.change(pct="40", apct="25")
+        d = self.change(pct="60")
+        self.assertEqual((d["groups"][0]["pct"], d["groups"][0]["a_pct"]), ("60.00", "25.00"))
+
+    def test_a_bad_a_book_percent_is_refused_and_nothing_changes(self):
+        self.save_b()
+        before = SheetSnapshot.objects.get().totals
+        for bad in ("abc", "101", "-1"):
+            d = self.change(pct="40", apct=bad)
+            self.assertFalse(d["ok"])
+            self.assertEqual(d["error"], "The A-book % must be a number from 0 to 100.")
+        snap = SheetSnapshot.objects.get()
+        self.assertEqual((snap.totals, snap.our_pct), (before, D("50.00")))
+
+    def test_saving_the_group_again_keeps_the_typed_a_book_percent_and_a_removed_one_stays_removed(self):
+        self.save_b()
+        self.change(pct="50", apct="25")
+        self.client.post(reverse("settlement_group_sheet_save"), {"group": self.b, "gfrom": DAY, "gto": DAY, "pct": "50"})
+        self.assertEqual(group_sheet.saved_sheet()["groups"][0]["a_pct"], D("25.00"))
+        self.change(pct="50", apct="")
+        self.client.post(reverse("settlement_group_sheet_save"), {"group": self.b, "gfrom": DAY, "gto": DAY, "pct": "50"})
+        self.assertIsNone(group_sheet.saved_sheet()["groups"][0]["a_pct"])                           # the group's own 10 % does not come back by itself
+
+    def test_taking_an_account_off_keeps_the_a_book_percent(self):
+        g = self.save_b()
+        self.change(pct="50", apct="25")
+        login = g["rows"][0]["login"]
+        self.client.post(reverse("settlement_saved_sheet_change"), {"what": "remove_account", "group": self.b, "login": str(login)})
+        gg = group_sheet.saved_sheet()["groups"][0]
+        self.assertEqual(gg["a_pct"], D("25.00"))
+        self.assertNotIn(login, [r["login"] for r in gg["rows"]])
+        self.assertEqual(gg["totals"]["a_pay"], -gg["totals"]["pl"] * D("25") / 100)
+        self.assertEqual(SheetSnapshot.objects.get().totals["a_pct"], "25.00")
+
+    def test_an_old_save_follows_the_groups_own_split_until_a_percent_is_typed(self):
+        BookGroupSplit.objects.create(group_name=self.b, c_pct=D("50"), a_pct=D("20"), b_pct=D("30"))
+        SheetSnapshot.objects.create(group_name=self.b, start=D0, end=D0, our_pct=D("50"), rows=[{"login": 1, "pl": "-10", "deposit": "5", "demo": False}], totals={})
+        g = group_sheet.saved_sheet()["groups"][0]
+        self.assertEqual((g["a_pct"], g["rows"][0]["a_pay"]), (D("20"), D("2")))
+
+    def test_the_saved_excel_has_the_a_book_cell_and_column(self):
+        self.save_b()
+        self.change(pct="50", apct="25")
+        fd, path = tempfile.mkstemp(suffix=".xlsx")
+        os.close(fd)
+        self.addCleanup(os.unlink, path)
+        open(path, "wb").write(self.client.get(reverse("settlement_saved_sheet_xlsx")).content)
+        cells = xlsxmini.read_cells(path)
+        self.assertEqual(cells["M3"]["v"], "To pay A-book (LP)")
+        self.assertEqual((cells["E4"]["v"], cells["F4"]["v"]), ("A-book %", D("25")))
+        self.assertEqual(cells["M5"]["f"], 'IF($F$4="","",-C5*$F$4/100)')
+
+    def test_the_page_has_the_two_boxes_and_the_new_column(self):
+        with override_settings(SETTLEMENT_LIVE=False):
+            page = self.client.get(reverse("settlement")).content.decode()
+        for text in ('id="sv-t-a_pay"', "A-book % to pay", "Save both %", "To pay A-book (LP)", "no A-book %"):
+            self.assertIn(text, page)

@@ -72,6 +72,7 @@ window.plainSummary = function (box, t, info) {
     ['= Company result after IB', t.co_net, 'k', 'company share less IB'],
     ['Money on the accounts now', t.now, '', 'what the accounts hold at this moment']
   ];
+  if (t.a_pay !== undefined) { rows.splice(8, 0, ['To pay A-book (LP)', t.a_pay, 'w', '+ we pay the liquidity provider, - it pays us']); }
   var h = document.createElement('h4'); h.textContent = 'In plain words: ' + info.label; box.appendChild(h);
   var tb = document.createElement('table');
   rows.forEach(function (r) {
@@ -138,7 +139,14 @@ window.wireMore = function (btnId, tableId) {
   function el(tag, attrs, text) { var e = document.createElement(tag); for (var k in (attrs || {})) { e.setAttribute(k, attrs[k]); } if (text !== undefined && text !== null) { e.textContent = text; } return e; }
   function dates() { var f = document.querySelector('#group-box [name=gfrom]'), t = document.querySelector('#group-box [name=gto]'); return 'gfrom=' + encodeURIComponent(f ? f.value : '') + '&gto=' + encodeURIComponent(t ? t.value : ''); }
   function query() { return groups.map(function (g) { return 'groups=' + encodeURIComponent(g); }).join('&') + '&' + dates() + '&pct=' + encodeURIComponent(pct.value) + '&apct=' + encodeURIComponent(apct.value); }
-  function store() { localStorage.setItem('sel-groups', JSON.stringify(groups)); }
+  function store() { localStorage.setItem('sel-groups', JSON.stringify(groups)); keep(); }
+  function dateInput(n) { return document.querySelector('#group-box [name=' + n + ']'); }
+  function keep() { var f = dateInput('gfrom'), t = dateInput('gto'); localStorage.setItem('sel-state', JSON.stringify({gfrom: f ? f.value : '', gto: t ? t.value : '', pct: pct.value, apct: apct.value})); }
+  function restore() {
+    var st = {}; try { st = JSON.parse(localStorage.getItem('sel-state') || '{}'); } catch (e) { st = {}; }
+    pct.value = st.pct || ''; apct.value = st.apct || '';
+    if (st.gfrom && st.gto && !/[?&]gfrom=/.test(location.search)) { var f = dateInput('gfrom'), t = dateInput('gto'); if (f) { f.value = st.gfrom; } if (t) { t.value = st.gto; } }
+  }
   function tone(c, v) { return c.color && v && v !== '-' ? (v.charAt(0) === '-' ? ' neg' : (parseFloat(v.replace(/,/g, '')) > 0 ? ' pos' : '')) : ''; }
   function sub(c) {
     if (!c.share) { return ''; }
@@ -200,7 +208,7 @@ window.wireMore = function (btnId, tableId) {
     msg.textContent = 'Loading...'; var mine = query();
     fetch('{% url "settlement_selected" %}?' + mine, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
       if (mine !== query()) { return; } data = d;
-      if (d.error) { msg.textContent = d.error; } else { msg.textContent = groups.length + ' group' + (groups.length === 1 ? '' : 's') + ' shown. Click a group line to open its accounts.'; } chips(); draw();
+      if (d.error) { msg.textContent = d.error; } else { msg.textContent = groups.length + ' group' + (groups.length === 1 ? '' : 's') + ' shown. Click a group line to open its accounts. The groups, dates and % are remembered when you reload.'; } chips(); draw();
     }).catch(function () { msg.textContent = 'The groups could not be loaded.'; });
   }
   function later() { clearTimeout(timer); timer = setTimeout(load, 400); }
@@ -212,13 +220,13 @@ window.wireMore = function (btnId, tableId) {
     if (!hit) { msg.textContent = 'No single group matches "' + v + '". Keep typing and pick one from the list.'; return; }
     if (groups.indexOf(hit) < 0) { groups.push(hit); } find.value = ''; load();
   });
-  pct.addEventListener('input', function () { chips(); later(); }); apct.addEventListener('input', function () { chips(); later(); });
+  pct.addEventListener('input', function () { chips(); keep(); later(); }); apct.addEventListener('input', function () { chips(); keep(); later(); });
   document.getElementById('sel-open').addEventListener('click', function () { allOpen = !allOpen; data && data.groups.forEach(function (g) { open[g.group] = allOpen; }); draw(); });
   document.getElementById('sel-clear').addEventListener('click', function () { groups = []; open = {}; allOpen = false; load(); });
-  ['gfrom', 'gto'].forEach(function (n) { var i = document.querySelector('#group-box [name=' + n + ']'); if (i) { i.addEventListener('change', later); } });
+  ['gfrom', 'gto'].forEach(function (n) { var i = document.querySelector('#group-box [name=' + n + ']'); if (i) { i.addEventListener('change', function () { keep(); later(); }); } });
   document.addEventListener('click', function (ev) { var d = document.querySelector('#sel-card details.add'); if (d && d.open && !d.contains(ev.target)) { d.open = false; } });
   document.addEventListener('keydown', function (ev) { var d = document.querySelector('#sel-card details.add'); if (ev.key === 'Escape' && d) { d.open = false; } });
-  menu(); load();
+  restore(); menu(); load();
 })();
 </script>
 <div class="card" id="ro-sheet" style="margin-top:12px">
@@ -245,8 +253,8 @@ window.wireMore = function (btnId, tableId) {
   <div class="filters"><a class="btn" id="sv-excel" href="{% url 'settlement_saved_sheet_xlsx' %}" hidden>Download all for Excel</a> <span class="muted small" id="sv-msg"></span></div>
   <div class="plain-box" id="sv-plain" hidden></div>
   <p style="margin:6px 0 4px"><button type="button" id="sv-more">Show all columns</button></p>
-  <div class="table-wrap" id="sv-wrap" hidden><table class="grid simple" id="sv-table"><thead><tr><th class="r">No.</th><th>Trade ID</th><th>Group</th><th class="r">Profit and loss</th><th class="r">Deposit (net)</th><th class="r">Company sharing P&amp;L</th><th class="r">Company sharing in deposit</th><th class="r">Client / partner sharing P&amp;L</th><th class="r">Client / partner sharing in deposit</th><th class="r">Withdraw</th><th class="r">Balance when saved</th><th class="r">IB commission</th><th class="r">Company result after IB</th><th></th></tr></thead><tbody></tbody>
-    <tfoot><tr><th class="r" id="sv-t-n"></th><th>Total of all groups</th><th></th><th class="r" id="sv-t-pl"></th><th class="r" id="sv-t-deposit"></th><th class="r" id="sv-t-co_pl"></th><th class="r" id="sv-t-co_dep"></th><th class="r" id="sv-t-cl_pl"></th><th class="r" id="sv-t-cl_dep"></th><th class="r" id="sv-t-withdraw"></th><th class="r" id="sv-t-now"></th><th class="r" id="sv-t-ib"></th><th class="r" id="sv-t-co_net"></th><th></th></tr></tfoot></table></div>
+  <div class="table-wrap" id="sv-wrap" hidden><table class="grid simple" id="sv-table"><thead><tr><th class="r">No.</th><th>Trade ID</th><th>Group</th><th class="r">Profit and loss</th><th class="r">Deposit (net)</th><th class="r">Company sharing P&amp;L</th><th class="r">Company sharing in deposit</th><th class="r">Client / partner sharing P&amp;L</th><th class="r">Client / partner sharing in deposit</th><th class="r">Withdraw</th><th class="r">Balance when saved</th><th class="r">IB commission</th><th class="r">Company result after IB</th><th class="r">To pay A-book (LP)</th><th></th></tr></thead><tbody></tbody>
+    <tfoot><tr><th class="r" id="sv-t-n"></th><th>Total of all groups</th><th></th><th class="r" id="sv-t-pl"></th><th class="r" id="sv-t-deposit"></th><th class="r" id="sv-t-co_pl"></th><th class="r" id="sv-t-co_dep"></th><th class="r" id="sv-t-cl_pl"></th><th class="r" id="sv-t-cl_dep"></th><th class="r" id="sv-t-withdraw"></th><th class="r" id="sv-t-now"></th><th class="r" id="sv-t-ib"></th><th class="r" id="sv-t-co_net"></th><th class="r" id="sv-t-a_pay"></th><th></th></tr></tfoot></table></div>
   <p class="muted" id="sv-empty">Nothing saved yet. Pick a group, then press Save sheet.</p>
   <p class="muted small" id="sv-note" hidden style="margin:4px 0 0"></p>
 </div>
@@ -373,7 +381,7 @@ window.wireMore = function (btnId, tableId) {
 </script>
 <script>
 (function () {
-  var body = document.querySelector('#sv-table tbody'), msg = document.getElementById('sv-msg'), KEYS = ['pl', 'deposit', 'co_pl', 'co_dep', 'cl_pl', 'cl_dep', 'withdraw', 'now', 'ib', 'co_net'];
+  var body = document.querySelector('#sv-table tbody'), msg = document.getElementById('sv-msg'), KEYS = ['pl', 'deposit', 'co_pl', 'co_dep', 'cl_pl', 'cl_dep', 'withdraw', 'now', 'ib', 'co_net', 'a_pay'];
   function el(tag, attrs, text) { var e = document.createElement(tag); for (var k in (attrs || {})) { e.setAttribute(k, attrs[k]); } if (text !== undefined) { e.textContent = text; } return e; }
   function cell(txt) { return el('td', {'class': 'r' + (txt && txt.charAt(0) === '-' ? ' bad' : '')}, txt === null || txt === undefined ? '-' : txt); }
   function change(what, group, extra) {
@@ -388,17 +396,19 @@ window.wireMore = function (btnId, tableId) {
     var accounts = 0;
     (d.groups || []).forEach(function (g) {
       accounts += g.rows.length;
-      var head = el('tr', {'class': 'sv-head'}), h = el('td', {colspan: '14'});
+      var head = el('tr', {'class': 'sv-head'}), h = el('td', {colspan: '15'});
       h.style.background = 'var(--bg-soft, #f3f5f9)';
       h.appendChild(el('b', {}, g.group));
       h.appendChild(el('span', {'class': 'muted small'}, '  ' + g.from + ' to ' + g.to + ' · saved ' + g.saved + '   Our sharing % '));
       var pct = el('input', {type: 'text', inputmode: 'decimal', size: '5', style: 'width:64px', placeholder: 'none', value: g.pct === null ? '' : String(Number(g.pct)), 'aria-label': 'Our sharing % for ' + g.group});
-      var go = el('button', {type: 'button'}, 'Change %');
-      go.addEventListener('click', function () { change('set_pct', g.group, {pct: pct.value}); });
+      var apct = el('input', {type: 'text', inputmode: 'decimal', size: '5', style: 'width:64px', placeholder: 'none', value: g.a_pct === null ? '' : String(Number(g.a_pct)), 'aria-label': 'A-book % for ' + g.group});
+      var go = el('button', {type: 'button', title: 'Saves both percentages. An empty box removes that percentage.'}, 'Save both %');
+      go.addEventListener('click', function () { change('set_pct', g.group, {pct: pct.value, apct: apct.value}); });
       var rm = el('button', {type: 'button', 'class': 'danger'}, 'Remove group');
       rm.addEventListener('click', function () { if (confirm('Take the whole group ' + g.group + ' (' + g.rows.length + ' accounts) off the saved sheet? Nothing on MT5 changes.')) { change('remove_group', g.group); } });
-      h.appendChild(pct); h.appendChild(document.createTextNode(' ')); h.appendChild(go); h.appendChild(document.createTextNode(' ')); h.appendChild(rm);
+      h.appendChild(pct); h.appendChild(el('span', {'class': 'muted small'}, '   A-book % to pay ')); h.appendChild(apct); h.appendChild(document.createTextNode(' ')); h.appendChild(go); h.appendChild(document.createTextNode(' ')); h.appendChild(rm);
       if (g.pct === null) { h.appendChild(el('span', {'class': 'bad small'}, '  no sharing %: sharing columns are empty')); }
+      if (g.a_pct === null) { h.appendChild(el('span', {'class': 'bad small'}, '  no A-book %: nothing to pay is worked out')); }
       head.appendChild(h); body.appendChild(head);
       g.rows.forEach(function (r, i) {
         var tr = el('tr');

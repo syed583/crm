@@ -171,8 +171,30 @@ def saved_a_pct(snap: SheetSnapshot) -> Decimal | None:
     return _own_a(snap.group_name)
 
 
-def _with_a(totals: dict, a_pct: Decimal | None) -> dict:
-    return {**totals, "a_pct": None if a_pct is None else format(a_pct, "f")}
+def saved_a_add(snap: SheetSnapshot) -> Decimal | None:
+    """The amount the desk added by hand to this group's A-book figure (plus or minus), kept with the save like the A-book %; None when there is none."""
+    v = (snap.totals or {}).get("a_add")
+    return None if v in (None, "") else Decimal(str(v))
+
+
+def parse_amount(text_) -> Decimal | None:
+    """A typed amount, plus or minus, commas allowed; None when empty or not a sensible number."""
+    t = str(text_ if text_ is not None else "").strip().replace(",", "")
+    if not t:
+        return None
+    try:
+        n = Decimal(t)
+    except InvalidOperation:
+        return None
+    return n if n.is_finite() and abs(n) <= Decimal("1000000000") else None
+
+
+def _with_a(totals: dict, a_pct: Decimal | None, a_add: Decimal | None = None) -> dict:
+    out = {**totals, "a_pct": None if a_pct is None else format(a_pct, "f")}
+    out.pop("a_add", None)
+    if a_add is not None:
+        out["a_add"] = format(a_add, "f")
+    return out
 
 
 def save_snapshot(sheet: dict, user) -> SheetSnapshot:
@@ -182,9 +204,10 @@ def save_snapshot(sheet: dict, user) -> SheetSnapshot:
     with transaction.atomic():
         before = SheetSnapshot.objects.filter(group_name=sheet["group"]).order_by("-created_at", "-pk").first()
         a_pct = saved_a_pct(before) if before is not None else _own_a(sheet["group"])               # saving again keeps the A-book % that was typed on the saved sheet
+        a_add = saved_a_add(before) if before is not None else None                                 # ... and the amount added by hand
         SheetSnapshot.objects.filter(group_name=sheet["group"]).delete()
         return SheetSnapshot.objects.create(group_name=sheet["group"], start=sheet["start"], end=sheet["end"], actor=user,
-                                            our_pct=None if sheet["pct"] is None else sheet["pct"].quantize(Decimal("0.01")), rows=data["rows"], totals=_with_a(data["totals"], a_pct))
+                                            our_pct=None if sheet["pct"] is None else sheet["pct"].quantize(Decimal("0.01")), rows=data["rows"], totals=_with_a(data["totals"], a_pct, a_add))
 
 
 # ---------------------------------------------------------------- the one saved sheet: every saved group together
@@ -203,6 +226,7 @@ def _section(snap: SheetSnapshot) -> dict:
     """One saved group worked out again from its saved profit and loss and deposits with its saved sharing % (no MT5 read)."""
     pct = snap.our_pct
     a_pct = saved_a_pct(snap)
+    a_add = saved_a_add(snap)
     rows = []
     for r in snap.rows:
         extras = {k: (to_decimal(r[k]) if r.get(k) is not None else None) for k in EXTRAS}            # an older save has none: shown as "-"
@@ -215,8 +239,8 @@ def _section(snap: SheetSnapshot) -> dict:
         rows.append(row)
     rows.sort(key=lambda r: r["login"])
     totals = totals_of(rows)
-    totals["a_pay"] = None if a_pct is None else sum((r["a_pay"] for r in rows), Decimal(0))
-    return {"group": snap.group_name, "start": snap.start, "end": snap.end, "pct": pct, "a_pct": a_pct, "saved": snap.created_at, "rows": rows, "totals": totals}
+    totals["a_pay"] = None if a_pct is None and a_add is None else (Decimal(0) if a_pct is None else sum((r["a_pay"] for r in rows), Decimal(0))) + (a_add or Decimal(0))
+    return {"group": snap.group_name, "start": snap.start, "end": snap.end, "pct": pct, "a_pct": a_pct, "a_add": a_add, "saved": snap.created_at, "rows": rows, "totals": totals}
 
 
 def saved_sheet() -> dict:
@@ -224,9 +248,10 @@ def saved_sheet() -> dict:
     groups = [_section(s) for s in saved_groups()]
     every = [r for g in groups for r in g["rows"]]
     totals = totals_of(every)
-    with_a = [r for r in every if r["a_pay"] is not None]                                                # a group with no A-book % is left out of that total
-    totals["a_pay"] = sum((r["a_pay"] for r in with_a), Decimal(0)) if with_a else None
-    return {"groups": groups, "totals": totals, "missing_pct": sum(1 for g in groups if g["pct"] is None), "missing_a": sum(1 for g in groups if g["a_pct"] is None)}
+    shown_a = [g["totals"]["a_pay"] for g in groups if g["totals"]["a_pay"] is not None]                # a group with no A-book % and no amount is left out of that total
+    totals["a_pay"] = sum(shown_a, Decimal(0)) if shown_a else None
+    return {"groups": groups, "totals": totals, "missing_pct": sum(1 for g in groups if g["pct"] is None),
+            "missing_a": sum(1 for g in groups if g["a_pct"] is None and g["a_add"] is None)}
 
 
 def saved_json(data: dict) -> dict:
@@ -234,7 +259,7 @@ def saved_json(data: dict) -> dict:
     from django.utils import timezone
     shown = lambda t: {k: text(v) for k, v in t.items()}                                           # noqa: E731
     return {"groups": [{"group": g["group"], "from": g["start"].isoformat(), "to": g["end"].isoformat(), "pct": None if g["pct"] is None else format(g["pct"], "f"),
-                        "a_pct": None if g["a_pct"] is None else format(g["a_pct"], "f"), "saved": timezone.localtime(g["saved"]).strftime("%Y-%m-%d %H:%M"),
+                        "a_pct": None if g["a_pct"] is None else format(g["a_pct"], "f"), "a_add": None if g["a_add"] is None else format(g["a_add"], "f"), "a_add_show": text(g["a_add"]), "saved": timezone.localtime(g["saved"]).strftime("%Y-%m-%d %H:%M"),
                         "rows": [{"login": r["login"], "demo": r["demo"], "show": {**{k: text(r[k]) for k in NUMBERS + EXTRAS + AFTER}, "a_pay": text(r["a_pay"])}} for r in g["rows"]],
                         "totals_show": shown(g["totals"])} for g in data["groups"]],
             "totals_show": shown(data["totals"]), "missing_pct": data["missing_pct"], "missing_a": data["missing_a"]}
@@ -268,19 +293,19 @@ def remove_account(group: str, login) -> bool:
     if not keep:
         snap.delete()
         return True
-    a_pct = saved_a_pct(snap)
+    a_pct, a_add = saved_a_pct(snap), saved_a_add(snap)
     snap.rows = keep
-    snap.totals = _with_a(snap.totals, a_pct)                                                       # the A-book % stays with the save while its figures are worked out again
+    snap.totals = _with_a(snap.totals, a_pct, a_add)                                                # the A-book % and amount stay with the save while its figures are worked out again
     sec = _section(snap)
     snap.totals = _with_a(as_json({"error": "", "group": group, "start": snap.start, "end": snap.end, "pct": snap.our_pct, "pct_source": "split", "split": None,
-                                   "rows": sec["rows"], "totals": sec["totals"]})["totals"], a_pct)
+                                   "rows": sec["rows"], "totals": sec["totals"]})["totals"], a_pct, a_add)
     snap.save(update_fields=["rows", "totals"])
     return True
 
 
-def set_pct(group: str, pct_text, a_text=None) -> tuple[bool, str]:
-    """Changes the sharing % of a saved group (empty means no sharing) and, when a_text is given, its A-book % (empty removes it). The figures follow from the
-    saved profit and loss and deposits; MT5 is not read."""
+def set_pct(group: str, pct_text, a_text=None, add_text=None) -> tuple[bool, str]:
+    """Changes the sharing % of a saved group (empty means no sharing) and, when a_text is given, its A-book % (empty removes it) and, when add_text is given, the
+    amount added by hand to its A-book figure (plus or minus; empty removes it). The figures follow from the saved profit and loss and deposits; MT5 is not read."""
     snap = _newest(group)
     if snap is None:
         return False, "That group is not on the saved sheet."
@@ -295,11 +320,18 @@ def set_pct(group: str, pct_text, a_text=None) -> tuple[bool, str]:
         if a_clean and a_new is None:
             return False, "The A-book % must be a number from 0 to 100."
         a_pct = None if a_new is None else a_new.quantize(Decimal("0.01"))
+    a_add = saved_a_add(snap)
+    if add_text is not None:
+        add_clean = str(add_text).strip()
+        add_new = parse_amount(add_clean)
+        if add_clean and add_new is None:
+            return False, "The A-book amount must be a number (plus or minus)."
+        a_add = None if add_new is None else add_new.quantize(Decimal("0.01"))
     snap.our_pct = None if pct is None else pct.quantize(Decimal("0.01"))
-    snap.totals = _with_a(snap.totals, a_pct)
+    snap.totals = _with_a(snap.totals, a_pct, a_add)
     sec = _section(snap)
     snap.totals = _with_a(as_json({"error": "", "group": group, "start": snap.start, "end": snap.end, "pct": snap.our_pct, "pct_source": "typed", "split": None,
-                                   "rows": sec["rows"], "totals": sec["totals"]})["totals"], a_pct)
+                                   "rows": sec["rows"], "totals": sec["totals"]})["totals"], a_pct, a_add)
     snap.save(update_fields=["our_pct", "totals"])
     return True, ""
 
@@ -311,7 +343,7 @@ def saved_workbook_rows(data: dict) -> list[list]:
     subtotals, pct_cells = [], []
     for g in data["groups"]:
         head = len(out) + 1
-        out.append([g["group"], "Our sharing %", g["pct"], f"{g['start'].isoformat()} to {g['end'].isoformat()}", "A-book %", g["a_pct"]])
+        out.append([g["group"], "Our sharing %", g["pct"], f"{g['start'].isoformat()} to {g['end'].isoformat()}", "A-book %", g["a_pct"], "A-book amount added", g["a_add"]])
         pct_cells.append(f"$C${head}")
         first = head + 1
         for i, r in enumerate(g["rows"]):
@@ -326,7 +358,7 @@ def saved_workbook_rows(data: dict) -> list[list]:
             line.append({"f": f"SUM({col}{first}:{col}{last})"} if col in "CD" else {"f": f'IF($C${head}="","",SUM({col}{first}:{col}{last}))'})
         line += [{"f": f"SUM({col}{first}:{col}{last})"} for col in "IJK"]
         line.append({"f": f'IF(OR($C${head}="",COUNT(K{first}:K{last})<{len(g["rows"])}),"",SUM(L{first}:L{last}))'})
-        line.append({"f": f'IF($F${head}="","",SUM(M{first}:M{last}))'})
+        line.append({"f": f'IF(AND($F${head}="",$H${head}=""),"",SUM(M{first}:M{last})+N($H${head}))'})                  # the % figures plus the amount added by hand
         out.append(line)
         subtotals.append(sub)
     grand = ["Total of all groups", None]

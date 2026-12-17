@@ -385,9 +385,9 @@ def settlement_saved_sheet_change(request):
         else:
             error = "That group is not on the saved sheet."
     elif what == "set_pct":
-        ok, error = group_sheet.set_pct(group, request.POST.get("pct", ""), request.POST.get("apct"))
+        ok, error = group_sheet.set_pct(group, request.POST.get("pct", ""), request.POST.get("apct"), request.POST.get("aadd"))
         if ok:
-            log("saved_sheet_set_pct", actor=request.user, request=request, detail=f"{group} {request.POST.get('pct', '')} A-book {request.POST.get('apct', '(unchanged)')}")
+            log("saved_sheet_set_pct", actor=request.user, request=request, detail=f"{group} {request.POST.get('pct', '')} A-book {request.POST.get('apct', '(unchanged)')} added {request.POST.get('aadd', '(unchanged)')}")
     else:
         error = "Unknown change."
     return JsonResponse({"ok": not error, "error": error, **group_sheet.saved_json(group_sheet.saved_sheet())})

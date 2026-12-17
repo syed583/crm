@@ -395,7 +395,7 @@ class SavedSheetTests(TestCase):
     def test_the_page_has_the_one_sheet_with_the_buttons(self):
         with override_settings(SETTLEMENT_LIVE=False):
             page = self.client.get(reverse("settlement")).content.decode()
-        for text in ('id="saved-sheet"', "Download all for Excel", "Remove group", "Save both %", "Total of all groups", "all groups in one sheet"):
+        for text in ('id="saved-sheet"', "Download all for Excel", "Remove group", "Save", "Total of all groups", "all groups in one sheet"):
             self.assertIn(text, page)
         self.assertLess(page.index('id="ro-sheet"'), page.index('id="saved-sheet"'))
         self.assertLess(page.index('id="saved-sheet"'), page.index('id="settle-section"'))
@@ -1020,5 +1020,92 @@ class SavedABookTests(TestCase):
     def test_the_page_has_the_two_boxes_and_the_new_column(self):
         with override_settings(SETTLEMENT_LIVE=False):
             page = self.client.get(reverse("settlement")).content.decode()
-        for text in ('id="sv-t-a_pay"', "A-book % to pay", "Save both %", "To pay A-book (LP)", "no A-book %"):
+        for text in ('id="sv-t-a_pay"', "A-book % to pay", "'Save'", "To pay A-book (LP)", "no A-book %"):
+            self.assertIn(text, page)
+
+@override_settings(CRM_MT5_FAKE="1")
+class SavedAAddTests(TestCase):
+    """The amount typed by hand on a saved group: added (plus or minus) to the group's A-book figure, kept with the save, removable."""
+    setUp = gs.GroupBoxTests.setUp
+
+    def save_b(self):
+        BookGroupSplit.objects.update_or_create(group_name=self.b, defaults={"c_pct": D("50"), "a_pct": D("10"), "b_pct": D("40")})
+        self.client.post(reverse("settlement_group_sheet_save"), {"group": self.b, "gfrom": DAY, "gto": DAY, "pct": "50"})
+        return group_sheet.saved_sheet()["groups"][0]
+
+    def change(self, **post):
+        return self.client.post(reverse("settlement_saved_sheet_change"), {"what": "set_pct", "group": self.b, "pct": "50", **post}).json()
+
+    def test_the_amount_is_added_to_the_group_total_and_the_accounts_keep_their_percent_figures(self):
+        g = self.save_b()
+        base = g["totals"]["a_pay"]
+        d = self.change(apct="10", aadd="125.50")
+        self.assertTrue(d["ok"])
+        gg = group_sheet.saved_sheet()["groups"][0]
+        self.assertEqual(gg["a_add"], D("125.50"))
+        self.assertEqual(gg["totals"]["a_pay"], base + D("125.50"))
+        self.assertEqual([r["a_pay"] for r in gg["rows"]], [r["a_pay"] for r in g["rows"]])          # the accounts' own lines do not change
+        self.assertEqual(group_sheet.saved_sheet()["totals"]["a_pay"], base + D("125.50"))
+        self.assertEqual((d["groups"][0]["a_add"], d["groups"][0]["a_add_show"], d["groups"][0]["totals_show"]["a_pay"]), ("125.50", "125.50", group_sheet.text(base + D("125.50"))))
+
+    def test_a_minus_amount_and_an_amount_with_no_percent_work_and_an_empty_box_removes_it(self):
+        g = self.save_b()
+        base = g["totals"]["a_pay"]
+        self.change(apct="10", aadd="-40")
+        self.assertEqual(group_sheet.saved_sheet()["groups"][0]["totals"]["a_pay"], base - D("40"))
+        self.change(apct="", aadd="300")                                                             # no A-book % at all: the amount alone is the figure
+        gg = group_sheet.saved_sheet()["groups"][0]
+        self.assertEqual((gg["a_pct"], gg["totals"]["a_pay"]), (None, D("300")))
+        self.assertEqual(group_sheet.saved_sheet()["missing_a"], 0)
+        self.change(apct="", aadd="")
+        gg = group_sheet.saved_sheet()["groups"][0]
+        self.assertEqual((gg["a_add"], gg["totals"]["a_pay"]), (None, None))
+        self.assertNotIn("a_add", SheetSnapshot.objects.get().totals)
+
+    def test_without_the_box_in_the_request_the_amount_is_left_alone(self):
+        self.save_b()
+        self.change(apct="10", aadd="50")
+        d = self.client.post(reverse("settlement_saved_sheet_change"), {"what": "set_pct", "group": self.b, "pct": "60", "apct": "10"}).json()
+        self.assertEqual((d["groups"][0]["pct"], d["groups"][0]["a_add"]), ("60.00", "50.00"))
+
+    def test_a_bad_amount_is_refused_and_nothing_changes(self):
+        self.save_b()
+        before = SheetSnapshot.objects.get().totals
+        for bad in ("abc", "1e30", "NaN", "Infinity"):
+            d = self.change(apct="10", aadd=bad)
+            self.assertFalse(d["ok"])
+            self.assertEqual(d["error"], "The A-book amount must be a number (plus or minus).")
+        self.assertEqual(SheetSnapshot.objects.get().totals, before)
+
+    def test_commas_are_allowed(self):
+        self.save_b()
+        self.change(apct="10", aadd="1,250.75")
+        self.assertEqual(group_sheet.saved_sheet()["groups"][0]["a_add"], D("1250.75"))
+
+    def test_saving_the_group_again_and_taking_an_account_off_keep_the_amount(self):
+        g = self.save_b()
+        self.change(apct="10", aadd="75")
+        self.client.post(reverse("settlement_group_sheet_save"), {"group": self.b, "gfrom": DAY, "gto": DAY, "pct": "50"})
+        self.assertEqual(group_sheet.saved_sheet()["groups"][0]["a_add"], D("75"))
+        self.client.post(reverse("settlement_saved_sheet_change"), {"what": "remove_account", "group": self.b, "login": str(g["rows"][0]["login"])})
+        gg = group_sheet.saved_sheet()["groups"][0]
+        self.assertEqual(gg["a_add"], D("75"))
+        self.assertEqual(SheetSnapshot.objects.get().totals["a_add"], "75.00")
+
+    def test_the_saved_excel_has_the_amount_cell_and_the_group_total_adds_it(self):
+        self.save_b()
+        self.change(apct="10", aadd="75")
+        fd, path = tempfile.mkstemp(suffix=".xlsx")
+        os.close(fd)
+        self.addCleanup(os.unlink, path)
+        open(path, "wb").write(self.client.get(reverse("settlement_saved_sheet_xlsx")).content)
+        cells = xlsxmini.read_cells(path)
+        self.assertEqual((cells["G4"]["v"], cells["H4"]["v"]), ("A-book amount added", D("75")))
+        total = next(c for ref, c in cells.items() if ref.startswith("M") and "$H$4" in (c.get("f") or "") and "SUM(M" in c["f"])
+        self.assertEqual(total["f"], 'IF(AND($F$4="",$H$4=""),"",SUM(M5:M%d)+N($H$4))' % (4 + len(group_sheet.saved_sheet()["groups"][0]["rows"])))
+
+    def test_the_page_has_the_amount_box(self):
+        with override_settings(SETTLEMENT_LIVE=False):
+            page = self.client.get(reverse("settlement")).content.decode()
+        for text in ("Add amount to A-book", "added by hand", "aadd: aadd.value"):
             self.assertIn(text, page)

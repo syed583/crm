@@ -402,13 +402,15 @@ window.wireMore = function (btnId, tableId) {
       h.appendChild(el('span', {'class': 'muted small'}, '  ' + g.from + ' to ' + g.to + ' · saved ' + g.saved + '   Our sharing % '));
       var pct = el('input', {type: 'text', inputmode: 'decimal', size: '5', style: 'width:64px', placeholder: 'none', value: g.pct === null ? '' : String(Number(g.pct)), 'aria-label': 'Our sharing % for ' + g.group});
       var apct = el('input', {type: 'text', inputmode: 'decimal', size: '5', style: 'width:64px', placeholder: 'none', value: g.a_pct === null ? '' : String(Number(g.a_pct)), 'aria-label': 'A-book % for ' + g.group});
-      var go = el('button', {type: 'button', title: 'Saves both percentages. An empty box removes that percentage.'}, 'Save both %');
-      go.addEventListener('click', function () { change('set_pct', g.group, {pct: pct.value, apct: apct.value}); });
+      var aadd = el('input', {type: 'text', inputmode: 'decimal', size: '8', style: 'width:92px', placeholder: '+ or -', value: g.a_add === null ? '' : String(Number(g.a_add)), title: 'An amount you add by hand to this group\'s A-book figure, plus or minus. Empty adds nothing.', 'aria-label': 'A-book amount added for ' + g.group});
+      var go = el('button', {type: 'button', title: 'Saves the percentages and the amount. An empty box removes it.'}, 'Save');
+      go.addEventListener('click', function () { change('set_pct', g.group, {pct: pct.value, apct: apct.value, aadd: aadd.value}); });
       var rm = el('button', {type: 'button', 'class': 'danger'}, 'Remove group');
       rm.addEventListener('click', function () { if (confirm('Take the whole group ' + g.group + ' (' + g.rows.length + ' accounts) off the saved sheet? Nothing on MT5 changes.')) { change('remove_group', g.group); } });
-      h.appendChild(pct); h.appendChild(el('span', {'class': 'muted small'}, '   A-book % to pay ')); h.appendChild(apct); h.appendChild(document.createTextNode(' ')); h.appendChild(go); h.appendChild(document.createTextNode(' ')); h.appendChild(rm);
+      h.appendChild(pct); h.appendChild(el('span', {'class': 'muted small'}, '   A-book % to pay ')); h.appendChild(apct); h.appendChild(el('span', {'class': 'muted small'}, '   Add amount to A-book ')); h.appendChild(aadd); h.appendChild(document.createTextNode(' ')); h.appendChild(go); h.appendChild(document.createTextNode(' ')); h.appendChild(rm);
       if (g.pct === null) { h.appendChild(el('span', {'class': 'bad small'}, '  no sharing %: sharing columns are empty')); }
-      if (g.a_pct === null) { h.appendChild(el('span', {'class': 'bad small'}, '  no A-book %: nothing to pay is worked out')); }
+      if (g.a_pct === null && g.a_add === null) { h.appendChild(el('span', {'class': 'bad small'}, '  no A-book %: nothing to pay is worked out')); }
+      if (g.a_add !== null) { h.appendChild(el('span', {'class': 'muted small'}, '  the A-book total includes ' + (Number(g.a_add) > 0 ? '+' : '') + g.a_add_show + ' added by hand')); }
       head.appendChild(h); body.appendChild(head);
       g.rows.forEach(function (r, i) {
         var tr = el('tr');

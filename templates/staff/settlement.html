@@ -88,6 +88,127 @@ window.wireMore = function (btnId, tableId) {
   b.addEventListener('click', function () { var simple = t.classList.toggle('simple'); b.textContent = simple ? 'Show all columns' : 'Show fewer columns'; });
 };
 </script>
+<div class="card" id="sel-card" style="margin-top:12px">
+  <style>
+    #sel-card .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+    #sel-card .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid #cfd6e4; border-radius: 999px; background: #fff; font-size: 12.5px; }
+    #sel-card .chip b { font-weight: 600; }
+    #sel-card .chip button { border: 0; background: none; cursor: pointer; color: #6b7280; font-size: 14px; padding: 0 2px; }
+    #sel-card details.add { position: relative; display: inline-block; } #sel-card details.add summary { cursor: pointer; padding: 3px 10px; border: 1px solid #cfd6e4; border-radius: 999px; font-size: 12.5px; list-style: none; background: #fff; }
+    #sel-card details.add div { position: absolute; z-index: 5; margin-top: 4px; padding: 8px 12px; background: #fff; border: 1px solid #cfd6e4; border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,.12); white-space: nowrap; } #sel-card details.add label { display: block; padding: 2px 0; font-size: 13px; }
+    #sel-card .sumline { margin: 8px 0; font-size: 14px; } #sel-card .sumline b { font-weight: 700; }
+    #sel-table th, #sel-table td { padding: 7px 9px; font-size: 13px; } #sel-table th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #4b5563; white-space: normal; vertical-align: bottom; } #sel-table th small { display: block; text-transform: none; letter-spacing: 0; font-weight: 400; color: #6b7280; }
+    #sel-table td.num, #sel-table th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    #sel-table th.sh, #sel-table td.sh { background: #f1f5f2; } #sel-table td.pos { color: #15803d; } #sel-table td.neg { color: #dc2626; }
+    #sel-table tr.grp td { border-top: 1px solid #e5e9f0; } #sel-table tr.acct td { background: #fafbfc; font-size: 12.5px; color: #374151; } #sel-table tr.acct td.sh { background: #f4f7f5; } #sel-table tr.acct td:first-child { padding-left: 34px; }
+    #sel-table tr.tot td { font-weight: 700; background: #eef2ee; border-top: 2px solid #cfd8cf; } #sel-table .tw { cursor: pointer; color: #6b7280; display: inline-block; width: 16px; } #sel-table .rm { font-size: 11px; margin-left: 8px; padding: 1px 6px; border: 1px solid #d1d5db; border-radius: 4px; background: #fff; cursor: pointer; color: #4b5563; }
+    #sel-table td:first-child { min-width: 250px; } #sel-table .rm { display: block; margin: 3px 0 0 16px; width: max-content; }
+    #sel-table .pcttag { margin-left: 6px; font-size: 11px; color: #6b7280; } #sel-table .demo { margin-left: 6px; font-size: 10px; color: #9ca3af; }
+  </style>
+  <h2>Selected groups <span class="muted small">pick groups and see them side by side</span></h2>
+  <div class="filters">
+    <label>Add a group <input type="search" id="sel-find" list="sel-list" placeholder="type a letter or part of the name" size="36" autocomplete="off"></label>
+    <datalist id="sel-list">{% for g in group_choices %}{% if g.accounts != 0 %}<option value="{{ g.name }}">{{ g.book }}{% if g.accounts is not None %}, {{ g.accounts }} account{{ g.accounts|pluralize }}{% endif %}</option>{% endif %}{% endfor %}</datalist>
+    <label>Our sharing % <input type="text" id="sel-pct" inputmode="decimal" size="6" placeholder="group's own"></label>
+    <span class="muted small" id="sel-msg">Choose a group to start. The dates are the ones in the Group box above.</span>
+  </div>
+  <div class="chips" id="sel-chips" hidden><span class="muted small"><b>Your columns</b></span><span id="sel-chip-list" class="chips" style="margin:0"></span>
+    <details class="add"><summary>+ Add column</summary><div id="sel-colmenu"></div></details>
+    <span style="flex:1"></span><button type="button" id="sel-open">Show all accounts</button> <a class="btn" id="sel-excel" href="#">Download sheet</a> <button type="button" id="sel-clear">Clear groups</button></div>
+  <p class="sumline" id="sel-sum" hidden></p>
+  <div class="table-wrap" id="sel-wrap" hidden><table class="grid" id="sel-table"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
+  <p class="muted small" id="sel-note" hidden style="margin:4px 0 0"></p>
+</div>
+<script>
+(function () {
+  var COLS = [
+    {k: 'accounts', label: 'Accounts', fixed: true}, {k: 'traded', label: 'Traded', fixed: true},
+    {k: 'pl', label: 'Realized P&L', color: true, fixed: true}, {k: 'now', label: 'Balance now', on: true}, {k: 'gross', label: 'Deposits', on: true}, {k: 'wd', label: 'Withdrawals', on: true},
+    {k: 'deposit', label: 'Net deposit', color: true, on: true},
+    {k: 'co_pl', label: 'Co sharing P&L', share: 'pl', color: true, on: true}, {k: 'co_dep', label: 'Co sharing in deposit', share: 'deposit', color: true, on: true},
+    {k: 'cl_pl', label: 'Client / partner sharing P&L', share: 'pl', color: true}, {k: 'cl_dep', label: 'Client / partner sharing in deposit', share: 'deposit', color: true},
+    {k: 'ib', label: 'IB commission', on: true}, {k: 'co_net', label: 'Company result after IB', color: true, on: true}];
+  var saved = {}; try { saved = JSON.parse(localStorage.getItem('sel-cols') || '{}'); } catch (e) { saved = {}; }
+  COLS.forEach(function (c) { if (!c.fixed) { c.vis = saved[c.k] === undefined ? !!c.on : !!saved[c.k]; } else { c.vis = true; } });
+  var groups = []; try { groups = JSON.parse(localStorage.getItem('sel-groups') || '[]'); } catch (e) { groups = []; }
+  var open = {}, data = null, allOpen = false, timer = null;
+  var find = document.getElementById('sel-find'), pct = document.getElementById('sel-pct'), msg = document.getElementById('sel-msg');
+  function el(tag, attrs, text) { var e = document.createElement(tag); for (var k in (attrs || {})) { e.setAttribute(k, attrs[k]); } if (text !== undefined && text !== null) { e.textContent = text; } return e; }
+  function dates() { var f = document.querySelector('#group-box [name=gfrom]'), t = document.querySelector('#group-box [name=gto]'); return 'gfrom=' + encodeURIComponent(f ? f.value : '') + '&gto=' + encodeURIComponent(t ? t.value : ''); }
+  function query() { return groups.map(function (g) { return 'groups=' + encodeURIComponent(g); }).join('&') + '&' + dates() + '&pct=' + encodeURIComponent(pct.value); }
+  function store() { localStorage.setItem('sel-groups', JSON.stringify(groups)); }
+  function tone(c, v) { return c.color && v && v !== '-' ? (v.charAt(0) === '-' ? ' neg' : (parseFloat(v.replace(/,/g, '')) > 0 ? ' pos' : '')) : ''; }
+  function sub(c) { if (!c.share) { return ''; } var p = pct.value.trim() || (data && data.typed_pct) ; return p ? Number(p) + '% of ' + (c.share === 'pl' ? 'Realized P&L' : 'Net deposit') : "group's own % of " + (c.share === 'pl' ? 'Realized P&L' : 'Net deposit'); }
+  function chips() {
+    var list = document.getElementById('sel-chip-list'); list.textContent = '';
+    COLS.forEach(function (c) { if (c.share && c.vis) {
+      var ch = el('span', {'class': 'chip'}); ch.appendChild(el('b', {}, c.label.toUpperCase())); ch.appendChild(document.createTextNode(' = ' + sub(c)));
+      var x = el('button', {type: 'button', title: 'Hide this column'}, '\u00d7'); x.addEventListener('click', function () { c.vis = false; saveCols(); menu(); chips(); draw(); }); ch.appendChild(x); list.appendChild(ch); } });
+    document.getElementById('sel-chips').hidden = groups.length === 0;
+  }
+  function saveCols() { var o = {}; COLS.forEach(function (c) { if (!c.fixed) { o[c.k] = c.vis; } }); localStorage.setItem('sel-cols', JSON.stringify(o)); }
+  function menu() {
+    var m = document.getElementById('sel-colmenu'); m.textContent = '';
+    COLS.forEach(function (c) { if (c.fixed) { return; }
+      var l = el('label'), cb = el('input', {type: 'checkbox'}); cb.checked = c.vis; cb.addEventListener('change', function () { c.vis = cb.checked; saveCols(); chips(); draw(); });
+      l.appendChild(cb); l.appendChild(document.createTextNode(' ' + c.label)); m.appendChild(l); });
+  }
+  function tdv(c, v) { var td = el('td', {'class': 'num' + (c.share ? ' sh' : '') + tone(c, v)}, v === null || v === undefined ? '-' : v); return td; }
+  function draw() {
+    var wrap = document.getElementById('sel-wrap'), sum = document.getElementById('sel-sum'), note = document.getElementById('sel-note');
+    document.getElementById('sel-open').textContent = allOpen ? 'Hide all accounts' : 'Show all accounts';
+    if (!data || data.error || !groups.length) { wrap.hidden = true; sum.hidden = true; note.hidden = true; return; }
+    var vis = COLS.filter(function (c) { return c.vis; });
+    var head = document.querySelector('#sel-table thead'); head.textContent = ''; var tr = el('tr'); tr.appendChild(el('th', {}, 'Group'));
+    vis.forEach(function (c) { var th = el('th', {'class': 'num' + (c.share ? ' sh' : '')}, c.label); var s = sub(c); if (s) { th.appendChild(el('small', {}, s)); } tr.appendChild(th); }); head.appendChild(tr);
+    var body = document.querySelector('#sel-table tbody'); body.textContent = '';
+    data.groups.forEach(function (g) {
+      var r = el('tr', {'class': 'grp'}), first = el('td'), isOpen = !!open[g.group];
+      var tw = el('span', {'class': 'tw', title: 'Show the accounts'}, isOpen ? '\u25be' : '\u25b8'); tw.addEventListener('click', function () { open[g.group] = !open[g.group]; draw(); });
+      first.appendChild(tw); first.appendChild(document.createTextNode(g.group));
+      if (g.pct !== null) { first.appendChild(el('span', {'class': 'pcttag'}, g.pct + '%')); } else { first.appendChild(el('span', {'class': 'pcttag'}, 'no sharing %')); }
+      var rm = el('button', {type: 'button', 'class': 'rm'}, '\u00d7 remove'); rm.addEventListener('click', function () { groups = groups.filter(function (x) { return x !== g.group; }); store(); load(); }); first.appendChild(rm);
+      r.appendChild(first);
+      vis.forEach(function (c) { r.appendChild(c.k === 'accounts' ? el('td', {'class': 'num'}, String(g.accounts)) : c.k === 'traded' ? el('td', {'class': 'num'}, String(g.traded)) : tdv(c, g.show[c.k])); });
+      body.appendChild(r);
+      if (isOpen) { g.rows.forEach(function (a) {
+        var ar = el('tr', {'class': 'acct'}), f = el('td', {}, String(a.login)); if (a.demo) { f.appendChild(el('span', {'class': 'demo'}, 'demo')); } ar.appendChild(f);
+        vis.forEach(function (c) { ar.appendChild(c.k === 'accounts' ? el('td', {'class': 'num'}, '') : c.k === 'traded' ? el('td', {'class': 'num'}, a.traded ? 'yes' : '-') : tdv(c, a.show[c.k])); });
+        body.appendChild(ar); }); }
+    });
+    var foot = document.querySelector('#sel-table tfoot'); foot.textContent = ''; var t = el('tr', {'class': 'tot'}); t.appendChild(el('td', {}, 'Total \u00b7 ' + data.groups.length + ' group' + (data.groups.length === 1 ? '' : 's')));
+    vis.forEach(function (c) { t.appendChild(c.k === 'accounts' ? el('td', {'class': 'num'}, String(data.accounts)) : c.k === 'traded' ? el('td', {'class': 'num'}, String(data.traded)) : tdv(c, data.totals_show[c.k])); }); foot.appendChild(t);
+    sum.textContent = ''; sum.appendChild(el('b', {}, data.groups.length + ' group' + (data.groups.length === 1 ? '' : 's') + ' selected'));
+    sum.appendChild(document.createTextNode(' \u00b7 ')); sum.appendChild(el('b', {}, String(data.accounts))); sum.appendChild(document.createTextNode(' accounts selected \u00b7 ' + data.traded + ' of them traded in these dates \u00b7 ' + data.from + ' to ' + data.to + ', MT5 server time'));
+    sum.hidden = false; wrap.hidden = false;
+    note.hidden = !(data.without_pct); note.textContent = data.without_pct ? data.without_pct + ' group' + (data.without_pct === 1 ? ' has' : 's have') + ' no sharing %, so they are left out of the sharing totals. Type our sharing % above to use one % for all the groups.' : '';
+    document.getElementById('sel-excel').href = '{% url "settlement_selected_xlsx" %}?' + query();
+  }
+  function load() {
+    store(); chips();
+    if (!groups.length) { data = null; msg.textContent = 'Choose a group to start. The dates are the ones in the Group box above.'; draw(); return; }
+    msg.textContent = 'Loading...'; var mine = query();
+    fetch('{% url "settlement_selected" %}?' + mine, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
+      if (mine !== query()) { return; } data = d;
+      if (d.error) { msg.textContent = d.error; } else { msg.textContent = groups.length + ' group' + (groups.length === 1 ? '' : 's') + ' shown.'; } chips(); draw();
+    }).catch(function () { msg.textContent = 'The groups could not be loaded.'; });
+  }
+  function later() { clearTimeout(timer); timer = setTimeout(load, 400); }
+  find.addEventListener('change', function () {
+    var v = find.value.trim(); if (!v) { return; }
+    var opts = document.querySelectorAll('#sel-list option'), hit = null;
+    opts.forEach(function (o) { if (o.value.toLowerCase() === v.toLowerCase()) { hit = o.value; } });
+    if (!hit) { var part = []; opts.forEach(function (o) { if (o.value.toLowerCase().indexOf(v.toLowerCase()) >= 0) { part.push(o.value); } }); if (part.length === 1) { hit = part[0]; } }
+    if (!hit) { msg.textContent = 'No single group matches "' + v + '". Keep typing and pick one from the list.'; return; }
+    if (groups.indexOf(hit) < 0) { groups.push(hit); } find.value = ''; load();
+  });
+  pct.addEventListener('input', function () { chips(); later(); });
+  document.getElementById('sel-open').addEventListener('click', function () { allOpen = !allOpen; data && data.groups.forEach(function (g) { open[g.group] = allOpen; }); draw(); });
+  document.getElementById('sel-clear').addEventListener('click', function () { groups = []; open = {}; allOpen = false; load(); });
+  ['gfrom', 'gto'].forEach(function (n) { var i = document.querySelector('#group-box [name=' + n + ']'); if (i) { i.addEventListener('change', later); } });
+  menu(); load();
+})();
+</script>
 <div class="card" id="ro-sheet" style="margin-top:12px">
   <h2>Group sheet <span class="muted small" id="ro-count"></span></h2>
   <p class="muted small" style="margin:0 0 6px">Pick the group and the dates above. Every account of the group is listed (numbered 1, 2, 3...) with its profit and loss and its <b>net deposit</b> for the dates (money deposited less money withdrawn, the same as the manager's Deposit and Withdrawal report). <b>Withdraw</b> shows how much of that was taken out (it is already off the Deposit) and <b>Balance now</b> is what the account holds now; those two are not shared. <b>IB commission</b> is what the IB module recorded for the account's trading in the dates (rebates are our cost, reversals taken off) and <b>Company result after IB</b> is the Company sharing P&amp;L less that commission. Deposit-share and CPA commissions are not tied to one account and are not in it. <b>Company sharing</b> is our share: P&amp;L &times; our sharing % and deposit &times; our sharing %. <b>Client / partner sharing</b> is what is left: the P&amp;L (or deposit) minus the company sharing. Our sharing % comes from the group's split typed on All MT5 accounts (ours = 100 minus client / partner %). If the group has no split the % stays empty and the sharing columns are empty: nothing is assumed. You can type another % to see the figures with it; that saves nothing. Read only: nothing is settled, sent to MT5 or moved.</p>

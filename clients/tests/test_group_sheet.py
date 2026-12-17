@@ -750,3 +750,110 @@ class PlainWordsTests(TestCase):
         for table in ("ro-table", "sv-table", "ov-table"):
             self.assertIn(f'<table class="grid simple" id="{table}">', page)                                    # starts in the short form
         self.assertLess(page.index('id="ro-plain"'), page.index('id="ro-table"'))
+
+@override_settings(CRM_MT5_FAKE="1")
+class SelectedGroupsTests(TestCase):
+    """The Selected groups card: the picked groups side by side, each line the same as that group's own sheet, MT5 read once."""
+    setUp = gs.GroupBoxTests.setUp
+
+    def sel(self, groups=None, **extra):
+        return self.client.get(reverse("settlement_selected"), {"groups": groups or [self.a, self.b], "gfrom": DAY, "gto": DAY, **extra}).json()
+
+    def test_each_group_line_is_the_total_of_its_own_sheet_and_the_total_adds_them(self):
+        d = self.sel(pct="50")
+        self.assertEqual(d["error"], "")
+        self.assertEqual([g["group"] for g in d["groups"]], [self.a, self.b])
+        for g in d["groups"]:
+            sheet = group_sheet.build(g["group"], D0, D0, "50")
+            t = sheet["totals"]
+            self.assertEqual(g["accounts"], len(sheet["rows"]))
+            self.assertEqual((g["show"]["pl"], g["show"]["deposit"], g["show"]["co_pl"], g["show"]["now"]), tuple(group_sheet.text(t[k]) for k in ("pl", "deposit", "co_pl", "now")))
+            self.assertEqual(g["traded"], sum(1 for r in sheet["rows"] if r["trades"]))
+            self.assertEqual([r["login"] for r in g["rows"]], [r["login"] for r in sheet["rows"]])
+        data = group_sheet.selection([self.a, self.b], D0, D0, "50")
+        self.assertEqual(d["accounts"], sum(len(g["rows"]) for g in data["groups"]))
+        self.assertEqual(data["totals"]["pl"], sum((g["totals"]["pl"] for g in data["groups"]), D(0)))
+        self.assertEqual(data["totals"]["co_net"], sum((g["totals"]["co_net"] for g in data["groups"]), D(0)))
+        self.assertEqual(d["traded"], sum(g["traded"] for g in d["groups"]))
+
+    def test_deposits_less_withdrawals_is_the_net_deposit_and_withdrawals_show_as_a_minus(self):
+        data = group_sheet.selection([self.a, self.b], D0, D0, "50")
+        for g in data["groups"]:
+            t = g["totals"]
+            self.assertEqual(t["gross"] + (-t["withdraw"]), t["deposit"])
+        shown = group_sheet.selection_json(data)["groups"][0]["show"]
+        w = data["groups"][0]["totals"]["withdraw"]
+        self.assertEqual(shown["wd"], group_sheet.text(-w))
+
+    def test_a_typed_percent_is_used_for_every_group_and_without_one_only_groups_with_a_split_are_shared(self):
+        BookGroupSplit.objects.create(group_name=self.b, c_pct=D("70"), a_pct=D("0"), b_pct=D("30"))
+        typed = self.sel(pct="40")
+        self.assertEqual({g["pct"] for g in typed["groups"]}, {"40"})
+        own = self.sel()
+        pcts = {g["group"]: g["pct"] for g in own["groups"]}
+        self.assertEqual((pcts[self.b], pcts[self.a]), ("30", None))
+        self.assertEqual(own["without_pct"], 1)
+        sheet_b = group_sheet.build(self.b, D0, D0, "")
+        self.assertEqual(own["totals_show"]["co_pl"], group_sheet.text(sheet_b["totals"]["co_pl"]))          # the group with no % is left out of the sharing total
+        self.assertEqual(own["totals_show"]["pl"], group_sheet.text(sum((group_sheet.build(x, D0, D0, "")["totals"]["pl"] for x in (self.a, self.b)), D(0))))
+
+    def test_mt5_is_read_once_for_all_the_groups(self):
+        real = gs.group_settlement.period_figures
+        with mock.patch.object(gs.group_settlement, "period_figures", side_effect=real) as spy:
+            self.sel(pct="50")
+        self.assertEqual(spy.call_count, 1)
+
+    def test_the_same_group_twice_counts_once_and_bad_choices_say_what_is_wrong(self):
+        self.assertEqual(len(self.sel([self.a, self.a.upper()])["groups"]), 1)
+        self.assertEqual(self.client.get(reverse("settlement_selected"), {"gfrom": DAY, "gto": DAY}).json()["error"], "Pick at least one group.")
+        self.assertIn("at most", self.sel([f"g{i}" for i in range(group_sheet.MOST_GROUPS + 1)])["error"])
+        self.assertTrue(self.sel(["no\\\\such\\\\group"])["error"])
+
+    def test_traded_means_it_closed_a_position_in_the_dates(self):
+        d = group_sheet.selection([self.a, self.b], D0, D0, "50")
+        for g in d["groups"]:
+            for r in g["rows"]:
+                self.assertIsInstance(r["trades"], int)
+        none_day = group_sheet.selection([self.a], D0.replace(year=D0.year - 3), D0.replace(year=D0.year - 3), "50")
+        self.assertEqual(none_day["traded"], 0)
+
+    def test_the_excel_has_the_groups_on_top_the_accounts_below_and_real_formulas(self):
+        fd, path = tempfile.mkstemp(suffix=".xlsx")
+        os.close(fd)
+        self.addCleanup(os.unlink, path)
+        res = self.client.get(reverse("settlement_selected_xlsx"), {"groups": [self.a, self.b], "gfrom": DAY, "gto": DAY, "pct": "50"})
+        self.assertEqual(res.status_code, 200)
+        open(path, "wb").write(res.content)
+        cells = xlsxmini.read_cells(path)
+        self.assertEqual([cells[f"{c}4"]["v"] for c in "ABCDEFGHIJKLM"], ["Group", "Accounts", "Traded", "Realized P&L", "Balance now", "Deposits", "Withdrawals", "Net deposit", "Our sharing %", "Company sharing P&L", "Company sharing in deposit", "IB commission", "Company result after IB"])
+        self.assertEqual(cells["A5"]["v"], self.a)
+        self.assertEqual((cells["H5"]["f"], cells["I5"]["v"], cells["J5"]["f"], cells["M5"]["f"]), ("F5+G5", D("50"), 'IF(I5="","",D5*I5/100)', 'IF(I5="","",J5-L5)'))
+        self.assertEqual(cells["D7"]["f"], "SUM(D5:D6)")
+        first_account = next(r for r in range(9, 60) if cells.get(f"A{r}", {}).get("v") == "Group") + 1
+        self.assertEqual(cells[f"A{first_account}"]["v"], self.a)
+        self.assertEqual(cells[f"H{first_account}"]["f"], f"F{first_account}+G{first_account}")
+        self.assertEqual(cells["D5"]["f"], f"SUM(D{first_account}:D{first_account + len(group_sheet.build(self.a, D0, D0, '50')['rows']) - 1})")
+
+    def test_the_excel_group_lines_match_the_screen(self):
+        d = group_sheet.selection([self.a, self.b], D0, D0, "50")
+        rows = group_sheet.selection_workbook_rows(d)
+        self.assertEqual(rows[4][0], self.a)
+        self.assertEqual(rows[4 + 2][0], "Total of the groups")
+        account_rows = [r for r in rows[9:] if r and r[0] in (self.a, self.b) and isinstance(r[1], int)]
+        self.assertEqual(len(account_rows), d["accounts"])
+        self.assertEqual(sum((r[3] for r in account_rows), D(0)), d["totals"]["pl"])
+
+    def test_the_page_has_the_card_and_it_is_only_for_the_desk_login(self):
+        with override_settings(SETTLEMENT_LIVE=False):
+            page = self.client.get(reverse("settlement")).content.decode()
+        for text in ('id="sel-card"', "Selected groups", 'id="sel-find"', 'id="sel-pct"', "+ Add column", "Download sheet", 'id="sel-table"', "Show all accounts"):
+            self.assertIn(text, page)
+        self.client.logout()
+        self.assertEqual(self.client.get(reverse("settlement_selected"), {"groups": [self.a]}).status_code, 302)
+        self.assertEqual(self.client.get(reverse("settlement_selected_xlsx"), {"groups": [self.a]}).status_code, 302)
+
+    def test_reading_the_selection_changes_nothing(self):
+        before = (SheetSnapshot.objects.count(), ServerOperation.objects.count(), AuditLog.objects.count())
+        self.sel(pct="50")
+        self.client.get(reverse("settlement_selected_xlsx"), {"groups": [self.a], "gfrom": DAY, "gto": DAY})
+        self.assertEqual((SheetSnapshot.objects.count(), ServerOperation.objects.count(), AuditLog.objects.count()), before)

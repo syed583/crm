@@ -525,3 +525,43 @@ def settlement(request):
         "most_reference": MOST_REFERENCE, "history": _history(request.GET), "shown_limit": SHOWN,
         "group_choices": group_settlement.group_choices(), "group_sel": group, "gfrom": gstart, "gto": gend, "gbox": gbox,
         "live": settings.SETTLEMENT_LIVE, "sheet_nonce": sheet_nonce, "sheet_rows": load_draft(), "most_rows": MOST_ROWS, "ways_sheet": [(k, v[2]) for k, v in WAYS.items()]})
+
+
+@settlement_required
+def settlement_selected(request):
+    """The groups the desk picked, side by side, as JSON (read only)."""
+    from . import group_settlement, group_sheet
+    start, end, problem = group_settlement.parse_dates(request.GET.get("gfrom"), request.GET.get("gto"), timezone.localdate())
+    if problem:
+        return JsonResponse({"error": problem})
+    try:
+        return JsonResponse(group_sheet.selection_json(group_sheet.selection(request.GET.getlist("groups"), start, end, request.GET.get("pct"))))
+    except ManagerServiceError as exc:
+        return JsonResponse({"error": f"MT5 could not be read: {exc}"})
+
+
+@settlement_required
+def settlement_selected_xlsx(request):
+    """The picked groups as an Excel file: the groups on top and their accounts below."""
+    import os
+    import tempfile
+    from django.http import HttpResponse
+    from . import group_settlement, group_sheet
+    start, end, problem = group_settlement.parse_dates(request.GET.get("gfrom"), request.GET.get("gto"), timezone.localdate())
+    try:
+        data = {"error": problem} if problem else group_sheet.selection(request.GET.getlist("groups"), start, end, request.GET.get("pct"))
+    except ManagerServiceError as exc:
+        data = {"error": f"MT5 could not be read: {exc}"}
+    if data.get("error"):
+        messages.error(request, data["error"])
+        return redirect("settlement")
+    fd, path = tempfile.mkstemp(suffix=".xlsx")
+    os.close(fd)
+    try:
+        group_sheet.write_selection_workbook(data, path)
+        body = open(path, "rb").read()
+    finally:
+        os.unlink(path)
+    response = HttpResponse(body, content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    response["Content-Disposition"] = f'attachment; filename="selected-groups-{start}-{end}.xlsx"'
+    return response

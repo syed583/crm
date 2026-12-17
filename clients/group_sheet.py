@@ -105,15 +105,16 @@ def after_ib(row: dict) -> Decimal | None:
     return row["co_pl"] - row["ib"]
 
 
-def build(group: str, start: date, end: date, pct_text=None) -> dict:
+def build(group: str, start: date, end: date, pct_text=None, figures: dict | None = None) -> dict:
     """The sheet for a group and dates. {"error": sentence} when something cannot be read. pct_text is the % the desk typed; empty means the group's own
     split (ours = 100 - client / partner %), and when there is none either, no sharing."""
     got = group_settlement.group_accounts(group, limit=None)
     if got["error"]:
         return {"error": got["error"]}
-    figures, error = group_settlement.period_figures(start, end)
-    if error:
-        return {"error": f"Profit and loss and deposits could not be read: {error}"}
+    if figures is None:                                                           # several groups at once read MT5 once and hand the figures in
+        figures, error = group_settlement.period_figures(start, end)
+        if error:
+            return {"error": f"Profit and loss and deposits could not be read: {error}"}
     share = group_settlement.group_sharing(group)
     typed = parse_pct(pct_text)
     if typed is not None:
@@ -128,7 +129,7 @@ def build(group: str, start: date, end: date, pct_text=None) -> dict:
         mine = figures.get(a["login"], {"pl": 0.0, "deposit": 0.0, "withdraw": 0.0})
         withdraw = to_decimal(repr(mine.get("withdraw", 0.0)))
         row = row_figures(repr(mine["pl"]), to_decimal(repr(mine["deposit"])) - withdraw, pct)             # net: what was taken out is already off the deposit
-        row.update(login=a["login"], group=a["group"], demo=a["demo"], gross=to_decimal(repr(mine["deposit"])), withdraw=to_decimal(repr(mine.get("withdraw", 0.0))), now=to_decimal(repr(a["balance"])), ib=ib.get(a["login"], Decimal(0)))
+        row.update(login=a["login"], group=a["group"], demo=a["demo"], gross=to_decimal(repr(mine["deposit"])), withdraw=to_decimal(repr(mine.get("withdraw", 0.0))), now=to_decimal(repr(a["balance"])), ib=ib.get(a["login"], Decimal(0)), trades=int(mine.get("trades", 0)))
         row["co_net"] = after_ib(row)
         rows.append(row)
     return {"error": "", "group": group, "start": start, "end": end, "pct": pct, "pct_source": source, "split": share["split"],
@@ -411,3 +412,102 @@ def write_overview_workbook(data: dict, path: str) -> None:
     from . import xlsxmini
     rows = overview_workbook_rows(data)
     xlsxmini.write_sheet(path, rows, widths=[58, 12, 10, 18, 14, 16, 14, 22, 26, 14, 16, 24], bold_rows=(1, 3, len(rows)), money_columns=(4, 5, 6, 7, 8, 9, 10, 11, 12))
+
+
+# ---------------------------------------------------------------- several groups side by side
+
+MOST_GROUPS = 40
+SEL_KEYS = ("pl", "now", "gross", "wd", "deposit", "co_pl", "co_dep", "cl_pl", "cl_dep", "ib", "co_net")
+
+
+def selection(groups, start: date, end: date, pct_text=None) -> dict:
+    """The groups the desk picked, side by side for the dates: for each group its accounts, how many of them traded in the dates (closed at least one position),
+    profit and loss, balance now, deposits, withdrawals, net deposit and our sharing, and the total. Every figure is the one the group's own sheet shows (the same
+    build()), MT5 is read once for all of them. pct_text is typed once for all groups; empty means each group's own split. Read only."""
+    names = []
+    for g in groups or []:
+        g = (g or "").strip()
+        if g and g.lower() not in (n.lower() for n in names):
+            names.append(g)
+    if not names:
+        return {"error": "Pick at least one group."}
+    if len(names) > MOST_GROUPS:
+        return {"error": f"Pick at most {MOST_GROUPS} groups at a time."}
+    figures, error = group_settlement.period_figures(start, end)
+    if error:
+        return {"error": f"Profit and loss and deposits could not be read: {error}"}
+    lines = []
+    for name in names:
+        sheet = build(name, start, end, pct_text, figures=figures)
+        if sheet.get("error"):
+            return {"error": f"{name}: {sheet['error']}"}
+        lines.append({"group": sheet["group"], "pct": sheet["pct"], "pct_source": sheet["pct_source"], "accounts": len(sheet["rows"]),
+                      "traded": sum(1 for r in sheet["rows"] if r["trades"]), "rows": sheet["rows"], "totals": sheet["totals"]})
+    every = [r for line in lines for r in line["rows"]]
+    totals = totals_of(every)
+    shared = [r for r in every if r["co_pl"] is not None]                             # a group with no sharing % is left out of the sharing totals
+    for k, v in totals_of(shared).items():
+        if k in ("co_pl", "co_dep", "cl_pl", "cl_dep", "co_net"):
+            totals[k] = v
+    return {"error": "", "start": start, "end": end, "groups": lines, "totals": totals, "accounts": len(every), "traded": sum(line["traded"] for line in lines),
+            "without_pct": sum(1 for line in lines if line["pct"] is None), "typed_pct": parse_pct(pct_text)}
+
+
+def _shown(t: dict) -> dict:
+    """The figures of one total or one account for the screen. Withdrawals are shown as a minus, the way MT5 books them."""
+    return {"pl": text(t.get("pl")), "now": text(t.get("now")), "gross": text(t.get("gross")), "wd": text(None if t.get("withdraw") is None else -t["withdraw"]),
+            "deposit": text(t.get("deposit")), "co_pl": text(t.get("co_pl")), "co_dep": text(t.get("co_dep")), "cl_pl": text(t.get("cl_pl")), "cl_dep": text(t.get("cl_dep")),
+            "ib": text(t.get("ib")), "co_net": text(t.get("co_net"))}
+
+
+def selection_json(data: dict) -> dict:
+    if data.get("error"):
+        return {"error": data["error"]}
+    return {"error": "", "from": data["start"].isoformat(), "to": data["end"].isoformat(), "accounts": data["accounts"], "traded": data["traded"],
+            "without_pct": data["without_pct"], "typed_pct": None if data["typed_pct"] is None else format(data["typed_pct"].normalize(), "f"),
+            "groups": [{"group": g["group"], "pct": None if g["pct"] is None else format(g["pct"].normalize(), "f"), "accounts": g["accounts"], "traded": g["traded"],
+                        "show": _shown(g["totals"]),
+                        "rows": [{"login": r["login"], "demo": r["demo"], "traded": bool(r["trades"]), "show": _shown(r)} for r in g["rows"]]} for g in data["groups"]],
+            "totals_show": _shown(data["totals"])}
+
+
+def selection_workbook_rows(data: dict) -> list[list]:
+    """The groups on top (one line each, added up from the accounts below with real formulas), the accounts of every group below them. Net deposit = Deposits +
+    Withdrawals (withdrawals are negative); the sharing columns and the result after IB are formulas on the % cell of the group's line."""
+    n_groups = len(data["groups"])
+    g_first = 5
+    g_last = g_first + n_groups - 1
+    total_row = g_last + 1
+    acc_first_header = total_row + 3
+    out = [["Selected groups", f"{data['start'].isoformat()} to {data['end'].isoformat()}"],
+           [f"{n_groups} groups, {data['accounts']} accounts, {data['traded']} of them traded in these dates. Withdrawals are negative. Sharing columns are empty for a group with no sharing %."],
+           [],
+           ["Group", "Accounts", "Traded", "Realized P&L", "Balance now", "Deposits", "Withdrawals", "Net deposit", "Our sharing %", "Company sharing P&L", "Company sharing in deposit", "IB commission", "Company result after IB"]]
+    blocks, row_no = [], acc_first_header + 1
+    for g in data["groups"]:
+        blocks.append((row_no, row_no + len(g["rows"]) - 1))
+        row_no += len(g["rows"])
+    for i, g in enumerate(data["groups"]):
+        n = g_first + i
+        a, b = blocks[i]
+        if not g["rows"]:                                                           # a group with no accounts: a line of zeros (a reversed range would add the wrong rows)
+            out.append([g["group"], 0, 0, 0, 0, 0, 0, {"f": f"F{n}+G{n}"}, g["pct"], {"f": f'IF(I{n}="","",D{n}*I{n}/100)'}, {"f": f'IF(I{n}="","",H{n}*I{n}/100)'}, 0, {"f": f'IF(I{n}="","",J{n}-L{n})'}])
+            continue
+        out.append([g["group"], {"f": f"COUNT(B{a}:B{b})"}, {"f": f'COUNTIF(C{a}:C{b},"Yes")'}] + [{"f": f"SUM({c}{a}:{c}{b})"} for c in "DEFG"] + [{"f": f"F{n}+G{n}"}, g["pct"],
+                    {"f": f'IF(I{n}="","",D{n}*I{n}/100)'}, {"f": f'IF(I{n}="","",H{n}*I{n}/100)'}, {"f": f"SUM(L{a}:L{b})"}, {"f": f'IF(I{n}="","",J{n}-L{n})'}])
+    out.append(["Total of the groups"] + [{"f": f"SUM({c}{g_first}:{c}{g_last})"} for c in "BCDEFGH"] + [None] + [{"f": f"SUM({c}{g_first}:{c}{g_last})"} for c in "JKLM"])
+    out += [[], ["Accounts of each group"], ["Group", "Trade ID", "Traded", "Realized P&L", "Balance now", "Deposits", "Withdrawals", "Net deposit", "Our sharing %", "Company sharing P&L", "Company sharing in deposit", "IB commission", "Company result after IB"]]
+    for i, g in enumerate(data["groups"]):
+        gl = g_first + i
+        for j, r in enumerate(g["rows"]):
+            n = blocks[i][0] + j
+            out.append([g["group"], r["login"], "Yes" if r["trades"] else "No", r["pl"], r["now"], r["gross"], -r["withdraw"], {"f": f"F{n}+G{n}"}, {"f": f'IF($I${gl}="","",$I${gl})'},
+                        {"f": f'IF(I{n}="","",D{n}*I{n}/100)'}, {"f": f'IF(I{n}="","",H{n}*I{n}/100)'}, r["ib"], {"f": f'IF(I{n}="","",J{n}-L{n})'}])
+    return out
+
+
+def write_selection_workbook(data: dict, path: str) -> None:
+    from . import xlsxmini
+    rows = selection_workbook_rows(data)
+    head_rows = {1, 4, len(data["groups"]) + 5, len(data["groups"]) + 7, len(data["groups"]) + 8}
+    xlsxmini.write_sheet(path, rows, widths=[58, 12, 10, 16, 16, 14, 14, 14, 14, 20, 24, 16, 24], bold_rows=tuple(sorted(head_rows)), money_columns=(4, 5, 6, 7, 8, 10, 11, 12, 13))

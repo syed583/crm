@@ -66,7 +66,7 @@ def period_figures(start: date, end: date) -> tuple[dict, str]:
     for r in data["rows"]:
         f = found.get(r["login"], blank())
         got = balance_statement(r["balance"], r["registration"], after_end.get(r["login"], zero)["balance"], after_open.get(r["login"], zero)["balance"], f, day_start, day_end)
-        out[r["login"]] = {"pl": round(f["pl"], 2), "deposit": round(f["deposits"], 2), "withdraw": round(f["withdrawals"], 2), "close": None if got is None else got[1]}
+        out[r["login"]] = {"pl": round(f["pl"], 2), "deposit": round(f["deposits"], 2), "withdraw": round(f["withdrawals"], 2), "trades": int(f["trades"]), "close": None if got is None else got[1]}
     return out, ""
 
 

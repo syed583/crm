@@ -83,7 +83,7 @@ class SheetTests(TestCase):
             self.assertEqual({r["login"] for r in d["rows"]}, set(want))
             for r in d["rows"]:
                 self.assertEqual((D(r["deposit"]), D(r["pl"])), (D(str(want[r["login"]][0])) - D(str(want[r["login"]][1])), D(str(want[r["login"]][8]))), r["login"])      # net: deposits less withdrawals
-                self.assertEqual(set(r), {"login", "group", "demo", "pl", "deposit", "co_pl", "co_dep", "cl_pl", "cl_dep", "withdraw", "now", "gross", "show"})        # no name
+                self.assertEqual(set(r), {"login", "group", "demo", "pl", "deposit", "co_pl", "co_dep", "cl_pl", "cl_dep", "withdraw", "now", "ib", "co_net", "gross", "show"})        # no name
         self.assertNotIn("Account 881", str(self.sheet()))
 
     def test_a_group_with_no_split_has_no_sharing_and_is_not_50(self):
@@ -531,7 +531,7 @@ class WithdrawAndBalanceNowTests(TestCase):
         d = self.sheet()
         self.assertEqual(D(d["totals"]["withdraw"]), sum((D(r["withdraw"]) for r in d["rows"]), D(0)))
         self.assertEqual(D(d["totals"]["now"]), sum((D(r["now"]) for r in d["rows"]), D(0)))
-        self.assertEqual([k for k in d["rows"][0] if k.startswith(("co_", "cl_"))], ["co_pl", "co_dep", "cl_pl", "cl_dep"])   # no sharing columns for them
+        self.assertEqual([k for k in d["rows"][0] if k.startswith(("co_", "cl_")) and k != "co_net"], ["co_pl", "co_dep", "cl_pl", "cl_dep"])   # no sharing columns for them
         self.assertEqual(D(d["totals"]["co_pl"]), D(d["totals"]["pl"]) * D("50") / 100)                            # the sharing figures did not change
 
     def test_the_withdrawal_is_only_counted_in_the_dates_and_nothing_is_changed_by_reading(self):
@@ -548,7 +548,7 @@ class WithdrawAndBalanceNowTests(TestCase):
         self.addCleanup(os.unlink, path)
         open(path, "wb").write(response.content)
         cells = xlsxmini.read_cells(path)
-        self.assertEqual([cells[f"{c}5"]["v"] for c in "ABCDEFGHIJ"], [label for _, label in group_sheet.COLUMNS + group_sheet.EXTRA_LABELS])
+        self.assertEqual([cells[f"{c}5"]["v"] for c in "ABCDEFGHIJKL"], [label for _, label in group_sheet.ALL_COLUMNS])
         n = next(r for r in range(6, 40) if cells.get(f"A{r}", {}).get("v") == self.LOGIN)
         self.assertEqual((cells[f"C{n}"]["v"], cells[f"D{n}"]["v"], cells[f"I{n}"]["v"], cells[f"J{n}"]["v"]), (D("10"), D("300"), D("200"), D("508")))
         self.assertEqual(cells[f"E{n}"]["f"], f'IF($B$3="","",C{n}*$B$3/100)')                                    # the VR 19 formulas are where they were
@@ -604,3 +604,149 @@ class WithdrawAndBalanceNowTests(TestCase):
         SheetSnapshot.objects.all().delete()
         SheetSnapshot.objects.create(group_name=self.a, start=D0, end=D0, our_pct=D("50"), rows=[{"login": 1, "pl": "5", "deposit": "5", "demo": False}], totals={})
         self.assertEqual(group_sheet.saved_sheet()["groups"][0]["rows"][0]["deposit"], D("5"))
+
+@override_settings(CRM_MT5_FAKE="1")
+class IBCostTests(TestCase):
+    """The IB commission is our cost: its own column per account, and Company result after IB = Company sharing P&L less the commission."""
+    setUp = gs.GroupBoxTests.setUp
+    LOGIN = 881103
+
+    def make_ib(self):
+        from datetime import datetime, time, timezone as tz
+        from django.contrib.auth import get_user_model
+        from clients.models import Client, TradingAccount
+        from ib.models import IBCommission, IBProfile
+        from mt5.models import MT5Group
+        User = get_user_model()
+        client = Client.objects.create(user=User.objects.create_user("kid1", password="k" * 12, first_name="K"), country="AE")
+        acc = TradingAccount.objects.create(client=client, login=self.LOGIN, kind="live", status="active", group=MT5Group.objects.get(name=self.a), leverage=100)
+        ib = IBProfile.objects.create(client=Client.objects.create(user=User.objects.create_user("ibboss", password="b" * 12, first_name="B"), country="AE"), code="IBX1", status="active")
+        inside = datetime.combine(D0, time(12, 0), tzinfo=tz.utc)
+
+        def add(ref, amount, kind="lot", when=inside, account=acc):
+            c = IBCommission.objects.create(ib=ib, source_client=client, source_account=account, kind=kind, lots=D("1"), amount=D(amount), reference=ref)
+            IBCommission.objects.filter(pk=c.pk).update(earned_at=when)
+            return c
+        add("deal:1", "10")                                                    # a per-lot commission in the dates
+        add("deal:2:D:1", "3", kind="override")                                # a sub-IB difference in the dates
+        add("rev:1", "-4", kind="reversal")                                    # a reversal: taken off
+        add("deal:3", "100", when=inside.replace(year=inside.year - 1))        # outside the dates: not counted
+        add("deal:4", "50", account=None)                                      # not tied to an account: not counted
+        return acc
+
+    def sheet(self, **extra):
+        return self.client.get(reverse("settlement_group_sheet"), {"group": self.a, "gfrom": DAY, "gto": DAY, "pct": "50", **extra}).json()
+
+    def test_the_account_shows_its_ib_commission_in_the_dates_with_reversals_off(self):
+        self.make_ib()
+        d = self.sheet()
+        mine = next(r for r in d["rows"] if r["login"] == self.LOGIN)
+        self.assertEqual(D(mine["ib"]), D("9"))                                                                   # 10 + 3 - 4
+        other = next(r for r in d["rows"] if r["login"] != self.LOGIN)
+        self.assertEqual(D(other["ib"]), D("0"))                                                                  # nothing recorded: 0, not blank
+
+    def test_company_result_after_ib_is_the_company_pl_less_the_ib_commission(self):
+        self.make_ib()
+        d = self.sheet()
+        mine = next(r for r in d["rows"] if r["login"] == self.LOGIN)
+        self.assertEqual(D(mine["co_net"]), D(mine["co_pl"]) - D("9"))
+        self.assertEqual(D(d["totals"]["ib"]), D("9"))
+        self.assertEqual(D(d["totals"]["co_net"]), D(d["totals"]["co_pl"]) - D("9"))
+        self.assertEqual(D(d["totals"]["co_pl"]), D(d["totals"]["pl"]) * D("50") / 100)                            # the sharing figures did not change
+
+    def test_without_a_sharing_percent_there_is_no_result_after_ib_but_the_commission_still_shows(self):
+        self.make_ib()
+        d = self.client.get(reverse("settlement_group_sheet"), {"group": self.a, "gfrom": DAY, "gto": DAY}).json()
+        self.assertIsNone(d["totals"]["co_net"])
+        self.assertEqual(D(d["totals"]["ib"]), D("9"))
+
+    def test_the_saved_sheet_keeps_the_ib_and_follows_a_changed_percent_and_an_old_save_shows_a_dash(self):
+        self.make_ib()
+        self.client.post(reverse("settlement_group_sheet_save"), {"group": self.a, "gfrom": DAY, "gto": DAY, "pct": "50"})
+        g = group_sheet.saved_sheet()["groups"][0]
+        mine = next(r for r in g["rows"] if r["login"] == self.LOGIN)
+        self.assertEqual((mine["ib"], mine["co_net"]), (D("9"), mine["co_pl"] - D("9")))
+        self.client.post(reverse("settlement_saved_sheet_change"), {"what": "set_pct", "group": self.a, "pct": "40"})
+        mine = next(r for r in group_sheet.saved_sheet()["groups"][0]["rows"] if r["login"] == self.LOGIN)
+        self.assertEqual(mine["co_net"], mine["pl"] * D("40") / 100 - D("9"))                                      # the IB cost stays, the share follows the %
+        SheetSnapshot.objects.all().delete()
+        SheetSnapshot.objects.create(group_name=self.a, start=D0, end=D0, our_pct=D("50"), rows=[{"login": 1, "pl": "5", "deposit": "5", "demo": False}], totals={})
+        old = self.client.get(reverse("settlement_saved_sheet")).json()["groups"][0]
+        self.assertEqual((old["rows"][0]["show"]["ib"], old["rows"][0]["show"]["co_net"]), (None, None))
+
+    def test_the_excel_files_have_the_two_columns_with_formulas(self):
+        self.make_ib()
+        fd, path = tempfile.mkstemp(suffix=".xlsx")
+        os.close(fd)
+        self.addCleanup(os.unlink, path)
+        open(path, "wb").write(self.client.get(reverse("settlement_group_sheet_xlsx"), {"group": self.a, "gfrom": DAY, "gto": DAY, "pct": "50"}).content)
+        cells = xlsxmini.read_cells(path)
+        self.assertEqual([cells[f"{c}5"]["v"] for c in "ABCDEFGHIJKL"], [label for _, label in group_sheet.ALL_COLUMNS])
+        n = next(r for r in range(6, 40) if cells.get(f"A{r}", {}).get("v") == self.LOGIN)
+        self.assertEqual(cells[f"K{n}"]["v"], D("9"))
+        self.assertEqual(cells[f"L{n}"]["f"], f'IF(OR($B$3="",K{n}=""),"",E{n}-K{n})')
+        self.assertEqual(cells[f"E{n}"]["f"], f'IF($B$3="","",C{n}*$B$3/100)')                                    # the earlier formulas did not move
+        self.client.post(reverse("settlement_group_sheet_save"), {"group": self.a, "gfrom": DAY, "gto": DAY, "pct": "50"})
+        open(path, "wb").write(self.client.get(reverse("settlement_saved_sheet_xlsx")).content)
+        cells = xlsxmini.read_cells(path)
+        self.assertEqual((cells["K3"]["v"], cells["L3"]["v"]), ("IB commission", "Company result after IB"))
+        n = next(r for r in range(4, 40) if cells.get(f"A{r}", {}).get("v") == self.LOGIN)
+        self.assertEqual((cells[f"K{n}"]["v"], cells[f"L{n}"]["f"]), (D("9"), f'IF(OR($C$4="",K{n}=""),"",E{n}-K{n})'))
+
+    def test_the_overview_has_the_ib_and_the_result_after_it(self):
+        self.make_ib()
+        BookGroupSplit.objects.create(group_name=self.a, c_pct=D("50"), a_pct=D("10"), b_pct=D("40"))
+        line = next(g for g in group_sheet.overview(D0, D0)["groups"] if g["group"] == self.a)
+        sheet = group_sheet.build(self.a, D0, D0, "")
+        self.assertEqual((line["ib"], line["co_net"]), (sheet["totals"]["ib"], sheet["totals"]["co_net"]))
+        data = group_sheet.overview(D0, D0)
+        self.assertEqual(data["totals"]["ib"], D("9"))
+        self.assertEqual(data["totals"]["co_net"], data["totals"]["co_pl"] - D("9"))
+
+    def test_the_pages_have_the_two_columns(self):
+        with override_settings(SETTLEMENT_LIVE=False):
+            page = self.client.get(reverse("settlement")).content.decode()
+        for text in ('id="ro-t-ib"', 'id="ro-t-co_net"', 'id="sv-t-ib"', 'id="sv-t-co_net"', 'id="ov-t-ib"', 'id="ov-t-co_net"', "Company result after IB"):
+            self.assertIn(text, page)
+
+    def test_reading_the_ib_costs_changes_nothing(self):
+        self.make_ib()
+        from ib.models import IBCommission
+        before = list(IBCommission.objects.values_list("pk", "amount", "status"))
+        self.sheet()
+        group_sheet.overview(D0, D0)
+        self.assertEqual(list(IBCommission.objects.values_list("pk", "amount", "status")), before)
+
+@override_settings(CRM_MT5_FAKE="1")
+class PlainWordsTests(TestCase):
+    """The plain-words box and the fewer-columns default: the box adds up from the sheet's own totals."""
+    setUp = gs.GroupBoxTests.setUp
+
+    def test_the_totals_carry_the_gross_deposit_so_deposited_less_withdrawn_is_the_net(self):
+        d = self.client.get(reverse("settlement_group_sheet"), {"group": self.a, "gfrom": DAY, "gto": DAY, "pct": "50"}).json()
+        t = d["totals"]
+        self.assertEqual(D(t["gross"]), D(t["deposit"]) + D(t["withdraw"]))
+        self.assertEqual(D(t["gross"]), sum((D(r["gross"]) for r in d["rows"]), D(0)))                                # the sum of the accounts' own gross figures
+        self.assertEqual(d["totals_show"]["gross"], group_sheet.text(D(t["gross"])))
+
+    def test_the_box_lines_follow_from_each_other_in_the_saved_sheet_too(self):
+        self.client.post(reverse("settlement_group_sheet_save"), {"group": self.a, "gfrom": DAY, "gto": DAY, "pct": "50"})
+        one = group_sheet.saved_sheet()["totals"]
+        self.assertEqual(one["gross"], one["deposit"] + one["withdraw"])
+        self.assertEqual(one["co_net"], one["co_pl"] - one["ib"])
+        self.assertEqual(one["cl_pl"], one["pl"] - one["co_pl"])
+        shown = self.client.get(reverse("settlement_saved_sheet")).json()["totals_show"]
+        self.assertEqual(shown["gross"], group_sheet.text(one["gross"]))
+
+    def test_an_old_save_without_withdraw_has_no_gross_total_and_the_box_shows_a_dash(self):
+        SheetSnapshot.objects.create(group_name=self.a, start=D0, end=D0, our_pct=D("50"), rows=[{"login": 1, "pl": "5", "deposit": "5", "demo": False}], totals={})
+        self.assertIsNone(self.client.get(reverse("settlement_saved_sheet")).json()["totals_show"]["gross"])
+
+    def test_the_page_has_the_box_the_buttons_and_starts_with_fewer_columns(self):
+        with override_settings(SETTLEMENT_LIVE=False):
+            page = self.client.get(reverse("settlement")).content.decode()
+        for text in ("In plain words", 'id="ro-plain"', 'id="sv-plain"', 'id="ro-more"', 'id="sv-more"', 'id="ov-more"', "Show all columns", "less Withdrawn", "= Company result after IB"):
+            self.assertIn(text, page)
+        for table in ("ro-table", "sv-table", "ov-table"):
+            self.assertIn(f'<table class="grid simple" id="{table}">', page)                                    # starts in the short form
+        self.assertLess(page.index('id="ro-plain"'), page.index('id="ro-table"'))

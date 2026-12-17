@@ -26,8 +26,11 @@ COLUMNS = (("login", "Trade ID"), ("group", "Group"), ("pl", "Profit and loss"),
            ("co_pl", "Company sharing P&L"), ("co_dep", "Company sharing in deposit"),
            ("cl_pl", "Client / partner sharing P&L"), ("cl_dep", "Client / partner sharing in deposit"))
 NUMBERS = ("pl", "deposit", "co_pl", "co_dep", "cl_pl", "cl_dep")
-EXTRAS = ("withdraw", "now")                                    # shown beside the sharing columns, never shared: money taken out in the dates, and the balance now
-EXTRA_LABELS = (("withdraw", "Withdraw"), ("now", "Balance now"))
+EXTRAS = ("withdraw", "now", "ib")                              # shown beside the sharing columns, never shared: money taken out in the dates, the balance now, the IB commission
+EXTRA_LABELS = (("withdraw", "Withdraw"), ("now", "Balance now"), ("ib", "IB commission"))
+AFTER = ("co_net",)                                             # worked out from the others: company sharing P&L less the IB commission (the IB is our cost)
+AFTER_LABELS = (("co_net", "Company result after IB"),)
+ALL_COLUMNS = COLUMNS + EXTRA_LABELS + AFTER_LABELS
 HUNDRED = Decimal(100)
 
 
@@ -74,10 +77,32 @@ def row_figures(pl, deposit, pct: Decimal | None) -> dict:
 def totals_of(rows: list[dict]) -> dict:
     """The sum of every numeric column. A sharing column with no sharing has no total."""
     out = {}
-    for k in NUMBERS + EXTRAS:
+    for k in NUMBERS + EXTRAS + AFTER:
         values = [r.get(k) for r in rows]
         out[k] = None if any(v is None for v in values) else sum(values, Decimal(0))
+    out["gross"] = None if out["deposit"] is None or out["withdraw"] is None else out["deposit"] + out["withdraw"]          # deposited before the withdrawals came off
     return out
+
+
+def ib_by_login(start: date, end: date) -> dict:
+    """{login: IB commission in USD that the IB module recorded for that account's trading in the dates}: every recorded commission (per lot, spread share, sub-IB
+    difference), with reversals taken off because they are stored as negative amounts. Deposit-share and CPA commissions are not tied to one account and are
+    not in it. The IB is paid by us, so this is our cost. Read only."""
+    from datetime import datetime, time, timezone as dt_tz
+    from django.db.models import Sum
+    from ib.models import IBCommission
+    first = datetime.combine(start, time.min, tzinfo=dt_tz.utc)
+    last = datetime.combine(end, time.max, tzinfo=dt_tz.utc)
+    rows = (IBCommission.objects.filter(earned_at__gte=first, earned_at__lte=last, source_account__isnull=False)
+            .values("source_account__login").annotate(total=Sum("amount")))
+    return {r["source_account__login"]: r["total"] or Decimal(0) for r in rows}
+
+
+def after_ib(row: dict) -> Decimal | None:
+    """Company sharing P&L less the IB commission (None when there is no sharing, or the saved copy has no IB figure)."""
+    if row.get("co_pl") is None or row.get("ib") is None:
+        return None
+    return row["co_pl"] - row["ib"]
 
 
 def build(group: str, start: date, end: date, pct_text=None) -> dict:
@@ -98,11 +123,13 @@ def build(group: str, start: date, end: date, pct_text=None) -> dict:
     else:
         pct, source = None, "none"
     rows = []
+    ib = ib_by_login(start, end)
     for a in got["accounts"]:
         mine = figures.get(a["login"], {"pl": 0.0, "deposit": 0.0, "withdraw": 0.0})
         withdraw = to_decimal(repr(mine.get("withdraw", 0.0)))
         row = row_figures(repr(mine["pl"]), to_decimal(repr(mine["deposit"])) - withdraw, pct)             # net: what was taken out is already off the deposit
-        row.update(login=a["login"], group=a["group"], demo=a["demo"], gross=to_decimal(repr(mine["deposit"])), withdraw=to_decimal(repr(mine.get("withdraw", 0.0))), now=to_decimal(repr(a["balance"])))
+        row.update(login=a["login"], group=a["group"], demo=a["demo"], gross=to_decimal(repr(mine["deposit"])), withdraw=to_decimal(repr(mine.get("withdraw", 0.0))), now=to_decimal(repr(a["balance"])), ib=ib.get(a["login"], Decimal(0)))
+        row["co_net"] = after_ib(row)
         rows.append(row)
     return {"error": "", "group": group, "start": start, "end": end, "pct": pct, "pct_source": source, "split": share["split"],
             "rows": rows, "totals": totals_of(rows)}
@@ -123,7 +150,7 @@ def as_json(sheet: dict) -> dict:
     exact = lambda v: None if v is None else format(v, "f")                                      # noqa: E731
     return {"error": "", "group": sheet["group"], "from": sheet["start"].isoformat(), "to": sheet["end"].isoformat(),
             "pct": exact(sheet["pct"]), "pct_source": sheet["pct_source"], "split": sheet["split"],
-            "rows": [{"login": r["login"], "group": r["group"], "demo": r["demo"], **{k: exact(r.get(k)) for k in NUMBERS + EXTRAS + ("gross",)}, "show": {k: text(r.get(k)) for k in NUMBERS + EXTRAS}}
+            "rows": [{"login": r["login"], "group": r["group"], "demo": r["demo"], **{k: exact(r.get(k)) for k in NUMBERS + EXTRAS + AFTER + ("gross",)}, "show": {k: text(r.get(k)) for k in NUMBERS + EXTRAS + AFTER}}
                      for r in sheet["rows"]],
             "totals": {k: exact(v) for k, v in sheet["totals"].items()}, "totals_show": {k: text(v) for k, v in sheet["totals"].items()}}
 
@@ -159,7 +186,9 @@ def _section(snap: SheetSnapshot) -> dict:
         deposit = r["deposit"]
         if r.get("gross") is None and r.get("withdraw") is not None:                                   # saved while Deposit was still the gross figure: take the withdrawals off
             deposit = to_decimal(r["deposit"]) - to_decimal(r["withdraw"])
-        rows.append({"login": r["login"], "group": snap.group_name, "demo": bool(r.get("demo")), **row_figures(r["pl"], deposit, pct), **extras})
+        row = {"login": r["login"], "group": snap.group_name, "demo": bool(r.get("demo")), **row_figures(r["pl"], deposit, pct), **extras}
+        row["co_net"] = after_ib(row)                                                                  # follows the % when it is changed; empty for a save without an IB figure
+        rows.append(row)
     rows.sort(key=lambda r: r["login"])
     return {"group": snap.group_name, "start": snap.start, "end": snap.end, "pct": pct, "saved": snap.created_at, "rows": rows, "totals": totals_of(rows)}
 
@@ -176,7 +205,7 @@ def saved_json(data: dict) -> dict:
     shown = lambda t: {k: text(v) for k, v in t.items()}                                           # noqa: E731
     return {"groups": [{"group": g["group"], "from": g["start"].isoformat(), "to": g["end"].isoformat(), "pct": None if g["pct"] is None else format(g["pct"], "f"),
                         "saved": timezone.localtime(g["saved"]).strftime("%Y-%m-%d %H:%M"),
-                        "rows": [{"login": r["login"], "demo": r["demo"], "show": {k: text(r[k]) for k in NUMBERS + EXTRAS}} for r in g["rows"]],
+                        "rows": [{"login": r["login"], "demo": r["demo"], "show": {k: text(r[k]) for k in NUMBERS + EXTRAS + AFTER}} for r in g["rows"]],
                         "totals_show": shown(g["totals"])} for g in data["groups"]],
             "totals_show": shown(data["totals"]), "missing_pct": data["missing_pct"]}
 
@@ -236,7 +265,7 @@ def set_pct(group: str, pct_text) -> tuple[bool, str]:
 def saved_workbook_rows(data: dict) -> list[list]:
     """The whole saved sheet as the rows of one Excel sheet: for each group a line with its name, its sharing % (the cell its formulas read) and dates, its
     accounts, and its total line; at the end the total of all groups. The sharing columns and every total are formulas."""
-    out = [["Saved sheet (all groups)"], [], [label for _, label in COLUMNS + EXTRA_LABELS]]
+    out = [["Saved sheet (all groups)"], [], [label for _, label in ALL_COLUMNS]]
     subtotals, pct_cells = [], []
     for g in data["groups"]:
         head = len(out) + 1
@@ -246,13 +275,15 @@ def saved_workbook_rows(data: dict) -> list[list]:
         for i, r in enumerate(g["rows"]):
             n = first + i
             out.append([r["login"], r["group"], r["pl"], r["deposit"], {"f": f'IF($C${head}="","",C{n}*$C${head}/100)'}, {"f": f'IF($C${head}="","",D{n}*$C${head}/100)'},
-                        {"f": f'IF($C${head}="","",C{n}-E{n})'}, {"f": f'IF($C${head}="","",D{n}-F{n})'}, r.get("withdraw"), r.get("now")])
+                        {"f": f'IF($C${head}="","",C{n}-E{n})'}, {"f": f'IF($C${head}="","",D{n}-F{n})'}, r.get("withdraw"), r.get("now"), r.get("ib"),
+                        {"f": f'IF(OR($C${head}="",K{n}=""),"",E{n}-K{n})'}])
         last = first + len(g["rows"]) - 1
         sub = last + 1
         line = [f"Total {g['group']}", None]
         for col in "CDEFGH":
             line.append({"f": f"SUM({col}{first}:{col}{last})"} if col in "CD" else {"f": f'IF($C${head}="","",SUM({col}{first}:{col}{last}))'})
-        line += [{"f": f"SUM({col}{first}:{col}{last})"} for col in "IJ"]
+        line += [{"f": f"SUM({col}{first}:{col}{last})"} for col in "IJK"]
+        line.append({"f": f'IF(OR($C${head}="",COUNT(K{first}:K{last})<{len(g["rows"])}),"",SUM(L{first}:L{last}))'})
         out.append(line)
         subtotals.append(sub)
     grand = ["Total of all groups", None]
@@ -260,7 +291,8 @@ def saved_workbook_rows(data: dict) -> list[list]:
     for col in "CDEFGH":
         cells = ",".join(f"{col}{n}" for n in subtotals)
         grand.append({"f": f"SUM({cells})"} if col in "CD" else {"f": f'IF(OR({blank}),"",SUM({cells}))'})
-    grand += [{"f": f"SUM({','.join(f'{col}{n}' for n in subtotals)})"} for col in "IJ"]
+    grand += [{"f": f"SUM({','.join(f'{col}{n}' for n in subtotals)})"} for col in "IJK"]
+    grand.append({"f": f'IF(OR({blank}),"",SUM({",".join(f"L{n}" for n in subtotals)}))'})
     if subtotals:
         out.append(grand)
     return out
@@ -270,7 +302,7 @@ def write_saved_workbook(data: dict, path: str) -> None:
     from . import xlsxmini
     rows = saved_workbook_rows(data)
     bold = {1, 3} | {i for i, r in enumerate(rows, 1) if r and isinstance(r[0], str) and (r[0].startswith("Total") or (len(r) > 1 and r[1] == "Our sharing %"))}
-    xlsxmini.write_sheet(path, rows, widths=[12, 38, 18, 14, 22, 26, 28, 34, 14, 16], bold_rows=tuple(sorted(bold)), money_columns=(3, 4, 5, 6, 7, 8, 9, 10))
+    xlsxmini.write_sheet(path, rows, widths=[12, 38, 18, 14, 22, 26, 28, 34, 14, 16, 16, 24], bold_rows=tuple(sorted(bold)), money_columns=(3, 4, 5, 6, 7, 8, 9, 10, 11, 12))
 
 
 def workbook_rows(sheet: dict) -> list[list]:
@@ -282,16 +314,18 @@ def workbook_rows(sheet: dict) -> list[list]:
            ["Period", f"{sheet['start'].isoformat()} to {sheet['end'].isoformat()}"],
            ["Our sharing %", sheet["pct"]],
            [],
-           [label for _, label in COLUMNS + EXTRA_LABELS]]
+           [label for _, label in ALL_COLUMNS]]
     for i, r in enumerate(sheet["rows"]):
         n = first + i
         out.append([r["login"], r["group"], r["pl"], r["deposit"],
                     {"f": f'IF($B$3="","",C{n}*$B$3/100)'}, {"f": f'IF($B$3="","",D{n}*$B$3/100)'},
-                    {"f": f'IF($B$3="","",C{n}-E{n})'}, {"f": f'IF($B$3="","",D{n}-F{n})'}, r.get("withdraw"), r.get("now")])
+                    {"f": f'IF($B$3="","",C{n}-E{n})'}, {"f": f'IF($B$3="","",D{n}-F{n})'}, r.get("withdraw"), r.get("now"), r.get("ib"),
+                    {"f": f'IF(OR($B$3="",K{n}=""),"",E{n}-K{n})'}])
     total = ["Total", None]
     for col in "CDEFGH":
         total.append({"f": f'SUM({col}{first}:{col}{last})'} if col in "CD" else {"f": f'IF($B$3="","",SUM({col}{first}:{col}{last}))'})
-    total += [{"f": f"SUM({col}{first}:{col}{last})"} for col in "IJ"]
+    total += [{"f": f"SUM({col}{first}:{col}{last})"} for col in "IJK"]
+    total.append({"f": f'IF($B$3="","",SUM(L{first}:L{last}))'})
     out.append(total)
     return out
 
@@ -299,12 +333,12 @@ def workbook_rows(sheet: dict) -> list[list]:
 def write_workbook(sheet: dict, path: str) -> None:
     from . import xlsxmini
     rows = workbook_rows(sheet)
-    xlsxmini.write_sheet(path, rows, widths=[12, 38, 18, 14, 22, 26, 28, 34, 14, 16], bold_rows=(1, 5, len(rows)), money_columns=(3, 4, 5, 6, 7, 8, 9, 10))
+    xlsxmini.write_sheet(path, rows, widths=[12, 38, 18, 14, 22, 26, 28, 34, 14, 16, 16, 24], bold_rows=(1, 5, len(rows)), money_columns=(3, 4, 5, 6, 7, 8, 9, 10, 11, 12))
 
 
 # ---------------------------------------------------------------- the overview of all groups
 
-OVERVIEW_NUMBERS = ("pl", "deposit", "withdraw", "balance", "co_pl", "co_bal")
+OVERVIEW_NUMBERS = ("pl", "deposit", "withdraw", "balance", "co_pl", "co_bal", "ib", "co_net")
 
 
 def overview(start: date, end: date) -> dict:
@@ -317,6 +351,7 @@ def overview(start: date, end: date) -> dict:
     figures, error = group_settlement.period_figures(start, end)
     if error:
         return {"error": f"Profit and loss and deposits could not be read: {error}"}
+    ib_cost = ib_by_login(start, end)
     by_group: dict[str, list] = {}
     for r in _mt5_users_rows()["rows"]:
         by_group.setdefault(r["group"].lower(), []).append(r["login"])
@@ -331,15 +366,19 @@ def overview(start: date, end: date) -> dict:
         withdraw = sum((Decimal(repr(m.get("withdraw", 0.0))) for m in mine), Decimal(0))
         deposit = sum((Decimal(repr(m["deposit"])) for m in mine), Decimal(0)) - withdraw                  # net, the same as the group's own sheet
         balance = sum((Decimal(repr(m["close"])) for m in mine if m["close"] is not None), Decimal(0))
+        ib = sum((ib_cost.get(login, Decimal(0)) for login in logins), Decimal(0))
         split = splits.get(g["name"].lower())
         pct = None if split is None else HUNDRED - split.c_pct
         groups.append({"group": g["name"], "book": g["book"], "accounts": len(logins), "pl": pl, "deposit": deposit, "withdraw": withdraw, "balance": balance, "pct": pct,
-                       "co_pl": None if pct is None else pl * pct / HUNDRED, "co_bal": None if pct is None else balance * pct / HUNDRED})
+                       "co_pl": None if pct is None else pl * pct / HUNDRED, "co_bal": None if pct is None else balance * pct / HUNDRED, "ib": ib,
+                       "co_net": None if pct is None else pl * pct / HUNDRED - ib})
     groups.sort(key=lambda x: x["group"].lower())
     total = {k: sum((x[k] for x in groups), Decimal(0)) for k in ("pl", "deposit", "withdraw", "balance")}
     shared = [x for x in groups if x["pct"] is not None]
     total["co_pl"] = sum((x["co_pl"] for x in shared), Decimal(0))
     total["co_bal"] = sum((x["co_bal"] for x in shared), Decimal(0))
+    total["ib"] = sum((x["ib"] for x in groups), Decimal(0))
+    total["co_net"] = sum((x["co_net"] for x in shared), Decimal(0))
     total["accounts"] = sum(x["accounts"] for x in groups)
     return {"error": "", "start": start, "end": end, "groups": groups, "totals": total, "with_pct": len(shared), "without_pct": len(groups) - len(shared)}
 
@@ -356,18 +395,19 @@ def overview_json(data: dict) -> dict:
 def overview_workbook_rows(data: dict) -> list[list]:
     out = [["All groups overview", f"{data['start'].isoformat()} to {data['end'].isoformat()}"],
            [f"Sharing totals count only the {data['with_pct']} groups that have a sharing %; {data['without_pct']} groups have none."],
-           ["Group", "Book", "Accounts", "Profit and loss", "Deposit (net)", "Balance", "Our sharing %", "Company sharing P&L", "Company sharing in balance", "Withdraw"]]
+           ["Group", "Book", "Accounts", "Profit and loss", "Deposit (net)", "Balance", "Our sharing %", "Company sharing P&L", "Company sharing in balance", "Withdraw", "IB commission", "Company result after IB"]]
     first = len(out) + 1
     for i, g in enumerate(data["groups"]):
         n = first + i
         out.append([g["group"], g["book"], g["accounts"], g["pl"], g["deposit"], g["balance"], g["pct"],
-                    {"f": f'IF(G{n}="","",D{n}*G{n}/100)'}, {"f": f'IF(G{n}="","",F{n}*G{n}/100)'}, g["withdraw"]])
+                    {"f": f'IF(G{n}="","",D{n}*G{n}/100)'}, {"f": f'IF(G{n}="","",F{n}*G{n}/100)'}, g["withdraw"], g["ib"],
+                    {"f": f'IF(G{n}="","",H{n}-K{n})'}])
     last = first + len(data["groups"]) - 1
-    out.append(["Total of all groups", None] + [{"f": f"SUM({c}{first}:{c}{last})"} for c in "CDEF"] + [None] + [{"f": f"SUM({c}{first}:{c}{last})"} for c in "HIJ"])
+    out.append(["Total of all groups", None] + [{"f": f"SUM({c}{first}:{c}{last})"} for c in "CDEF"] + [None] + [{"f": f"SUM({c}{first}:{c}{last})"} for c in "HIJKL"])
     return out
 
 
 def write_overview_workbook(data: dict, path: str) -> None:
     from . import xlsxmini
     rows = overview_workbook_rows(data)
-    xlsxmini.write_sheet(path, rows, widths=[58, 12, 10, 18, 14, 16, 14, 22, 26, 14], bold_rows=(1, 3, len(rows)), money_columns=(4, 5, 6, 7, 8, 9, 10))
+    xlsxmini.write_sheet(path, rows, widths=[58, 12, 10, 18, 14, 16, 14, 22, 26, 14, 16, 24], bold_rows=(1, 3, len(rows)), money_columns=(4, 5, 6, 7, 8, 9, 10, 11, 12))

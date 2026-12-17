@@ -51,9 +51,46 @@
 </div>
 
 {% if not live %}
+<style>.plain-box { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--line, #d8dee9); border-radius: 8px; background: #f8fafc; max-width: 640px; } .plain-box h4 { margin: 0 0 4px; font-size: 13px; } .plain-box table { border-collapse: collapse; width: 100%; font-size: 13px; } .plain-box td { padding: 2px 6px; } .plain-box td.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; } .plain-box tr.k td { font-weight: 600; border-top: 1px solid #e3e8ef; } .plain-box td.w { color: #6b7280; font-size: 12px; }
+#ro-table.simple th:nth-child(3), #ro-table.simple td:nth-child(3), #ro-table.simple th:nth-child(8), #ro-table.simple td:nth-child(8), #ro-table.simple th:nth-child(9), #ro-table.simple td:nth-child(9), #ro-table.simple th:nth-child(11), #ro-table.simple td:nth-child(11),
+#sv-table.simple th:nth-child(3), #sv-table.simple td:nth-child(3), #sv-table.simple th:nth-child(8), #sv-table.simple td:nth-child(8), #sv-table.simple th:nth-child(9), #sv-table.simple td:nth-child(9), #sv-table.simple th:nth-child(11), #sv-table.simple td:nth-child(11),
+#ov-table.simple th:nth-child(3), #ov-table.simple td:nth-child(3), #ov-table.simple th:nth-child(8), #ov-table.simple td:nth-child(8), #ov-table.simple th:nth-child(11), #ov-table.simple td:nth-child(11) { display: none; }</style>
+<script>
+window.plainSummary = function (box, t, info) {
+  box.textContent = '';
+  if (!t) { box.hidden = true; return; }
+  function show(v) { return v === null || v === undefined ? '-' : v; }
+  var pct = info.pct === null || info.pct === undefined ? null : String(Number(info.pct));
+  var rows = [
+    ['Deposited, before any withdrawal', t.gross, '', ''],
+    ['less Withdrawn', t.withdraw, 'w', 'taken out of the accounts in the dates'],
+    ['= Net deposit (the Deposit column)', t.deposit, 'k', ''],
+    ['Profit and loss of the accounts', t.pl, 'k', 'negative = the accounts lost'],
+    ['Company share of the profit and loss' + (pct === null ? '' : ' (' + pct + '%)'), t.co_pl, '', info.saved ? 'each group at its own %' : (pct === null ? 'no sharing % set' : '')],
+    ['Client / partner share of the profit and loss', t.cl_pl, '', ''],
+    ['less IB commission', t.ib, 'w', 'paid to IBs, our cost'],
+    ['= Company result after IB', t.co_net, 'k', 'company share less IB'],
+    ['Money on the accounts now', t.now, '', 'what the accounts hold at this moment']
+  ];
+  var h = document.createElement('h4'); h.textContent = 'In plain words: ' + info.label; box.appendChild(h);
+  var tb = document.createElement('table');
+  rows.forEach(function (r) {
+    var tr = document.createElement('tr'); if (r[2] === 'k') { tr.className = 'k'; }
+    var a = document.createElement('td'); a.textContent = r[0];
+    var b = document.createElement('td'); b.className = 'n' + (r[1] && String(r[1]).charAt(0) === '-' ? ' bad' : ''); b.textContent = show(r[1]);
+    var c = document.createElement('td'); c.className = 'w'; c.textContent = r[3];
+    tr.appendChild(a); tr.appendChild(b); tr.appendChild(c); tb.appendChild(tr);
+  });
+  box.appendChild(tb); box.hidden = false;
+};
+window.wireMore = function (btnId, tableId) {
+  var b = document.getElementById(btnId), t = document.getElementById(tableId);
+  b.addEventListener('click', function () { var simple = t.classList.toggle('simple'); b.textContent = simple ? 'Show all columns' : 'Show fewer columns'; });
+};
+</script>
 <div class="card" id="ro-sheet" style="margin-top:12px">
   <h2>Group sheet <span class="muted small" id="ro-count"></span></h2>
-  <p class="muted small" style="margin:0 0 6px">Pick the group and the dates above. Every account of the group is listed (numbered 1, 2, 3...) with its profit and loss and its <b>net deposit</b> for the dates (money deposited less money withdrawn, the same as the manager's Deposit and Withdrawal report). <b>Withdraw</b> shows how much of that was taken out (it is already off the Deposit) and <b>Balance now</b> is what the account holds now; those two are not shared. <b>Company sharing</b> is our share: P&amp;L &times; our sharing % and deposit &times; our sharing %. <b>Client / partner sharing</b> is what is left: the P&amp;L (or deposit) minus the company sharing. Our sharing % comes from the group's split typed on All MT5 accounts (ours = 100 minus client / partner %). If the group has no split the % stays empty and the sharing columns are empty: nothing is assumed. You can type another % to see the figures with it; that saves nothing. Read only: nothing is settled, sent to MT5 or moved.</p>
+  <p class="muted small" style="margin:0 0 6px">Pick the group and the dates above. Every account of the group is listed (numbered 1, 2, 3...) with its profit and loss and its <b>net deposit</b> for the dates (money deposited less money withdrawn, the same as the manager's Deposit and Withdrawal report). <b>Withdraw</b> shows how much of that was taken out (it is already off the Deposit) and <b>Balance now</b> is what the account holds now; those two are not shared. <b>IB commission</b> is what the IB module recorded for the account's trading in the dates (rebates are our cost, reversals taken off) and <b>Company result after IB</b> is the Company sharing P&amp;L less that commission. Deposit-share and CPA commissions are not tied to one account and are not in it. <b>Company sharing</b> is our share: P&amp;L &times; our sharing % and deposit &times; our sharing %. <b>Client / partner sharing</b> is what is left: the P&amp;L (or deposit) minus the company sharing. Our sharing % comes from the group's split typed on All MT5 accounts (ours = 100 minus client / partner %). If the group has no split the % stays empty and the sharing columns are empty: nothing is assumed. You can type another % to see the figures with it; that saves nothing. Read only: nothing is settled, sent to MT5 or moved.</p>
   <div class="filters">
     <label>Our sharing % <input type="text" id="ro-pct" inputmode="decimal" size="6" placeholder="no split set"></label>
     <span class="muted small" id="ro-pct-note"></span>
@@ -63,16 +100,20 @@
     <span class="muted small" id="ro-msg">Choose a group to see its sheet.</span>
   </div>
   <style>#ro-table th, #ro-table td { padding: 5px 7px; font-size: 12.5px; } #ro-table th { white-space: normal; line-height: 1.25; } #ro-table tfoot th { text-align: right; white-space: nowrap; } #ro-table tfoot th:first-child { text-align: left; } #sv-table th, #sv-table td { padding: 5px 7px; font-size: 12.5px; } #sv-table th { white-space: normal; line-height: 1.25; } #sv-table td.r, #sv-table tfoot th.r, #sv-table .sv-sub th.r { text-align: right; white-space: nowrap; } #sv-table .sv-sub th { background: #f7f9fc; } #sv-table tfoot th { text-align: right; } #sv-table tfoot th:first-child { text-align: left; } #sv-table td:nth-child(2) { white-space: nowrap; } #ov-table th, #ov-table td { padding: 5px 7px; font-size: 12.5px; } #ov-table th { white-space: normal; line-height: 1.25; } #ov-table td.r { white-space: nowrap; } #ov-table tfoot th { text-align: right; white-space: nowrap; } #ov-table tfoot th:first-child { text-align: left; } #ro-table td:nth-child(2) { white-space: nowrap; } #ro-table td.r { white-space: nowrap; }</style>
-  <div class="table-wrap" id="ro-wrap" hidden><table class="grid" id="ro-table"><thead><tr><th class="r">No.</th><th>Trade ID</th><th>Group</th><th class="r">Profit and loss</th><th class="r">Deposit (net)</th><th class="r">Company sharing P&amp;L</th><th class="r">Company sharing in deposit</th><th class="r">Client / partner sharing P&amp;L</th><th class="r">Client / partner sharing in deposit</th><th class="r">Withdraw</th><th class="r">Balance now</th></tr></thead><tbody></tbody>
-    <tfoot><tr><th class="r" id="ro-t-n"></th><th>Total</th><th></th><th class="r" id="ro-t-pl"></th><th class="r" id="ro-t-deposit"></th><th class="r" id="ro-t-co_pl"></th><th class="r" id="ro-t-co_dep"></th><th class="r" id="ro-t-cl_pl"></th><th class="r" id="ro-t-cl_dep"></th><th class="r" id="ro-t-withdraw"></th><th class="r" id="ro-t-now"></th></tr></tfoot></table></div>
+  <div class="plain-box" id="ro-plain" hidden></div>
+  <p style="margin:6px 0 4px"><button type="button" id="ro-more">Show all columns</button> <span class="muted small">Fewer columns are shown to keep it easy; all columns are in the Excel file.</span></p>
+  <div class="table-wrap" id="ro-wrap" hidden><table class="grid simple" id="ro-table"><thead><tr><th class="r">No.</th><th>Trade ID</th><th>Group</th><th class="r">Profit and loss</th><th class="r">Deposit (net)</th><th class="r">Company sharing P&amp;L</th><th class="r">Company sharing in deposit</th><th class="r">Client / partner sharing P&amp;L</th><th class="r">Client / partner sharing in deposit</th><th class="r">Withdraw</th><th class="r">Balance now</th><th class="r">IB commission</th><th class="r">Company result after IB</th></tr></thead><tbody></tbody>
+    <tfoot><tr><th class="r" id="ro-t-n"></th><th>Total</th><th></th><th class="r" id="ro-t-pl"></th><th class="r" id="ro-t-deposit"></th><th class="r" id="ro-t-co_pl"></th><th class="r" id="ro-t-co_dep"></th><th class="r" id="ro-t-cl_pl"></th><th class="r" id="ro-t-cl_dep"></th><th class="r" id="ro-t-withdraw"></th><th class="r" id="ro-t-now"></th><th class="r" id="ro-t-ib"></th><th class="r" id="ro-t-co_net"></th></tr></tfoot></table></div>
   <p class="muted small" id="ro-foot" hidden style="margin:4px 0 0">Figures are shown to 2 decimals; the totals are added from the exact figures, not from the rounded ones. Deposit is the money deposited in the dates (withdrawals are not taken off). Totals are for the whole group even when you search.</p>
 </div>
 <div class="card" id="saved-sheet" style="margin-top:12px">
   <h2>Saved sheet <span class="muted small">all groups in one sheet</span> <span class="muted small" id="sv-count"></span></h2>
   <p class="muted small" style="margin:0 0 6px">Press <b>Save sheet</b> on a group above and it goes into this one sheet; saving the same group again replaces it (no second copy). Here you can <b>change a group's sharing %</b>, <b>remove one account</b> or <b>remove a whole group</b>. This only edits the saved copy: nothing is settled, sent to MT5 or moved, and MT5 is not read again. The Excel file has every group in one sheet. <b>Deposit (net)</b> is money deposited less money withdrawn; <b>Withdraw</b> is the part that was taken out and <b>Balance when saved</b> is what the account held at the moment you pressed Save sheet.</p>
   <div class="filters"><a class="btn" id="sv-excel" href="{% url 'settlement_saved_sheet_xlsx' %}" hidden>Download all for Excel</a> <span class="muted small" id="sv-msg"></span></div>
-  <div class="table-wrap" id="sv-wrap" hidden><table class="grid" id="sv-table"><thead><tr><th class="r">No.</th><th>Trade ID</th><th>Group</th><th class="r">Profit and loss</th><th class="r">Deposit (net)</th><th class="r">Company sharing P&amp;L</th><th class="r">Company sharing in deposit</th><th class="r">Client / partner sharing P&amp;L</th><th class="r">Client / partner sharing in deposit</th><th class="r">Withdraw</th><th class="r">Balance when saved</th><th></th></tr></thead><tbody></tbody>
-    <tfoot><tr><th class="r" id="sv-t-n"></th><th>Total of all groups</th><th></th><th class="r" id="sv-t-pl"></th><th class="r" id="sv-t-deposit"></th><th class="r" id="sv-t-co_pl"></th><th class="r" id="sv-t-co_dep"></th><th class="r" id="sv-t-cl_pl"></th><th class="r" id="sv-t-cl_dep"></th><th class="r" id="sv-t-withdraw"></th><th class="r" id="sv-t-now"></th><th></th></tr></tfoot></table></div>
+  <div class="plain-box" id="sv-plain" hidden></div>
+  <p style="margin:6px 0 4px"><button type="button" id="sv-more">Show all columns</button></p>
+  <div class="table-wrap" id="sv-wrap" hidden><table class="grid simple" id="sv-table"><thead><tr><th class="r">No.</th><th>Trade ID</th><th>Group</th><th class="r">Profit and loss</th><th class="r">Deposit (net)</th><th class="r">Company sharing P&amp;L</th><th class="r">Company sharing in deposit</th><th class="r">Client / partner sharing P&amp;L</th><th class="r">Client / partner sharing in deposit</th><th class="r">Withdraw</th><th class="r">Balance when saved</th><th class="r">IB commission</th><th class="r">Company result after IB</th><th></th></tr></thead><tbody></tbody>
+    <tfoot><tr><th class="r" id="sv-t-n"></th><th>Total of all groups</th><th></th><th class="r" id="sv-t-pl"></th><th class="r" id="sv-t-deposit"></th><th class="r" id="sv-t-co_pl"></th><th class="r" id="sv-t-co_dep"></th><th class="r" id="sv-t-cl_pl"></th><th class="r" id="sv-t-cl_dep"></th><th class="r" id="sv-t-withdraw"></th><th class="r" id="sv-t-now"></th><th class="r" id="sv-t-ib"></th><th class="r" id="sv-t-co_net"></th><th></th></tr></tfoot></table></div>
   <p class="muted" id="sv-empty">Nothing saved yet. Pick a group, then press Save sheet.</p>
   <p class="muted small" id="sv-note" hidden style="margin:4px 0 0"></p>
 </div>
@@ -80,13 +121,14 @@
   <h2>All groups overview <span class="muted small" id="ov-count"></span></h2>
   <p class="muted small" style="margin:0 0 6px">Every group that has accounts on one line, for the dates above: <b>profit and loss</b>, <b>net deposit</b> (already less the <b>withdraw</b>) and the <b>balance</b> at the end of the last day, with a total of all groups. Where a group has a split typed on All MT5 accounts, its our-sharing % and the company sharing of the P&amp;L and of the balance are shown; the sharing totals count only those groups. Read only: nothing is saved, settled or sent. <b>Open</b> shows that group's sheet above.</p>
   <div class="filters"><button type="button" id="ov-load">Show all groups</button> <a class="btn" id="ov-excel" href="#" hidden>Download for Excel</a> <label>Find <input type="search" id="ov-find" placeholder="part of a group name"></label> <span class="muted small" id="ov-msg"></span></div>
-  <div class="table-wrap" id="ov-wrap" hidden><table class="grid" id="ov-table"><thead><tr><th class="r">No.</th><th>Group</th><th>Book</th><th class="r">Accounts</th><th class="r">Profit and loss</th><th class="r">Deposit (net)</th><th class="r">Withdraw</th><th class="r">Balance</th><th class="r">Our sharing %</th><th class="r">Company sharing P&amp;L</th><th class="r">Company sharing in balance</th><th></th></tr></thead><tbody></tbody>
-    <tfoot><tr><th></th><th>Total of all groups</th><th></th><th class="r" id="ov-t-accounts"></th><th class="r" id="ov-t-pl"></th><th class="r" id="ov-t-deposit"></th><th class="r" id="ov-t-withdraw"></th><th class="r" id="ov-t-balance"></th><th></th><th class="r" id="ov-t-co_pl"></th><th class="r" id="ov-t-co_bal"></th><th></th></tr></tfoot></table></div>
+  <p style="margin:6px 0 4px"><button type="button" id="ov-more">Show all columns</button></p>
+  <div class="table-wrap" id="ov-wrap" hidden><table class="grid simple" id="ov-table"><thead><tr><th class="r">No.</th><th>Group</th><th>Book</th><th class="r">Accounts</th><th class="r">Profit and loss</th><th class="r">Deposit (net)</th><th class="r">Withdraw</th><th class="r">Balance</th><th class="r">Our sharing %</th><th class="r">Company sharing P&amp;L</th><th class="r">Company sharing in balance</th><th class="r">IB commission</th><th class="r">Company result after IB</th><th></th></tr></thead><tbody></tbody>
+    <tfoot><tr><th></th><th>Total of all groups</th><th></th><th class="r" id="ov-t-accounts"></th><th class="r" id="ov-t-pl"></th><th class="r" id="ov-t-deposit"></th><th class="r" id="ov-t-withdraw"></th><th class="r" id="ov-t-balance"></th><th></th><th class="r" id="ov-t-co_pl"></th><th class="r" id="ov-t-co_bal"></th><th class="r" id="ov-t-ib"></th><th class="r" id="ov-t-co_net"></th><th></th></tr></tfoot></table></div>
   <p class="muted small" id="ov-note" hidden style="margin:4px 0 0"></p>
 </div>
 <script>
 (function () {
-  var body = document.querySelector('#ov-table tbody'), msg = document.getElementById('ov-msg'), pick = document.getElementById('group-pick'), cache = null, KEYS = ['pl', 'deposit', 'withdraw', 'balance', 'co_pl', 'co_bal'];
+  var body = document.querySelector('#ov-table tbody'), msg = document.getElementById('ov-msg'), pick = document.getElementById('group-pick'), cache = null, KEYS = ['pl', 'deposit', 'withdraw', 'balance', 'co_pl', 'co_bal', 'ib', 'co_net'];
   function el(tag, attrs, text) { var e = document.createElement(tag); for (var k in (attrs || {})) { e.setAttribute(k, attrs[k]); } if (text !== undefined) { e.textContent = text; } return e; }
   function cell(txt) { return el('td', {'class': 'r' + (txt && txt.charAt(0) === '-' ? ' bad' : '')}, txt === null || txt === undefined ? '-' : txt); }
   function dates() { var f = document.querySelector('#group-box [name=gfrom]'), t = document.querySelector('#group-box [name=gto]'); return 'gfrom=' + encodeURIComponent(f ? f.value : '') + '&gto=' + encodeURIComponent(t ? t.value : ''); }
@@ -100,7 +142,7 @@
       tr.appendChild(el('td', {}, g.group)); tr.appendChild(el('td', {}, g.book)); tr.appendChild(el('td', {'class': 'r'}, String(g.accounts)));
       ['pl', 'deposit', 'withdraw', 'balance'].forEach(function (k) { tr.appendChild(cell(g.show[k])); });
       tr.appendChild(el('td', {'class': 'r'}, g.pct === null ? '-' : String(Number(g.pct))));
-      tr.appendChild(cell(g.show.co_pl)); tr.appendChild(cell(g.show.co_bal));
+      tr.appendChild(cell(g.show.co_pl)); tr.appendChild(cell(g.show.co_bal)); tr.appendChild(cell(g.show.ib)); tr.appendChild(cell(g.show.co_net));
       var open = el('button', {type: 'button'}, 'Open');
       open.addEventListener('click', function () { pick.value = g.group; pick.dispatchEvent(new Event('change', {bubbles: true})); document.getElementById('ro-sheet').scrollIntoView(); });
       var td = el('td'); td.appendChild(open); tr.appendChild(td); body.appendChild(tr);
@@ -135,7 +177,7 @@
 (function () {
   var pick = document.getElementById('group-pick'), body = document.querySelector('#ro-table tbody'), cache = null, timer = null;
   var pct = document.getElementById('ro-pct'), msg = document.getElementById('ro-msg'), saveBtn = document.getElementById('ro-save'), excel = document.getElementById('ro-excel');
-  var KEYS = ['pl', 'deposit', 'co_pl', 'co_dep', 'cl_pl', 'cl_dep', 'withdraw', 'now'];
+  var KEYS = ['pl', 'deposit', 'co_pl', 'co_dep', 'cl_pl', 'cl_dep', 'withdraw', 'now', 'ib', 'co_net'];
   function el(tag, attrs, text) { var e = document.createElement(tag); for (var k in (attrs || {})) { e.setAttribute(k, attrs[k]); } if (text !== undefined) { e.textContent = text; } return e; }
   function dates() { var f = document.querySelector('#group-box [name=gfrom]'), t = document.querySelector('#group-box [name=gto]'); return 'gfrom=' + encodeURIComponent(f ? f.value : '') + '&gto=' + encodeURIComponent(t ? t.value : ''); }
   function query() { return 'group=' + encodeURIComponent(pick.value) + '&' + dates() + '&pct=' + encodeURIComponent(pct.value.trim()); }
@@ -156,6 +198,7 @@
     KEYS.forEach(function (k) { document.getElementById('ro-t-' + k).textContent = cache ? (cache.totals_show[k] === null ? '-' : cache.totals_show[k]) : ''; });
     document.getElementById('ro-wrap').hidden = !cache;
     document.getElementById('ro-foot').hidden = !cache;
+    window.plainSummary(document.getElementById('ro-plain'), cache ? cache.totals_show : null, {label: cache ? cache.group + ', ' + cache.rows.length + ' accounts, ' + cache.from + ' to ' + cache.to : '', pct: cache ? cache.pct : null});
     document.getElementById('ro-count').textContent = cache ? '· ' + rows.length + (rows.length === cache.rows.length ? '' : ' of ' + cache.rows.length) + ' account' + (cache.rows.length === 1 ? '' : 's') : '';
   }
   function load(keepPct) {
@@ -197,7 +240,7 @@
 </script>
 <script>
 (function () {
-  var body = document.querySelector('#sv-table tbody'), msg = document.getElementById('sv-msg'), KEYS = ['pl', 'deposit', 'co_pl', 'co_dep', 'cl_pl', 'cl_dep', 'withdraw', 'now'];
+  var body = document.querySelector('#sv-table tbody'), msg = document.getElementById('sv-msg'), KEYS = ['pl', 'deposit', 'co_pl', 'co_dep', 'cl_pl', 'cl_dep', 'withdraw', 'now', 'ib', 'co_net'];
   function el(tag, attrs, text) { var e = document.createElement(tag); for (var k in (attrs || {})) { e.setAttribute(k, attrs[k]); } if (text !== undefined) { e.textContent = text; } return e; }
   function cell(txt) { return el('td', {'class': 'r' + (txt && txt.charAt(0) === '-' ? ' bad' : '')}, txt === null || txt === undefined ? '-' : txt); }
   function change(what, group, extra) {
@@ -212,7 +255,7 @@
     var accounts = 0;
     (d.groups || []).forEach(function (g) {
       accounts += g.rows.length;
-      var head = el('tr', {'class': 'sv-head'}), h = el('td', {colspan: '12'});
+      var head = el('tr', {'class': 'sv-head'}), h = el('td', {colspan: '14'});
       h.style.background = 'var(--bg-soft, #f3f5f9)';
       h.appendChild(el('b', {}, g.group));
       h.appendChild(el('span', {'class': 'muted small'}, '  ' + g.from + ' to ' + g.to + ' · saved ' + g.saved + '   Our sharing % '));
@@ -243,6 +286,7 @@
     document.getElementById('sv-t-n').textContent = accounts ? String(accounts) : '';
     KEYS.forEach(function (k) { document.getElementById('sv-t-' + k).textContent = (d.totals_show && d.totals_show[k] !== null && accounts) ? d.totals_show[k] : (accounts ? '-' : ''); });
     var any = (d.groups || []).length > 0;
+    window.plainSummary(document.getElementById('sv-plain'), any ? d.totals_show : null, {label: 'all saved groups together, ' + accounts + ' accounts', pct: null, saved: true});
     document.getElementById('sv-wrap').hidden = !any; document.getElementById('sv-empty').hidden = any; document.getElementById('sv-excel').hidden = !any;
     document.getElementById('sv-count').textContent = any ? '· ' + d.groups.length + ' group' + (d.groups.length === 1 ? '' : 's') + ', ' + accounts + ' account' + (accounts === 1 ? '' : 's') : '';
     var note = document.getElementById('sv-note');
@@ -252,6 +296,13 @@
     fetch('{% url "settlement_saved_sheet" %}', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(draw).catch(function () { msg.textContent = 'The saved sheet could not be loaded.'; });
   };
   window.loadSaved();
+})();
+</script>
+<script>
+(function () {
+  window.wireMore('ro-more', 'ro-table'); window.wireMore('sv-more', 'sv-table'); window.wireMore('ov-more', 'ov-table');
+  var tips = ['Running number', 'MT5 login', 'MT5 group', 'Profit and loss of the account in the dates', 'Money deposited less money withdrawn in the dates', 'Our share of the P&L (P&L x our %)', 'Our share of the net deposit (net deposit x our %)', 'What is left of the P&L for the client / partner', 'What is left of the net deposit for the client / partner', 'Money taken out of the account in the dates (already off the Deposit)', 'What the account holds now (when saved, on the saved sheet)', 'Commission recorded for the IBs on this account (our cost)', 'Company sharing P&L less the IB commission'];
+  ['ro-table', 'sv-table'].forEach(function (id) { document.querySelectorAll('#' + id + ' thead th').forEach(function (th, i) { if (tips[i]) { th.title = tips[i]; } }); });
 })();
 </script>
 {% endif %}

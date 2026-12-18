@@ -55,6 +55,8 @@ class Command(BaseCommand):
             w(f"    OK, {r['currency']}: balance {r['balance']:,.2f}  equity {r['equity']:,.2f}  floating {r['floating']:,.2f}  credit {r['credit']:,.2f}  read-only login: {'yes' if r['investor'] else 'NO'}")
             p = r["positions"]
             w(f"    open positions {p['count']} ({p['lots']} lots): floating profit {p['profit']:,.2f}, swap so far {p['swap']:,.2f}")
+            w(f"    balance at the start of the days {r['opening_balance']:,.2f}, at the end {r['closing_balance']:,.2f} (worked out from the balance now and the deals); server clock: "
+              + (f"UTC{r['server_utc_offset']:+d} ({r['server_utc_offset_from']})" if r["server_utc_offset"] is not None else "UTC offset unknown (set COVERAGE_%d_SERVER_UTC_OFFSET in .env)" % r["n"]))
             t, m = r["trade"], r["money"]
             w(f"    closed in the days: {t['deals']} deals, {t['lots']:.2f} lots, profit {t['profit']:,.2f}, swap {t['swap']:,.2f}, commission {t['commission']:,.2f}, fees {t['fee']:,.2f}")
             w(f"    money: deposits {m['deposits']:,.2f}, withdrawals {m['withdrawals']:,.2f}, credit {m['credit']:,.2f}, other {m['other']:,.2f}")

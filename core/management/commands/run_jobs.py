@@ -30,7 +30,7 @@ class Command(BaseCommand):
         stamp = timezone.localtime().strftime("%d %b %H:%M:%S")
         Setting.set("jobs_started_at", str(int(time.time())))
         report = []
-        for name, job in (("Sumsub answers", self.sumsub_answers), ("MT5 groups", self.mt5_groups), ("MT5 balances", self.mt5_balances), ("partners", self.partners), ("IB spreads", self.ib_spreads), ("bonuses", self.bonuses), ("copy fees", self.copy_fees), ("competitions", self.competitions), ("email statements", self.email_statements), ("team report", self.team_report), ("Telegram", self.telegram_alerts)):
+        for name, job in (("Sumsub answers", self.sumsub_answers), ("MT5 groups", self.mt5_groups), ("MT5 balances", self.mt5_balances), ("LP coverage", self.lp_coverage), ("partners", self.partners), ("IB spreads", self.ib_spreads), ("bonuses", self.bonuses), ("copy fees", self.copy_fees), ("competitions", self.competitions), ("email statements", self.email_statements), ("team report", self.team_report), ("Telegram", self.telegram_alerts)):
             try:
                 report.append(f"{stamp} {name}: {job()}")
                 self.stdout.write(report[-1])
@@ -50,6 +50,10 @@ class Command(BaseCommand):
     def mt5_balances(self):
         from mt5.sync import sync_accounts
         return sync_accounts()        # on every run: balance, equity, credit and floating P/L, read only
+
+    def lp_coverage(self):
+        from mt5 import coverage_eod
+        return coverage_eod.take_snapshots()      # a reading of every LP coverage account, read only, so a past day has its end-of-day figures
 
     def partners(self):
         r = run_commissions(days=2, payout=True)

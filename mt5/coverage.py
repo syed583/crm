@@ -12,13 +12,17 @@ login, so a master password put there by mistake is noticed. Passwords are never
 
 from __future__ import annotations
 
+import calendar
 import os
 import threading
+import time as time_module
 from datetime import date, datetime, time, timedelta
 
 LOCK = threading.Lock()            # one terminal, one login at a time
 MAX_ACCOUNTS = 9
 DEAL_BUY, DEAL_SELL, DEAL_BALANCE, DEAL_CREDIT = 0, 1, 2, 3
+CREDIT_TYPES = (3, 20)                # credit given or taken back: moves the credit, not the balance
+INIT_TIMEOUT_MS = 30000
 
 
 def configured(environ=None) -> tuple[list[dict], list[str]]:
@@ -36,7 +40,9 @@ def configured(environ=None) -> tuple[list[dict], list[str]]:
         if not keys["LOGIN"].isdigit():
             problems.append(f"COVERAGE_{n}_LOGIN must be the account number (digits only)")
             continue
-        accounts.append({"n": n, "name": keys["NAME"] or f"Coverage {n}", "server": keys["SERVER"], "login": int(keys["LOGIN"]), "password": keys["INVESTOR_PASSWORD"]})
+        given = (env.get(f"COVERAGE_{n}_SERVER_UTC_OFFSET") or "").strip()                 # optional: hours the server clock is ahead of UTC
+        accounts.append({"n": n, "name": keys["NAME"] or f"Coverage {n}", "server": keys["SERVER"], "login": int(keys["LOGIN"]), "password": keys["INVESTOR_PASSWORD"],
+                         "utc_offset": int(given) if given.lstrip("+-").isdigit() else None})
     return accounts, problems
 
 
@@ -48,8 +54,36 @@ def _clean(text: str, password: str) -> str:
     return str(text).replace(password, "***") if password else str(text)
 
 
+def _moves_balance(deal_type: int) -> bool:
+    return deal_type not in CREDIT_TYPES
+
+
+def server_utc_offset(api, acct: dict | None = None, environ=None) -> tuple[int | None, str]:
+    """(hours the server clock is ahead of UTC, where that came from). COVERAGE_n_SERVER_UTC_OFFSET in .env wins; else it is worked out from the newest
+    quote of the first symbol when that quote is fresh (under 3 hours old, so not a weekend); else (None, "unknown")."""
+    env = os.environ if environ is None else environ
+    if acct and acct.get("utc_offset") is not None:
+        return acct["utc_offset"], ".env"
+    try:
+        symbols = api.symbols_get() or ()
+        tick = api.symbol_info_tick(symbols[0].name) if symbols else None
+        if tick is not None:
+            diff = tick.time - time_module.time()
+            if abs(diff) < 3 * 3600 + 14 * 3600:
+                hours = round(diff / 3600)
+                if abs(diff - hours * 3600) < 3 * 3600 and abs(hours) <= 14:
+                    return hours, "quote"
+    except Exception:
+        pass
+    return None, "unknown"
+
+
 def read(acct: dict, start: date, end: date, api=None, path: str = "") -> dict:
-    """One account's figures from MT5. Never raises: {"ok": False, "error": ...} when it could not be read. `api` is the MetaTrader5 module."""
+    """One account's figures from MT5. Never raises: {"ok": False, "error": ...} when it could not be read. `api` is the MetaTrader5 module.
+
+    The days are whole days on the SERVER's clock (start 00:00 to end 23:59:59). Besides the account now and its open positions it gives the closed
+    trades of the days, the money moved, and the balance at the start and at the end of the days, worked out from the balance now and the deals
+    (balance at the end = balance now - what every deal after the days moved; balance at the start = that - what the days moved)."""
     out = {"n": acct["n"], "name": acct["name"], "login": acct["login"], "server": acct["server"], "ok": False, "error": ""}
     if api is None:
         try:
@@ -59,7 +93,7 @@ def read(acct: dict, start: date, end: date, api=None, path: str = "") -> dict:
             return out
     with LOCK:
         try:
-            if not (api.initialize(path=path) if path else api.initialize()):
+            if not (api.initialize(path=path, timeout=INIT_TIMEOUT_MS) if path else api.initialize(timeout=INIT_TIMEOUT_MS)):
                 out["error"] = f"The MT5 terminal did not start: {api.last_error()}"
                 return out
             if not api.login(acct["login"], password=acct["password"], server=acct["server"]):
@@ -71,20 +105,29 @@ def read(acct: dict, start: date, end: date, api=None, path: str = "") -> dict:
                 return out
             out.update(ok=True, logged_in=int(info.login), server_name=str(info.server), currency=str(info.currency), balance=float(info.balance),
                        equity=float(info.equity), floating=float(info.profit), credit=float(info.credit), margin=float(info.margin),
-                       investor=not bool(info.trade_allowed))
+                       investor=not bool(info.trade_allowed), read_at=int(time_module.time()))
+            out["server_utc_offset"], out["server_utc_offset_from"] = server_utc_offset(api, acct)
             positions = api.positions_get() or ()
             out["positions"] = {"count": len(positions), "lots": round(sum(p.volume for p in positions), 2), "swap": round(sum(p.swap for p in positions), 2),
                                 "profit": round(sum(p.profit for p in positions), 2)}
-            frm = datetime.combine(start, time.min)
-            to = datetime.combine(end + timedelta(days=1), time.min) - timedelta(seconds=1)
-            deals = api.history_deals_get(frm, to)
+            first = calendar.timegm(datetime.combine(start, time.min).timetuple())             # server-clock seconds, like deal.time
+            last = calendar.timegm((datetime.combine(end + timedelta(days=1), time.min)).timetuple()) - 1
+            deals = api.history_deals_get(datetime.combine(start, time.min), datetime.now() + timedelta(days=3))
             if deals is None:
                 out["error"] = f"Deals could not be read: {api.last_error()}"
                 out["ok"] = False
                 return out
             trade = {"deals": 0, "lots": 0.0, "profit": 0.0, "swap": 0.0, "commission": 0.0, "fee": 0.0}
             money = {"deposits": 0.0, "withdrawals": 0.0, "credit": 0.0, "other": 0.0}
+            in_days = after = 0.0
             for d in deals:
+                moved = (d.profit + d.swap + d.commission + d.fee) if _moves_balance(d.type) else 0.0
+                if d.time > last:
+                    after += moved
+                    continue
+                if d.time < first:
+                    continue
+                in_days += moved
                 if d.type in (DEAL_BUY, DEAL_SELL):
                     trade["deals"] += 1
                     trade["lots"] += d.volume
@@ -94,12 +137,16 @@ def read(acct: dict, start: date, end: date, api=None, path: str = "") -> dict:
                     trade["fee"] += d.fee
                 elif d.type == DEAL_BALANCE:
                     money["deposits" if d.profit >= 0 else "withdrawals"] += abs(d.profit)
-                elif d.type == DEAL_CREDIT:
+                elif d.type in CREDIT_TYPES:
                     money["credit"] += d.profit
                 else:
                     money["other"] += d.profit + d.swap + d.commission + d.fee
             out["trade"] = {k: round(v, 2) for k, v in trade.items()}
             out["money"] = {k: round(v, 2) for k, v in money.items()}
+            out["net_result"] = round(trade["profit"] + trade["swap"] + trade["commission"] + trade["fee"], 2)
+            out["closing_balance"] = round(out["balance"] - after, 2)
+            out["opening_balance"] = round(out["closing_balance"] - in_days, 2)
+            out["window"] = {"first": first, "last": last}
         except Exception as exc:                        # the terminal can fail in many ways; the answer is the same: not read
             out["ok"] = False
             out["error"] = _clean(f"{type(exc).__name__}: {exc}", acct["password"])

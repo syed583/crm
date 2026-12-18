@@ -1,6 +1,7 @@
 """The LP coverage accounts of .env are read through a (here fake) MetaTrader5 terminal, read only, and a password never shows."""
 
-from datetime import date
+import calendar
+from datetime import date, datetime
 from io import StringIO
 from types import SimpleNamespace as NS
 from unittest import mock
@@ -45,9 +46,12 @@ class FakeTerminal:
 
     def history_deals_get(self, a, b):
         self.calls.append(("history", a, b))
-        return [NS(type=1, volume=1.0, profit=40.0, swap=-2.0, commission=-3.0, fee=-0.5), NS(type=0, volume=0.5, profit=-10.0, swap=-1.0, commission=-1.5, fee=0.0),
-                NS(type=2, volume=0, profit=5000.0, swap=0, commission=0, fee=0), NS(type=2, volume=0, profit=-200.0, swap=0, commission=0, fee=0),
-                NS(type=3, volume=0, profit=100.0, swap=0, commission=0, fee=0), NS(type=6, volume=0, profit=-7.0, swap=0, commission=-1.0, fee=0)]
+        t = lambda day, hh=12: calendar.timegm(datetime(2026, 12, day, hh).timetuple())          # noqa: E731  server-clock seconds, like deal.time
+        return [NS(time=t(13), type=0, volume=9.0, profit=999.0, swap=0, commission=0, fee=0),                       # before the days: not counted
+                NS(time=t(15), type=1, volume=1.0, profit=40.0, swap=-2.0, commission=-3.0, fee=-0.5), NS(time=t(14), type=0, volume=0.5, profit=-10.0, swap=-1.0, commission=-1.5, fee=0.0),
+                NS(time=t(15), type=2, volume=0, profit=5000.0, swap=0, commission=0, fee=0), NS(time=t(15), type=2, volume=0, profit=-200.0, swap=0, commission=0, fee=0),
+                NS(time=t(16, 23), type=3, volume=0, profit=100.0, swap=0, commission=0, fee=0), NS(time=t(16), type=6, volume=0, profit=-7.0, swap=0, commission=-1.0, fee=0),
+                NS(time=t(17, 0), type=1, volume=1.0, profit=100.0, swap=0, commission=0, fee=0)]                      # after the days: moves the balance back
 
 
 class Config(SimpleTestCase):
@@ -71,10 +75,13 @@ class Reading(SimpleTestCase):
         self.assertEqual(r["positions"], {"count": 2, "lots": 3.5, "swap": -4.25, "profit": 250.5})
         self.assertEqual(r["trade"], {"deals": 2, "lots": 1.5, "profit": 30.0, "swap": -3.0, "commission": -4.5, "fee": -0.5})
         self.assertEqual(r["money"], {"deposits": 5000.0, "withdrawals": 200.0, "credit": 100.0, "other": -8.0})
-        self.assertEqual(term.calls[0], ("initialize", {"path": "C:\\MT5\\terminal64.exe"}))
+        self.assertEqual(term.calls[0], ("initialize", {"path": "C:\\MT5\\terminal64.exe", "timeout": coverage.INIT_TIMEOUT_MS}))
         self.assertEqual(term.calls[-1], ("shutdown",))
         history = [c for c in term.calls if c[0] == "history"][0]
-        self.assertEqual((history[1].day, history[2].day, history[2].hour), (14, 16, 23))          # whole days, the last included
+        self.assertEqual((history[1].day, history[1].hour), (14, 0))                                  # asked from the first midnight on
+        # the days moved the balance by 34.5 - 12.5 + 5000 - 200 - 8 = 4814 (the credit and the deal before do not); one deal after them added 100
+        self.assertEqual((r["closing_balance"], r["opening_balance"], r["net_result"]), (9900.0, 5086.0, 22.0))
+        self.assertEqual(r["server_utc_offset"], None)
 
     def test_a_refused_login_is_an_error_text_without_the_password(self):
         term = FakeTerminal(login_ok=False)

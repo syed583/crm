@@ -4,7 +4,7 @@ from django.urls import path
 from core.auth_forms import LimitedPasswordResetForm, LoginForm
 from core.auth_views import PasswordSetView
 
-from . import bridge, group_views, livepnl, tradecosts, managers_report, reports, summary, symbolgroups, team_report, views
+from . import bridge, group_views, livepnl, lp, tradecosts, managers_report, reports, summary, symbolgroups, team_report, views
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
@@ -30,6 +30,7 @@ urlpatterns = [
     path("reports/live-pnl.json", livepnl.live_pnl_json, name="live_pnl_json"),
     path("reports/trade-costs/", tradecosts.trade_costs, name="trade_costs"),
     path("reports/bridge/", bridge.bridge_status, name="bridge_status"),
+    path("reports/lp/", lp.lp_eod, name="lp_eod"),
     path("login/", auth_views.LoginView.as_view(template_name="registration/login.html", authentication_form=LoginForm), name="login"),
     path("forgot-password/", auth_views.PasswordResetView.as_view(template_name="registration/forgot.html", form_class=LimitedPasswordResetForm,
          email_template_name="registration/reset_email.txt", subject_template_name="registration/reset_subject.txt"), name="password_reset"),

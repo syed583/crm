@@ -1,0 +1,59 @@
+"""manage.py lp_eod --date 2026-12-14 [--refresh]: the end of day of every LP coverage account for one server day, the same figures as the LP page. Read only.
+
+    manage.py lp_eod --date 2026-12-14
+    manage.py lp_eod --save-snapshots        keep a reading of every account now (the job loop does this by itself)
+"""
+
+from datetime import date
+
+from django.core.management.base import BaseCommand, CommandError
+from django.utils import timezone
+
+from mt5 import coverage_eod
+
+
+def _n(v):
+    return "not available" if v is None else f"{v:,.2f}"
+
+
+class Command(BaseCommand):
+    help = "End of day of the LP coverage accounts for one day (reads only)."
+    requires_system_checks = []
+
+    def add_arguments(self, parser):
+        parser.add_argument("--date", default="", help="the server day, YYYY-MM-DD (default: today)")
+        parser.add_argument("--refresh", action="store_true", help="read MT5 again even if the day was kept")
+        parser.add_argument("--save-snapshots", action="store_true", help="only keep a reading of every account now")
+
+    def handle(self, *args, **opts):
+        w = self.stdout.write
+        if opts["save_snapshots"]:
+            w(coverage_eod.take_snapshots(force=True))
+            return
+        try:
+            day = date.fromisoformat(opts["date"]) if opts["date"] else timezone.localdate()
+        except ValueError:
+            raise CommandError("The date is YYYY-MM-DD.") from None
+        res = coverage_eod.day_figures(day, refresh=opts["refresh"])
+        w(res["window"])
+        for p in res["problems"]:
+            w(f"PROBLEM: {p}")
+        for r in res["rows"]:
+            w("")
+            w(f"[{r['n']}] {r['name']}  login {r['login']}  server {r['server']}")
+            if not r["ok"]:
+                w(f"    NOT READ: {r['error']}")
+                continue
+            w(f"    balance at the start {r['opening_balance']:,.2f}, at the end {r['closing_balance']:,.2f} {r['currency']}")
+            w(f"    end of day: equity {_n(r['equity'])}, floating {_n(r['floating'])}, open positions {r['positions_count'] if r['positions_count'] is not None else 'not available'}"
+              f" ({r['positions_lots'] if r['positions_lots'] is not None else 'not available'} lots)  [{r['eod']}]")
+            w(f"    closed {r['closed_trades']} trades, {r['closed_lots']:.2f} lots: profit {r['gross_profit']:,.2f}, swap {r['swap']:,.2f}, commission {r['commission']:,.2f}, fees {r['fees']:,.2f}"
+              f"  = net {r['net_result']:,.2f}")
+            w(f"    deposits {r['deposits']:,.2f}, withdrawals {r['withdrawals']:,.2f}, other {r['other']:,.2f}")
+            for f in r["flags"]:
+                w(f"    FLAG: {f}")
+        t = res["totals"]
+        w("")
+        w(f"TOTAL ({t['accounts']} USD accounts, {t['not_read']} not read, {t['other_currency']} in another currency left out): start {t['opening_balance']:,.2f}, end {t['closing_balance']:,.2f}, "
+          f"net result {t['net_result']:,.2f} (profit {t['gross_profit']:,.2f}, swap {t['swap']:,.2f}, commission {t['commission']:,.2f}, fees {t['fees']:,.2f}), "
+          f"deposits {t['deposits']:,.2f}, withdrawals {t['withdrawals']:,.2f}")

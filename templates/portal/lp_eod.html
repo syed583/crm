@@ -1,0 +1,57 @@
+{% extends "base.html" %}{% load humanize %}
+{% block title %}LP coverage (EOD) - {{ brand.company_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>LP coverage: end of day</h1>
+  <p class="muted">The closing of every LP coverage account for the day you pick: balance at the start and at the end, the day's closed trades, swap, commission and fees. Read only: nothing is ever sent to these accounts.</p></div></div>
+
+<div class="card">
+  <form method="get" class="filters">
+    <label>Day <input type="date" name="day" value="{{ day|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}"></label>
+    <button>Show</button>
+    <a class="btn small-btn" href="?day={{ day|date:'Y-m-d' }}&amp;refresh=1" title="Read MT5 again instead of using the figures kept for this day">Read MT5 again</a>
+  </form>
+  <div class="muted small" id="eod-window" style="margin-top:8px"><strong>End of day (EOD):</strong> {{ res.window }} A past day's equity, floating P/L and open positions are the last reading saved before that server midnight (the job loop saves one about every 10 minutes); where none was saved they say "not available" and are never guessed.</div>
+  {% for p in res.problems %}<div class="msg error" style="margin-top:8px">{{ p }}</div>{% endfor %}
+  {% if not res.rows and not res.problems %}<div class="msg" style="margin-top:8px">No coverage accounts are set in .env yet (COVERAGE_1_NAME, _SERVER, _LOGIN, _INVESTOR_PASSWORD).</div>{% endif %}
+</div>
+
+{% if res.rows %}
+<div class="card">
+  <div class="table-wrap"><table class="grid" id="lp-eod">
+    <thead><tr><th>Account</th><th>Server</th><th class="r">Balance at start<br><span class="small muted">{{ day|date:"j M Y" }} 00:00</span></th><th class="r">Balance at end<br><span class="small muted">{{ day|date:"j M Y" }} 23:59</span></th>
+      <th class="r">Equity</th><th class="r">Floating P/L</th><th class="r">Open positions</th><th class="r">Closed trades</th><th class="r">Lots</th>
+      <th class="r">Gross profit</th><th class="r">Swap</th><th class="r">Commission</th><th class="r">Fees</th><th class="r">Deposits</th><th class="r">Withdrawals</th><th class="r">Net result</th><th>Flags</th></tr></thead>
+    <tbody>
+    {% for r in res.rows %}
+      {% if r.ok %}
+      <tr {% if r.flags %}class="warn-row"{% endif %}>
+        <td><strong>{{ r.name }}</strong><br><span class="small muted">login {{ r.login }} &middot; {{ r.currency }}</span></td><td class="small">{{ r.server }}</td>
+        <td class="r">{{ r.opening_balance|floatformat:2|intcomma }}</td><td class="r"><strong>{{ r.closing_balance|floatformat:2|intcomma }}</strong></td>
+        <td class="r">{% if r.equity is None %}<span class="muted" title="no reading was saved for the end of this day">not available</span>{% else %}<span class="{% if r.equity < 0 %}bad{% endif %}">{{ r.equity|floatformat:2|intcomma }}</span>{% if r.eod == "live" %}<br><span class="small muted">now</span>{% endif %}{% endif %}</td>
+        <td class="r">{% if r.floating is None %}<span class="muted">not available</span>{% else %}{{ r.floating|floatformat:2|intcomma }}{% endif %}</td>
+        <td class="r">{% if r.positions_count is None %}<span class="muted">not available</span>{% else %}{{ r.positions_count }}{% if r.positions_count %}<br><span class="small muted">{{ r.positions_lots|floatformat:2 }} lots</span>{% endif %}{% endif %}</td>
+        <td class="r">{{ r.closed_trades }}</td><td class="r">{{ r.closed_lots|floatformat:2 }}</td>
+        <td class="r">{{ r.gross_profit|floatformat:2|intcomma }}</td><td class="r">{{ r.swap|floatformat:2|intcomma }}</td><td class="r">{{ r.commission|floatformat:2|intcomma }}</td><td class="r">{{ r.fees|floatformat:2|intcomma }}</td>
+        <td class="r">{{ r.deposits|floatformat:2|intcomma }}</td><td class="r">{{ r.withdrawals|floatformat:2|intcomma }}</td>
+        <td class="r"><strong>{{ r.net_result|floatformat:2|intcomma }}</strong></td>
+        <td class="small">{% for f in r.flags %}<span class="bad">{{ f }}</span>{% if not forloop.last %}<br>{% endif %}{% endfor %}</td>
+      </tr>
+      {% else %}
+      <tr><td><strong>{{ r.name }}</strong><br><span class="small muted">login {{ r.login }}</span></td><td class="small">{{ r.server }}</td><td colspan="15"><strong class="bad">NOT READ</strong> &middot; {{ r.error }}</td></tr>
+      {% endif %}
+    {% endfor %}
+    </tbody>
+    <tfoot><tr id="lp-totals"><th>Total<br><span class="small muted">{{ res.totals.accounts }} USD account{{ res.totals.accounts|pluralize }}{% if res.totals.not_read %}, {{ res.totals.not_read }} not read{% endif %}{% if res.totals.other_currency %}, {{ res.totals.other_currency }} in another currency left out{% endif %}</span></th><th></th>
+      <th class="r">{{ res.totals.opening_balance|floatformat:2|intcomma }}</th><th class="r">{{ res.totals.closing_balance|floatformat:2|intcomma }}</th>
+      <th class="r">{% if res.totals.equity is None %}&ndash;{% else %}{{ res.totals.equity|floatformat:2|intcomma }}{% if res.totals.equity_missing %}<br><span class="small muted">{{ res.totals.equity_missing }} missing</span>{% endif %}{% endif %}</th>
+      <th class="r">{% if res.totals.floating is None %}&ndash;{% else %}{{ res.totals.floating|floatformat:2|intcomma }}{% endif %}</th>
+      <th class="r">{% if res.totals.positions_count is None %}&ndash;{% else %}{{ res.totals.positions_count|floatformat:0 }}<br><span class="small muted">{{ res.totals.positions_lots|floatformat:2 }} lots</span>{% endif %}</th>
+      <th class="r">{{ res.totals.closed_trades|floatformat:0 }}</th><th class="r">{{ res.totals.closed_lots|floatformat:2 }}</th>
+      <th class="r">{{ res.totals.gross_profit|floatformat:2|intcomma }}</th><th class="r">{{ res.totals.swap|floatformat:2|intcomma }}</th><th class="r">{{ res.totals.commission|floatformat:2|intcomma }}</th><th class="r">{{ res.totals.fees|floatformat:2|intcomma }}</th>
+      <th class="r">{{ res.totals.deposits|floatformat:2|intcomma }}</th><th class="r">{{ res.totals.withdrawals|floatformat:2|intcomma }}</th><th class="r">{{ res.totals.net_result|floatformat:2|intcomma }}</th>
+      <th class="small">{% if res.totals.flagged %}<span class="bad">{{ res.totals.flagged }} account{{ res.totals.flagged|pluralize }} flagged</span>{% endif %}</th></tr></tfoot>
+  </table></div>
+  <div class="muted small" style="margin-top:8px"><strong>Net result</strong> = gross profit + swap + commission + fees of the trades closed that day. Balance at the start and at the end are worked out from the balance now and every deal MT5 booked, so they include deposits, withdrawals and other charges too. All figures are read with the investor (read-only) login.</div>
+</div>
+{% endif %}
+{% endblock %}

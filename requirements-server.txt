@@ -16,3 +16,4 @@ whitenoise==6.12.0
 qrcode==8.2
 colorama==0.4.6
 certifi==2026.5.20         # a list of trusted certificate authorities, used for the mail server's certificate as well as Windows' own list
+MetaTrader5>=5.0.45        # reads the LP coverage accounts (investor login) through the MT5 desktop terminal; Windows only

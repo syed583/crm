@@ -109,6 +109,53 @@ class SettlementLeftOutTests(TestCase):
         self.assertIn("6 on the MT5 server = 2 in the table + 4 left out", accounts[1])
         self.assertEqual(sum(1 for x in rows[:total] if x and x[0].isdigit()), 2)
 
+    # ---------------------------------------------------------------- what the liquidity provider's accounts show for the same dates
+
+    def lp_setup(self):
+        from datetime import date
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from mt5 import coverage_eod
+        from mt5.tests.test_coverage_eod import ENV, TwoTerminals
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        override = override_settings(COVERAGE_EOD_DIR=tmp.name)
+        override.enable()
+        self.addCleanup(override.disable)
+        patcher = mock.patch.dict("os.environ", ENV, clear=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        day = date.fromisoformat(DAY)
+        return coverage_eod, ENV, TwoTerminals, day, Path(tmp.name)
+
+    def test_the_books_block_shows_what_the_coverage_accounts_say_for_the_same_dates(self):
+        coverage_eod, env, TwoTerminals, day, store = self.lp_setup()
+        coverage_eod.period_figures(day, day, api=TwoTerminals(), environ=env)                    # the collector kept these dates
+        r = self.page()
+        lp = r.context["lp_costs"]
+        ok = [x for x in lp["rows"] if x["ok"]]
+        self.assertEqual(len(ok), 1)
+        self.assertContains(r, 'id="lp-costs"')
+        self.assertContains(r, 'id="lp-costs-total"')
+        self.assertContains(r, "What we pay the liquidity provider")
+        self.assertEqual(lp["totals"]["closing_balance"], ok[0]["closing_balance"])
+        self.assertNotContains(r, "s3cretPW")
+
+    def test_dates_the_collector_has_not_kept_are_asked_for_and_the_page_never_starts_mt5(self):
+        coverage_eod, env, TwoTerminals, day, store = self.lp_setup()
+        term = TwoTerminals()
+        with mock.patch("mt5.coverage.read", side_effect=AssertionError("the accounts page must not start MT5")):
+            r = self.page()
+        self.assertContains(r, "not kept yet")
+        self.assertTrue(list((store / "requests").glob("*.json")))
+        self.assertEqual(term.calls, [])
+
+    def test_no_coverage_account_means_no_block(self):
+        with mock.patch.dict("os.environ", {}, clear=False), mock.patch("mt5.coverage.configured", return_value=([], [])):
+            r = self.page()
+        self.assertIsNone(r.context["lp_costs"])
+        self.assertNotContains(r, 'id="lp-costs"')
+
     # ---------------------------------------------------------------- the Summary report against the table
 
     def post(self, rows):

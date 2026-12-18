@@ -147,6 +147,21 @@
   </table></div>
   <div class="muted small" id="open-swap" style="margin:6px 0 10px">The Swap column is the swap of <strong>closed</strong> trades in these dates, as MT5 books it. Swap charged so far on trades <strong>still open</strong> is not booked yet, so it is not in it: A-book {% include "staff/_signed.html" with v=money.open_swap.a %}, B-book {% include "staff/_signed.html" with v=money.open_swap.b %}{% if money.open_swap.mixed %}, mixed accounts {% include "staff/_signed.html" with v=money.open_swap.mixed %}{% endif %} (since each trade opened, not only these dates; it is booked when the trade closes).</div>
 
+  {% if lp_costs %}<div class="flow-h">What we pay the liquidity provider <span class="muted small">from the coverage accounts, {{ period.0|date:"j M Y" }} to {{ period.1|date:"j M Y" }}, MT5 time</span></div>
+  <div class="table-wrap"><table class="plain-sum books" id="lp-costs">
+    <thead><tr><th>Coverage account</th><th class="r">Balance at the start</th><th class="r">Balance at the end</th><th class="r">Trade profit</th><th class="r">Swap</th><th class="r">Commission</th><th class="r">Fees</th><th class="r">Net result</th></tr></thead>
+    {% for r in lp_costs.rows %}{% if r.ok %}<tr><th>{{ r.name }}<br><span class="muted small">login {{ r.login }}{% if r.stale %} &middot; saved reading from {{ r.stale_at|date:"j M H:i" }}{% endif %}{% if r.excluded %} &middot; {{ r.excluded|floatformat:2|intcomma }} not counted (set in .env){% endif %}</span></th>
+      <td class="r">{{ r.opening_balance|floatformat:2|intcomma }}</td><td class="r"><strong>{{ r.closing_balance|floatformat:2|intcomma }}</strong></td>
+      <td class="r">{% include "staff/_signed.html" with v=r.gross_profit %}</td><td class="r">{% include "staff/_signed.html" with v=r.swap %}</td><td class="r">{% include "staff/_signed.html" with v=r.commission %}</td><td class="r">{% include "staff/_signed.html" with v=r.fees %}</td>
+      <td class="r total"><strong>{% include "staff/_signed.html" with v=r.net_result %}</strong></td></tr>
+    {% else %}<tr><th>{{ r.name }}<br><span class="muted small">login {{ r.login }}</span></th><td colspan="7" class="muted">{% if r.asked %}not kept yet: the collector has been asked to read these dates. Refresh in a minute or two.{% else %}not read: {{ r.error|truncatechars:120 }}{% endif %}</td></tr>{% endif %}{% endfor %}
+    <tr id="lp-costs-total" class="end"><th><strong>All coverage accounts</strong><br><span class="muted small">{{ lp_costs.totals.accounts }} USD account{{ lp_costs.totals.accounts|pluralize }}{% if lp_costs.totals.not_read %}, {{ lp_costs.totals.not_read }} not read yet{% endif %}</span></th>
+      <td class="r"><strong>{{ lp_costs.totals.opening_balance|floatformat:2|intcomma }}</strong></td><td class="r"><strong>{{ lp_costs.totals.closing_balance|floatformat:2|intcomma }}</strong></td>
+      <td class="r">{% include "staff/_signed.html" with v=lp_costs.totals.gross_profit %}</td><td class="r">{% include "staff/_signed.html" with v=lp_costs.totals.swap %}</td><td class="r">{% include "staff/_signed.html" with v=lp_costs.totals.commission %}</td><td class="r">{% include "staff/_signed.html" with v=lp_costs.totals.fees %}</td>
+      <td class="r total"><strong>{% include "staff/_signed.html" with v=lp_costs.totals.net_result %}</strong></td></tr>
+  </table></div>
+  <div class="muted small" id="lp-costs-note" style="margin:6px 0 10px">Read from the liquidity provider's own accounts with the read-only login. A minus in Swap, Commission or Fees is what the provider charged us. These figures are not added to any total above. Open the <a href="{% url 'lp_eod' %}?from={{ period.0|date:'Y-m-d' }}&amp;to={{ period.1|date:'Y-m-d' }}">LP coverage page</a> for equity and open positions.</div>{% endif %}
+
   <div class="flow-h">3. For information only: not added to any total above</div>
   <div class="table-wrap"><table class="plain-sum books" id="memos">
     <thead><tr><th></th><th class="r">Spread (memo)<br><span class="small muted">estimated, includes our markup</span></th><th class="r">Slippage (memo)<br><span class="small muted">per client order, legs added up</span></th></tr></thead>

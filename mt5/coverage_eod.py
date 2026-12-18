@@ -188,18 +188,19 @@ def day_figures(day: date, **kw) -> dict:
     return period_figures(day, day, **kw)
 
 
-def period_figures(start: date, end: date, api=None, environ=None, refresh: bool = False, now: datetime | None = None, ask_collector: bool = False) -> dict:
+def period_figures(start: date, end: date, api=None, environ=None, refresh: bool = False, now: datetime | None = None, ask_collector: bool = False,
+                   saved_only: bool = False) -> dict:
     """{"day" (= end), "start", "end", "rows", "totals", "problems", "window"} for the server days start to end (one reading of MT5's deals covers them all).
     A row of a finished period that was read is kept and reused. ask_collector (the web page): while the collector is running, the page does not start MT5
     itself (the web service cannot): it shows what the collector kept and leaves a note for it to read what is missing or old; if the collector is not
-    running it tries MT5 itself and leaves the note when that fails."""
+    running it tries MT5 itself and leaves the note when that fails. saved_only (a page that must stay quick): never start MT5, only show what the collector kept."""
     accounts, problems = coverage.configured(environ)
     now = now or utc_now()
     day = end
     rows = []
     asked = False
     age = collector_age()
-    alive = ask_collector and age is not None and age < COLLECTOR_ALIVE_SECONDS
+    alive = ask_collector and (saved_only or (age is not None and age < COLLECTOR_ALIVE_SECONDS))
     for acct in accounts:
         cache_file = store() / "rows" / _folder(start, end) / f"{acct['login']}.json"
         cached = _read_json(cache_file)

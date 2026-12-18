@@ -914,6 +914,7 @@ def mt5_users(request):
     ab = _book_split(rows, usd, period, data.get("server_now")) if period or "real_mixed" in acct_types else None
     # the closed trading of the dates, split by book: what to settle with the liquidity provider and what is the broker's own
     money = _book_money([r for r in usd if r.get("close")], usd, ab["unknown"], data.get("positions")) if period and not ab["error"] else None
+    lp_costs = _lp_costs(period) if money and not money.get("unknown") else None
     every = data["rows"]
     views = {"all": len(every), "crm": sum(1 for r in every if r["client"]), "mt5only": sum(1 for r in every if not r["client"])}
     settlement = _settlement([r for r in usd if r.get("close")]) if period and not period_error else None
@@ -993,7 +994,7 @@ def mt5_users(request):
         "export_query": _without(request.GET, "page", "export", "per"), "book_query": _without(request.GET, "page", "export", "per", "book"), "credit_box": credit_box, "deposit_box": deposit_box, "credit_link": _box_link(request, "credit"), "deposit_link": _deposit_link(request, period),
         "open_symbols": open_symbols, "open_list": open_list[:300], "open_total": len(open_list),
         "open_buy": round(sum(v["buy"] for v in open_symbols), 2), "open_sell": round(sum(v["sell"] for v in open_symbols), 2),
-        "open_profit": round(sum(v["profit"] for v in open_symbols), 2), "with_demo": with_demo, "ab": ab, "money": money, "settlement": settlement, "book_view": book_view, "book_side": book_side, "can_split_edit": _is_owner(request.user), "is_owner": _is_owner(request.user),
+        "open_profit": round(sum(v["profit"] for v in open_symbols), 2), "with_demo": with_demo, "ab": ab, "money": money, "lp_costs": lp_costs, "settlement": settlement, "book_view": book_view, "book_side": book_side, "can_split_edit": _is_owner(request.user), "is_owner": _is_owner(request.user),
         "demo_marks": _demo_marks(data), "memo_view": memo_view,
         "summary": summary, "other_notes": other_notes, "pickmode": pickmode, "pick": ",".join(map(str, picked)) if pickmode else "", "picked_count": len(picked) if pickmode else 0,
         "unpick_query": _without(request.GET, "pick", "pickmode", "page"), "pick_max": MT5_PICK_MAX,
@@ -1220,6 +1221,18 @@ def _left_out(every, shown, in_table, period) -> list[dict]:
                     "registration": r["registration"], "code": code, "reason": why})
     out.sort(key=lambda x: x["login"])
     return out
+
+
+def _lp_costs(period):
+    """What the liquidity provider's own accounts (the coverage accounts in .env) show for the same dates: balance at the start and at the end, swap, commission and
+    fees they were charged, and the trading result. Only what the collector has kept (this page never starts MT5); a period not kept yet is asked for.
+    None when no coverage account is set."""
+    from mt5 import coverage_eod
+    try:
+        res = coverage_eod.period_figures(period[0], period[1], ask_collector=True, saved_only=True)
+    except Exception:                                  # an unreadable file must not take the page down
+        return None
+    return res if res["rows"] else None
 
 
 def _kept_slippage(period):

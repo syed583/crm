@@ -141,6 +141,16 @@ def flags(row: dict) -> list[str]:
 MAX_DAYS = 400
 
 
+def _read_after_end(row: dict | None, end: date) -> bool:
+    """A kept row that was read after the last server day was over holds every deal of it: it never needs reading again. (Server midnight is at its latest
+    12 hours after UTC midnight, so with an unknown clock offset the safest end is used.)"""
+    if not row or row.get("read_at") is None:
+        return False
+    offset = row.get("server_utc_offset")
+    over = datetime.combine(end + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc) - timedelta(hours=-12 if offset is None else offset)
+    return row["read_at"] >= over.timestamp()
+
+
 def _override(acct: dict) -> str:
     o = acct.get("opening")
     return f"{o[0].isoformat()}:{o[1]:.2f}" if o else ""
@@ -206,7 +216,7 @@ def period_figures(start: date, end: date, api=None, environ=None, refresh: bool
         cached = _read_json(cache_file)
         if cached and cached.get("override", "") != _override(acct):          # the opening set in .env changed since this row was kept: read it again
             cached = None
-        finished = end <= now.date() - timedelta(days=2)
+        finished = end <= now.date() - timedelta(days=2) or _read_after_end(cached, end)
         fresh = (SNAP_EVERY_SECONDS if alive else ROW_FRESH_SECONDS)
         if cached and not refresh and (finished or time_module.time() - cached.get("read_at", 0) < fresh) and cached.get("version") == 1:
             rows.append(cached)

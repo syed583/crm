@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import calendar
 import os
+import re
 import threading
 import time as time_module
 from datetime import date, datetime, time, timedelta, timezone
@@ -25,10 +26,32 @@ CREDIT_TYPES = (3, 20)                # credit given or taken back: moves the cr
 INIT_TIMEOUT_MS = 30000
 
 
+GLUED = re.compile(r"\s*(COVERAGE_\d+_[A-Z_]+)=(\S*)")
+
+
+def _unglued(environ=None) -> tuple[dict, list[str]]:
+    """The settings, with one mistake repaired: a line added to .env after a last line that had no line break (Add-Content does that) sticks to the end of it, so
+    COVERAGE_TERMINAL_PATH=C:/.../terminal64.exeCOVERAGE_4_OPENING=2026-09-01:20713 is ONE setting and MT5 is started from a path that does not exist.
+    The stuck-on settings are cut off the path and used as their own. Returns (settings, the names that were stuck on)."""
+    env = dict(os.environ if environ is None else environ)
+    stuck = []
+    for key in [k for k in env if k.startswith("COVERAGE_")]:
+        value = env.get(key) or ""
+        cut = re.search(r"COVERAGE_\d+_[A-Z_]+=", value)
+        if cut and cut.start() > 0:
+            env[key] = value[:cut.start()].strip()
+            for name, val in GLUED.findall(value[cut.start():]):
+                env.setdefault(name, val)
+                stuck.append(name)
+    return env, stuck
+
+
 def configured(environ=None) -> tuple[list[dict], list[str]]:
     """([{"n", "name", "server", "login", "password"}], problems). A block with one line missing is a problem, not an account."""
-    env = os.environ if environ is None else environ
+    env, stuck = _unglued(environ)
     accounts, problems = [], []
+    if stuck:
+        problems.append(f"In .env {', '.join(stuck)} sits on the same line as another setting: it is used, but put each setting on its own line.")
     for n in range(1, MAX_ACCOUNTS + 1):
         keys = {k: (env.get(f"COVERAGE_{n}_{k}") or "").strip() for k in ("NAME", "SERVER", "LOGIN", "INVESTOR_PASSWORD")}
         if not any(keys.values()):
@@ -55,7 +78,7 @@ def configured(environ=None) -> tuple[list[dict], list[str]]:
 
 
 def terminal_path(environ=None) -> str:
-    return ((os.environ if environ is None else environ).get("COVERAGE_TERMINAL_PATH") or "").strip()
+    return (_unglued(environ)[0].get("COVERAGE_TERMINAL_PATH") or "").strip()
 
 
 def _clean(text: str, password: str) -> str:

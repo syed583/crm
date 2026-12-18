@@ -49,6 +49,24 @@ class EOD(TestCase):
     def figures(self, term=None, day=DAY, **kw):
         return coverage_eod.day_figures(day, api=term or TwoTerminals(), environ=ENV, now=self.now, **kw)
 
+    def test_a_period_read_after_it_was_over_is_kept_for_good_and_the_page_does_not_ask_again(self):
+        end = date(2026, 12, 17)
+        read_at = datetime(2026, 12, 18, 6, 0, tzinfo=timezone.utc).timestamp()          # 06:00 UTC, the server (UTC+3) day of 17 Dec ended at 21:00 UTC the day before
+        self.assertTrue(coverage_eod._read_after_end({"read_at": read_at, "server_utc_offset": 3}, end))
+        self.assertFalse(coverage_eod._read_after_end({"read_at": datetime(2026, 12, 17, 20, 0, tzinfo=timezone.utc).timestamp(), "server_utc_offset": 3}, end))
+        self.assertFalse(coverage_eod._read_after_end({"read_at": read_at, "server_utc_offset": None}, end))              # clock unknown: the latest possible end (12:00 UTC)
+        self.assertFalse(coverage_eod._read_after_end(None, end))
+        res = coverage_eod.period_figures(date(2026, 12, 15), date(2026, 12, 15), api=TwoTerminals(), environ=ENV, now=self.now)
+        row = [r for r in res["rows"] if r["ok"]][0]
+        row_file = coverage_eod.store() / "rows" / "2026-12-15" / f"{row['login']}.json"
+        kept = coverage_eod._read_json(row_file)
+        kept["read_at"] = datetime(2026, 12, 16, 9, 0, tzinfo=timezone.utc).timestamp()
+        coverage_eod._write(row_file, kept)
+        later = datetime(2026, 12, 18, 12, 0, tzinfo=timezone.utc)
+        with mock.patch("mt5.coverage.read", side_effect=AssertionError("a finished period must not be read again")):
+            again = coverage_eod.period_figures(date(2026, 12, 15), date(2026, 12, 15), environ=ENV, now=later, ask_collector=True, saved_only=True)
+        self.assertEqual([r["ok"] for r in again["rows"] if r["login"] == row["login"]], [True])
+
     def test_one_row_per_account_and_a_refused_login_is_not_read_never_zeros(self):
         res = self.figures()
         ok, bad = (res["rows"][0], res["rows"][1]) if res["rows"][0]["name"] == "PXM" else (res["rows"][1], res["rows"][0])

@@ -63,6 +63,21 @@ class Config(SimpleTestCase):
         self.assertIn("digits only", problems[1])
 
 
+class GluedSetting(SimpleTestCase):
+    """Add-Content puts a new line on the end of a last line that has no line break: the new setting then sticks to the terminal path."""
+
+    def test_a_setting_stuck_to_the_terminal_path_is_cut_off_and_used_and_reported(self):
+        env = {**ENV, "COVERAGE_TERMINAL_PATH": "C:\\MT5\\terminal64.exeCOVERAGE_1_OPENING=2026-09-01:20713"}
+        self.assertEqual(coverage.terminal_path(env), "C:\\MT5\\terminal64.exe")
+        accounts, problems = coverage.configured(env)
+        self.assertEqual(accounts[0]["opening"], (date(2026, 9, 1), 20713.0))
+        self.assertTrue(any("COVERAGE_1_OPENING sits on the same line" in p for p in problems))
+
+    def test_a_clean_file_is_left_alone(self):
+        self.assertEqual(coverage.terminal_path(ENV), "C:\\MT5\\terminal64.exe")
+        self.assertEqual(len(coverage.configured(ENV)[1]), 2)                 # only the two problems of the block tests
+
+
 class Reading(SimpleTestCase):
     def acct(self):
         return coverage.configured(ENV)[0][0]

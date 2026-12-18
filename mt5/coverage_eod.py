@@ -137,24 +137,82 @@ def flags(row: dict) -> list[str]:
     return out
 
 
-def day_figures(day: date, api=None, environ=None, refresh: bool = False, now: datetime | None = None) -> dict:
-    """{"day", "rows", "totals", "problems", "window", "offsets"} for one server day. A row of a finished day that was read is kept and reused."""
+MAX_DAYS = 400
+
+
+def _folder(start: date, end: date) -> str:
+    return start.isoformat() if start == end else f"{start.isoformat()}_{end.isoformat()}"
+
+
+COLLECTOR_ALIVE_SECONDS = 1800     # the collector counts as running if it finished a round in the last half hour
+
+
+def collector_age() -> float | None:
+    """Seconds since the collector last finished a round, or None if it never did."""
+    last = _read_json(store() / "snap" / "last_round.json")
+    return time_module.time() - last["at"] if last and "at" in last else None
+
+
+def ask(start: date, end: date) -> None:
+    """The web service cannot start the MT5 program, so it leaves a note for the collector (a scheduled task where MT5 does start) to read these days."""
+    _write(store() / "requests" / f"{_folder(start, end)}.json", {"start": start.isoformat(), "end": end.isoformat(), "asked_at": time_module.time()})
+
+
+def process_requests(api=None, environ=None, now: datetime | None = None) -> str:
+    """For the collector: read every period the web page asked for, keep the rows, and take the notes away. Read only."""
+    folder = store() / "requests"
+    done = 0
+    for f in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+        data = _read_json(f)
+        try:
+            f.unlink()                                          # first: a period that fails is asked again by the next page view, not read in a loop
+        except OSError:
+            continue
+        try:
+            start, end = date.fromisoformat(data["start"]), date.fromisoformat(data["end"])
+        except (TypeError, KeyError, ValueError):
+            continue
+        period_figures(start, end, api=api, environ=environ, refresh=True, now=now)
+        done += 1
+    return f"{done} period(s) asked for on the page"
+
+
+def day_figures(day: date, **kw) -> dict:
+    """One server day: period_figures(day, day)."""
+    return period_figures(day, day, **kw)
+
+
+def period_figures(start: date, end: date, api=None, environ=None, refresh: bool = False, now: datetime | None = None, ask_collector: bool = False) -> dict:
+    """{"day" (= end), "start", "end", "rows", "totals", "problems", "window"} for the server days start to end (one reading of MT5's deals covers them all).
+    A row of a finished period that was read is kept and reused. ask_collector (the web page): while the collector is running, the page does not start MT5
+    itself (the web service cannot): it shows what the collector kept and leaves a note for it to read what is missing or old; if the collector is not
+    running it tries MT5 itself and leaves the note when that fails."""
     accounts, problems = coverage.configured(environ)
     now = now or utc_now()
+    day = end
     rows = []
+    asked = False
+    age = collector_age()
+    alive = ask_collector and age is not None and age < COLLECTOR_ALIVE_SECONDS
     for acct in accounts:
-        cache_file = store() / "rows" / day.isoformat() / f"{acct['login']}.json"
+        cache_file = store() / "rows" / _folder(start, end) / f"{acct['login']}.json"
         cached = _read_json(cache_file)
-        finished = day <= now.date() - timedelta(days=2)
-        if cached and not refresh and (finished or time_module.time() - cached.get("read_at", 0) < ROW_FRESH_SECONDS) and cached.get("version") == 1:
+        finished = end <= now.date() - timedelta(days=2)
+        fresh = (SNAP_EVERY_SECONDS if alive else ROW_FRESH_SECONDS)
+        if cached and not refresh and (finished or time_module.time() - cached.get("read_at", 0) < fresh) and cached.get("version") == 1:
             rows.append(cached)
             continue
-        r = coverage.read(acct, day, day, api=api, path=coverage.terminal_path(environ))
+        r = ({"ok": False, "error": "the collector has been asked to read it"} if alive
+             else coverage.read(acct, start, end, api=api, path=coverage.terminal_path(environ)))
         if not r["ok"]:
+            if ask_collector and not asked:
+                ask(start, end)
+                asked = True
             if cached and cached.get("version") == 1:            # MT5 cannot be started from here (the web service): show what the collector saved, and say so
                 rows.append({**cached, "stale": True, "stale_error": r["error"], "stale_at": datetime.fromtimestamp(cached.get("read_at", 0), tz=timezone.utc)})
             else:
-                rows.append({"n": acct["n"], "name": acct["name"], "login": acct["login"], "server": acct["server"], "ok": False, "error": r["error"], "flags": []})
+                rows.append({"n": acct["n"], "name": acct["name"], "login": acct["login"], "server": acct["server"], "ok": False, "error": r["error"], "flags": [],
+                             "asked": ask_collector})
             continue
         offset = r["server_utc_offset"]
         today_server = (now + timedelta(hours=offset or 0)).date()
@@ -163,14 +221,18 @@ def day_figures(day: date, api=None, environ=None, refresh: bool = False, now: d
         _write(cache_file, row)                                      # kept for a day that is over and, for today, as the last reading
         rows.append(row)
     rows.sort(key=lambda x: (x["name"].lower(), x["login"]))
-    return {"day": day, "rows": rows, "totals": totals(rows), "problems": problems, "window": window_text(day, rows)}
+    return {"day": day, "start": start, "end": end, "rows": rows, "totals": totals(rows), "problems": problems, "window": window_text(start, end, rows),
+            "asked": asked, "collector_alive": alive, "collector_minutes": None if age is None else int(age // 60)}
 
 
-def collect(api=None, environ=None, now: datetime | None = None) -> str:
-    """Read MT5 now and keep the rows of today and yesterday (server days) and a reading of every account. For a scheduled task that runs where MT5 can start;
-    the web page then shows what was kept. Read only."""
+def collect(api=None, environ=None, now: datetime | None = None, if_due: bool = False) -> str:
+    """Read MT5 now: first every period the web page asked for, then (unless if_due and the last round was less than ten minutes ago) the rows of today and
+    yesterday (server days) and a reading of every account. For a scheduled task that runs where MT5 can start; the web page shows what was kept. Read only."""
     now = now or utc_now()
-    out = []
+    out = [process_requests(api=api, environ=environ, now=now)]
+    age = collector_age()
+    if if_due and age is not None and age < SNAP_EVERY_SECONDS - 90:
+        return out[0] + "; the regular round is not due yet"
     for back in (0, 1):
         res = day_figures((now + timedelta(hours=3)).date() - timedelta(days=back), api=api, environ=environ, refresh=True, now=now)
         out.append(f"{res['day']}: {sum(1 for r in res['rows'] if r['ok'] and not r.get('stale'))} read, {sum(1 for r in res['rows'] if not r['ok'] or r.get('stale'))} not read")
@@ -192,9 +254,11 @@ def totals(rows: list[dict]) -> dict:
     return t
 
 
-def window_text(day: date, rows: list[dict]) -> str:
+def window_text(start: date, end: date, rows: list[dict]) -> str:
+    what = f"MT5 server day {end:%d %b %Y}" if start == end else f"MT5 server days {start:%d %b %Y} to {end:%d %b %Y}"
+    base = f"{what}, 00:00:00 to 23:59:59 on each coverage server's own clock."
     offsets = {(r["server_utc_offset"], r["offset_from"]) for r in rows if r["ok"]}
     if not offsets:
-        return f"MT5 server day {day:%d %b %Y}, 00:00:00 to 23:59:59 on each coverage server's own clock."
+        return base
     parts = sorted({("UTC%+d (%s)" % (o, src)) if o is not None else "UTC offset unknown, UTC assumed for picking the end-of-day reading" for o, src in offsets})
-    return f"MT5 server day {day:%d %b %Y}, 00:00:00 to 23:59:59 on each coverage server's own clock. Server clock: {'; '.join(parts)}."
+    return f"{base} Server clock: {'; '.join(parts)}."

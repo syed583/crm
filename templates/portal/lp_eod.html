@@ -2,15 +2,19 @@
 {% block title %}LP coverage (EOD) - {{ brand.company_name }}{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>LP coverage: end of day</h1>
-  <p class="muted">The closing of every LP coverage account for the day you pick: balance at the start and at the end, the day's closed trades, swap, commission and fees. Read only: nothing is ever sent to these accounts.</p></div></div>
+  <p class="muted">The closing of every LP coverage account for the days you pick (one day or from a date to a date): balance at the start and at the end, the closed trades, swap, commission and fees. Read only: nothing is ever sent to these accounts.</p></div></div>
 
 <div class="card">
   <form method="get" class="filters">
-    <label>Day <input type="date" name="day" value="{{ day|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}"></label>
+    <label>From <input type="date" name="from" value="{{ start|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}"></label>
+    <label>To <input type="date" name="to" value="{{ end|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}"></label>
     <button>Show</button>
-    <a class="btn small-btn" href="?day={{ day|date:'Y-m-d' }}&amp;refresh=1" title="Read MT5 again instead of using the figures kept for this day">Read MT5 again</a>
+    <a class="btn small-btn" href="?from={{ start|date:'Y-m-d' }}&amp;to={{ end|date:'Y-m-d' }}&amp;refresh=1" title="Read MT5 again instead of using the figures kept for these days">Read MT5 again</a>
   </form>
+  <div class="small" id="lp-quick" style="margin-top:8px">{% for label, a, b in quick %}<a href="?from={{ a|date:'Y-m-d' }}&amp;to={{ b|date:'Y-m-d' }}">{{ label }}</a>{% if not forloop.last %} &middot; {% endif %}{% endfor %}</div>
+  {% if range_error %}<div class="msg error" style="margin-top:8px">{{ range_error }}</div>{% endif %}
   <div class="muted small" id="eod-window" style="margin-top:8px"><strong>End of day (EOD):</strong> {{ res.window }} A past day's equity, floating P/L and open positions are the last reading saved before that server midnight (the job loop saves one about every 10 minutes); where none was saved they say "not available" and are never guessed.</div>
+  {% if res.asked %}<div class="msg" id="lp-asked" style="margin-top:8px">{% if res.collector_alive %}Some of these days are not kept yet, or are old. The collector has been asked to read them: it looks every few minutes. Refresh this page in a minute or two.{% else %}MT5 could not be read from this page and the collector has not run{% if res.collector_minutes is not None %} for {{ res.collector_minutes }} minutes{% endif %}. Check that the scheduled task "STG LP collect" is running, or run "manage.py lp_eod --collect" on the server.{% endif %}</div>{% endif %}
   {% for p in res.problems %}<div class="msg error" style="margin-top:8px">{{ p }}</div>{% endfor %}
   {% if not res.rows and not res.problems %}<div class="msg" style="margin-top:8px">No coverage accounts are set in .env yet (COVERAGE_1_NAME, _SERVER, _LOGIN, _INVESTOR_PASSWORD).</div>{% endif %}
 </div>
@@ -18,7 +22,7 @@
 {% if res.rows %}
 <div class="card">
   <div class="table-wrap"><table class="grid" id="lp-eod">
-    <thead><tr><th>Account</th><th>Server</th><th class="r">Balance at start<br><span class="small muted">{{ day|date:"j M Y" }} 00:00</span></th><th class="r">Balance at end<br><span class="small muted">{{ day|date:"j M Y" }} 23:59</span></th>
+    <thead><tr><th>Account</th><th>Server</th><th class="r">Balance at start<br><span class="small muted">{{ start|date:"j M Y" }} 00:00</span></th><th class="r">Balance at end<br><span class="small muted">{{ end|date:"j M Y" }} 23:59</span></th>
       <th class="r">Equity</th><th class="r">Floating P/L</th><th class="r">Open positions</th><th class="r">Closed trades</th><th class="r">Lots</th>
       <th class="r">Gross profit</th><th class="r">Swap</th><th class="r">Commission</th><th class="r">Fees</th><th class="r">Deposits</th><th class="r">Withdrawals</th><th class="r">Net result</th><th>Flags</th></tr></thead>
     <tbody>
@@ -37,7 +41,7 @@
         <td class="small">{% for f in r.flags %}<span class="bad">{{ f }}</span>{% if not forloop.last %}<br>{% endif %}{% endfor %}</td>
       </tr>
       {% else %}
-      <tr><td><strong>{{ r.name }}</strong><br><span class="small muted">login {{ r.login }}</span></td><td class="small">{{ r.server }}</td><td colspan="15"><strong class="bad">NOT READ</strong> &middot; {{ r.error }}</td></tr>
+      <tr><td><strong>{{ r.name }}</strong><br><span class="small muted">login {{ r.login }}</span></td><td class="small">{{ r.server }}</td><td colspan="15"><strong class="bad">NOT READ</strong> &middot; {% if r.asked and res.collector_alive %}the collector has been asked to read these days. It looks every few minutes: refresh this page in a minute or two.{% else %}<span title="{{ r.error }}">{{ r.error|truncatechars:160 }}</span>{% endif %}</td></tr>
       {% endif %}
     {% endfor %}
     </tbody>
@@ -51,7 +55,7 @@
       <th class="r">{{ res.totals.deposits|floatformat:2|intcomma }}</th><th class="r">{{ res.totals.withdrawals|floatformat:2|intcomma }}</th><th class="r">{{ res.totals.net_result|floatformat:2|intcomma }}</th>
       <th class="small">{% if res.totals.flagged %}<span class="bad">{{ res.totals.flagged }} account{{ res.totals.flagged|pluralize }} flagged</span>{% endif %}</th></tr></tfoot>
   </table></div>
-  <div class="muted small" style="margin-top:8px"><strong>Net result</strong> = gross profit + swap + commission + fees of the trades closed that day. Balance at the start and at the end are worked out from the balance now and every deal MT5 booked, so they include deposits, withdrawals and other charges too. All figures are read with the investor (read-only) login.</div>
+  <div class="muted small" style="margin-top:8px"><strong>Net result</strong> = gross profit + swap + commission + fees of the trades closed in the days picked. Equity, floating P/L and open positions are those at the end of the last day. Balance at the start and at the end are worked out from the balance now and every deal MT5 booked, so they include deposits, withdrawals and other charges too. All figures are read with the investor (read-only) login.</div>
 </div>
 {% endif %}
 {% endblock %}

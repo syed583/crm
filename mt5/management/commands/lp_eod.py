@@ -22,6 +22,9 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--date", default="", help="the server day, YYYY-MM-DD (default: today)")
+        parser.add_argument("--from", dest="start", default="", help="first server day of a range, YYYY-MM-DD (with --to)")
+        parser.add_argument("--to", dest="end", default="", help="last server day of a range, YYYY-MM-DD (default: today)")
+        parser.add_argument("--if-due", action="store_true", help="with --collect: do the regular round only if the last one was ten minutes ago (for a task every 2 minutes)")
         parser.add_argument("--refresh", action="store_true", help="read MT5 again even if the day was kept")
         parser.add_argument("--save-snapshots", action="store_true", help="only keep a reading of every account now")
         parser.add_argument("--collect", action="store_true", help="read MT5 and keep today's and yesterday's rows and a reading of every account (for a scheduled task)")
@@ -29,16 +32,19 @@ class Command(BaseCommand):
     def handle(self, *args, **opts):
         w = self.stdout.write
         if opts["collect"]:
-            w(coverage_eod.collect())
+            w(coverage_eod.collect(if_due=opts["if_due"]))
             return
         if opts["save_snapshots"]:
             w(coverage_eod.take_snapshots(force=True))
             return
         try:
-            day = date.fromisoformat(opts["date"]) if opts["date"] else timezone.localdate()
+            end = date.fromisoformat(opts["end"] or opts["date"]) if (opts["end"] or opts["date"]) else timezone.localdate()
+            start = date.fromisoformat(opts["start"]) if opts["start"] else end
         except ValueError:
-            raise CommandError("The date is YYYY-MM-DD.") from None
-        res = coverage_eod.day_figures(day, refresh=opts["refresh"])
+            raise CommandError("The dates are YYYY-MM-DD.") from None
+        if start > end or (end - start).days >= coverage_eod.MAX_DAYS:
+            raise CommandError(f"--from must not be after --to, and at most {coverage_eod.MAX_DAYS} days.")
+        res = coverage_eod.period_figures(start, end, refresh=opts["refresh"])
         w(res["window"])
         for p in res["problems"]:
             w(f"PROBLEM: {p}")

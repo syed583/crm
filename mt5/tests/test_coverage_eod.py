@@ -154,6 +154,82 @@ class EOD(TestCase):
         self.assertIn("readings: 1 account(s) saved, 1 not read", text)
         self.assertEqual(len(list((Path(self.tmp.name) / "rows").glob("*/5001.json"))), 2)
 
+    # ---------------------------------------------------------------- a range of days, and the collector doing what the web service cannot
+
+    def test_a_range_of_days_is_one_reading_with_the_balance_at_the_first_start_and_the_last_end(self):
+        res = coverage_eod.period_figures(date(2026, 12, 14), date(2026, 12, 16), api=TwoTerminals(), environ=ENV, now=self.now)
+        row = [r for r in res["rows"] if r["ok"]][0]
+        direct = coverage.read(coverage.configured(ENV)[0][0], date(2026, 12, 14), date(2026, 12, 16), api=TwoTerminals(), path="")
+        self.assertEqual((row["opening_balance"], row["closing_balance"], row["net_result"], row["closed_trades"]),
+                         (direct["opening_balance"], direct["closing_balance"], direct["net_result"], direct["trade"]["deals"]))
+        self.assertEqual((res["start"], res["end"], res["day"]), (date(2026, 12, 14), date(2026, 12, 16), date(2026, 12, 16)))
+        self.assertIn("MT5 server days 14 Dec 2026 to 16 Dec 2026", res["window"])
+        self.assertTrue((Path(self.tmp.name) / "rows" / "2026-12-14_2026-12-16" / "5001.json").exists())
+        self.assertEqual(res["totals"]["closing_balance"], row["closing_balance"])
+
+    def mark_collector_running(self):
+        marker = Path(self.tmp.name) / "snap" / "last_round.json"
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text(json.dumps({"at": time.time() - 60}), encoding="utf-8")
+
+    def test_while_the_collector_runs_the_page_does_not_start_mt5_it_asks_the_collector(self):
+        self.mark_collector_running()
+        term = TwoTerminals()
+        res = coverage_eod.period_figures(date(2026, 9, 1), date(2026, 12, 16), api=term, environ=ENV, now=self.now, ask_collector=True)
+        self.assertEqual(term.calls, [], "the web service never touches MT5 while the collector is alive")
+        self.assertTrue(res["asked"] and res["collector_alive"])
+        self.assertTrue(all(not r["ok"] and r["asked"] for r in res["rows"]))
+        self.assertTrue((Path(self.tmp.name) / "requests" / "2026-09-01_2026-12-16.json").exists())
+
+    def test_the_collector_reads_what_was_asked_and_the_page_then_shows_it(self):
+        self.mark_collector_running()
+        coverage_eod.period_figures(date(2026, 9, 1), date(2026, 12, 16), api=TwoTerminals(), environ=ENV, now=self.now, ask_collector=True)
+        self.assertEqual(coverage_eod.process_requests(api=TwoTerminals(), environ=ENV, now=self.now), "1 period(s) asked for on the page")
+        self.assertEqual(list((Path(self.tmp.name) / "requests").glob("*.json")), [], "the note is taken away, so it is not read again and again")
+        term = TwoTerminals()
+        res = coverage_eod.period_figures(date(2026, 9, 1), date(2026, 12, 16), api=term, environ=ENV, now=self.now, ask_collector=True)
+        self.assertEqual(term.calls, [])
+        row = [r for r in res["rows"] if r["ok"]][0]
+        self.assertFalse(row.get("stale"))
+        self.assertTrue(res["asked"], "the second account never logs in, so the page asks for it again: that is how a refused login keeps being retried")
+
+    def test_without_a_running_collector_the_page_tries_mt5_itself_and_asks_if_that_fails(self):
+        broken = FakeTerminal()
+        broken.initialize = lambda **kw: False
+        res = coverage_eod.period_figures(DAY, DAY, api=broken, environ=ENV, now=self.now, ask_collector=True)
+        self.assertTrue(res["asked"])
+        self.assertFalse(res["collector_alive"])
+        self.assertTrue((Path(self.tmp.name) / "requests" / "2026-12-15.json").exists())
+
+    def test_the_regular_round_is_skipped_when_it_is_not_due_but_requests_are_always_read(self):
+        coverage_eod.collect(api=TwoTerminals(), environ=ENV, now=self.now)
+        coverage_eod.ask(date(2026, 12, 1), date(2026, 12, 3))
+        text = coverage_eod.collect(api=TwoTerminals(), environ=ENV, now=self.now, if_due=True)
+        self.assertEqual(text, "1 period(s) asked for on the page; the regular round is not due yet")
+        self.assertTrue((Path(self.tmp.name) / "rows" / "2026-12-01_2026-12-03" / "5001.json").exists())
+
+    def test_the_page_takes_from_and_to_swaps_them_if_needed_and_does_not_go_past_today(self):
+        user = make_owner(get_user_model().objects.create_user("boss", password="b" * 12, is_staff=True))
+        self.client.force_login(user)
+        with mock.patch.dict("os.environ", ENV, clear=False), mock.patch("mt5.coverage.read", side_effect=lambda a, s, e, api=None, path="": _read(a, s, e)):
+            page = self.client.get(reverse("lp_eod"), {"from": "2026-09-01", "to": "2026-12-15"})
+            self.assertContains(page, "MT5 server days 01 Sep 2026 to 15 Dec 2026")
+            self.assertContains(page, 'name="from" value="2026-09-01"')
+            self.assertContains(page, 'id="lp-quick"')
+            swapped = self.client.get(reverse("lp_eod"), {"from": "2026-12-15", "to": "2026-09-01"})
+            self.assertContains(swapped, "were swapped")
+            self.assertContains(swapped, "MT5 server days 01 Sep 2026 to 15 Dec 2026")
+            future = self.client.get(reverse("lp_eod"), {"from": "2026-09-01", "to": "2099-01-01"})
+            self.assertEqual(future.context["end"], future.context["today"])
+            old_link = self.client.get(reverse("lp_eod"), {"day": "2026-12-15"})          # an old bookmark with ?day= still works
+            self.assertContains(old_link, "MT5 server day 15 Dec 2026")
+
+    def test_the_command_takes_a_range(self):
+        out = StringIO()
+        with mock.patch.dict("os.environ", ENV, clear=False), mock.patch("mt5.coverage.read", side_effect=lambda a, s, e, api=None, path="": _read(a, s, e)):
+            call_command("lp_eod", "--from", "2026-12-14", "--to", "2026-12-16", stdout=out)
+        self.assertIn("MT5 server days 14 Dec 2026 to 16 Dec 2026", out.getvalue())
+
     def test_the_page_is_for_the_money_roles_only(self):
         sales = get_user_model().objects.create_user("agent", password="a" * 12, is_staff=True)
         self.client.force_login(sales)

@@ -167,6 +167,40 @@ class BridgeTests(TestCase):
         self.assertContains(page, "75.0%")
         self.assertEqual(FakeBridge.seen, [])                     # these figures come from MT5: the bridge is not asked
 
+    def test_group_by_group_adds_up_to_the_totals_and_gives_each_group_its_share(self):
+        from mt5.abook import split
+
+        def deal(login, lots, gateway, profit=0.0):
+            return DealInfo(ticket=1, login=login, time=0, action=0, entry=0, symbol="EURUSD", volume_lots=lots, price=1.1, profit=profit, swap=-1.0,
+                            commission=-2.0, comment="", price_gateway=gateway)
+
+        deals = [deal(1, 3.0, 1.1, 10.0), deal(2, 1.0, 0.0, -4.0), deal(3, 2.0, 1.1, 5.0), deal(3, 2.0, 0.0, 7.0)]
+        out = split(deals, {1, 2, 3}, {1: "A", 2: "B", 3: "mixed"}, {1: r"real\X\AA-A", 2: r"real\X\BB-B", 3: r"real\X\MM-M"})
+        groups = {g["group"]: g for g in out["groups"]}
+        self.assertEqual({k: (g["a"]["lots"], g["b"]["lots"], g["a_pct"]) for k, g in groups.items()},
+                         {r"real\X\AA-A": (3.0, 0.0, 100.0), r"real\X\BB-B": (0.0, 1.0, 0.0), r"real\X\MM-M": (2.0, 2.0, 50.0)})
+        self.assertEqual(groups[r"real\X\MM-M"]["b_pct"], 50.0)
+        for side in ("a", "b"):
+            for key in ("lots", "gross", "commission", "swap", "deals"):
+                self.assertAlmostEqual(sum(g[side][key] for g in out["groups"]), out[side][key], places=6, msg=(side, key))
+        self.assertEqual([g["group"] for g in out["groups"]], [r"real\X\MM-M", r"real\X\AA-A", r"real\X\BB-B"])        # the busiest group first (4, 3 and 1 lots)
+
+    def test_the_bridge_page_shows_the_group_table_with_a_total_line(self):
+        now = int(time.time()) - 600
+        for login, group, gateway in ((882011, r"real\X\AA-A", 1.1001), (882012, r"real\X\BB-B", 0.0)):
+            _FAKE_ACCOUNTS[login] = {"name": "N", "email": "", "group": group, "leverage": 100, "balance": 10.0, "credit": 0.0,
+                                     "deals": [DealInfo(ticket=login, time=now, action=0, entry=0, symbol="EURUSD", volume_lots=2.0, price=1.1002, profit=0.0, comment="",
+                                                        price_gateway=gateway, swap=0.0, commission=-1.0)]}
+            self.addCleanup(_FAKE_ACCOUNTS.pop, login, None)
+        self.client.force_login(make_owner(get_user_model().objects.create_user("boss", password="b" * 12, is_staff=True)))
+        page = self.client.get(reverse("bridge_status"))
+        self.assertContains(page, "Group by group")
+        self.assertContains(page, 'id="bridge-groups"')
+        self.assertContains(page, 'id="bridge-groups-total"')
+        names = [g["group"] for g in page.context["figures"]["groups"]]
+        self.assertIn(r"real\X\AA-A", names)
+        self.assertIn(r"real\X\BB-B", names)
+
     def test_a_group_mapped_a_or_b_book_counts_as_mapped(self):
         from mt5.abook import split
 

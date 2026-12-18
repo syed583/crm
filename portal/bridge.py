@@ -206,7 +206,7 @@ def a_book(start, end) -> dict:
             deals = svc.deals_in_group("*", _ts(start, time.min), _ts(end, time.max), strict=True)
     except ManagerServiceError as exc:
         return {"error": str(exc)}
-    out = split(deals, logins, {r["login"]: r["book"] for r in real})
+    out = split(deals, logins, {r["login"]: r["book"] for r in real}, {r["login"]: r["group"] for r in real})
     out["accounts"], out["left_out"] = len(logins), len(real) - len(logins)
     cache.set(key, out, 300)
     return out

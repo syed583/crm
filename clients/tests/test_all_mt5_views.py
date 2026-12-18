@@ -551,6 +551,11 @@ class AccountTypeGroupAndPeriodTests(TestCase):
         # with dates the group that lost most is on top; A-book, B-book and demo groups are all listed
         self.assertEqual([g["group"] for g in groups], [r"real\X\AA-A", r"real\X\BB-B", r"demo\Practice"])
         self.assertEqual([(g["book"], g["accounts"], g["pl"]) for g in groups[:2]], [("A", 1, -50.0), ("B", 1, 117.0)])
+        self.assertEqual([(g["a_result"], g["b_result"]) for g in groups[:2]], [(-50.0, 0.0), (0.0, 117.0)])      # what each group sent to the LP and kept
+        self.assertEqual(r.context["group_sums"], {"a_result": -50.0, "b_result": 117.0})
+        self.assertContains(r, "A-book result")
+        self.assertContains(r, "B-book result")
+        self.assertRegex(r.content.decode(), r'<label class="chip[^"]*" hidden><input type="checkbox" name="type" value="real_mixed"')   # the mixed box is not shown; Real still has those accounts
         t = r.context["totals"]
         for key, total in (("balance", "balance"), ("pl", "period_pl"), ("deposits", "period_deposits"), ("money", "money")):
             self.assertAlmostEqual(sum(g[key] for g in groups if not g["demo"]), t[total], places=2, msg=key)     # demo is not in the total

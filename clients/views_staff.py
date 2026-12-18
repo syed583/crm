@@ -973,12 +973,13 @@ def mt5_users(request):
     query = request.GET.copy(); query.pop("page", None)
     by_group = request.GET.get("by") == "group"                  # the "By group" tab: one line a group instead of one a login
     group_rows = _group_rows(rows, period) if by_group else []
+    group_sums = {k: round(sum(g[k] for g in group_rows if not g["demo"] and g["currency"] == "USD"), 2) + 0.0 for k in ("a_result", "b_result")}      # like the other totals: USD, demo left out
     every_group = request.GET.copy()
     for name in ("by", "type", "group", "page"):                 # that tab starts with every group, whatever book boxes were ticked
         every_group.pop(name, None)
     every_group["by"] = "group"
     return render(request, "staff/mt5_users.html", {
-        "by_group": by_group, "group_rows": group_rows, "by_group_query": every_group.urlencode(),
+        "by_group": by_group, "group_rows": group_rows, "group_sums": group_sums, "by_group_query": every_group.urlencode(),
         "group_query": _without(request.GET, "by", "group", "page"), "client_count": len({r["client"].pk for r in rows if r["client"]}),
         "rows": rows[(page - 1) * per: page * per], "totals": totals, "views": views, "view": view, "mapped": mapped, "status": status,
         "per_all": per != MT5_USERS_PAGE, "view_query": _without(request.GET, "view", "linked", "page", "by"), "all_count": len(data["rows"]), "at": data["at"], "error": error,
@@ -1075,7 +1076,7 @@ def _group_rows(rows, period) -> list[dict]:
         if g is None:
             g = out[r["group"]] = {"group": r["group"], "book": r["book"], "currency": r["currency"], "demo": _is_demo(r), "accounts": 0,
                                    "people": set(), "positions": 0, "balance": 0.0, "credit": 0.0, "equity": 0.0, "profit": 0.0,
-                                   "deposits": 0.0, "withdrawals": 0.0, "pl": 0.0, "money": 0.0, "a_lots": 0.0, "lots": 0.0, "unknown": False}
+                                   "deposits": 0.0, "withdrawals": 0.0, "pl": 0.0, "money": 0.0, "a_lots": 0.0, "lots": 0.0, "unknown": False, "a_result": 0.0, "b_result": 0.0}
         g["accounts"] += 1
         if r["client"]:
             g["people"].add(r["client"].pk)
@@ -1085,6 +1086,11 @@ def _group_rows(rows, period) -> list[dict]:
             for key in ("deposits", "withdrawals", "pl"):
                 g[key] += r["period"][key]
             g["money"] += r["money"]
+            f = r["period"]                                           # the trading result (profit + swap + commission + fees) that went to each book, as in the summary block
+            whole = f["gross"] + f["swap"] + f["commission"] + f["fees"]
+            on_a = whole if r["book"] == "A" else 0.0 if r["book"] == "B" else f["a_gross"] + f["a_swap"] + f["a_commission"]
+            g["a_result"] += on_a
+            g["b_result"] += whole - on_a
         split = r.get("ab")
         if split:
             g["a_lots"] += split["a_lots"]
@@ -1092,7 +1098,7 @@ def _group_rows(rows, period) -> list[dict]:
         g["unknown"] = g["unknown"] or r.get("ab_unknown", False)
     for g in out.values():
         g["clients"] = len(g.pop("people"))
-        for key in ("balance", "credit", "equity", "profit", "deposits", "withdrawals", "pl", "money"):
+        for key in ("balance", "credit", "equity", "profit", "deposits", "withdrawals", "pl", "money", "a_result", "b_result"):
             g[key] = round(g[key], 2) + 0.0
         g["ab"] = _shares(g["a_lots"], g["lots"]) if g["lots"] and not g["unknown"] else None
     order = (lambda g: (g["pl"], g["group"])) if period else (lambda g: (-g["balance"], g["group"]))

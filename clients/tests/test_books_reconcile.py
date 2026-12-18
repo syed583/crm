@@ -123,6 +123,23 @@ class BooksAndReconcileTests(TestCase):
         self.assertEqual(st["total"]["diff"], 0.0)
         self.assertEqual(st["bad"], [])
 
+    def test_swap_of_trades_still_open_is_shown_apart_and_not_added_to_the_swap_column(self):
+        from mt5.manager_service import _FAKE_POSITIONS, PositionInfo
+
+        def pos(login, swap):
+            return PositionInfo(ticket=login, symbol="EURUSD", side="buy", volume_lots=1.0, price_open=1.1, price_current=1.1, profit=0.0, swap=swap, opened_at=NOW, login=login)
+        _FAKE_POSITIONS[881101], _FAKE_POSITIONS[881102] = [pos(881101, -40.0), pos(881101, -2.5)], [pos(881102, -7.0)]
+        self.addCleanup(_FAKE_POSITIONS.pop, 881101, None)
+        self.addCleanup(_FAKE_POSITIONS.pop, 881102, None)
+        cache.clear()
+        res = self.page()
+        money = res.context["money"]
+        self.assertEqual(money["open_swap"]["a"], -42.5)
+        self.assertEqual(money["open_swap"]["b"], -7.0)
+        self.assertEqual(money["combined"], round(money["a"]["net"] + money["b"]["net"], 2))     # the open swap is in no total
+        self.assertContains(res, 'id="open-swap"')
+        self.assertContains(res, "still open")
+
     def test_the_total_line_is_the_sum_of_the_accounts_and_the_walk_adds_up_for_the_total(self):
         st = self.page().context["settlement"]
         t = st["total"]

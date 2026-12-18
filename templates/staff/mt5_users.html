@@ -56,7 +56,7 @@
   {% if ab.a_without_price %}<div class="msg">Check your bridge: MT5 recorded no liquidity provider price on <strong>{{ ab.a_without_price|floatformat:2|intcomma }} lots</strong> of A-book accounts. They are counted as A-book here; the accounts are marked in the list.</div>{% endif %}
 </div>{% endif %}
 
-<div class="kpi-row tight">
+<div class="kpi-row tight five">
   <a href="?{{ credit_link }}" class="kpi box-link {% if boxes.credit %}box-on{% endif %}" style="text-decoration:none;color:inherit" title="{% if boxes.credit %}Showing only these accounts. Click to show all again.{% else %}Click to list only the accounts that hold credit now{% endif %}">
     <div class="kico"><i class="ic ic-money"></i></div>
     <div><div class="num">{{ credit_box.accounts|intcomma }}</div><div class="lbl"><strong>Credit accounts</strong> &middot; ${{ credit_box.total|floatformat:0|intcomma }} credit held now{% if boxes.credit %} &middot; <u>showing only these, click to clear</u>{% else %} &middot; click to list{% endif %}</div></div>
@@ -145,6 +145,7 @@
       <td class="r">{% include "staff/_signed.html" with v=money.a.gross|add:money.b.gross %}</td><td class="r">{% include "staff/_signed.html" with v=money.a.swap|add:money.b.swap %}</td><td class="r">{% include "staff/_signed.html" with v=money.a.commission|add:money.b.commission %}</td>
       <td class="r total"><strong>{% include "staff/_signed.html" with v=money.combined %}</strong><br><span class="small muted">{% if money.combined < 0 %}clients lost{% elif money.combined > 0 %}clients won{% else %}no result{% endif %}</span></td></tr>
   </table></div>
+  <div class="muted small" id="open-swap" style="margin:6px 0 10px">The Swap column is the swap of <strong>closed</strong> trades in these dates, as MT5 books it. Swap charged so far on trades <strong>still open</strong> is not booked yet, so it is not in it: A-book {% include "staff/_signed.html" with v=money.open_swap.a %}, B-book {% include "staff/_signed.html" with v=money.open_swap.b %}{% if money.open_swap.mixed %}, mixed accounts {% include "staff/_signed.html" with v=money.open_swap.mixed %}{% endif %} (since each trade opened, not only these dates; it is booked when the trade closes).</div>
 
   <div class="flow-h">3. For information only: not added to any total above</div>
   <div class="table-wrap"><table class="plain-sum books" id="memos">

@@ -913,7 +913,7 @@ def mt5_users(request):
     # A-book / B-book % of each account, when dates are picked or the mixed A/B box is ticked
     ab = _book_split(rows, usd, period, data.get("server_now")) if period or "real_mixed" in acct_types else None
     # the closed trading of the dates, split by book: what to settle with the liquidity provider and what is the broker's own
-    money = _book_money([r for r in usd if r.get("close")], usd, ab["unknown"]) if period and not ab["error"] else None
+    money = _book_money([r for r in usd if r.get("close")], usd, ab["unknown"], data.get("positions")) if period and not ab["error"] else None
     every = data["rows"]
     views = {"all": len(every), "crm": sum(1 for r in every if r["client"]), "mt5only": sum(1 for r in every if not r["client"])}
     settlement = _settlement([r for r in usd if r.get("close")]) if period and not period_error else None
@@ -1094,7 +1094,7 @@ def _group_rows(rows, period) -> list[dict]:
     return sorted(out.values(), key=order)
 
 
-def _book_money(closed, usd, unknown) -> dict:
+def _book_money(closed, usd, unknown, positions=None) -> dict:
     """The dates' closed trading of these accounts split into A-book and B-book, the same way as the %: Group mapping decides A-book and B-book
     accounts, a mixed one is split deal by deal. A-book plus B-book is exactly the trading result of the balance card above."""
     from mt5.tradecosts import TRUST_AT
@@ -1143,11 +1143,18 @@ def _book_money(closed, usd, unknown) -> dict:
                  "logins": ",".join(sorted(g[side]["logins"]))}
                 for name, g in sorted(groups.items()) for side in ("a", "b") if g[side]["logins"]]
     by_group.sort(key=lambda x: (x["side"], -x["spread"], x["group"]))                      # A-book groups first, the biggest spread on top
+    # swap MT5 has charged so far on trades that are still open: it is booked in a deal only when the trade closes, so it is not in the Swap column above
+    open_swap = {"a": 0.0, "b": 0.0, "mixed": 0.0}
+    book_of = {r["login"]: r["book"] for r in usd}
+    for p in positions or ():
+        if p["login"] in book_of:
+            open_swap["a" if book_of[p["login"]] == "A" else "b" if book_of[p["login"]] == "B" else "mixed"] += p.get("swap") or 0.0
     for side, book_totals in (("a", a), ("b", b)):
         book_totals["accounts"] = len(members[side])
         book_totals["groups"] = len({group for _, group in members[side]})
     return {"a": a, "b": b, "by_group": by_group, "combined": round(a["net"] + b["net"], 2) + 0.0, "unknown": unknown, "trusted": trusted, "spread_share": spread_share, "kept": round(kept, 2) + 0.0, "with_lp": with_lp, "with_lp_abs": abs(with_lp),
-            "yours": -b["net"] + 0.0, "yours_abs": abs(b["net"]), "floating": {k: round(v, 2) + 0.0 for k, v in floating.items()}}
+            "yours": -b["net"] + 0.0, "yours_abs": abs(b["net"]), "floating": {k: round(v, 2) + 0.0 for k, v in floating.items()},
+            "open_swap": {k: round(v, 2) + 0.0 for k, v in open_swap.items()}}
 
 
 SETTLEMENT_HEAD = ["Login", "Name", "Book", "Deposits", "Withdrawals", "Trade profit", "Swap", "Commission (fees included)", "Other", "Balance at start", "Balance at end",

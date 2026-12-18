@@ -24,6 +24,7 @@ class Command(BaseCommand):
         parser.add_argument("--from", dest="start", required=True, help="first server day, YYYY-MM-DD")
         parser.add_argument("--to", dest="end", required=True, help="last server day, YYYY-MM-DD")
         parser.add_argument("--fetch", action="store_true", help="take a new snapshot first (reads MT5, read only)")
+        parser.add_argument("--samples", action="store_true", help="also print a few LP deals and a few client deals side by side (tickets, references, comments: no names, no passwords) to see how they can be matched")
 
     def handle(self, *args, **opts):
         w = self.stdout.write
@@ -58,6 +59,8 @@ class Command(BaseCommand):
         w(f"CHECK: rows {c['lp_rows']:,.2f} | LP totals {c['lp_totals']:,.2f} | grand {c['grand']:,.2f} | stored deals {c['deals']:,.2f} | difference {c['difference']:,.2f}  {'OK' if c['ok'] else 'DOES NOT AGREE'}")
         m = st["match"]
         w(f"matched to a client deal: {m.get('matched', 0)} of {m.get('trades', 0)} trade deals. {m.get('note', '')}".rstrip())
+        if opts["samples"]:
+            self.samples(snap, start, end)
         try:
             old = coverage_eod.period_figures(start, end, ask_collector=True, saved_only=True)
         except Exception:
@@ -72,3 +75,29 @@ class Command(BaseCommand):
             w(f"    differs: {d['name']} ({d['login']}) {d['what']}: old {_m(d['old'])}, new {_m(d['new'])}, difference {_m(d['difference'])}")
         if not cmp["diffs"]:
             w("    every account agrees with the old page")
+
+    def samples(self, snap, start, end):
+        """Why LP deals do or do not match client deals: how many carry a reference, and a few of each side."""
+        w = self.stdout.write
+        w("")
+        w("MATCHING SAMPLES")
+        lp = list(snap.deals.filter(deal_type__in=lp_statement.TRADES).order_by("coverage_n", "deal_time")[:4000])
+        w(f"LP deals: {len(lp)} trade deals; {sum(1 for d in lp if d.external_id)} with an external id, {sum(1 for d in lp if d.comment)} with a comment, "
+          f"{sum(1 for d in lp if d.position_id)} with a position id")
+        seen = set()
+        for d in lp:
+            if d.coverage_n not in seen:
+                seen.add(d.coverage_n)
+                w(f"    LP {d.coverage_name}: ticket {d.ticket} position {d.position_id} external_id '{d.external_id}' comment '{d.comment}' {d.direction} {d.volume} {d.symbol} at {d.price} time {d.deal_time}")
+        deals, note = lp_statement._read_client_deals(start, end)
+        if deals is None:
+            w(f"Client deals could not be read: {note}")
+            return
+        hedged = [c for c in deals if getattr(c, "external_id", "")]
+        w(f"Client deals: {len(deals)} in these days; {len(hedged)} with an external id (LP reference), {sum(1 for c in deals if getattr(c, 'gateway', ''))} with a gateway name")
+        for c in hedged[:5]:
+            g = lambda name, default="": getattr(c, name, default)                # noqa: E731
+            w(f"    client login {g('login')}: ticket {g('ticket')} position {g('position_id')} external_id '{g('external_id')}' gateway '{g('gateway')}' comment '{g('comment')}' "
+              f"action {g('action')} {g('volume_lots')} {g('symbol')} at {g('price')} time {g('time')}")
+        refs = {c.external_id for c in hedged}
+        w(f"LP deals whose ticket / external id / comment is a client reference: {sum(1 for d in lp if str(d.ticket) in refs or d.external_id in refs or (d.comment and d.comment in refs))} of {len(lp)}")

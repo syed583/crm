@@ -257,6 +257,9 @@ def compare_old(stmt: dict, old: dict | None) -> dict:
     """The old LP page (coverage_eod, read from MT5 when it was kept) next to this statement: the totals, and every coverage account where a figure differs."""
     if not old or not old.get("rows"):
         return {"available": False, "why": "The old LP page has no kept reading for these dates, so there is nothing to compare with yet."}
+    if not any(r["ok"] for r in old["rows"]):
+        return {"available": False, "why": "The old LP page has no good reading of these dates yet (every account there is NOT READ or not kept). The collector has been asked: "
+                                           "compare again in a few minutes. Nothing is compared against zero."}
     old_by = {r["login"]: r for r in old["rows"]}
     diffs = []
     for lp in stmt["lps"]:
@@ -266,7 +269,7 @@ def compare_old(stmt: dict, old: dict | None) -> dict:
             continue
         if not o["ok"] or not lp["ok"]:
             if o["ok"] != lp["ok"]:
-                diffs.append({"name": lp["name"], "login": lp["login"], "what": "read on one page, NOT READ on the other", "old": None, "new": None, "difference": None})
+                diffs.append({"name": lp["name"], "login": lp["login"], "what": "NOT READ on the old page" if lp["ok"] else "NOT READ in this statement", "old": None, "new": None, "difference": None})
             continue
         for label, key_old, key_new in (("trading result", "gross_profit", "profit"), ("commission", "commission", "commission"), ("swap", "swap", "swap"),
                                          ("fees", "fees", "fee"), ("net", "net_result", "net")):

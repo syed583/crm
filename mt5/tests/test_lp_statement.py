@@ -243,6 +243,9 @@ class AgainstTheOldPage(TestCase):
         self.assertEqual((cmp["old_total"], cmp["new_total"], cmp["difference"]), (Decimal("-22.00"), Decimal("-22.25"), Decimal("-0.25")))
         self.assertEqual([(d["login"], d["what"], d["difference"]) for d in cmp["diffs"]], [(5002, "fees", Decimal("-0.25")), (5002, "net", Decimal("-0.25"))])
         self.assertFalse(lp_statement.compare_old(st, None)["available"])
+        nothing = lp_statement.compare_old(st, {"rows": [{"login": 5001, "ok": False}, {"login": 5002, "ok": False}], "totals": {"net_result": 0.0}})
+        self.assertFalse(nothing["available"])                                                   # NOT READ on the old page is never compared as zero
+        self.assertIn("NOT READ", nothing["why"])
 
     def test_the_command_prints_the_statement_and_the_check(self):
         take()
@@ -252,4 +255,15 @@ class AgainstTheOldPage(TestCase):
         self.assertIn("We owe LP net: 33.50", text)
         self.assertIn("NOT READ", text)
         self.assertIn("difference 0.00  OK", text)
+        self.assertNotIn("s3cretPW!", text)
+
+    def test_the_samples_option_shows_both_sides_without_a_password(self):
+        take()
+        out = StringIO()
+        with mock.patch("mt5.lp_statement._read_client_deals", return_value=(clients_deals((9001, 70001, "C1", -9.0, -3.0)), "")):
+            call_command("lp_statement", "--from", "2026-12-14", "--to", "2026-12-17", "--samples", stdout=out)
+        text = out.getvalue()
+        self.assertIn("MATCHING SAMPLES", text)
+        self.assertIn("external_id 'C1'", text)
+        self.assertIn("LP deals whose ticket / external id / comment is a client reference: 1 of 3", text)
         self.assertNotIn("s3cretPW!", text)

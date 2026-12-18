@@ -106,7 +106,21 @@ class Command(BaseCommand):
             index = lp_statement._tp_index(tp_rows)
             found = sum(1 for d in lp if (d.external_id.strip().strip("{}") in index) or (d.comment.strip().strip("{}") in index))
             w(f"Trade Processor rows: {len(tp_rows)}; LP deals whose reference is found in one of them: {found} of {len(lp)}")
-            for key in list(tp_rows[0])[:60] if tp_rows else []:
-                w(f"    TP field {key}: {str(tp_rows[0][key])[:60]}")
+            names: dict = {}
+            for r in tp_rows:
+                names[(r.get("LPName"), r.get("BookType"))] = names.get((r.get("LPName"), r.get("BookType")), 0) + 1
+            w("    TP rows by LP name and book type: " + "; ".join(f"{n} / book {b}: {c}" for (n, b), c in sorted(names.items(), key=lambda x: -x[1])))
+            hedged_rows = [r for r in tp_rows if str(r.get("LPName") or "").lower() != "bbook"]
+            for r in hedged_rows[:2]:
+                w("    A-book TP row: " + ", ".join(f"{k}={str(v)[:40]}" for k, v in r.items()))
+            by_price: dict = {}
+            for r in hedged_rows:
+                try:
+                    by_price.setdefault(round(float(r.get("LPExecutionPrice")), 8), []).append(r)
+                except (TypeError, ValueError):
+                    pass
+            same = [d for d in lp if round(d.price, 8) in by_price]
+            one = [d for d in same if len(by_price[round(d.price, 8)]) == 1]
+            w(f"    LP deals with a TP row at exactly the same LP price: {len(same)} of {len(lp)} (exactly one such row: {len(one)})")
         refs = {c.external_id for c in hedged}
         w(f"LP deals whose ticket / external id / comment is a client reference: {sum(1 for d in lp if str(d.ticket) in refs or d.external_id in refs or (d.comment and d.comment in refs))} of {len(lp)}")

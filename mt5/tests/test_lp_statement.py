@@ -290,4 +290,15 @@ class AgainstTheOldPage(TestCase):
         self.assertIn("MATCHING SAMPLES", text)
         self.assertIn("external_id 'C1'", text)
         self.assertIn("LP deals whose ticket / external id / comment is a client reference: 1 of 3", text)
+
+    def test_the_samples_option_shows_the_a_book_tp_rows_and_how_many_lp_prices_are_found(self):
+        take()
+        out = StringIO()
+        tp = [{"LPName": "Bbook", "BookType": 1, "LPExecutionPrice": 1.1, "PlatformEntityID": 1}, {"LPName": "PXM", "BookType": 0, "LPExecutionPrice": 1.1, "PlatformEntityID": 9001}]
+        with mock.patch("mt5.lp_statement._read_client_deals", return_value=(clients_deals((9001, 70001, "C1", -9.0, -3.0)), "")), mock.patch("mt5.lp_statement._read_tp_rows", return_value=(tp, "")):
+            call_command("lp_statement", "--from", "2026-12-14", "--to", "2026-12-17", "--samples", stdout=out)
+        text = out.getvalue()
+        self.assertIn("PXM / book 0: 1", text)
+        self.assertIn("A-book TP row: LPName=PXM", text)
+        self.assertIn("LP deals with a TP row at exactly the same LP price: 3 of 3 (exactly one such row: 3)", text)
         self.assertNotIn("s3cretPW!", text)

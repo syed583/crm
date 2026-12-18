@@ -139,6 +139,10 @@ class SettlementLeftOutTests(TestCase):
         self.assertContains(r, 'id="lp-costs-total"')
         self.assertContains(r, "What we pay the liquidity provider")
         self.assertEqual(lp["totals"]["closing_balance"], ok[0]["closing_balance"])
+        self.assertContains(r, "Withdrawals")
+        self.assertContains(r, 'id="lp-costs-check"')
+        self.assertEqual((ok[0]["gap"], lp["totals"]["gap"]), (0.0, 0.0))               # start + deposits - withdrawals + other + net result = end
+        self.assertContains(r, "It adds up for every account")
         self.assertNotContains(r, "s3cretPW")
 
     def test_dates_the_collector_has_not_kept_are_asked_for_and_the_page_never_starts_mt5(self):

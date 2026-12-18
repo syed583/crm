@@ -1232,7 +1232,15 @@ def _lp_costs(period):
         res = coverage_eod.period_figures(period[0], period[1], ask_collector=True, saved_only=True)
     except Exception:                                  # an unreadable file must not take the page down
         return None
-    return res if res["rows"] else None
+    if not res["rows"]:
+        return None
+    for r in res["rows"]:                              # the balance must add up: start + deposits - withdrawals + other + net result = end (this is what makes an opening balance checkable)
+        if r.get("ok"):
+            gap = round(r["opening_balance"] + r["deposits"] - r["withdrawals"] + r["other"] + r["net_result"] - r["closing_balance"], 2)
+            r["gap"] = 0.0 if abs(gap) <= 0.02 else gap + 0.0                      # each figure is rounded to cents on its own: a cent or two is rounding, not a gap
+    t = res["totals"]
+    t["gap"] = round(sum(r["gap"] for r in res["rows"] if r.get("ok") and r.get("currency") == "USD"), 2) + 0.0
+    return res
 
 
 def _kept_slippage(period):

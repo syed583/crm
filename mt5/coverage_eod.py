@@ -115,13 +115,14 @@ def _row(r: dict, day: date, today_server: date | None) -> dict:
            "closed_trades": r["trade"]["deals"], "closed_lots": r["trade"]["lots"], "gross_profit": r["trade"]["profit"], "swap": r["trade"]["swap"],
            "commission": r["trade"]["commission"], "fees": r["trade"]["fee"], "deposits": r["money"]["deposits"], "withdrawals": r["money"]["withdrawals"],
            "other": r["money"]["other"], "net_result": r["net_result"], "server_utc_offset": offset, "offset_from": r["server_utc_offset_from"],
-           "read_at": r["read_at"]}
+           "read_at": r["read_at"], "excluded": r.get("excluded", 0.0), "opening_set": r.get("opening_set")}
+    shift = row["excluded"] or 0.0                                  # money set aside in .env (COVERAGE_n_OPENING) is out of the equity too
     if today_server is not None and day >= today_server:
-        row.update(eod="live", equity=r["equity"], floating=r["floating"], positions_count=r["positions"]["count"], positions_lots=r["positions"]["lots"], eod_at=r["read_at"])
+        row.update(eod="live", equity=round(r["equity"] - shift, 2), floating=r["floating"], positions_count=r["positions"]["count"], positions_lots=r["positions"]["lots"], eod_at=r["read_at"])
     else:
         snap = snapshot_for(r["login"], day, offset)
         if snap:
-            row.update(eod="saved", equity=snap["equity"], floating=snap["floating"], positions_count=snap["positions"]["count"], positions_lots=snap["positions"]["lots"], eod_at=snap["taken_at"])
+            row.update(eod="saved", equity=round(snap["equity"] - shift, 2), floating=snap["floating"], positions_count=snap["positions"]["count"], positions_lots=snap["positions"]["lots"], eod_at=snap["taken_at"])
         else:
             row.update(eod="none", equity=None, floating=None, positions_count=None, positions_lots=None, eod_at=None)
     row["flags"] = flags(row)
@@ -138,6 +139,11 @@ def flags(row: dict) -> list[str]:
 
 
 MAX_DAYS = 400
+
+
+def _override(acct: dict) -> str:
+    o = acct.get("opening")
+    return f"{o[0].isoformat()}:{o[1]:.2f}" if o else ""
 
 
 def _folder(start: date, end: date) -> str:
@@ -197,6 +203,8 @@ def period_figures(start: date, end: date, api=None, environ=None, refresh: bool
     for acct in accounts:
         cache_file = store() / "rows" / _folder(start, end) / f"{acct['login']}.json"
         cached = _read_json(cache_file)
+        if cached and cached.get("override", "") != _override(acct):          # the opening set in .env changed since this row was kept: read it again
+            cached = None
         finished = end <= now.date() - timedelta(days=2)
         fresh = (SNAP_EVERY_SECONDS if alive else ROW_FRESH_SECONDS)
         if cached and not refresh and (finished or time_module.time() - cached.get("read_at", 0) < fresh) and cached.get("version") == 1:
@@ -218,6 +226,7 @@ def period_figures(start: date, end: date, api=None, environ=None, refresh: bool
         today_server = (now + timedelta(hours=offset or 0)).date()
         row = _row(r, day, today_server)
         row["version"] = 1
+        row["override"] = _override(acct)
         _write(cache_file, row)                                      # kept for a day that is over and, for today, as the last reading
         rows.append(row)
     rows.sort(key=lambda x: (x["name"].lower(), x["login"]))

@@ -41,8 +41,16 @@ def configured(environ=None) -> tuple[list[dict], list[str]]:
             problems.append(f"COVERAGE_{n}_LOGIN must be the account number (digits only)")
             continue
         given = (env.get(f"COVERAGE_{n}_SERVER_UTC_OFFSET") or "").strip()                 # optional: hours the server clock is ahead of UTC
+        opening = None
+        text = (env.get(f"COVERAGE_{n}_OPENING") or "").strip()                            # optional: the balance that counts at the start of a day, "2026-09-01:20713"
+        if text:
+            try:
+                day, amount = text.split(":")
+                opening = (date.fromisoformat(day.strip()), float(amount.replace(",", "").strip()))
+            except ValueError:
+                problems.append(f"COVERAGE_{n}_OPENING must look like 2026-09-01:20713 (the day, a colon, the balance that counts at the start of it)")
         accounts.append({"n": n, "name": keys["NAME"] or f"Coverage {n}", "server": keys["SERVER"], "login": int(keys["LOGIN"]), "password": keys["INVESTOR_PASSWORD"],
-                         "utc_offset": int(given) if given.lstrip("+-").isdigit() else None})
+                         "utc_offset": int(given) if given.lstrip("+-").isdigit() else None, "opening": opening})
     return accounts, problems
 
 
@@ -112,16 +120,21 @@ def read(acct: dict, start: date, end: date, api=None, path: str = "") -> dict:
                                 "profit": round(sum(p.profit for p in positions), 2)}
             first = calendar.timegm(datetime.combine(start, time.min).timetuple())             # server-clock seconds, like deal.time
             last = calendar.timegm((datetime.combine(end + timedelta(days=1), time.min)).timetuple()) - 1
-            deals = api.history_deals_get(datetime.combine(start - timedelta(days=1), time.min), datetime.now() + timedelta(days=3))     # a day early: the deals are cut by `first` below, whatever time zone this PC is in
+            set_open = acct.get("opening")                                                    # (day, balance that counts at the start of that day), from .env
+            set_first = calendar.timegm(datetime.combine(set_open[0], time.min).timetuple()) if set_open else None
+            fetch_from = min(start, set_open[0]) if set_open else start
+            deals = api.history_deals_get(datetime.combine(fetch_from - timedelta(days=1), time.min), datetime.now() + timedelta(days=3))     # a day early: the deals are cut by `first` below, whatever time zone this PC is in
             if deals is None:
                 out["error"] = f"Deals could not be read: {api.last_error()}"
                 out["ok"] = False
                 return out
             trade = {"deals": 0, "lots": 0.0, "profit": 0.0, "swap": 0.0, "commission": 0.0, "fee": 0.0}
             money = {"deposits": 0.0, "withdrawals": 0.0, "credit": 0.0, "other": 0.0}
-            in_days = after = 0.0
+            in_days = after = since_set = 0.0
             for d in deals:
                 moved = (d.profit + d.swap + d.commission + d.fee) if _moves_balance(d.type) else 0.0
+                if set_first is not None and d.time >= set_first:
+                    since_set += moved
                 if d.time > last:
                     after += moved
                     continue
@@ -147,6 +160,14 @@ def read(acct: dict, start: date, end: date, api=None, path: str = "") -> dict:
             out["closing_balance"] = round(out["balance"] - after, 2)
             out["opening_balance"] = round(out["closing_balance"] - in_days, 2)
             out["window"] = {"first": first, "last": last}
+            out["excluded"], out["opening_set"] = 0.0, None
+            if set_open:
+                # the money that was on the account before that day and is not ours to count (for example old FIFO money): everything after it is moved by the same amount
+                out["opening_set"] = {"day": set_open[0].isoformat(), "amount": set_open[1], "applied": start >= set_open[0]}
+                if start >= set_open[0]:
+                    out["excluded"] = round((out["balance"] - since_set) - set_open[1], 2)
+                    out["opening_balance"] = round(out["opening_balance"] - out["excluded"], 2)
+                    out["closing_balance"] = round(out["closing_balance"] - out["excluded"], 2)
         except Exception as exc:                        # the terminal can fail in many ways; the answer is the same: not read
             out["ok"] = False
             out["error"] = _clean(f"{type(exc).__name__}: {exc}", acct["password"])

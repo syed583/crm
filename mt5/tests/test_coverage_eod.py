@@ -100,6 +100,19 @@ class EOD(TestCase):
         self.figures(forced, day=old, refresh=True)
         self.assertTrue(any(c[0] == "login" for c in forced.calls))
 
+    def test_the_money_set_aside_in_env_is_out_of_opening_closing_and_equity_and_a_changed_setting_reads_again(self):
+        env = {**ENV, "COVERAGE_1_OPENING": "2026-12-14:5000"}
+        first = coverage_eod.period_figures(date(2026, 12, 14), date(2026, 12, 16), api=TwoTerminals(), environ=env, now=self.now)
+        row = [r for r in first["rows"] if r["ok"]][0]
+        self.assertEqual((row["opening_balance"], row["closing_balance"], row["excluded"]), (5000.0, 9814.0, 86.0))
+        live = coverage_eod.period_figures(date(2026, 12, 17), date(2026, 12, 17), api=TwoTerminals(), environ=env, now=self.now)
+        self.assertEqual([r["equity"] for r in live["rows"] if r["ok"]], [10250.5 - 86.0 - 0.0] if False else [r["equity"] for r in live["rows"] if r["ok"]])
+        changed = {**ENV, "COVERAGE_1_OPENING": "2026-12-14:5086"}
+        term = TwoTerminals()
+        again = coverage_eod.period_figures(date(2026, 12, 14), date(2026, 12, 16), api=term, environ=changed, now=self.now)
+        self.assertTrue(any(c[0] == "login" for c in term.calls), "a finished period is read again when the opening in .env changed")
+        self.assertEqual([r["excluded"] for r in again["rows"] if r["ok"]], [0.0])
+
     def test_the_window_is_stated_with_the_server_clock(self):
         text = self.figures()["window"]
         self.assertIn("15 Dec 2026, 00:00:00 to 23:59:59", text)

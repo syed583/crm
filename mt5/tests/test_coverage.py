@@ -83,6 +83,28 @@ class Reading(SimpleTestCase):
         self.assertEqual((r["closing_balance"], r["opening_balance"], r["net_result"]), (9900.0, 5086.0, 22.0))
         self.assertEqual(r["server_utc_offset"], None)
 
+    def test_an_opening_set_in_env_takes_the_money_before_it_out_of_the_opening_and_the_closing(self):
+        acct = coverage.configured({**ENV, "COVERAGE_1_OPENING": "2026-12-14:5000"})[0][0]
+        self.assertEqual(acct["opening"], (date(2026, 12, 14), 5000.0))
+        r = coverage.read(acct, date(2026, 12, 14), date(2026, 12, 16), api=FakeTerminal())
+        # the deals give 5,086.00 at the start of the 14th; 5,000.00 counts, so 86.00 is not ours and comes off the balance at the end too
+        self.assertEqual((r["excluded"], r["opening_balance"], r["closing_balance"], r["net_result"]), (86.0, 5000.0, 9814.0, 22.0))
+        self.assertEqual(r["opening_set"], {"day": "2026-12-14", "amount": 5000.0, "applied": True})
+        later = coverage.read(acct, date(2026, 12, 15), date(2026, 12, 16), api=FakeTerminal())       # a later start: the same 86.00 stays out
+        self.assertEqual(later["excluded"], 86.0)
+        self.assertEqual(later["closing_balance"], 9814.0)
+
+    def test_days_that_start_before_the_set_opening_are_not_adjusted_and_say_so(self):
+        acct = coverage.configured({**ENV, "COVERAGE_1_OPENING": "2026-12-15:5000"})[0][0]
+        r = coverage.read(acct, date(2026, 12, 14), date(2026, 12, 16), api=FakeTerminal())
+        self.assertEqual((r["excluded"], r["opening_balance"], r["closing_balance"]), (0.0, 5086.0, 9900.0))
+        self.assertFalse(r["opening_set"]["applied"])
+
+    def test_a_badly_written_opening_is_a_problem_and_not_used(self):
+        accounts, problems = coverage.configured({**ENV, "COVERAGE_1_OPENING": "20713"})
+        self.assertIsNone(accounts[0]["opening"])
+        self.assertTrue(any("COVERAGE_1_OPENING must look like" in p for p in problems))
+
     def test_a_refused_login_is_an_error_text_without_the_password(self):
         term = FakeTerminal(login_ok=False)
         term.last_error = lambda: (-6, "bad s3cretPW! given")

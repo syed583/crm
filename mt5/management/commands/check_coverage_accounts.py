@@ -53,6 +53,9 @@ class Command(BaseCommand):
                 notes.append("WARNING: this login is allowed to trade. It is not an investor login. Put the INVESTOR password in .env, not the master password")
             good += 0 if notes and any(n.startswith("MISMATCH") for n in notes) else 1
             w(f"    OK, {r['currency']}: balance {r['balance']:,.2f}  equity {r['equity']:,.2f}  floating {r['floating']:,.2f}  credit {r['credit']:,.2f}  read-only login: {'yes' if r['investor'] else 'NO'}")
+            if r.get("opening_set"):
+                o = r["opening_set"]
+                w(f"    opening set in .env: {o['amount']:,.2f} on {o['day']}" + (f"; {r['excluded']:,.2f} before it is not counted" if o["applied"] else " (not applied: these days start before it)"))
             p = r["positions"]
             w(f"    open positions {p['count']} ({p['lots']} lots): floating profit {p['profit']:,.2f}, swap so far {p['swap']:,.2f}")
             w(f"    balance at the start of the days {r['opening_balance']:,.2f}, at the end {r['closing_balance']:,.2f} (worked out from the balance now and the deals); server clock: "

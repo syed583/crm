@@ -135,6 +135,25 @@ class EOD(TestCase):
         self.assertNotContains(page, "s3cretPW")
         self.assertNotContains(page, "otherSecret9")
 
+    def test_when_the_web_service_cannot_start_mt5_the_saved_reading_is_shown_and_marked(self):
+        self.figures()                                                      # the collector read it, with the terminal available
+        broken = FakeTerminal()
+        broken.initialize = lambda **kw: False                              # the web service: the terminal does not start
+        res = self.figures(broken, refresh=True)
+        row = [r for r in res["rows"] if r["name"] == "PXM"][0]
+        self.assertTrue(row["ok"] and row["stale"])
+        self.assertEqual(row["closing_balance"], 9908.0)
+        self.assertIn("did not start", row["stale_error"])
+        self.assertEqual(res["totals"]["closing_balance"], 9908.0)
+        never_read = [r for r in res["rows"] if r["name"] == "VOG"][0]
+        self.assertFalse(never_read["ok"])                                  # nothing was ever saved for this one: NOT READ, not zeros
+
+    def test_collect_keeps_today_and_yesterday_and_a_reading(self):
+        text = coverage_eod.collect(api=TwoTerminals(), environ=ENV, now=self.now)
+        self.assertIn("1 read, 1 not read", text)
+        self.assertIn("readings: 1 account(s) saved, 1 not read", text)
+        self.assertEqual(len(list((Path(self.tmp.name) / "rows").glob("*/5001.json"))), 2)
+
     def test_the_page_is_for_the_money_roles_only(self):
         sales = get_user_model().objects.create_user("agent", password="a" * 12, is_staff=True)
         self.client.force_login(sales)

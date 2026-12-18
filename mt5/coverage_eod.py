@@ -151,17 +151,31 @@ def day_figures(day: date, api=None, environ=None, refresh: bool = False, now: d
             continue
         r = coverage.read(acct, day, day, api=api, path=coverage.terminal_path(environ))
         if not r["ok"]:
-            rows.append({"n": acct["n"], "name": acct["name"], "login": acct["login"], "server": acct["server"], "ok": False, "error": r["error"], "flags": []})
+            if cached and cached.get("version") == 1:            # MT5 cannot be started from here (the web service): show what the collector saved, and say so
+                rows.append({**cached, "stale": True, "stale_error": r["error"], "stale_at": datetime.fromtimestamp(cached.get("read_at", 0), tz=timezone.utc)})
+            else:
+                rows.append({"n": acct["n"], "name": acct["name"], "login": acct["login"], "server": acct["server"], "ok": False, "error": r["error"], "flags": []})
             continue
         offset = r["server_utc_offset"]
         today_server = (now + timedelta(hours=offset or 0)).date()
         row = _row(r, day, today_server)
         row["version"] = 1
-        if day < today_server - timedelta(days=0) and row["eod"] != "live":
-            _write(cache_file, row)
+        _write(cache_file, row)                                      # kept for a day that is over and, for today, as the last reading
         rows.append(row)
     rows.sort(key=lambda x: (x["name"].lower(), x["login"]))
     return {"day": day, "rows": rows, "totals": totals(rows), "problems": problems, "window": window_text(day, rows)}
+
+
+def collect(api=None, environ=None, now: datetime | None = None) -> str:
+    """Read MT5 now and keep the rows of today and yesterday (server days) and a reading of every account. For a scheduled task that runs where MT5 can start;
+    the web page then shows what was kept. Read only."""
+    now = now or utc_now()
+    out = []
+    for back in (0, 1):
+        res = day_figures((now + timedelta(hours=3)).date() - timedelta(days=back), api=api, environ=environ, refresh=True, now=now)
+        out.append(f"{res['day']}: {sum(1 for r in res['rows'] if r['ok'] and not r.get('stale'))} read, {sum(1 for r in res['rows'] if not r['ok'] or r.get('stale'))} not read")
+    out.append("readings: " + take_snapshots(api=api, environ=environ, force=True))
+    return "; ".join(out)
 
 
 def totals(rows: list[dict]) -> dict:

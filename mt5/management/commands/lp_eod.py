@@ -24,9 +24,13 @@ class Command(BaseCommand):
         parser.add_argument("--date", default="", help="the server day, YYYY-MM-DD (default: today)")
         parser.add_argument("--refresh", action="store_true", help="read MT5 again even if the day was kept")
         parser.add_argument("--save-snapshots", action="store_true", help="only keep a reading of every account now")
+        parser.add_argument("--collect", action="store_true", help="read MT5 and keep today's and yesterday's rows and a reading of every account (for a scheduled task)")
 
     def handle(self, *args, **opts):
         w = self.stdout.write
+        if opts["collect"]:
+            w(coverage_eod.collect())
+            return
         if opts["save_snapshots"]:
             w(coverage_eod.take_snapshots(force=True))
             return

@@ -78,7 +78,7 @@ class Reading(SimpleTestCase):
         self.assertEqual(term.calls[0], ("initialize", {"path": "C:\\MT5\\terminal64.exe", "timeout": coverage.INIT_TIMEOUT_MS}))
         self.assertEqual(term.calls[-1], ("shutdown",))
         history = [c for c in term.calls if c[0] == "history"][0]
-        self.assertEqual((history[1].day, history[1].hour), (14, 0))                                  # asked from the first midnight on
+        self.assertEqual((history[1].day, history[1].hour), (13, 0))                                  # asked from a day early, then cut at the first midnight
         # the days moved the balance by 34.5 - 12.5 + 5000 - 200 - 8 = 4814 (the credit and the deal before do not); one deal after them added 100
         self.assertEqual((r["closing_balance"], r["opening_balance"], r["net_result"]), (9900.0, 5086.0, 22.0))
         self.assertEqual(r["server_utc_offset"], None)
@@ -97,6 +97,61 @@ class Reading(SimpleTestCase):
             r = coverage.read(self.acct(), date(2026, 12, 14), date(2026, 12, 16))
         self.assertFalse(r["ok"])
         self.assertIn("not installed", r["error"])
+
+
+class HistoryTerminal(FakeTerminal):
+    """An account that was funded on 20 Aug, traded before 1 Sep (one trade stays open over the start), and traded after it."""
+
+    def __init__(self, whole=True, **kw):
+        super().__init__(**kw)
+        self.whole = whole
+
+    def account_info(self):
+        info = super().account_info()
+        info.balance = 1237.0                                            # 1000 - 103 + 291 + 49
+        return info
+
+    def history_deals_get(self, a, b):
+        self.calls.append(("history", a, b))
+        t = lambda mon, day, hh=12: calendar.timegm(datetime(2026, mon, day, hh).timetuple())          # noqa: E731
+        deals = [NS(time=t(8, 20), type=2, entry=0, position_id=0, volume=0, profit=1000.0, swap=0, commission=0, fee=0),                                  # funded
+                 NS(time=t(8, 25), type=0, entry=0, position_id=1, volume=2.0, profit=0.0, swap=0, commission=0, fee=0),                                   # trade 1 opens (old)
+                 NS(time=t(8, 28), type=0, entry=0, position_id=2, volume=1.0, profit=0.0, swap=0, commission=0, fee=0),                                   # trade 2 opens
+                 NS(time=t(8, 29), type=1, entry=1, position_id=2, volume=1.0, profit=-100.0, swap=-1.0, commission=-2.0, fee=0),                           # trade 2 closes before the start
+                 NS(time=t(9, 2), type=1, entry=1, position_id=1, volume=2.0, profit=300.0, swap=-5.0, commission=-4.0, fee=0),                            # the old trade closes after the start
+                 NS(time=t(9, 3), type=0, entry=0, position_id=3, volume=1.0, profit=0.0, swap=0, commission=0, fee=0),
+                 NS(time=t(9, 3, 15), type=1, entry=1, position_id=3, volume=1.0, profit=50.0, swap=0, commission=-1.0, fee=0)]                              # a new trade
+        return deals if self.whole else deals[1:]
+
+
+class History(SimpleTestCase):
+    def acct(self):
+        return coverage.configured(ENV)[0][0]
+
+    def test_the_balance_before_the_start_the_first_days_and_the_old_trades(self):
+        r = coverage.history_check(self.acct(), date(2026, 9, 1), days=3, api=HistoryTerminal())
+        self.assertTrue(r["ok"] and r["complete"])
+        self.assertEqual((r["deals"], r["trades"], r["first_deal"]), (7, 6, "2026-08-20 12:00"))
+        self.assertEqual(r["first_money"], {"time": "2026-08-20 12:00", "amount": 1000.0})
+        self.assertEqual(r["walk"], 1237.0)
+        self.assertEqual(r["balance_before"], 897.0)                          # 1000 - 100 - 1 - 2 at the end of 31 Aug: what the 1 Sep day starts with
+        self.assertEqual(r["before"], {"trades": 1, "volume": 1.0, "profit": -100.0, "swap": -1.0, "commission": -2.0})
+        self.assertEqual(r["carried"], {"trades": 1, "volume": 2.0, "profit": 300.0, "swap": -5.0, "commission": -4.0})
+        self.assertEqual([(e["day"], e["balance"]) for e in r["day_ends"]], [("2026-09-01", 897.0), ("2026-09-02", 1188.0), ("2026-09-03", 1237.0)])
+
+    def test_a_history_that_does_not_add_up_to_the_balance_is_called_incomplete(self):
+        r = coverage.history_check(self.acct(), date(2026, 9, 1), api=HistoryTerminal(whole=False))
+        self.assertTrue(r["ok"])
+        self.assertFalse(r["complete"])
+        self.assertNotEqual(r["gap"], 0.0)
+
+    def test_a_refused_login_is_not_read_and_no_password_shows(self):
+        term = FakeTerminal(login_ok=False)
+        term.last_error = lambda: (-6, "bad s3cretPW! given")
+        r = coverage.history_check(self.acct(), date(2026, 9, 1), api=term)
+        self.assertFalse(r["ok"])
+        self.assertNotIn("s3cretPW", r["error"])
+        self.assertEqual(term.calls[-1], ("shutdown",))
 
 
 _real_read = coverage.read
@@ -123,3 +178,26 @@ class Command(SimpleTestCase):
         self.assertIn("WARNING: this login is allowed to trade", text)
         self.assertIn("0 of 1 accounts read and matched", text)
 
+
+
+class HistoryCommand(SimpleTestCase):
+    def run_it(self, term):
+        out = StringIO()
+        real = coverage.history_check
+        with mock.patch.dict("os.environ", ENV, clear=False), mock.patch("mt5.coverage.history_check", side_effect=lambda a, s, days=3, api=None, path="": real(a, s, days=days, api=term, path=path)):
+            call_command("check_coverage_history", "--from", "2026-09-01", stdout=out)
+        return out.getvalue()
+
+    def test_it_prints_the_start_balance_the_completeness_and_the_old_trades_without_a_password(self):
+        text = self.run_it(HistoryTerminal())
+        self.assertIn("history complete: yes", text)
+        self.assertIn("balance at the start of 2026-09-01 (= end of the day before): 897.00 USD", text)
+        self.assertIn("balance at the end of 2026-09-02: 1,188.00", text)
+        self.assertIn("trades closed before 2026-09-01: 1 (1.00 lots), profit -100.00", text)
+        self.assertIn("(old trades): 1 (2.00 lots), profit 300.00, swap -5.00, commission -4.00", text)
+        self.assertNotIn("s3cretPW", text)
+
+    def test_it_says_when_the_history_is_not_whole(self):
+        text = self.run_it(HistoryTerminal(whole=False))
+        self.assertIn("history complete: NO", text)
+        self.assertIn("can be wrong for this account", text)

@@ -22,7 +22,7 @@
 {% if res.rows %}
 <div class="card">
   <div class="table-wrap"><table class="grid" id="lp-eod">
-    <thead><tr><th>Account</th><th>Server</th><th class="r">Balance at start<br><span class="small muted">{{ start|date:"j M Y" }} 00:00</span></th><th class="r">Balance at end<br><span class="small muted">{{ end|date:"j M Y" }} 23:59</span></th>
+    <thead><tr><th>Account</th><th>Server</th><th class="r">Balance at start<br><span class="small muted">{{ start|date:"j M Y" }} 00:00 MT5 time</span></th><th class="r">Balance at end<br><span class="small muted">{{ end|date:"j M Y" }} 23:59 MT5 time</span></th>
       <th class="r">Equity</th><th class="r">Floating P/L</th><th class="r">Open positions</th><th class="r">Closed trades</th><th class="r">Lots</th>
       <th class="r">Gross profit</th><th class="r">Swap</th><th class="r">Commission</th><th class="r">Fees</th><th class="r">Deposits</th><th class="r">Withdrawals</th><th class="r">Net result</th><th>Flags</th></tr></thead>
     <tbody>

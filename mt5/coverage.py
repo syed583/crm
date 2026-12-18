@@ -16,7 +16,7 @@ import calendar
 import os
 import threading
 import time as time_module
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 
 LOCK = threading.Lock()            # one terminal, one login at a time
 MAX_ACCOUNTS = 9
@@ -112,7 +112,7 @@ def read(acct: dict, start: date, end: date, api=None, path: str = "") -> dict:
                                 "profit": round(sum(p.profit for p in positions), 2)}
             first = calendar.timegm(datetime.combine(start, time.min).timetuple())             # server-clock seconds, like deal.time
             last = calendar.timegm((datetime.combine(end + timedelta(days=1), time.min)).timetuple()) - 1
-            deals = api.history_deals_get(datetime.combine(start, time.min), datetime.now() + timedelta(days=3))
+            deals = api.history_deals_get(datetime.combine(start - timedelta(days=1), time.min), datetime.now() + timedelta(days=3))     # a day early: the deals are cut by `first` below, whatever time zone this PC is in
             if deals is None:
                 out["error"] = f"Deals could not be read: {api.last_error()}"
                 out["ok"] = False
@@ -148,6 +148,75 @@ def read(acct: dict, start: date, end: date, api=None, path: str = "") -> dict:
             out["opening_balance"] = round(out["closing_balance"] - in_days, 2)
             out["window"] = {"first": first, "last": last}
         except Exception as exc:                        # the terminal can fail in many ways; the answer is the same: not read
+            out["ok"] = False
+            out["error"] = _clean(f"{type(exc).__name__}: {exc}", acct["password"])
+        finally:
+            try:
+                api.shutdown()
+            except Exception:
+                pass
+    return out
+
+
+def _clock(seconds: float) -> str:
+    return datetime.fromtimestamp(seconds, tz=timezone.utc).strftime("%Y-%m-%d %H:%M")
+
+
+def history_check(acct: dict, start: date, days: int = 3, api=None, path: str = "") -> dict:
+    """Is the balance at the start of `start` right for this account? Reads the WHOLE deal history (read only) and says: when the account's first deal was, whether the
+    deals add up to the balance now (if not, MT5 did not give the whole history and an opening balance worked out from it cannot be trusted), the balance at the
+    end of each of the first days, how much was closed before `start`, and how much was closed from `start` on by trades that were opened before it
+    (those are the "old trades" a start date does not remove). Times are on the server's clock. Never raises."""
+    out = {"n": acct["n"], "name": acct["name"], "login": acct["login"], "server": acct["server"], "ok": False, "error": ""}
+    if api is None:
+        try:
+            import MetaTrader5 as api                  # noqa: N813
+        except ImportError:
+            out["error"] = "The MetaTrader5 package is not installed (pip install MetaTrader5)."
+            return out
+    with LOCK:
+        try:
+            if not (api.initialize(path=path, timeout=INIT_TIMEOUT_MS) if path else api.initialize(timeout=INIT_TIMEOUT_MS)):
+                out["error"] = f"The MT5 terminal did not start: {api.last_error()}"
+                return out
+            if not api.login(acct["login"], password=acct["password"], server=acct["server"]):
+                out["error"] = _clean(f"Login refused: {api.last_error()}", acct["password"])
+                return out
+            info = api.account_info()
+            if info is None:
+                out["error"] = f"No account information: {api.last_error()}"
+                return out
+            deals = api.history_deals_get(datetime(2000, 1, 1), datetime.now() + timedelta(days=3))
+            if deals is None:
+                out["error"] = f"Deals could not be read: {api.last_error()}"
+                return out
+            balance = float(info.balance)
+            first = calendar.timegm(datetime.combine(start, time.min).timetuple())
+            moves = lambda d: (d.profit + d.swap + d.commission + d.fee) if _moves_balance(d.type) else 0.0       # noqa: E731
+            opened = {}                                                  # position id -> time of its first opening deal
+            for d in deals:
+                if getattr(d, "entry", None) == 0 and getattr(d, "position_id", 0):
+                    opened[d.position_id] = min(d.time, opened.get(d.position_id, d.time))
+            trades = [d for d in deals if d.type in (DEAL_BUY, DEAL_SELL)]
+            closing = [d for d in trades if getattr(d, "entry", 1) != 0]
+            before = [d for d in closing if d.time < first]
+            carried = [d for d in closing if d.time >= first and getattr(d, "position_id", 0) in opened and opened[d.position_id] < first]
+            walk = sum(moves(d) for d in deals)
+            first_money = next((d for d in sorted(deals, key=lambda x: x.time) if d.type == DEAL_BALANCE), None)
+            ends = []
+            for i in range(max(days, 1)):
+                day = start + timedelta(days=i)
+                last = calendar.timegm(datetime.combine(day + timedelta(days=1), time.min).timetuple()) - 1
+                ends.append({"day": day.isoformat(), "balance": round(balance - sum(moves(d) for d in deals if d.time > last), 2)})
+            total = lambda ds, k: round(sum(getattr(d, k) for d in ds), 2)       # noqa: E731
+            out.update(ok=True, currency=str(info.currency), balance=balance, deals=len(deals), trades=len(trades),
+                       first_deal=_clock(min(d.time for d in deals)) if deals else None,
+                       first_money=({"time": _clock(first_money.time), "amount": round(first_money.profit, 2)} if first_money else None),
+                       walk=round(walk, 2), gap=round(balance - walk, 2), complete=abs(balance - walk) < 0.01,
+                       balance_before=round(balance - sum(moves(d) for d in deals if d.time >= first), 2), day_ends=ends,
+                       before={"trades": len(before), **{k: total(before, k) for k in ("volume", "profit", "swap", "commission")}},
+                       carried={"trades": len(carried), **{k: total(carried, k) for k in ("volume", "profit", "swap", "commission")}})
+        except Exception as exc:
             out["ok"] = False
             out["error"] = _clean(f"{type(exc).__name__}: {exc}", acct["password"])
         finally:

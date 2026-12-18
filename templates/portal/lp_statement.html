@@ -1,0 +1,89 @@
+{% extends "base.html" %}{% load humanize %}
+{% block title %}LP statement - {{ brand.company_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>LP statement</h1>
+  <p class="muted">What <strong>we owe</strong> each LP (liquidity provider) and what the <strong>LP owes us</strong>, for the days you pick (MT5 server days). It is made from the deals of our accounts at the LPs, stored in one snapshot. Read only: nothing is ever sent to MT5. <a href="{% url 'lp_eod' %}">LP coverage (end of day)</a></p></div></div>
+
+<div class="card">
+  <form method="get" class="filters">
+    <label>From <input type="date" name="from" value="{{ start|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}"></label>
+    <label>To <input type="date" name="to" value="{{ end|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}"></label>
+    <button>Show</button>
+  </form>
+  <div class="small" id="lp-quick" style="margin-top:8px">{% for label, a, b in quick %}<a href="?from={{ a|date:'Y-m-d' }}&amp;to={{ b|date:'Y-m-d' }}">{{ label }}</a>{% if not forloop.last %} &middot; {% endif %}{% endfor %}</div>
+  {% if range_note %}<div class="msg error" style="margin-top:8px">{{ range_note }}</div>{% endif %}
+  <div style="margin-top:10px" id="snapshot-bar">
+    {% if snap %}<strong id="snapshot-time">Snapshot taken at {{ snap.taken_at|date:"j M Y H:i:s" }}</strong> <span class="muted small">({{ snap.taken_at|date:"e" }}). These figures change only when a new snapshot is taken: refreshing the page does not change them.</span>
+    {% else %}<strong>No snapshot yet for these dates.</strong>{% endif %}
+    <form method="post" style="display:inline;margin-left:12px">{% csrf_token %}<input type="hidden" name="from" value="{{ start|date:'Y-m-d' }}"><input type="hidden" name="to" value="{{ end|date:'Y-m-d' }}"><button class="btn small-btn" {% if waiting %}disabled{% endif %}>{% if snap %}Take a new snapshot{% else %}Take a snapshot{% endif %}</button></form>
+    {% if waiting %}<div class="msg" id="snapshot-waiting" style="margin-top:8px">A snapshot of these dates was asked for at {{ waiting.requested_at|date:"H:i" }}. The collector fetches it within a few minutes: refresh this page then.</div>
+    {% elif asked %}<div class="msg" style="margin-top:8px">Asked. The collector fetches it within a few minutes.</div>{% endif %}
+  </div>
+  {% if history|length > 1 %}<div class="small muted" style="margin-top:6px">Earlier snapshots of these dates: {% for h in history %}{% if h.pk != snap.pk %}<a href="?from={{ start|date:'Y-m-d' }}&amp;to={{ end|date:'Y-m-d' }}&amp;snapshot={{ h.pk }}">{{ h.taken_at|date:"j M H:i" }}</a>{% if not forloop.last %} &middot; {% endif %}{% endif %}{% endfor %}</div>{% endif %}
+</div>
+
+{% if stmt %}
+{% for p in stmt.problems %}<div class="msg error">{{ p }}</div>{% endfor %}
+{% if not stmt.lps %}<div class="msg">No coverage accounts are set in .env (COVERAGE_1_NAME, _SERVER, _LOGIN, _INVESTOR_PASSWORD).</div>{% endif %}
+
+<div class="card" id="grand-total">
+  <h2 style="margin-top:0">All LPs together <span class="muted small">{{ stmt.window }}, USD accounts only</span></h2>
+  <div style="display:flex;flex-wrap:wrap;gap:32px;font-size:20px">
+    <div id="we-owe-total"><strong>We owe LPs: {{ stmt.we_pay|floatformat:2|intcomma }}</strong></div>
+    <div id="lp-owes-total"><strong>LPs owe us: {{ stmt.they_pay|floatformat:2|intcomma }}</strong></div>
+    <div id="net-total"><strong>{% if stmt.grand.net < 0 %}Net: we pay LPs {{ stmt.grand.net|cut:"-"|floatformat:2|intcomma }}{% elif stmt.grand.net > 0 %}Net: LPs pay us {{ stmt.grand.net|floatformat:2|intcomma }}{% else %}Net: nothing owed 0.00{% endif %}</strong></div>
+  </div>
+  <p class="muted small">Net = what the LPs owe us minus what we owe them, every LP added: trading result {{ stmt.grand.profit|floatformat:2|intcomma }}, commission {{ stmt.grand.commission|floatformat:2|intcomma }}, swap {{ stmt.grand.swap|floatformat:2|intcomma }}, fees {{ stmt.grand.fee|floatformat:2|intcomma }}.</p>
+  {% if stmt.not_read %}<div class="msg error" id="not-read">{% for lp in stmt.not_read %}<div><strong>{{ lp.name }}</strong> (login {{ lp.login }}): <strong>NOT READ</strong> &ndash; {{ lp.error }}. It is not in the totals, and it is not zero.</div>{% endfor %}</div>{% endif %}
+  {% if stmt.other_currency %}<div class="msg">In another currency, listed below but not added: {% for lp in stmt.other_currency %}{{ lp.name }} ({{ lp.currency }}){% if not forloop.last %}, {% endif %}{% endfor %}.</div>{% endif %}
+</div>
+
+{% for lp in stmt.lps %}{% if lp.ok %}
+<div class="card lp-block" id="lp-{{ lp.n }}">
+  <h2 style="margin-top:0">{{ lp.name }} <span class="muted small">login {{ lp.login }} &middot; {{ lp.currency }}{% if not lp.counted %} &middot; <strong>not added to the totals</strong>{% endif %}</span></h2>
+  <table class="plain-sum books" id="lp-lines-{{ lp.n }}">
+    {% for l in lp.lines %}<tr {% if l.net %}class="end"{% endif %}>
+      <th>{{ l.label }}<br><span class="muted small" style="font-weight:normal">{{ l.why }}</span></th>
+      <td class="r">{% if l.amount is None %}<span class="muted">not available</span>{% else %}{% include "staff/_signed.html" with v=l.amount %}{% endif %}</td>
+      <td>{% if l.net %}<strong>{{ l.words }}</strong>{% else %}{{ l.words }}{% endif %}</td></tr>{% endfor %}
+  </table>
+  {% if lp.other_deals %}<div class="muted small">{{ lp.other_deals }} other entr{{ lp.other_deals|pluralize:"y,ies" }} (balance, credit, charges) are in the stored deals but are not trading and are not in the figures above.</div>{% endif %}
+  <h3>By client account</h3>
+  <div class="table-wrap"><table class="grid" id="lp-rows-{{ lp.n }}">
+    <thead><tr><th>Client account</th><th class="r">Deals</th><th class="r">Lots</th><th class="r">Trading result</th><th class="r">Commission</th><th class="r">Swap</th><th class="r">Fees</th><th class="r">Net</th><th class="r">Our markup</th></tr></thead>
+    {% for r in lp.rows %}<tr><td>{% if r.client_login %}{{ r.client_login }}{% else %}<span class="muted">not matched to a client account</span>{% endif %}</td><td class="r">{{ r.deals }}</td><td class="r">{{ r.lots|floatformat:2|intcomma }}</td>
+      <td class="r">{{ r.profit|floatformat:2|intcomma }}</td><td class="r">{{ r.commission|floatformat:2|intcomma }}</td><td class="r">{{ r.swap|floatformat:2|intcomma }}</td><td class="r">{{ r.fee|floatformat:2|intcomma }}</td><td class="r"><strong>{{ r.net|floatformat:2|intcomma }}</strong></td>
+      <td class="r">{% if r.markup %}{{ r.markup.commission|add:r.markup.swap|floatformat:2|intcomma }}{% else %}<span class="muted">not available</span>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="9" class="empty-row">No trade deals at this LP in these days.</td></tr>{% endfor %}
+    <tfoot><tr id="lp-total-{{ lp.n }}"><th>Total of the rows</th><th class="r">{{ lp.total.deals }}</th><th class="r">{{ lp.total.lots|floatformat:2|intcomma }}</th><th class="r">{{ lp.total.profit|floatformat:2|intcomma }}</th><th class="r">{{ lp.total.commission|floatformat:2|intcomma }}</th><th class="r">{{ lp.total.swap|floatformat:2|intcomma }}</th><th class="r">{{ lp.total.fee|floatformat:2|intcomma }}</th><th class="r">{{ lp.total.net|floatformat:2|intcomma }}</th><th class="r">{% if lp.markup %}{{ lp.markup.commission|add:lp.markup.swap|floatformat:2|intcomma }}{% else %}<span class="muted">not available</span>{% endif %}</th></tr>
+      <tr id="lp-check-{{ lp.n }}" class="{% if lp.check.difference == 0 and lp.check.total_difference == 0 %}ok{% else %}bad{% endif %}"><th colspan="7">Check: the rows added up, minus the same figures straight from the stored deals ({{ lp.check.deals|floatformat:2|intcomma }})</th><th class="r"><strong>{{ lp.check.difference|floatformat:2 }}</strong></th><th></th></tr></tfoot>
+  </table></div>
+</div>
+{% endif %}{% endfor %}
+
+<div class="card" id="reconcile">
+  <h2 style="margin-top:0">Check that the totals agree</h2>
+  <table class="plain-sum books">
+    <tr><th>All client-account rows added up</th><td class="r">{{ stmt.check.lp_rows|floatformat:2|intcomma }}</td></tr>
+    <tr><th>All LP totals added up</th><td class="r">{{ stmt.check.lp_totals|floatformat:2|intcomma }}</td></tr>
+    <tr><th>Grand total (above)</th><td class="r">{{ stmt.check.grand|floatformat:2|intcomma }}</td></tr>
+    <tr><th>Straight from the stored deals</th><td class="r">{{ stmt.check.deals|floatformat:2|intcomma }}</td></tr>
+    <tr id="check-row" class="end {% if stmt.check.ok %}ok{% else %}bad{% endif %}"><th>Difference (must be 0.00)</th><td class="r"><strong>{{ stmt.check.difference|floatformat:2 }}</strong>{% if not stmt.check.ok %} <span class="bad">DOES NOT AGREE</span>{% endif %}</td></tr>
+  </table>
+  <p class="muted small">The match of LP deals to client accounts: {{ stmt.match.matched }} of {{ stmt.match.trades }} trade deals matched to a client deal.{% if stmt.match.note %} {{ stmt.match.note }}{% endif %} Our markup needs every deal of an LP matched; if not, it says "not available" instead of a guess.</p>
+</div>
+
+<div class="card" id="old-compare">
+  <h2 style="margin-top:0">Against the old LP page <span class="muted small">{{ stmt.window }}</span></h2>
+  {% if compare.available %}
+    <table class="plain-sum books"><tr><th>Old page: net result of the coverage accounts</th><td class="r">{{ compare.old_total|floatformat:2|intcomma }}</td></tr>
+      <tr><th>This statement: net</th><td class="r">{{ compare.new_total|floatformat:2|intcomma }}</td></tr>
+      <tr class="end"><th>Difference</th><td class="r"><strong>{{ compare.difference|floatformat:2|intcomma }}</strong></td></tr></table>
+    {% if compare.diffs %}<div class="table-wrap"><table class="grid" id="old-diffs"><thead><tr><th>LP account</th><th>Figure</th><th class="r">Old page</th><th class="r">This statement</th><th class="r">Difference</th></tr></thead>
+      {% for d in compare.diffs %}<tr><td>{{ d.name }} <span class="muted small">{{ d.login }}</span></td><td>{{ d.what }}</td><td class="r">{% if d.old is None %}&ndash;{% else %}{{ d.old|floatformat:2|intcomma }}{% endif %}</td><td class="r">{% if d.new is None %}&ndash;{% else %}{{ d.new|floatformat:2|intcomma }}{% endif %}</td><td class="r">{% if d.difference is None %}&ndash;{% else %}{{ d.difference|floatformat:2|intcomma }}{% endif %}</td></tr>{% endfor %}</table></div>
+    {% else %}<p class="ok">Every account agrees with the old page.</p>{% endif %}
+    <p class="muted small">The old page reads MT5 when it is opened or by the collector, so a difference is usually a deal that came in between the two readings. This box is only a comparison: it is not in any total above.</p>
+  {% else %}<p class="muted">{{ compare.why }}</p>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

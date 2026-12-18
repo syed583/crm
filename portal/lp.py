@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.utils import timezone
 
 from core.decorators import money_role_required
-from mt5 import coverage_eod
+from mt5 import coverage_eod, lp_statement
+from mt5.models import LPSnapshot
 
 
 def _date(text, default):
@@ -35,3 +36,45 @@ def lp_eod(request):
     quick = [("Today", today, today), ("Last 7 days", today - timedelta(days=6), today), ("This month", today.replace(day=1), today),
              ("Since 1 Sep", date(today.year if today.month >= 9 else today.year - 1, 9, 1), today)]
     return render(request, "portal/lp_eod.html", {"res": res, "day": end, "start": start, "end": end, "today": today, "range_error": error, "quick": quick})
+
+
+def _range(get, today):
+    """From/To of the statement page: server days, not after today, at most MAX_DAYS. Returns (start, end, note)."""
+    end = min(_date(get.get("to"), today), today)
+    start = _date(get.get("from"), end - timedelta(days=6))
+    note = ""
+    if start > end:
+        start, end, note = end, start, "The first date was after the last one: the two were swapped."
+    if (end - start).days >= lp_statement.MAX_DAYS:
+        start, note = end - timedelta(days=lp_statement.MAX_DAYS - 1), f"At most {lp_statement.MAX_DAYS} days at a time: the range starts later than you asked."
+    return start, end, note
+
+
+@money_role_required
+def lp_statement_page(request):
+    """What we owe each LP and what each LP owes us, for the dates picked, from the deals stored in one snapshot. Reading the page never starts MT5: pressing
+    the button only asks the collector for a new snapshot; the figures change only when a new snapshot has been taken."""
+    today = timezone.localdate()
+    start, end, note = _range(request.POST if request.method == "POST" else request.GET, today)
+    dates = f"from={start:%Y-%m-%d}&to={end:%Y-%m-%d}"
+    if request.method == "POST":
+        lp_statement.request(start, end)
+        return redirect(f"{request.path}?{dates}&asked=1")
+    snap = None
+    picked = request.GET.get("snapshot", "")
+    if picked.isdigit():
+        snap = LPSnapshot.objects.filter(pk=int(picked), start=start, end=end, status=LPSnapshot.DONE).first()
+    snap = snap or lp_statement.latest(start, end)
+    stmt = lp_statement.statement(snap) if snap else None
+    compare = None
+    if stmt:
+        try:
+            old = coverage_eod.period_figures(start, end, ask_collector=True, saved_only=True)
+        except Exception:
+            old = None
+        compare = lp_statement.compare_old(stmt, old)
+    history = list(LPSnapshot.objects.filter(start=start, end=end, status=LPSnapshot.DONE).order_by("-taken_at", "-id")[:10])
+    quick = [("Last 7 days", today - timedelta(days=6), today), ("This month", today.replace(day=1), today),
+             ("Since 1 Sep", date(today.year if today.month >= 9 else today.year - 1, 9, 1), today)]
+    return render(request, "portal/lp_statement.html", {"start": start, "end": end, "today": today, "range_note": note, "stmt": stmt, "snap": snap, "compare": compare,
+                                                       "waiting": lp_statement.waiting(start, end), "asked": request.GET.get("asked") == "1", "history": history, "quick": quick})

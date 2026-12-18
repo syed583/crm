@@ -179,6 +179,55 @@ def read(acct: dict, start: date, end: date, api=None, path: str = "") -> dict:
     return out
 
 
+def fetch_deals(acct: dict, start: date, end: date, api=None, path: str = "") -> dict:
+    """Every deal of one coverage account for the server days start..end (00:00 of the first to 23:59:59 of the last, on the server's clock), read only.
+    {"ok": True, "deals": [{...}], "currency", "server_utc_offset"} or {"ok": False, "error": ...}: never raises, never holds a password in the error."""
+    out = {"n": acct["n"], "name": acct["name"], "login": acct["login"], "server": acct["server"], "ok": False, "error": "", "deals": []}
+    if api is None:
+        try:
+            import MetaTrader5 as api                  # noqa: N813 (the package name)
+        except ImportError:
+            out["error"] = "The MetaTrader5 package is not installed (pip install MetaTrader5)."
+            return out
+    with LOCK:
+        try:
+            if not (api.initialize(path=path, timeout=INIT_TIMEOUT_MS) if path else api.initialize(timeout=INIT_TIMEOUT_MS)):
+                out["error"] = f"The MT5 terminal did not start: {api.last_error()}"
+                return out
+            if not api.login(acct["login"], password=acct["password"], server=acct["server"]):
+                out["error"] = _clean(f"Login refused: {api.last_error()}", acct["password"])
+                return out
+            info = api.account_info()
+            if info is None:
+                out["error"] = f"No account information: {api.last_error()}"
+                return out
+            first = calendar.timegm(datetime.combine(start, time.min).timetuple())
+            last = calendar.timegm(datetime.combine(end + timedelta(days=1), time.min).timetuple()) - 1
+            deals = api.history_deals_get(datetime.combine(start - timedelta(days=1), time.min), datetime.combine(end + timedelta(days=2), time.min))
+            if deals is None:
+                out["error"] = f"Deals could not be read: {api.last_error()}"
+                return out
+            for d in deals:
+                if not first <= d.time <= last:
+                    continue
+                out["deals"].append({"ticket": int(d.ticket), "position_id": int(getattr(d, "position_id", 0) or 0), "time": int(d.time), "type": int(d.type),
+                                     "symbol": str(getattr(d, "symbol", "") or ""), "volume": float(d.volume), "price": float(getattr(d, "price", 0) or 0),
+                                     "profit": round(float(d.profit), 2), "swap": round(float(d.swap), 2), "commission": round(float(d.commission), 2),
+                                     "fee": round(float(getattr(d, "fee", 0) or 0), 2), "comment": str(getattr(d, "comment", "") or "")[:120],
+                                     "external_id": str(getattr(d, "external_id", "") or "")[:80]})
+            out.update(ok=True, currency=str(info.currency), server_utc_offset=server_utc_offset(api, acct)[0])
+        except Exception as exc:
+            out["ok"] = False
+            out["deals"] = []
+            out["error"] = _clean(f"{type(exc).__name__}: {exc}", acct["password"])
+        finally:
+            try:
+                api.shutdown()
+            except Exception:
+                pass
+    return out
+
+
 def _clock(seconds: float) -> str:
     return datetime.fromtimestamp(seconds, tz=timezone.utc).strftime("%Y-%m-%d %H:%M")
 

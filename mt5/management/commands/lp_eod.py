@@ -32,6 +32,11 @@ class Command(BaseCommand):
     def handle(self, *args, **opts):
         w = self.stdout.write
         if opts["collect"]:
+            from mt5 import lp_statement
+            try:
+                w(lp_statement.process_requests())        # snapshots the LP statement page asked for (each reads the deal history of every coverage account, read only)
+            except Exception as exc:                      # whatever goes wrong there must not stop the regular round below
+                w(f"LP statement: failed ({type(exc).__name__}: {exc})")
             w(coverage_eod.collect(if_due=opts["if_due"]))
             return
         if opts["save_snapshots"]:

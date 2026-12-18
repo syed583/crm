@@ -197,3 +197,63 @@ class ImportRun(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_source_display()} at {self.ran_at:%Y-%m-%d %H:%M} ({'ok' if self.ok else 'failed'})"
+
+
+class LPSnapshot(models.Model):
+    """One fetch of the deal history of every coverage (LP) account for a range of server days. The statement page reads only the deals stored under
+    one snapshot, so the same dates always give the same figures until a new snapshot is taken. status "requested" = the web page asked and the
+    collector (the scheduled task that can start MT5) has not fetched it yet."""
+
+    REQUESTED, DONE = "requested", "done"
+    start = models.DateField()
+    end = models.DateField()
+    status = models.CharField(max_length=10, default=DONE)
+    requested_at = models.DateTimeField(auto_now_add=True)
+    taken_at = models.DateTimeField(null=True, blank=True, help_text="When the deals were fetched: the snapshot time shown on the page")
+    accounts = models.JSONField(default=list, help_text="One entry per coverage account: name, login, currency, ok, error, deal count. Never a password")
+    client_match = models.JSONField(default=dict, help_text="How the LP deals were matched to client accounts (or why they were not)")
+
+    class Meta:
+        ordering = ["-taken_at", "-id"]
+        indexes = [models.Index(fields=["start", "end", "status"])]
+
+    def __str__(self) -> str:
+        return f"{self.start} to {self.end} ({self.status})"
+
+
+class LPDeal(models.Model):
+    """One deal of a coverage account, as MT5 recorded it, kept under a snapshot. Money is in the coverage account's currency."""
+
+    snapshot = models.ForeignKey(LPSnapshot, on_delete=models.CASCADE, related_name="deals")
+    coverage_n = models.PositiveSmallIntegerField()
+    coverage_name = models.CharField(max_length=80)
+    coverage_login = models.BigIntegerField()
+    ticket = models.BigIntegerField()
+    position_id = models.BigIntegerField(default=0)
+    deal_time = models.BigIntegerField(help_text="Seconds on the MT5 server's clock, as MT5 gives them")
+    day = models.DateField(help_text="The server day of the deal")
+    deal_type = models.SmallIntegerField(help_text="0 buy, 1 sell, 2 balance, 3 credit, others are charges and corrections")
+    symbol = models.CharField(max_length=40, blank=True)
+    volume = models.FloatField(default=0)
+    price = models.FloatField(default=0)
+    profit = models.DecimalField(max_digits=16, decimal_places=2, default=0)
+    swap = models.DecimalField(max_digits=16, decimal_places=2, default=0)
+    commission = models.DecimalField(max_digits=16, decimal_places=2, default=0)
+    fee = models.DecimalField(max_digits=16, decimal_places=2, default=0)
+    comment = models.CharField(max_length=120, blank=True)
+    external_id = models.CharField(max_length=80, blank=True)
+    client_login = models.BigIntegerField(null=True, blank=True, help_text="The client account this deal was hedged for, when it could be matched")
+    client_commission = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True, help_text="What the client was charged on the matched deal")
+    client_swap = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["snapshot", "coverage_n", "ticket"], name="lpdeal_once_per_snapshot")]
+        indexes = [models.Index(fields=["snapshot", "coverage_n"])]
+
+    @property
+    def direction(self) -> str:
+        return {0: "buy", 1: "sell"}.get(self.deal_type, "")
+
+    @property
+    def is_trade(self) -> bool:
+        return self.deal_type in (0, 1)

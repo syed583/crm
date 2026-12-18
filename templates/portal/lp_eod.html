@@ -2,7 +2,7 @@
 {% block title %}LP coverage (EOD) - {{ brand.company_name }}{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>LP coverage: end of day</h1>
-  <p class="muted">The closing of every LP coverage account for the days you pick (one day or from a date to a date): balance at the start and at the end, the closed trades, swap, commission and fees. Read only: nothing is ever sent to these accounts.</p></div></div>
+  <p class="muted"><a href="{% url 'lp_statement' %}"><strong>LP statement: what we owe each LP and what it owes us</strong></a> (one page, from stored deals). The closing of every LP coverage account for the days you pick (one day or from a date to a date): balance at the start and at the end, the closed trades, swap, commission and fees. Read only: nothing is ever sent to these accounts.</p></div></div>
 
 <div class="card">
   <form method="get" class="filters">

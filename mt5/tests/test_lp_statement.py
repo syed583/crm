@@ -82,9 +82,9 @@ def owner_client(testcase):
     testcase.client.force_login(make_owner(get_user_model().objects.create_user("boss", password="b" * 12, is_staff=True)))
 
 
-def take(term=None, reader=None):
+def take(term=None, reader=None, tp=None):
     reader = reader or (lambda s, e: (clients_deals((9001, 70001, "C1", -9.0, -3.0), (9002, 70002, "C2", -5.0, -2.0), (9003, 70003, "C3", -1.5, 0.0)), ""))
-    return lp_statement.take(START, END, api=term or terminal(), environ=ENV, client_reader=reader, now=datetime(2026, 12, 18, 9, 30, 5, tzinfo=timezone.utc))
+    return lp_statement.take(START, END, api=term or terminal(), environ=ENV, client_reader=reader, tp_reader=tp or (lambda a, b: (None, "")), now=datetime(2026, 12, 18, 9, 30, 5, tzinfo=timezone.utc))
 
 
 class Fetching(TestCase):
@@ -164,6 +164,30 @@ class StatementFigures(TestCase):
         self.assertIn("Login refused", st["not_read"][0]["error"])
 
 
+class ThroughTheTradeProcessor(TestCase):
+    """The LP's own reference is not the client deal's reference: the Trade Processor's row for that LP execution names the client's MT5 deal."""
+
+    def test_an_lp_deal_is_matched_to_the_client_deal_through_the_tp_row(self):
+        term = FakeTerminal({5001: [deal(101, 14, profit=-50.0, swap=-2.0, commission=-7.0, external_id="LPREF-0001"), deal(102, 15, profit=30.0, commission=-3.5, external_id="LPREF-0002")],
+                             5002: [], 5003: []})
+        clients = clients_deals((9001, 70001, "ZZZZZZZZZZZZZZZZ", -9.0, -3.0), (9002, 70002, "YYYYYYYYYYYYYYYY", -5.0, 0.0))
+        tp = [{"ID": 1, "Login": "70001", "PlatformEntityID": 9001, "LpExecutionRef": "LPREF-0001", "Direction": "Sell"},
+              {"ID": 2, "Login": "70002", "PlatformEntityID": "9002", "LpExecutionRef": "{LPREF-0002}", "Time": "2026-12-15T10:00:00"}]
+        snap = take(term=term, reader=lambda s, e: (clients, ""), tp=lambda a, b: (tp, ""))
+        self.assertEqual({d.ticket: (d.client_login, d.client_commission) for d in LPDeal.objects.filter(snapshot=snap)}, {101: (70001, Decimal("-9.00")), 102: (70002, Decimal("-5.00"))})
+        self.assertEqual((snap.client_match["matched"], snap.client_match["trades"], snap.client_match["tp_rows"]), (2, 2, 2))
+        lp = [x for x in lp_statement.statement(snap)["lps"] if x["name"] == "PXM"][0]
+        markup = [l for l in lp["lines"] if l["label"] == "Our markup"][0]
+        self.assertEqual(markup["amount"], Decimal("-10.50") - Decimal("-14.00") + Decimal("-2.00") - Decimal("-3.00"))     # commission 3.50 + swap 1.00
+
+    def test_a_reference_that_is_in_no_tp_row_stays_unmatched(self):
+        term = FakeTerminal({5001: [deal(101, 14, profit=-50.0, commission=-7.0, external_id="NOWHERE-1234")], 5002: [], 5003: []})
+        snap = take(term=term, reader=lambda s, e: (clients_deals((9001, 70001, "ZZZZZZZZZZZZZZZZ", -9.0, 0.0)), ""),
+                    tp=lambda a, b: ([{"PlatformEntityID": 9001, "LpExecutionRef": "OTHER-REF-99"}], ""))
+        self.assertIsNone(LPDeal.objects.get(snapshot=snap, ticket=101).client_login)
+        self.assertEqual(snap.client_match["matched"], 0)
+
+
 class Page(TestCase):
     def setUp(self):
         owner_client(self)
@@ -189,7 +213,7 @@ class Page(TestCase):
         self.assertEqual(len(term.calls), calls)
         self.assertContains(r3, "Snapshot taken at 18 Dec 2026 09:30:05")
         # a new snapshot is the only thing that changes the figures
-        lp_statement.take(START, END, api=term, environ=ENV, client_reader=lambda s, e: (None, ""), now=datetime(2026, 12, 18, 11, 0, 0, tzinfo=timezone.utc))
+        lp_statement.take(START, END, api=term, environ=ENV, client_reader=lambda s, e: (None, ""), tp_reader=lambda a, b: (None, ""), now=datetime(2026, 12, 18, 11, 0, 0, tzinfo=timezone.utc))
         r4, d = self.figures()
         self.assertNotEqual(a, d)
         self.assertEqual(d[0], a[0] - Decimal("1040.00"))
@@ -203,7 +227,7 @@ class Page(TestCase):
         self.client.post(self.url, self.q)
         self.assertEqual(LPSnapshot.objects.filter(status=LPSnapshot.REQUESTED).count(), 1)       # pressed twice, asked once
         self.assertEqual(term.calls, [])
-        out = lp_statement.process_requests(api=term, environ=ENV, client_reader=lambda s, e: (None, ""))
+        out = lp_statement.process_requests(api=term, environ=ENV, client_reader=lambda s, e: (None, ""), tp_reader=lambda a, b: (None, ""))
         self.assertIn("1 snapshot(s) taken", out)
         self.assertEqual(LPSnapshot.objects.filter(status=LPSnapshot.REQUESTED).count(), 0)
         page = self.client.get(self.url, self.q)

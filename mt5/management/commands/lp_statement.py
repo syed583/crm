@@ -99,5 +99,14 @@ class Command(BaseCommand):
             g = lambda name, default="": getattr(c, name, default)                # noqa: E731
             w(f"    client login {g('login')}: ticket {g('ticket')} position {g('position_id')} external_id '{g('external_id')}' gateway '{g('gateway')}' comment '{g('comment')}' "
               f"action {g('action')} {g('volume_lots')} {g('symbol')} at {g('price')} time {g('time')}")
+        tp_rows, tp_note = lp_statement._read_tp_rows(start, end)
+        if tp_rows is None:
+            w(f"Trade Processor rows: {tp_note}")
+        else:
+            index = lp_statement._tp_index(tp_rows)
+            found = sum(1 for d in lp if (d.external_id.strip().strip("{}") in index) or (d.comment.strip().strip("{}") in index))
+            w(f"Trade Processor rows: {len(tp_rows)}; LP deals whose reference is found in one of them: {found} of {len(lp)}")
+            for key in list(tp_rows[0])[:60] if tp_rows else []:
+                w(f"    TP field {key}: {str(tp_rows[0][key])[:60]}")
         refs = {c.external_id for c in hedged}
         w(f"LP deals whose ticket / external id / comment is a client reference: {sum(1 for d in lp if str(d.ticket) in refs or d.external_id in refs or (d.comment and d.comment in refs))} of {len(lp)}")

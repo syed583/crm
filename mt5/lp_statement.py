@@ -11,6 +11,7 @@ Signs, as MT5 books them on OUR account at the LP: a plus is money the LP owes u
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 
@@ -63,7 +64,39 @@ def _read_client_deals(start: date, end: date):
         return None, f"The clients' deals could not be read ({type(exc).__name__}: {exc})."
 
 
-def match_clients(lp_deals: list[dict], client_deals) -> dict:
+def _read_tp_rows(start: date, end: date):
+    """The Trade Processor's own record of each LP execution of these days (GetDeals, read only): it links an LP deal to the client's MT5 deal
+    (PlatformEntityID). (rows, note); the statement still works without it, only the markup is then "not available"."""
+    try:
+        from portal import tp_api
+        first = datetime.combine(start - timedelta(days=1), time.min)
+        last = datetime.combine(end + timedelta(days=2), time.min)
+        rows = []
+        for p in tp_api.platforms():
+            if p.get("Type") == 0 and p.get("Name"):
+                rows += tp_api.deals(p["Name"], first, last)
+        return rows, ""
+    except Exception as exc:
+        return None, f"The Trade Processor's deal list could not be read ({type(exc).__name__}: {exc})."
+
+
+_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}")
+
+
+def _tp_index(tp_rows) -> dict:
+    """Every text value of a Trade Processor row that could be a reference (8+ characters, no spaces, not a date), braces cut off, pointing at its row.
+    The field names are not needed: an LP's own reference is simply found wherever the TP wrote it."""
+    index: dict[str, dict] = {}
+    for row in tp_rows or ():
+        for value in row.values():
+            if isinstance(value, str):
+                v = value.strip().strip("{}")
+                if len(v) >= 8 and " " not in v and not _DATE.match(v):
+                    index.setdefault(v, row)
+    return index
+
+
+def match_clients(lp_deals: list[dict], client_deals, tp_rows=None) -> dict:
     """Mark each LP trade deal with the client deal it was hedged for: the client deal's ExternalID is the LP's reference, which MT5 shows on the LP side as the
     deal ticket, the external id or the comment. One client deal's commission and swap is given to the FIRST LP deal that matches it, so a client order that
     reached the LP in several legs is not counted twice. Returns {"matched", "trades", "note"}."""
@@ -72,6 +105,8 @@ def match_clients(lp_deals: list[dict], client_deals) -> dict:
         ref = str(getattr(c, "external_id", "") or "").strip()
         if ref and getattr(c, "action", 0) in TRADES:
             by_ref.setdefault(ref, []).append(c)
+    by_ticket = {int(c.ticket): c for c in client_deals or () if getattr(c, "action", 0) in TRADES}
+    tp_index = _tp_index(tp_rows)
     used: set[int] = set()
     matched = trades = 0
     for d in lp_deals:
@@ -79,8 +114,20 @@ def match_clients(lp_deals: list[dict], client_deals) -> dict:
             continue
         trades += 1
         d["client_login"] = d["client_commission"] = d["client_swap"] = None
-        for key in (str(d["ticket"]), d.get("external_id", ""), d.get("comment", "")):
-            hits = by_ref.get(key.strip()) if key else None
+        keys = [(str(d["ticket"]), "ref"), (d.get("external_id", ""), "ref"), (d.get("comment", ""), "ref"), (d.get("external_id", ""), "tp"), (d.get("comment", ""), "tp")]
+        for key, how in keys:
+            key = (key or "").strip().strip("{}")
+            if not key:
+                continue
+            if how == "ref":
+                hits = by_ref.get(key)
+            else:                                                  # through the Trade Processor: its row for this LP execution names the client's MT5 deal
+                row = tp_index.get(key)
+                try:
+                    entity = int(float(row.get("PlatformEntityID"))) if row else None
+                except (TypeError, ValueError):
+                    entity = None
+                hits = [by_ticket[entity]] if entity in by_ticket else None
             if not hits:
                 continue
             c = hits[0]
@@ -94,7 +141,7 @@ def match_clients(lp_deals: list[dict], client_deals) -> dict:
     return {"matched": matched, "trades": trades}
 
 
-def take(start: date, end: date, api=None, environ=None, client_reader=None, now: datetime | None = None, snapshot: LPSnapshot | None = None) -> LPSnapshot:
+def take(start: date, end: date, api=None, environ=None, client_reader=None, now: datetime | None = None, snapshot: LPSnapshot | None = None, tp_reader=None) -> LPSnapshot:
     """Fetch the deals of every coverage account now and store them under one snapshot. An account that cannot be read is kept as NOT READ with its error (never as
     zero). Read only on MT5."""
     accounts, problems = coverage.configured(environ)
@@ -102,7 +149,8 @@ def take(start: date, end: date, api=None, environ=None, client_reader=None, now
     results = [coverage.fetch_deals(a, start, end, api=api, path=path) for a in accounts]
     reader = client_reader or _read_client_deals
     client_deals, note = reader(start, end)
-    info = {"read": client_deals is not None, "note": note, "client_deals": len(client_deals or ()), "matched": 0, "trades": 0}
+    tp_rows, tp_note = (tp_reader or _read_tp_rows)(start, end) if client_deals is not None else (None, "")
+    info = {"read": client_deals is not None, "note": (note + " " + tp_note).strip(), "client_deals": len(client_deals or ()), "tp_rows": len(tp_rows or ()), "matched": 0, "trades": 0}
     with transaction.atomic():
         snap = snapshot or LPSnapshot(start=start, end=end)
         snap.status, snap.taken_at = LPSnapshot.DONE, now or dj_timezone.now()
@@ -112,7 +160,7 @@ def take(start: date, end: date, api=None, environ=None, client_reader=None, now
         for r in results:
             deals = r.get("deals") or []
             if r["ok"] and client_deals is not None:
-                m = match_clients(deals, client_deals)
+                m = match_clients(deals, client_deals, tp_rows)
                 info["matched"] += m["matched"]
                 info["trades"] += m["trades"]
             elif r["ok"]:
@@ -132,11 +180,11 @@ def take(start: date, end: date, api=None, environ=None, client_reader=None, now
     return snap
 
 
-def process_requests(api=None, environ=None, client_reader=None, now: datetime | None = None) -> str:
+def process_requests(api=None, environ=None, client_reader=None, now: datetime | None = None, tp_reader=None) -> str:
     """For the collector: fetch every snapshot the web page asked for."""
     asked = list(LPSnapshot.objects.filter(status=LPSnapshot.REQUESTED).order_by("id"))
     for snap in asked:
-        take(snap.start, snap.end, api=api, environ=environ, client_reader=client_reader, now=now, snapshot=snap)
+        take(snap.start, snap.end, api=api, environ=environ, client_reader=client_reader, now=now, snapshot=snap, tp_reader=tp_reader)
     return f"LP statement: {len(asked)} snapshot(s) taken"
 
 

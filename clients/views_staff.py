@@ -917,6 +917,9 @@ def mt5_users(request):
     every = data["rows"]
     views = {"all": len(every), "crm": sum(1 for r in every if r["client"]), "mt5only": sum(1 for r in every if not r["client"])}
     settlement = _settlement([r for r in usd if r.get("close")]) if period and not period_error else None
+    if settlement:             # every account of the server is either a line of the table or named here with the reason it is not
+        settlement["left_out"] = _left_out(every, {r["login"] for r in rows}, {x["login"] for x in settlement["rows"]}, period)
+        settlement["server_accounts"] = len(every)
     if request.GET.get("export") == "settlement" and settlement:
         from django.conf import settings as dj
         from portal import tp_api
@@ -965,6 +968,8 @@ def mt5_users(request):
         summary = {"error": report_error or error} if report_error or error else summary_check.check(report, data)
         if period and not period_error and "rows" in summary:
             other_notes = summary_check.other_notes(summary, {r["login"] for r in usd if r.get("close")})
+        if settlement and report and "rows" in summary:
+            summary["logins"] = summary_check.logins(report["accounts"], settlement["rows"], settlement["left_out"])
     query = request.GET.copy(); query.pop("page", None)
     by_group = request.GET.get("by") == "group"                  # the "By group" tab: one line a group instead of one a login
     group_rows = _group_rows(rows, period) if by_group else []
@@ -1186,6 +1191,31 @@ def _settlement(closed) -> dict:
     return {"rows": out, "total": total, "keys": keys, "bad": bad}
 
 
+def _left_out(every, shown, in_table, period) -> list[dict]:
+    """The accounts of the MT5 server that are not a line of the settlement table, each with the reason, so nothing is dropped without a word:
+    every = all accounts read from MT5, shown = the logins left after the filters of the page, in_table = the logins of the table."""
+    out = []
+    for r in every:
+        if r["login"] in in_table:
+            continue
+        if r["login"] not in shown:
+            code, why = "filter", "hidden by a filter or tick on this page (search, folder, type, group, status or a box): clear them to see it in the table"
+        elif r["currency"] != "USD":
+            code, why = "currency", f"{r['currency'] or 'non-USD'} account: the table adds up USD accounts only"
+        elif r["kind"] == "demo":
+            code, why = "demo", ("marked as demo by the Owner (Treat accounts as demo)" if r.get("marked_demo") else "demo account (its group is a demo group)") + ": left out of every total unless Demo is ticked"
+        elif r.get("close", 0) is None:
+            reg = r["registration"]
+            code, why = "after", (f"opened on {reg:%d %b %Y}, after the last day ({period[1]:%d %b %Y}): it had no balance in these days" if reg else
+                                  f"opened after the last day ({period[1]:%d %b %Y}): it had no balance in these days")
+        else:
+            code, why = "other", "not in the table for a reason this page does not know: tell the developer"
+        out.append({"login": r["login"], "name": r["name"] or "", "group": r["group"], "currency": r["currency"], "balance": r["balance"], "equity": r["equity"],
+                    "registration": r["registration"], "code": code, "reason": why})
+    out.sort(key=lambda x: x["login"])
+    return out
+
+
 def _kept_slippage(period):
     """The slippage the page has already kept from the bridge for these dates (no call to the bridge here), or None when there is no bridge."""
     from django.conf import settings as dj
@@ -1263,6 +1293,10 @@ def _export_settlement(request, settlement, period, slip):
     w.writerow(["TOTAL", f"{len(settlement['rows'])} account(s)", "", *(t[k] for k in ("deposits", "withdrawals", "gross", "swap", "commission", "other", "open", "close", "result", "company", "spread")),
                 round(sum(by_login.values()), 2) if by_login else (0 if complete else ""), t["diff"], "", t["lots"], t["fees"], t["credit_in"], t["credit_out"]])
     w.writerow([])
+    left = settlement.get("left_out") or []
+    w.writerow(["Accounts", f"{len(settlement['rows']) + len(left)} on the MT5 server = {len(settlement['rows'])} in the table + {len(left)} left out (listed below)"])
+    for x in left:
+        w.writerow(spreadsheet_row(["Left out", x["login"], x["name"], x["reason"], x["group"], x["currency"], x["balance"], x["equity"]]))
     for key, value in (("Report", "Settlement by account, from the CRM"), ("Dates", f"{period[0]:%Y-%m-%d} to {period[1]:%Y-%m-%d} (MT5 server days)"),
                        ("Client result", "trade profit + swap + commission (fees included); the company result is the other side of it"),
                        ("Memos", "Spread and slippage are approximate and are in no total: the spread is inside the trade profit."),

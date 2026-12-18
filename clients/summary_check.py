@@ -84,6 +84,19 @@ def compare(summary: dict, page: dict, names: dict) -> dict:
     return {"rows": rows, "totals": totals, "accounts": len(logins), "threshold": THRESHOLD}
 
 
+def logins(report_accounts: dict, table_rows: list, left_out: list) -> dict:
+    """The accounts of the Summary report against the lines of the settlement table. Nothing is hidden: an account only in the report says why the table
+    does not have it (the page's own list of left-out accounts), and an account only in the table is shown with its figures."""
+    table = {x["login"]: x for x in table_rows}
+    out = {x["login"]: x for x in left_out}
+    only_report = [{"login": n, "name": report_accounts[n]["name"], "reason": out[n]["reason"] if n in out else "this login is not on the MT5 server's account list read by this page"}
+                   for n in sorted(set(report_accounts) - set(table))]
+    only_table = [{k: x[k] for k in ("login", "name", "book", "group", "deposits", "withdrawals", "gross", "swap", "commission", "lots", "open", "close", "result")}
+                  for n, x in sorted(table.items()) if n not in report_accounts]
+    return {"report": len(report_accounts), "table": len(table), "both": len(set(report_accounts) & set(table)), "only_report": only_report, "only_table": only_table,
+            "match": not only_report and not only_table}
+
+
 def other_notes(result: dict, shown: set) -> list[str]:
     """The lines by the page's "Other" total: the flagged commission amounts that total holds. shown: the logins the total counts.
     The amounts stay in "Other" until someone has looked at them; nothing is moved."""

@@ -173,7 +173,7 @@ def take(start: date, end: date, api=None, environ=None, client_reader=None, now
                        client_swap=None if d.get("client_swap") is None else D(d["client_swap"]))
                 for d in deals])
             entries.append({"n": r["n"], "name": r["name"], "login": r["login"], "server": r["server"], "ok": bool(r["ok"]), "error": r["error"],
-                            "currency": r.get("currency", ""), "deals": len(deals), "utc_offset": r.get("server_utc_offset")})
+                            "currency": r.get("currency", ""), "deals": len(deals), "utc_offset": r.get("server_utc_offset"), "balances": r.get("balances")})
         snap.accounts = entries + [{"n": 0, "name": "", "login": 0, "server": "", "ok": False, "error": p, "currency": "", "deals": 0, "problem": True} for p in problems]
         snap.client_match = info
         snap.save()
@@ -229,7 +229,7 @@ def statement(snap: LPSnapshot) -> dict:
         if a.get("problem"):
             continue
         lp = {"n": a["n"], "name": a["name"], "login": a["login"], "ok": a["ok"], "error": a["error"], "currency": a["currency"], "other_deals": other.get(a["n"], 0),
-              "counted": a["ok"] and a["currency"] == "USD", "rows": [], "total": _blank(), "lines": [], "check": None, "markup": None}
+              "counted": a["ok"] and a["currency"] == "USD", "rows": [], "total": _blank(), "lines": [], "check": None, "markup": None, "balances": None}
         lps.append(lp)
         if not a["ok"]:
             continue
@@ -244,6 +244,13 @@ def statement(snap: LPSnapshot) -> dict:
         t = lp["total"]
         for r in lp["rows"]:
             r["markup"] = None if r["client_login"] is None else {"commission": r["commission"] - r["client_commission"], "swap": r["swap"] - r["client_swap"]}
+        raw = a.get("balances")
+        if raw:                                       # the balance at the start of the first day and at the end of the last, worked out from the balance now and the same deals
+            bal = {k: Decimal(raw[k]) for k in ("opening", "closing", "deposits", "withdrawals", "other", "excluded", "balance_now")}
+            bal["net"] = t["net"]
+            bal["gap"] = bal["opening"] + bal["deposits"] - bal["withdrawals"] + bal["other"] + t["net"] - bal["closing"]
+            bal["opening_set"] = raw.get("opening_set")
+            lp["balances"] = bal
         # the check: the rows added up against the same figures straight from the stored deals
         x = direct.get(a["n"]) or {"profit": ZERO, "commission": ZERO, "swap": ZERO, "fee": ZERO, "deals": 0}
         by_rows = sum((r["net"] for r in lp["rows"]), ZERO)
@@ -292,8 +299,12 @@ def statement(snap: LPSnapshot) -> dict:
     they_pay = sum((lp["total"]["net"] for lp in usd if lp["total"]["net"] > 0), ZERO)
     check = {"lp_rows": sum((lp["check"]["rows"] for lp in usd), ZERO), "lp_totals": by_lp, "deals": straight, "grand": grand["net"],
              "difference": by_lp - grand["net"], "rows_difference": sum((lp["check"]["rows"] for lp in usd), ZERO) - by_lp, "deals_difference": grand["net"] - straight}
-    check["ok"] = check["difference"] == 0 and check["rows_difference"] == 0 and check["deals_difference"] == 0 and all(lp["check"]["difference"] == 0 and lp["check"]["total_difference"] == 0 for lp in usd)
-    return {"snapshot": snap, "lps": lps, "grand": grand, "we_pay": -we_pay, "they_pay": they_pay, "check": check,
+    with_bal = [lp for lp in usd if lp["balances"]]
+    bal_total = {k: sum((lp["balances"][k] for lp in with_bal), ZERO) for k in ("opening", "closing", "deposits", "withdrawals", "other", "net", "gap")}
+    check["balance_gap"] = bal_total["gap"]
+    check["balances_missing"] = [lp["name"] for lp in usd if not lp["balances"]]
+    check["ok"] = check["balance_gap"] == 0 and check["difference"] == 0 and check["rows_difference"] == 0 and check["deals_difference"] == 0 and all(lp["check"]["difference"] == 0 and lp["check"]["total_difference"] == 0 for lp in usd)
+    return {"snapshot": snap, "lps": lps, "grand": grand, "balances": bal_total, "we_pay": -we_pay, "they_pay": they_pay, "check": check,
             "not_read": [lp for lp in lps if not lp["ok"]], "other_currency": [lp for lp in lps if lp["ok"] and not lp["counted"]],
             "window": _short(snap.start, snap.end), "match": snap.client_match,
             "problems": [a["error"] for a in snap.accounts if a.get("problem")]}

@@ -72,7 +72,8 @@ def clients_deals(*rows):
 def terminal():
     return FakeTerminal({
         5001: [deal(101, 14, profit=-50.0, swap=-2.0, commission=-7.0, volume=2.0, external_id="C1"), deal(102, 15, profit=30.0, swap=-1.0, commission=-3.5, volume=1.0, external_id="C2"),
-               deal(103, 15, kind=2, profit=5000.0), deal(104, 13, profit=999.0, commission=-9.0)],                      # a deposit, and a deal the day before the range
+               deal(103, 15, kind=2, profit=5000.0), deal(104, 13, profit=999.0, commission=-9.0),                     # a deposit, and a deal the day before the range
+               deal(106, 18, profit=100.0)],                                                                            # a deal after the range: only moves the balance back
         5002: [deal(201, 16, profit=12.0, swap=0.5, commission=-1.0, fee=-0.25, volume=0.5, external_id="C3")],
         5003: [deal(301, 15, profit=1.0)],
     })
@@ -82,9 +83,9 @@ def owner_client(testcase):
     testcase.client.force_login(make_owner(get_user_model().objects.create_user("boss", password="b" * 12, is_staff=True)))
 
 
-def take(term=None, reader=None, tp=None):
+def take(term=None, reader=None, tp=None, start=START, end=END, environ=ENV):
     reader = reader or (lambda s, e: (clients_deals((9001, 70001, "C1", -9.0, -3.0), (9002, 70002, "C2", -5.0, -2.0), (9003, 70003, "C3", -1.5, 0.0)), ""))
-    return lp_statement.take(START, END, api=term or terminal(), environ=ENV, client_reader=reader, tp_reader=tp or (lambda a, b: (None, "")), now=datetime(2026, 12, 18, 9, 30, 5, tzinfo=timezone.utc))
+    return lp_statement.take(start, end, api=term or terminal(), environ=environ, client_reader=reader, tp_reader=tp or (lambda a, b: (None, "")), now=datetime(2026, 12, 18, 9, 30, 5, tzinfo=timezone.utc))
 
 
 class Fetching(TestCase):
@@ -108,6 +109,59 @@ class Fetching(TestCase):
             self.assertNotContains(page, secret)
             self.assertNotIn(secret, str(snap.accounts))
             self.assertNotIn(secret, str(snap.client_match))
+
+
+class Balances(TestCase):
+    """The balance at the start and at the end of the days you pick, from the balance now and the same deals: it adds up for every range."""
+
+    def figures(self, **kw):
+        st = lp_statement.statement(take(**kw))
+        return st, {lp["name"]: lp["balances"] for lp in st["lps"] if lp["ok"]}
+
+    def test_opening_and_closing_for_the_days_and_the_check_adds_up(self):
+        st, b = self.figures()
+        # PXM: balance now 1000; the 18 Dec deal (+100) is after the days, so the balance at the end is 900; the days moved -59.00 + 25.50 + 5000 = 4966.50
+        self.assertEqual((b["PXM"]["closing"], b["PXM"]["opening"], b["PXM"]["deposits"], b["PXM"]["withdrawals"], b["PXM"]["other"]),
+                         (Decimal("900.00"), Decimal("-4066.50"), Decimal("5000.00"), Decimal("0.00"), Decimal("0.00")))
+        self.assertEqual((b["LMX"]["opening"], b["LMX"]["closing"]), (Decimal("988.75"), Decimal("1000.00")))
+        self.assertEqual([x["gap"] for x in b.values()], [0, 0])
+        self.assertEqual(st["balances"]["opening"], Decimal("-4066.50") + Decimal("988.75"))
+        self.assertEqual(st["balances"]["gap"], 0)
+        self.assertTrue(st["check"]["ok"])
+
+    def test_any_other_dates_work_the_same_way(self):
+        for start, end in ((date(2026, 12, 15), date(2026, 12, 15)), (date(2026, 12, 14), date(2026, 12, 16)), (date(2026, 12, 13), date(2026, 12, 18)), (date(2026, 12, 18), date(2026, 12, 18))):
+            st, b = self.figures(start=start, end=end)
+            for name, x in b.items():
+                self.assertEqual(x["gap"], 0, (name, start, end))
+            self.assertEqual(st["balances"]["gap"], 0, (start, end))
+        _, one_day = self.figures(start=date(2026, 12, 15), end=date(2026, 12, 15))
+        self.assertEqual(one_day["PXM"]["closing"], Decimal("900.00") + Decimal("0.00"))          # nothing after 15 Dec except the 100.00 of 18 Dec: 1000 - 100
+        self.assertEqual(one_day["PXM"]["opening"], Decimal("900.00") - (Decimal("30.00") - Decimal("1.00") - Decimal("3.50") + Decimal("5000.00")))
+
+    def test_an_opening_set_in_env_replaces_the_one_worked_out_for_dates_from_that_day_on(self):
+        env = {**ENV, "COVERAGE_1_OPENING": "2026-12-14:500"}
+        st, b = self.figures(environ=env)
+        self.assertEqual((b["PXM"]["opening"], b["PXM"]["excluded"], b["PXM"]["closing"], b["PXM"]["gap"]), (Decimal("500.00"), Decimal("-4566.50"), Decimal("5466.50"), 0))
+        self.assertTrue(b["PXM"]["opening_set"]["applied"])
+        st, before = self.figures(environ=env, start=date(2026, 12, 13), end=date(2026, 12, 17))
+        self.assertFalse(before["PXM"]["opening_set"]["applied"])                                 # the dates start before the set day: nothing is taken off
+        self.assertEqual(before["PXM"]["excluded"], 0)
+        self.assertEqual(before["PXM"]["gap"], 0)
+
+    def test_the_page_shows_the_overview_with_the_balances_and_says_when_a_snapshot_has_none(self):
+        take()
+        owner_client(self)
+        page = self.client.get(reverse("lp_statement"), {"from": "2026-12-14", "to": "2026-12-17"})
+        for text in ('id="overview"', 'id="overview-table"', 'id="overview-total"', "-4,066.50", "988.75", "adds up", "NOT READ"):
+            self.assertContains(page, text)
+        snap = LPSnapshot.objects.get()
+        for a in snap.accounts:
+            a.pop("balances", None)
+        snap.save()                                                                              # a snapshot from before balances were kept
+        page = self.client.get(reverse("lp_statement"), {"from": "2026-12-14", "to": "2026-12-17"})
+        self.assertContains(page, "balances are not in this snapshot")
+        self.assertContains(page, "Take a new snapshot.")
 
 
 class StatementFigures(TestCase):

@@ -26,6 +26,24 @@
 {% for p in stmt.problems %}<div class="msg error">{{ p }}</div>{% endfor %}
 {% if not stmt.lps %}<div class="msg">No coverage accounts are set in .env (COVERAGE_1_NAME, _SERVER, _LOGIN, _INVESTOR_PASSWORD).</div>{% endif %}
 
+<div class="card" id="overview">
+  <h2 style="margin-top:0">Overview <span class="muted small">{{ stmt.window }}: every LP, balance at the start to balance at the end</span></h2>
+<style>#lp-costs th,#lp-costs td,#overview-table th,#overview-table td{padding:8px 6px;white-space:nowrap}#lp-costs th:first-child,#overview-table th:first-child,#overview-table td:first-child{white-space:normal}</style>
+  <div class="table-wrap"><table class="grid" id="overview-table" style="font-size:13px">
+    <thead><tr><th>LP account</th><th class="r" title="Balance at {{ start|date:'j M Y' }} 00:00 MT5 time">Start balance</th><th class="r">Deposits</th><th class="r">Withdrawals</th><th class="r" title="Trading result + commission + swap + fees">Net result</th><th class="r" title="Charges, corrections and other balance entries that are not trading">Other</th><th class="r" title="Balance at {{ end|date:'j M Y' }} 23:59 MT5 time">End balance</th><th class="r">Check</th><th style="min-width:150px">Who owes</th></tr></thead>
+    {% for lp in stmt.lps %}{% if lp.ok %}<tr id="ov-{{ lp.n }}"><td style="min-width:170px"><strong>{{ lp.name }}</strong><br><span class="muted small">login {{ lp.login }}{% if not lp.counted %} &middot; {{ lp.currency }}, not added{% endif %}</span>{% if lp.balances.excluded and lp.balances.opening_set.applied %}<br><span class="muted small">{{ lp.balances.excluded|floatformat:2|intcomma }} before the start is not counted (set in .env)</span>{% endif %}</td>
+      {% if lp.balances %}<td class="r">{{ lp.balances.opening|floatformat:2|intcomma }}</td><td class="r">{{ lp.balances.deposits|floatformat:2|intcomma }}</td><td class="r">{{ lp.balances.withdrawals|floatformat:2|intcomma }}</td>
+      <td class="r"><strong>{{ lp.total.net|floatformat:2|intcomma }}</strong></td><td class="r">{{ lp.balances.other|floatformat:2|intcomma }}</td><td class="r"><strong>{{ lp.balances.closing|floatformat:2|intcomma }}</strong></td>
+      <td class="r {% if lp.balances.gap == 0 %}ok{% else %}bad{% endif %}">{% if lp.balances.gap == 0 %}adds up{% else %}gap {{ lp.balances.gap|floatformat:2 }}{% endif %}</td>
+      {% else %}<td colspan="6" class="muted">balances are not in this snapshot: take a new snapshot</td><td></td>{% endif %}
+      <td>{% for l in lp.lines %}{% if l.net %}{{ l.words }}{% endif %}{% endfor %}</td></tr>
+    {% else %}<tr id="ov-{{ lp.n }}"><td><strong>{{ lp.name }}</strong><br><span class="muted small">login {{ lp.login }}</span></td><td colspan="8" class="bad"><strong>NOT READ</strong> &ndash; {{ lp.error }}</td></tr>{% endif %}{% endfor %}
+    <tfoot><tr id="overview-total"><th>All LPs <span class="muted small">(USD accounts read)</span></th><th class="r">{{ stmt.balances.opening|floatformat:2|intcomma }}</th><th class="r">{{ stmt.balances.deposits|floatformat:2|intcomma }}</th><th class="r">{{ stmt.balances.withdrawals|floatformat:2|intcomma }}</th><th class="r">{{ stmt.grand.net|floatformat:2|intcomma }}</th><th class="r">{{ stmt.balances.other|floatformat:2|intcomma }}</th><th class="r">{{ stmt.balances.closing|floatformat:2|intcomma }}</th>
+      <th class="r {% if stmt.balances.gap == 0 %}ok{% else %}bad{% endif %}">{% if stmt.balances.gap == 0 %}adds up{% else %}gap {{ stmt.balances.gap|floatformat:2 }}{% endif %}</th><th>{% if stmt.grand.net < 0 %}Net: we owe LPs {{ stmt.grand.net|cut:"-"|floatformat:2|intcomma }}{% elif stmt.grand.net > 0 %}Net: LPs owe us {{ stmt.grand.net|floatformat:2|intcomma }}{% endif %}</th></tr></tfoot>
+  </table></div>
+  <p class="muted small">Balance at the start + deposits - withdrawals + net result + other = balance at the end. The balance at the end is the balance now taken back through every deal after the last day, and the balance at the start is that taken back through the days: both come from the same deals and are worked out again for whatever dates you pick. 0.00 at the start means the account held no money before the first date. {% if stmt.check.balances_missing %}<strong>Not in this snapshot yet: {{ stmt.check.balances_missing|join:", " }}. Take a new snapshot.</strong>{% endif %}</p>
+</div>
+
 <div class="card" id="grand-total">
   <h2 style="margin-top:0">All LPs together <span class="muted small">{{ stmt.window }}, USD accounts only</span></h2>
   <div style="display:flex;flex-wrap:wrap;gap:32px;font-size:20px">
@@ -44,10 +62,10 @@
   <table class="plain-sum books" id="lp-lines-{{ lp.n }}">
     {% for l in lp.lines %}<tr {% if l.net %}class="end"{% endif %}>
       <th>{{ l.label }}<br><span class="muted small" style="font-weight:normal">{{ l.why }}</span></th>
-      <td class="r">{% if l.amount is None %}<span class="muted">not available</span>{% else %}{% include "staff/_signed.html" with v=l.amount %}{% endif %}</td>
+      <td class="r">{% if l.amount is None %}<span class="muted">not available</span>{% else %}{% include "staff/_signed2.html" with v=l.amount %}{% endif %}</td>
       <td>{% if l.net %}<strong>{{ l.words }}</strong>{% else %}{{ l.words }}{% endif %}</td></tr>{% endfor %}
   </table>
-  {% if lp.other_deals %}<div class="muted small">{{ lp.other_deals }} other entr{{ lp.other_deals|pluralize:"y,ies" }} (balance, credit, charges) are in the stored deals but are not trading and are not in the figures above.</div>{% endif %}
+  {% if lp.other_deals %}<div class="muted small">{{ lp.other_deals }} other entr{{ lp.other_deals|pluralize:"y,ies" }} (deposits, withdrawals, charges) {{ lp.other_deals|pluralize:"is,are" }} not trading: {{ lp.other_deals|pluralize:"it is,they are" }} in the Overview above, not in these trading figures.</div>{% endif %}
   <h3>By client account</h3>
   <div class="table-wrap"><table class="grid" id="lp-rows-{{ lp.n }}">
     <thead><tr><th>Client account</th><th class="r">Deals</th><th class="r">Lots</th><th class="r">Trading result</th><th class="r">Commission</th><th class="r">Swap</th><th class="r">Fees</th><th class="r">Net</th><th class="r">Our markup</th></tr></thead>

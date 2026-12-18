@@ -1,0 +1,1 @@
+{% load humanize %}<span class="{% if v < 0 %}bad{% elif v > 0 %}ok{% endif %}">{% if v > 0 %}+{% endif %}{{ v|floatformat:2|intcomma }}</span>

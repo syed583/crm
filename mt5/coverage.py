@@ -18,6 +18,7 @@ import re
 import threading
 import time as time_module
 from datetime import date, datetime, time, timedelta, timezone
+from decimal import Decimal
 
 LOCK = threading.Lock()            # one terminal, one login at a time
 MAX_ACCOUNTS = 9
@@ -226,18 +227,48 @@ def fetch_deals(acct: dict, start: date, end: date, api=None, path: str = "") ->
                 return out
             first = calendar.timegm(datetime.combine(start, time.min).timetuple())
             last = calendar.timegm(datetime.combine(end + timedelta(days=1), time.min).timetuple()) - 1
-            deals = api.history_deals_get(datetime.combine(start - timedelta(days=1), time.min), datetime.combine(end + timedelta(days=2), time.min))
+            set_open = acct.get("opening")                                                    # (day, balance that counts at the start of that day), from .env
+            set_first = calendar.timegm(datetime.combine(set_open[0], time.min).timetuple()) if set_open else None
+            fetch_from = min(start, set_open[0]) if set_open else start
+            deals = api.history_deals_get(datetime.combine(fetch_from - timedelta(days=1), time.min), datetime.now() + timedelta(days=3))   # up to now: the balance at the start is worked out backwards from the balance now
             if deals is None:
                 out["error"] = f"Deals could not be read: {api.last_error()}"
                 return out
+            zero = Decimal("0.00")
+            money = lambda v: Decimal(str(round(float(v or 0), 2))).quantize(Decimal("0.01"))      # noqa: E731  every figure in whole cents, so the sums are exact
+            after = in_days = since_set = deposits = withdrawals = other = zero
             for d in deals:
-                if not first <= d.time <= last:
+                fee = money(getattr(d, "fee", 0))
+                moved = (money(d.profit) + money(d.swap) + money(d.commission) + fee) if _moves_balance(d.type) else zero
+                if set_first is not None and d.time >= set_first:
+                    since_set += moved
+                if d.time > last:
+                    after += moved
                     continue
+                if d.time < first:
+                    continue
+                in_days += moved
+                if d.type == DEAL_BALANCE:
+                    deposits += money(d.profit) if d.profit >= 0 else zero
+                    withdrawals += -money(d.profit) if d.profit < 0 else zero
+                    other += money(d.swap) + money(d.commission) + fee
+                elif d.type not in (DEAL_BUY, DEAL_SELL) and _moves_balance(d.type):
+                    other += moved
                 out["deals"].append({"ticket": int(d.ticket), "position_id": int(getattr(d, "position_id", 0) or 0), "time": int(d.time), "type": int(d.type),
                                      "symbol": str(getattr(d, "symbol", "") or ""), "volume": float(d.volume), "price": float(getattr(d, "price", 0) or 0),
-                                     "profit": round(float(d.profit), 2), "swap": round(float(d.swap), 2), "commission": round(float(d.commission), 2),
-                                     "fee": round(float(getattr(d, "fee", 0) or 0), 2), "comment": str(getattr(d, "comment", "") or "")[:120],
+                                     "profit": float(money(d.profit)), "swap": float(money(d.swap)), "commission": float(money(d.commission)),
+                                     "fee": float(fee), "comment": str(getattr(d, "comment", "") or "")[:120],
                                      "external_id": str(getattr(d, "external_id", "") or "")[:80]})
+            balance = money(info.balance)
+            closing = balance - after
+            opening = closing - in_days
+            excluded = zero
+            if set_open and start >= set_open[0]:                 # money that was there before that day and is not ours to count (for example old FIFO money)
+                excluded = (balance - since_set) - money(set_open[1])
+                opening, closing = opening - excluded, closing - excluded
+            out["balances"] = {"balance_now": str(balance), "opening": str(opening), "closing": str(closing), "deposits": str(deposits), "withdrawals": str(withdrawals),
+                               "other": str(other), "excluded": str(excluded),
+                               "opening_set": ({"day": set_open[0].isoformat(), "amount": set_open[1], "applied": start >= set_open[0]} if set_open else None)}
             out.update(ok=True, currency=str(info.currency), server_utc_offset=server_utc_offset(api, acct)[0])
         except Exception as exc:
             out["ok"] = False

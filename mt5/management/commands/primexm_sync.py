@@ -1,4 +1,4 @@
-"""manage.py primexm_sync --kind daily|weekly|manual: fetch the PrimeXM B2B account (read only), store the new rows, rebuild the daily statement, check it against PrimeXM's balance.
+"""manage.py primexm_sync --kind daily|weekly|manual: import the export files of the inbox, fetch the PrimeXM B2B account (read only, for the balance check), rebuild the daily statement.
 
 Daily at 03:00 Dubai:     manage.py primexm_sync --kind daily
 Mondays at 03:30 Dubai:   manage.py primexm_sync --kind weekly      (fetches the last 14 days again and replaces them)
@@ -25,12 +25,26 @@ class Command(BaseCommand):
         w = self.stdout.write
         f = primexm_sync.run(o["kind"])
         stamp = f"{f.started_at:%Y-%m-%d %H:%M:%S} UTC"
+        inbox = (f.summary or {}).get("inbox") or {}
+        if inbox.get("empty"):
+            w(f"{stamp} NOTE: the inbox is empty, no PrimeXM export arrived.")
+        for name in inbox.get("files", []):
+            w(f"{stamp} export imported: {name} ({inbox.get('new_rows', 0)} new rows in this run)")
+        for name in inbox.get("duplicates", []):
+            w(f"{stamp} export already imported before, moved to done without importing: {name}")
+        for e in inbox.get("errors", []):
+            w(f"{stamp} EXPORT NOT IMPORTED (left in the inbox): {e}")
         if not f.ok:
             w(f"{stamp} PrimeXM {f.kind} fetch FAILED: {f.error}. The last good data is kept.")
             sys.exit(1)
         w(f"{stamp} PrimeXM {f.kind} fetch OK, account {f.account}, from {f.window_from:%Y-%m-%d %H:%M} UTC")
         w(f"  wallet rows: {f.wallet_added} added, {f.wallet_total} stored; position rows: {f.position_added} added, {f.position_total} stored")
-        w(f"  closing {f.closing:,.2f}; PrimeXM balance {f.live_balance:,.2f}; difference {f.difference:,.6f}" if f.live_balance is not None else f"  closing {f.closing:,.2f}; PrimeXM balance not given")
-        w("  " + ("reconciles" if f.reconciles else "DOES NOT RECONCILE: " + ", ".join(f.summary.get("bad_days", [])) + f" (live difference {f.summary.get('live_difference')})"))
+        if f.closing is None:
+            w("  no export imported yet: no day has figures (EXPORT MISSING)")
+        else:
+            w(f"  export closing {f.closing:,.2f}; PrimeXM balance {f.live_balance:,.2f}; difference {f.difference:,.6f}" if f.difference is not None else f"  export closing {f.closing:,.2f}; no API check for the newest day")
+        w("  " + ("reconciles" if f.reconciles else "DOES NOT RECONCILE: " + ", ".join(f.summary.get("bad_days", [])) + (f" (difference {f.difference:,.2f})" if f.difference is not None else "")))
+        if f.summary.get("missing_days"):
+            w("  EXPORT MISSING for: " + ", ".join(f.summary["missing_days"]))
         for flag in f.summary.get("flags", []):
             w("  - " + flag)

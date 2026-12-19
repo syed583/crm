@@ -42,3 +42,6 @@ coverage_eod/
 
 # PrimeXM reader build output (built by tools/primexm/build.ps1 from the SDK in vendor/)
 tools/primexm/bin/
+
+# local data of the PrimeXM statement (export inbox, reports): never in git
+local_reports/

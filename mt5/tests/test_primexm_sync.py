@@ -1,4 +1,9 @@
+import hashlib
+import re
+import shutil
 import subprocess
+import tempfile
+from pathlib import Path
 from datetime import datetime, timezone
 from decimal import Decimal as D
 from io import StringIO
@@ -11,7 +16,7 @@ from django.urls import reverse
 
 from clients.tests import make_owner
 from mt5 import primexm_page, primexm_sync
-from mt5.models import PrimexmDay, PrimexmFetch, PrimexmPosition, PrimexmRow
+from mt5.models import PrimexmDay, PrimexmExportRow, PrimexmFetch, PrimexmImport, PrimexmPosition, PrimexmRow
 
 ACC = "ACC"
 SECRET = "s3cr3t-value-xyz"
@@ -64,128 +69,298 @@ class FakeReader:
         return [r for r in self.position_rows if f <= r["time"] <= t]
 
 
-def run(kind="daily", reader=None, now=NOW):
-    return primexm_sync.run(kind, reader=reader or FakeReader(), now=now, environ=ENV)
+HEAD = "Account,Seq,Prev,Time,Wallet,Type,Currency,Balance,Amount,Comment,Comment 2,Position Seq\n"
 
 
-class Mapping(TestCase):
-    def test_wallet_rows_are_stored_with_their_own_change_worked_out_from_the_balances(self):
-        f = run()
-        self.assertTrue(f.ok, f.error)
-        rows = {r.seq: r for r in PrimexmRow.objects.all()}
-        self.assertEqual({k: v.type for k, v in rows.items()}, {1: "API", 3: "COMMISSION", 5: "API", 8: "SWAP", 10: "PL"})
-        self.assertEqual(rows[3].amount, D("-0.03"))                    # 999.97 - 1000, not PrimeXM's "Amount" text (that is the balance)
-        self.assertEqual(rows[5].amount, D("48000"))
-        self.assertEqual((rows[3].ticket, rows[8].wallet, rows[10].balance), ("4001", "swap", D("-195.72")))
-        self.assertEqual(rows[10].hidden_before, 1)                     # its predecessor in the pl wallet is seq 7, which PrimeXM did not give: the change includes it
-        self.assertEqual(rows[8].hidden_before, 0)
-
-    def test_the_closing_is_the_opening_plus_every_change_and_matches_the_balance_PrimeXM_reports(self):
-        f = run()
-        self.assertEqual(f.closing, D("48802.75"))                      # 49000 opening - 0.03 commission - 1.5 swap - 195.72 pl (including the hidden row)
-        self.assertEqual(f.difference, 0)
-        self.assertTrue(f.reconciles)
-        day = PrimexmDay.objects.get(day=datetime(2026, 11, 11).date())
-        self.assertEqual((day.opening, day.in_opening, day.commission, day.swap, day.deposits), (D("49000"), D("49000"), D("-0.03"), D("-1.5"), 0))
-        self.assertEqual(PrimexmDay.objects.get(day=datetime(2026, 11, 12).date()).merged, 1)
-
-    def test_the_opening_is_a_setting_not_part_of_the_code(self):
-        run()
-        first = PrimexmFetch.objects.get().summary
-        self.assertEqual((first["opening"], first["opening_title"]), ("49000", "Opening as of 1 Nov 2026 (entered by user; funded 11 Nov 2026)"))
-        other = dict(ENV, PRIMEXM_OPENING="2026-11-01:50000", PRIMEXM_OPENING_LABEL="typed by the owner")
-        f = primexm_sync.run("manual", reader=FakeReader(), now=NOW, environ=other)
-        self.assertEqual(f.closing, D("49802.75"))
-        self.assertIn("typed by the owner", f.summary["opening_title"])
-
-    def test_without_the_opening_setting_the_run_fails_and_says_which_setting(self):
-        f = primexm_sync.run("daily", reader=FakeReader(), now=NOW, environ={})
-        self.assertFalse(f.ok)
-        self.assertIn("PRIMEXM_OPENING", f.error)
-        self.assertEqual(PrimexmRow.objects.count(), 0)
-
-    def test_the_flags_and_the_compensation_line_are_kept(self):
-        wallet = WALLET + [w(12, ms(2026, 11, 12, 22, 1), "pl", 0, "-71.09", "PnL compensation", "n/a", 10)]
-        f = run(reader=FakeReader(wallet=wallet, live=LIVE + D("124.63")))
-        text = "\n".join(f.summary["flags"])
-        self.assertIn("automatic DEPOSIT", text)
-        self.assertEqual(D(f.summary["totals"]["compensation"]), D("124.63"))
-        self.assertEqual(D(f.summary["totals"]["deposit"]), 0)
+def export_text(*lines):
+    return HEAD + "\n".join(lines) + "\n"
 
 
-class Idempotent(TestCase):
-    def test_a_second_run_adds_no_rows_and_changes_nothing(self):
-        first = run()
-        rows = list(PrimexmRow.objects.values_list("seq", "amount", "hidden_before"))
-        days = list(PrimexmDay.objects.values_list("day", "opening", "closing", "pnl", "swap", "commission"))
-        second = run(now=NOW.replace(hour=2))
-        self.assertEqual((first.wallet_added, first.position_added), (5, 4))
-        self.assertEqual((second.wallet_added, second.position_added), (0, 0))
-        self.assertEqual(list(PrimexmRow.objects.values_list("seq", "amount", "hidden_before")), rows)
-        self.assertEqual(list(PrimexmDay.objects.values_list("day", "opening", "closing", "pnl", "swap", "commission")), days)
-        self.assertEqual((PrimexmRow.objects.count(), PrimexmPosition.objects.count(), PrimexmDay.objects.count()), (5, 4, 2))
-
-    def test_a_daily_run_asks_only_from_two_days_before_the_newest_row(self):
-        run()
-        later = datetime(2026, 11, 20, 3, 0, tzinfo=timezone.utc)
-        reader = FakeReader()
-        f = run(reader=reader, now=later)
-        self.assertEqual(f.window_from, datetime(2026, 11, 10, 22, 0, tzinfo=timezone.utc))
-
-    def test_new_rows_are_added_once(self):
-        run()
-        more = WALLET + [w(12, ms(2026, 11, 12, 23, 0), "USD", 5, "48999.50", "commission: EURUSD|CASH_NOTIONAL|4002|", "4002", 5)]
-        f = run(reader=FakeReader(wallet=more, live=LIVE - D("0.47")), now=NOW.replace(day=13, hour=3))
-        self.assertEqual(f.wallet_added, 1)
-        again = run(reader=FakeReader(wallet=more, live=LIVE - D("0.47")), now=NOW.replace(day=13, hour=4))
-        self.assertEqual(again.wallet_added, 0)
-        self.assertEqual(PrimexmRow.objects.count(), 6)
-
-    def test_the_weekly_run_replaces_the_last_14_days(self):
-        run()
-        PrimexmRow.objects.filter(seq=3).update(comment="changed late")
-        PrimexmRow.objects.create(account=ACC, seq=99, time=datetime(2026, 11, 12, 12, 0, tzinfo=timezone.utc), wallet="USD", type="API", balance=D("1"), amount=D("1"))
-        f = run("weekly")
-        self.assertTrue(f.ok, f.error)
-        self.assertEqual(PrimexmRow.objects.get(seq=3).comment, "commission: XAUUSD|CASH_NOTIONAL|4001|")
-        self.assertFalse(PrimexmRow.objects.filter(seq=99).exists())
-        self.assertEqual(PrimexmRow.objects.count(), 5)                  # the made-up row is gone, the real ones are back
+# What the export has that the API hides: pl row 7 (+4.28) shares its millisecond with swap row 8, so the API gives only row 8.
+EXPORT = export_text(
+    'ACC,1,-1,2026-11-11T11:20:00.157Z,USD,API,USD,1000,1000,"automatic DEPOSITautomatic DEPOSIT, acc: ACC, amount: 1000.00",,-1',
+    'ACC,3,1,2026-11-11T11:23:00.000Z,USD,COMMISSION,USD,999.97,-0.03,commission: XAUUSD|CASH_NOTIONAL|4001|,4001,-1',
+    'ACC,5,3,2026-11-11T11:27:00.000Z,USD,API,USD,48999.97,48000,"automatic DEPOSITautomatic DEPOSIT, acc: ACC, amount: 48000.00",,-1',
+    'ACC,7,-1,2026-11-11T22:00:00.000Z,pl,PL,USD,4.28,4.28,PnL adjustment: XAUUSD|1.0,ConvRate 1.0,6',
+    'ACC,8,-1,2026-11-11T22:00:00.000Z,swap,SWAP,USD,-1.5,-1.5,swap: GBPUSD|-0.00005,n/a,6',
+    'ACC,10,7,2026-11-12T22:00:00.000Z,pl,PL,USD,-195.72,-200,PnL adjustment: XAUUSD|1.0,ConvRate 1.0,9')
+FIXTURE = Path(__file__).parent / "fixtures" / "primexm_export_866.csv"
+FIXTURE_ENV = dict(ENV, PRIMEXM_ACCOUNT="B2BSTGlobalMarkets", PRIMEXM_OPENING="2026-09-01:49886.56")
 
 
-class Reconciliation(TestCase):
-    def test_a_difference_with_no_hidden_row_to_explain_it_does_not_reconcile_and_is_shown(self):
-        f = run(reader=FakeReader(live=LIVE + D("10.00"), positions=POSITIONS + [p(7, ms(2026, 11, 11, 22, 0), mode=2)]))     # seq 7 is a position row: no wallet row is hidden
-        self.assertFalse(f.reconciles)
-        self.assertEqual(f.ok, True)                                   # the fetch worked; the figures do not agree
-        owner_client(self)
-        page = self.client.get(reverse("lp_statement"))
-        self.assertContains(page, "DOES NOT RECONCILE")
-        self.assertContains(page, "primexm-mismatch")
+class InboxCase(TestCase):
+    """A throw-away inbox folder for each test."""
 
-    def test_rows_hidden_at_the_end_are_taken_from_the_balance_PrimeXM_reports_and_said_so(self):
-        # a pl row (seq 12, -3.00) is hidden by a later swap row (seq 13, no change): no row after it tells its amount, PrimeXM's balance does
-        wallet = WALLET + [w(13, ms(2026, 11, 12, 22, 0), "swap", 1, "-1.5", "swap: GBPUSD|-0.00005", "n/a", 8)]
-        reader = FakeReader(wallet=wallet, positions=POSITIONS + [p(7, ms(2026, 11, 11, 22, 0), mode=2), p(11, ms(2026, 11, 12, 22, 0), mode=2)], live=LIVE - D("3.00"))
-        f = run(reader=reader)
-        self.assertTrue(f.reconciles)
-        self.assertEqual(f.closing, LIVE - D("3.00"))
-        self.assertEqual(D(f.summary["unread_tail"]), D("-3"))
-        self.assertIn("total of rows PrimeXM does not give one by one", "\n".join(f.summary["flags"]))
+    def go(self, kind="daily", reader=None, now=NOW, drop=True):
+        """A run with the small export in the inbox (a file already imported is moved to done as a duplicate)."""
+        if drop:
+            self.drop(EXPORT, name=f"export {now:%d %H}.csv")
+        return self.run_job(kind, reader=reader, now=now)
 
-    def test_a_balance_that_is_only_cents_off_still_reconciles(self):
-        self.assertTrue(run(reader=FakeReader(live=LIVE + D("0.04"))).reconciles is not False)
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.inbox = Path(tmp.name) / "inbox"
+
+    def drop(self, text, name="export.csv"):
+        self.inbox.mkdir(parents=True, exist_ok=True)
+        (self.inbox / name).write_bytes(text.encode("utf-8"))
+
+    def run_job(self, kind="daily", reader=None, now=NOW, environ=None):
+        return primexm_sync.run(kind, reader=reader or FakeReader(), now=now, environ=ENV if environ is None else environ, inbox=self.inbox)
+
+    def day(self, y, m, d):
+        return PrimexmDay.objects.get(day=datetime(y, m, d).date())
 
 
 def owner_client(testcase):
     testcase.client.force_login(make_owner(get_user_model().objects.create_user("boss", password="b" * 12, is_staff=True)))
 
 
-class Failures(TestCase):
+def ps_cents(v):
+    return D(v).quantize(D("0.01"))
+
+
+class ExportIsTheSource(InboxCase):
+    def test_the_split_of_each_day_comes_from_the_export_rows_and_the_files_are_moved_to_done(self):
+        self.drop(EXPORT)
+        f = self.run_job()
+        self.assertTrue(f.ok, f.error)
+        d11, d12 = self.day(2026, 11, 11), self.day(2026, 11, 12)
+        self.assertEqual((d11.in_opening, d11.commission, d11.pnl, d11.swap, d11.deposits, d11.withdrawals), (D("49000"), D("-0.03"), D("4.28"), D("-1.5"), 0, 0))
+        self.assertEqual((d12.pnl, d12.closing), (D("-200"), D("48802.75")))
+        self.assertEqual(sorted(p.name for p in (self.inbox / "done").iterdir()), ["export.csv"])
+        self.assertEqual(list(self.inbox.glob("*.csv")), [])
+        self.assertEqual((f.summary["inbox"]["files"], PrimexmExportRow.objects.count(), PrimexmImport.objects.get().rows), (["export.csv"], 6, 6))
+
+    def test_the_opening_is_a_setting_not_part_of_the_code(self):
+        self.drop(EXPORT)
+        f = self.run_job()
+        self.assertEqual((f.summary["opening"], f.summary["opening_title"]), ("49000", "Opening as of 1 Nov 2026 (entered by user; funded 11 Nov 2026)"))
+        other = dict(ENV, PRIMEXM_OPENING="2026-11-01:50000", PRIMEXM_OPENING_LABEL="typed by the owner")
+        g = self.run_job("manual", environ=other)
+        self.assertEqual(self.day(2026, 11, 12).closing, D("49802.75"))
+        self.assertIn("typed by the owner", g.summary["opening_title"])
+
+    def test_without_the_opening_setting_the_run_fails_and_says_which_setting(self):
+        self.drop(EXPORT)
+        f = self.run_job(environ={})
+        self.assertFalse(f.ok)
+        self.assertIn("PRIMEXM_OPENING", f.error)
+        self.assertEqual(PrimexmExportRow.objects.count(), 0)
+        self.assertTrue((self.inbox / "export.csv").exists())        # nothing was imported, the file waits
+
+    def test_the_automatic_deposit_flag_the_compensation_line_and_withdrawals(self):
+        more = EXPORT.rstrip("\n") + "\n" + "\n".join([
+            'ACC,12,10,2026-11-12T23:00:00.000Z,pl,API,USD,-71.09,124.63,PnL compensation,n/a,-1',
+            'ACC,13,5,2026-11-12T23:30:00.000Z,USD,API,USD,48899.97,-100,"automatic WITHDRAWAL, acc: ACC, amount: 100.00",,-1']) + "\n"
+        self.drop(more)
+        f = self.run_job(reader=FakeReader(live=D("48827.38")))
+        t = {k: D(v) for k, v in f.summary["totals"].items()}
+        self.assertEqual((t["compensation"], t["deposit"], t["withdrawal"]), (D("124.63"), 0, D("-100")))      # compensation is never a deposit
+        self.assertIn("automatic DEPOSIT", "\n".join(f.summary["flags"]))
+        self.assertEqual(self.day(2026, 11, 12).withdrawals, D("-100"))
+        owner_client(self)
+        page = self.client.get(reverse("lp_statement"))
+        self.assertContains(page, "PnL compensation")
+        self.assertContains(page, "automatic DEPOSIT")
+
+    def test_a_corrected_export_replaces_the_rows_it_repeats(self):
+        self.drop(EXPORT)
+        self.run_job()
+        self.drop(EXPORT.replace("999.97,-0.03", "999.90,-0.10").replace("48999.97", "48999.90"), name="late.csv")
+        self.run_job("daily", now=NOW.replace(hour=2))
+        self.assertEqual(PrimexmExportRow.objects.get(seq=3).amount, D("-0.10"))
+        self.assertEqual((PrimexmExportRow.objects.count(), PrimexmImport.objects.count(), self.day(2026, 11, 11).commission), (6, 2, D("-0.10")))
+
+
+class SameFileTwice(InboxCase):
+    def test_the_same_content_is_not_imported_twice_and_no_day_changes(self):
+        self.drop(EXPORT)
+        self.run_job()
+        rows = list(PrimexmExportRow.objects.values_list("seq", "amount", "balance"))
+        days = list(PrimexmDay.objects.values_list("day", "opening", "closing", "pnl", "swap", "commission", "status"))
+        self.drop(EXPORT, name="the same again, other name.csv")
+        f = self.run_job("daily", now=NOW.replace(hour=2))
+        self.assertEqual(f.summary["inbox"]["duplicates"], ["the same again, other name.csv"])
+        self.assertEqual((f.summary["inbox"]["files"], f.summary["inbox"]["new_rows"]), ([], 0))
+        self.assertEqual(list(PrimexmExportRow.objects.values_list("seq", "amount", "balance")), rows)
+        self.assertEqual(list(PrimexmDay.objects.values_list("day", "opening", "closing", "pnl", "swap", "commission", "status")), days)
+        self.assertEqual(PrimexmImport.objects.count(), 1)
+        self.assertEqual(list(self.inbox.glob("*.csv")), [])                  # moved to done, not left behind
+        self.assertEqual(PrimexmImport.objects.get().sha256, hashlib.sha256(EXPORT.encode()).hexdigest())
+
+    def test_the_866_row_export_twice(self):
+        text = FIXTURE.read_text(encoding="utf-8")
+        self.drop(text)
+        reader = FakeReader(wallet=[], positions=[], live=D("43237.412319649993"))
+        first = self.run_job(reader=reader, environ=FIXTURE_ENV)
+        self.assertEqual((PrimexmExportRow.objects.count(), PrimexmImport.objects.get().rows), (866, 866))
+        cols = ("day", "opening", "closing", "pnl", "swap", "commission", "compensation", "status")
+        before = list(PrimexmDay.objects.values_list(*cols))
+        self.drop(text, name="again.csv")
+        second = self.run_job("daily", reader=reader, now=NOW.replace(hour=2), environ=FIXTURE_ENV)
+        self.assertEqual(second.summary["inbox"]["new_rows"], 0)
+        self.assertEqual(PrimexmExportRow.objects.count(), 866)
+        self.assertEqual(list(PrimexmDay.objects.values_list(*cols)), before)
+        self.assertTrue(first.ok and second.ok)
+
+    def test_18_dec_swap_is_minus_057_and_the_closing_is_43237_41_as_the_page_shows_it(self):
+        self.drop(FIXTURE.read_text(encoding="utf-8"))
+        f = self.run_job(reader=FakeReader(wallet=[], positions=[], live=D("43237.412319649993")), environ=FIXTURE_ENV)
+        self.assertTrue(f.ok, f.error)
+        day = self.day(2026, 12, 18)
+        self.assertEqual((ps_cents(day.swap), ps_cents(day.closing), ps_cents(day.pnl), ps_cents(day.commission), day.status), (D("-0.57"), D("43237.41"), D("3084.09"), D("-25.78"), "ok"))
+        self.assertEqual(ps_cents(self.day(2026, 11, 27).compensation), D("124.63"))
+        self.assertEqual(f.reconciles, True)
+        owner_client(self)
+        page = self.client.get(reverse("lp_statement"))
+        row = re.search(r"<tr[^>]*><td[^>]*>2026-12-18</td>.*?</tr>", page.content.decode(), re.S).group(0)
+        text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", row))
+        self.assertIn("-0.57", text)
+        self.assertIn("43,237.41", text)
+        self.assertIn("OK", text)
+
+
+class ApiOnlyChecksTheBalance(InboxCase):
+    def test_the_last_day_is_checked_against_the_api_balance_and_others_say_when_the_api_cannot_confirm(self):
+        self.drop(EXPORT)
+        f = self.run_job()
+        self.assertEqual(self.day(2026, 11, 12).status, "ok")
+        self.assertEqual(self.day(2026, 11, 12).api_closing, LIVE)
+        self.assertEqual(self.day(2026, 11, 11).status, "api_unconfirmed")        # the API hides the pl row of that day: it cannot say, and it is not marked OK
+        self.assertTrue(f.reconciles)
+
+    def test_a_difference_over_5_cents_shows_does_not_reconcile_for_that_day_and_is_not_plugged(self):
+        self.drop(EXPORT)
+        f = self.run_job(reader=FakeReader(live=LIVE + D("10.00")))
+        self.assertEqual(self.day(2026, 11, 12).status, "mismatch")
+        self.assertEqual(self.day(2026, 11, 12).closing, D("48802.75"))            # the export's closing, not the API's
+        self.assertFalse(f.reconciles)
+        self.assertEqual(f.difference, D("-10.00"))
+        owner_client(self)
+        page = self.client.get(reverse("lp_statement"))
+        self.assertContains(page, "DOES NOT RECONCILE")
+        self.assertContains(page, "primexm-mismatch")
+
+    def test_an_api_row_that_is_not_the_same_in_the_export_marks_the_day_does_not_reconcile(self):
+        self.drop(EXPORT.replace("999.97,-0.03", "999.90,-0.10").replace("48999.97", "48999.90"))       # the file was edited: row 3 says 999.90, the API says 999.97
+        self.run_job()
+        d = self.day(2026, 11, 11)
+        self.assertEqual(d.status, "mismatch")
+        self.assertIn("API rows are not the same in the export", d.note)
+
+    def test_days_the_api_cannot_confirm_say_how_many_of_its_rows_agree(self):
+        self.drop(EXPORT)
+        self.run_job()
+        self.assertEqual(self.day(2026, 11, 11).note, "4 of 4 API rows agree with the export")
+
+    def test_cents_off_still_reconciles(self):
+        self.drop(EXPORT)
+        self.assertTrue(self.run_job(reader=FakeReader(live=LIVE + D("0.04"))).reconciles)
+
+
+class ExportMissing(InboxCase):
+    def api_with_a_day_the_export_lacks(self):
+        wallet = WALLET + [w(12, ms(2026, 11, 13, 9, 0), "USD", 5, "48999.50", "commission: EURUSD|CASH_NOTIONAL|4002|", "4002", 5)]
+        return FakeReader(wallet=wallet, positions=POSITIONS + [p(11, ms(2026, 11, 13, 9, 0))], live=D("48802.28"))
+
+    def test_a_day_with_activity_but_no_export_is_export_missing_with_no_figures(self):
+        self.drop(EXPORT)
+        f = self.run_job(reader=self.api_with_a_day_the_export_lacks(), now=NOW.replace(day=14))
+        missing = self.day(2026, 11, 13)
+        self.assertEqual((missing.status, missing.has_export), ("missing", False))
+        self.assertEqual(f.summary["missing_days"], ["2026-11-13"])
+        owner_client(self)
+        page = self.client.get(reverse("lp_statement"))
+        row = re.search(r"<tr[^>]*><td[^>]*>2026-11-13</td>.*?</tr>", page.content.decode(), re.S).group(0)
+        text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", row))
+        self.assertIn("EXPORT MISSING", text)
+        self.assertNotRegex(text, r"\d\.\d\d")                                  # not a single figure, not even 0.00
+        self.assertEqual(page.context["primexm"]["status"], "missing")
+        self.assertContains(page, "primexm-export-missing")
+
+    def test_dropping_the_missing_export_later_fills_the_day(self):
+        self.drop(EXPORT)
+        reader = self.api_with_a_day_the_export_lacks()
+        self.run_job(reader=reader, now=NOW.replace(day=14))
+        self.drop(export_text('ACC,12,5,2026-11-13T09:00:00.000Z,USD,COMMISSION,USD,48999.50,-0.47,commission: EURUSD|CASH_NOTIONAL|4002|,4002,-1'), name="13 Nov.csv")
+        f = self.run_job(reader=reader, now=NOW.replace(day=14, hour=4))
+        self.assertEqual(self.day(2026, 11, 13).status, "ok")
+        self.assertEqual((self.day(2026, 11, 13).commission, f.summary["missing_days"]), (D("-0.47"), []))
+
+    def test_no_export_at_all_means_the_days_with_activity_are_missing_never_zero(self):
+        f = self.run_job(reader=FakeReader())
+        self.assertTrue(f.ok, f.error)
+        self.assertTrue(PrimexmDay.objects.filter(status="missing").exists())
+        self.assertFalse(PrimexmDay.objects.filter(has_export=True).exclude(status="no_activity").exists())
+        self.assertIsNone(f.closing)
+
+
+class Inbox(InboxCase):
+    def test_an_empty_inbox_is_noted_in_the_log_and_the_command_output_and_on_the_page(self):
+        with self.assertLogs("mt5.primexm", level="WARNING") as logs:
+            f = self.run_job()
+        self.assertTrue(f.summary["inbox"]["empty"])
+        self.assertIn("inbox is empty", logs.output[0])
+        out = StringIO()
+        with mock.patch.object(primexm_sync, "Reader", return_value=FakeReader()), mock.patch.dict("os.environ", ENV), mock.patch.object(primexm_sync, "inbox_dir", return_value=self.inbox):
+            call_command("primexm_sync", "--kind", "daily", stdout=out)
+        self.assertIn("NOTE: the inbox is empty, no PrimeXM export arrived", out.getvalue())
+        owner_client(self)
+        self.assertContains(self.client.get(reverse("lp_statement")), "The inbox was empty at the last run")
+
+    def test_a_file_that_cannot_be_read_stays_in_the_inbox_and_is_reported(self):
+        self.drop("this,is,not\nan,export,file\n", name="bad.csv")
+        self.drop(EXPORT.replace("ACC,", "OTHER,"), name="other account.csv")
+        self.drop(EXPORT, name="good.csv")
+        f = self.run_job()
+        self.assertEqual(f.summary["inbox"]["files"], ["good.csv"])
+        self.assertEqual(sorted(p.name for p in self.inbox.glob("*.csv")), ["bad.csv", "other account.csv"])
+        errors = " ".join(f.summary["inbox"]["errors"])
+        self.assertIn("bad.csv", errors)
+        self.assertIn("another account", errors)
+        owner_client(self)
+        self.assertContains(self.client.get(reverse("lp_statement")), "Export not imported")
+
+    def test_the_header_of_the_real_export_is_accepted(self):
+        self.drop(FIXTURE.read_text(encoding="utf-8"))
+        info = primexm_sync.import_inbox("B2BSTGlobalMarkets", self.inbox, NOW)
+        self.assertEqual((info["files"], info["new_rows"], info["errors"]), (["export.csv"], 866, []))
+
+
+class ApiRowsStillIdempotent(InboxCase):
+    def test_a_second_run_adds_no_api_rows(self):
+        self.drop(EXPORT)
+        first = self.run_job()
+        second = self.run_job("daily", now=NOW.replace(hour=2))
+        self.assertEqual((first.wallet_added, first.position_added, second.wallet_added, second.position_added), (5, 4, 0, 0))
+        self.assertEqual((PrimexmRow.objects.count(), PrimexmPosition.objects.count()), (5, 4))
+
+    def test_a_daily_run_asks_only_from_two_days_before_the_newest_api_row(self):
+        self.drop(EXPORT)
+        self.run_job()
+        f = self.run_job(now=datetime(2026, 11, 20, 3, 0, tzinfo=timezone.utc))
+        self.assertEqual(f.window_from, datetime(2026, 11, 10, 22, 0, tzinfo=timezone.utc))
+
+    def test_the_weekly_run_replaces_the_last_14_days_of_api_rows_but_never_the_export(self):
+        self.drop(EXPORT)
+        self.run_job()
+        PrimexmRow.objects.filter(seq=3).update(comment="changed late")
+        PrimexmRow.objects.create(account=ACC, seq=99, time=datetime(2026, 11, 12, 12, 0, tzinfo=timezone.utc), wallet="USD", type="API", balance=D("1"), amount=D("1"))
+        f = self.run_job("weekly")
+        self.assertTrue(f.ok, f.error)
+        self.assertEqual(PrimexmRow.objects.get(seq=3).comment, "commission: XAUUSD|CASH_NOTIONAL|4001|")
+        self.assertFalse(PrimexmRow.objects.filter(seq=99).exists())
+        self.assertEqual(PrimexmExportRow.objects.count(), 6)
+
+
+class Failures(InboxCase):
     def test_a_failed_fetch_keeps_the_last_good_data_and_the_page_shows_the_error(self):
-        run()
+        self.go()
         rows = list(PrimexmRow.objects.values_list("seq", "amount"))
         days = list(PrimexmDay.objects.values_list("day", "closing"))
-        bad = run(reader=FakeReader(fail=f"could not connect to the broker with {SECRET}"), now=NOW.replace(day=14, hour=3))
+        bad = self.go(reader=FakeReader(fail=f"could not connect to the broker with {SECRET}"), now=NOW.replace(day=14, hour=3))
         self.assertFalse(bad.ok)
         self.assertIn("could not connect", bad.error)
         self.assertNotIn(SECRET, bad.error)                             # settings never reach the log, the database or the page
@@ -203,23 +378,23 @@ class Failures(TestCase):
 
     def test_the_error_goes_to_the_job_log(self):
         with self.assertLogs("mt5.primexm", level="ERROR") as logs:
-            run(reader=FakeReader(fail="the broker did not answer"))
+            self.go(reader=FakeReader(fail="the broker did not answer"))
         self.assertIn("the broker did not answer", logs.output[0])
 
     def test_a_run_that_stops_half_way_changes_nothing(self):
-        run()
+        self.go()
         before = list(PrimexmRow.objects.values_list("seq", "amount"))
         with mock.patch.object(primexm_sync, "rebuild", side_effect=RuntimeError("database trouble")):
-            f = run("weekly", now=NOW.replace(day=14, hour=3))
+            f = self.go("weekly", now=NOW.replace(day=14, hour=3))
         self.assertFalse(f.ok)
         self.assertEqual(list(PrimexmRow.objects.values_list("seq", "amount")), before)    # the weekly delete was rolled back
 
     def test_three_days_of_failures_in_a_row_make_it_stale(self):
-        run()
+        self.go()
         for day in (14, 15):
-            run(reader=FakeReader(fail="down"), now=NOW.replace(day=day, hour=3))
+            self.go(reader=FakeReader(fail="down"), now=NOW.replace(day=day, hour=3))
         self.assertFalse(primexm_sync.stale(ACC))
-        run(reader=FakeReader(fail="down"), now=NOW.replace(day=16, hour=3))
+        self.go(reader=FakeReader(fail="down"), now=NOW.replace(day=16, hour=3))
         self.assertTrue(primexm_sync.stale(ACC))
         owner_client(self)
         page = self.client.get(reverse("lp_statement"))
@@ -227,15 +402,15 @@ class Failures(TestCase):
         self.assertEqual(page.context["primexm"]["status"], "stale")
 
     def test_a_good_fetch_ends_the_stale_state(self):
-        run()
+        self.go()
         for day in (14, 15, 16):
-            run(reader=FakeReader(fail="down"), now=NOW.replace(day=day, hour=3))
+            self.go(reader=FakeReader(fail="down"), now=NOW.replace(day=day, hour=3))
         self.assertTrue(primexm_sync.stale(ACC))
-        run(now=NOW.replace(day=17, hour=3))
+        self.go(now=NOW.replace(day=17, hour=3))
         self.assertFalse(primexm_sync.stale(ACC))
 
     def test_the_first_run_failing_leaves_no_zero_days(self):
-        run(reader=FakeReader(fail="down"))
+        self.go(reader=FakeReader(fail="down"), drop=False)
         self.assertEqual(PrimexmDay.objects.count(), 0)
         owner_client(self)
         page = self.client.get(reverse("lp_statement"))
@@ -248,16 +423,16 @@ class Failures(TestCase):
         self.assertEqual(ctx.exception.code, 1)
 
 
-class PageReadsOnlyTheDatabase(TestCase):
+class PageReadsOnlyTheDatabase(InboxCase):
     def test_the_page_never_calls_primexm(self):
-        run()
+        self.go()
         owner_client(self)
 
         def boom(*a, **k):
             raise AssertionError("the page called PrimeXM")
 
         with mock.patch.object(subprocess, "run", boom), mock.patch.object(subprocess, "Popen", boom), mock.patch.object(primexm_sync.Reader, "_run", boom), \
-                mock.patch.object(primexm_sync, "run", boom), mock.patch.object(primexm_sync, "rebuild", boom):
+                mock.patch.object(primexm_sync, "run", boom), mock.patch.object(primexm_sync, "import_inbox", boom), mock.patch.object(primexm_sync, "rebuild", boom):
             page = self.client.get(reverse("lp_statement"))
         self.assertEqual(page.status_code, 200)
         self.assertContains(page, "PrimeXM B2B")
@@ -286,15 +461,15 @@ class PageReadsOnlyTheDatabase(TestCase):
         self.assertIsNone(self.client.get(reverse("lp_statement")).context["primexm"])
 
 
-class Secrets(TestCase):
+class Secrets(InboxCase):
     def test_scrub_removes_setting_values_but_keeps_the_statement_settings_readable(self):
         text = primexm_sync.scrub(f"login with {SECRET} failed, account ACC", ENV)
         self.assertNotIn(SECRET, text)
         self.assertIn("ACC", text)
 
     def test_nothing_in_the_database_holds_a_setting_value(self):
-        run(reader=FakeReader(fail=f"broker refused {SECRET}"))
-        run()
+        self.go(reader=FakeReader(fail=f"broker refused {SECRET}"))
+        self.go()
         dump = " ".join(str(v) for f in PrimexmFetch.objects.values() for v in f.values())
         self.assertNotIn(SECRET, dump)
 

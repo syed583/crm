@@ -15,8 +15,8 @@ from decimal import ROUND_HALF_UP, Decimal
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
 NOT_IN_HISTORY = "not in PrimeXM history"
-KINDS = ("deposit_in_opening", "deposit", "compensation", "pnl", "commission", "swap", "unread", "other")
-KIND_LABEL = {"deposit_in_opening": "included in opening", "deposit": "deposit", "compensation": "PnL compensation", "pnl": "trade profit/loss", "commission": "commission",
+KINDS = ("deposit_in_opening", "deposit", "withdrawal", "compensation", "pnl", "commission", "swap", "unread", "other")
+KIND_LABEL = {"deposit_in_opening": "included in opening", "deposit": "deposit", "withdrawal": "withdrawal", "compensation": "PnL compensation", "pnl": "trade profit/loss", "commission": "commission",
               "swap": "swap", "unread": "rows not readable one by one (total only)", "other": "other (not classified)"}
 
 
@@ -51,7 +51,7 @@ def parse_export(source) -> list[dict]:
     for r in reader:
         rows.append({"account": r["Account"], "seq": int(r["Seq"]), "time": parse_time(r["Time"]), "wallet": r["Wallet"], "type": r["Type"], "currency": r["Currency"],
                      "balance": Decimal(r["Balance"]), "amount": Decimal(r["Amount"]), "comment": r["Comment"], "ticket": (r.get("Comment 2") or "").strip(),
-                     "symbol": _symbol(r["Comment"])})
+                     "symbol": _symbol(r["Comment"]), "prev": int(r.get("Prev") or -1), "position_seq": int(r.get("Position Seq") or -1)})
     rows.sort(key=lambda x: x["seq"])
     return rows
 
@@ -72,6 +72,8 @@ def classify(row: dict, funded_through: date) -> str:
     if t == "API":
         if "compensation" in comment:
             return "compensation"
+        if "withdraw" in comment and wallet.upper() == "USD":
+            return "withdrawal"
         if "deposit" in comment and wallet.upper() == "USD":
             return "deposit_in_opening" if row["time"].date() <= funded_through else "deposit"
     return "other"
@@ -103,7 +105,7 @@ def build(rows: list[dict], start: date, end: date, opening: Decimal, funded_thr
         for r in todays:
             block[r["kind"]] += r["amount"]
             wallets[r["wallet"]] = r["balance"]
-        counted = sum((block[k] for k in ("deposit", "compensation", "pnl", "commission", "swap", "unread", "other")), ZERO)
+        counted = sum((block[k] for k in ("deposit", "withdrawal", "compensation", "pnl", "commission", "swap", "unread", "other")), ZERO)
         opening_day, run = run, run + counted
         wallet_total = sum(wallets.values(), ZERO) if wallets else None
         gap = abs(wallet_total - run) if wallet_total is not None else None
@@ -160,7 +162,7 @@ def flags(st: dict, notes: list[str] | None = None) -> list[str]:
 
 
 DETAIL_COLUMNS = ["day", "time_utc", "seq", "type", "amount", "commission", "swap", "profit", "balance", "equity", "symbol", "lots", "ticket", "wallet", "comment"]
-DAILY_COLUMNS = ["day", "opening", "trade_pnl", "commission", "swap", "compensation", "deposits", "included_in_opening", "not_readable_one_by_one", "closing"]
+DAILY_COLUMNS = ["day", "opening", "trade_pnl", "commission", "swap", "compensation", "deposits", "withdrawals", "included_in_opening", "not_readable_one_by_one", "closing"]
 
 
 def detail_rows(st: dict) -> list[dict]:
@@ -180,7 +182,7 @@ def detail_rows(st: dict) -> list[dict]:
 
 def daily_rows(st: dict) -> list[dict]:
     return [{"day": d["date"].isoformat(), "opening": f"{cents(d['opening']):.2f}", "trade_pnl": f"{cents(d['pnl']):.2f}", "commission": f"{cents(d['commission']):.2f}",
-             "swap": f"{cents(d['swap']):.2f}", "compensation": f"{cents(d['compensation']):.2f}", "deposits": f"{cents(d['deposit']):.2f}",
+             "swap": f"{cents(d['swap']):.2f}", "compensation": f"{cents(d['compensation']):.2f}", "deposits": f"{cents(d['deposit']):.2f}", "withdrawals": f"{cents(d['withdrawal']):.2f}",
              "included_in_opening": f"{cents(d['deposit_in_opening']):.2f}", "not_readable_one_by_one": f"{cents(d['unread']):.2f}", "closing": f"{cents(d['closing']):.2f}"} for d in st["days"]]
 
 
@@ -227,9 +229,9 @@ def amounts(rows: list[dict], hidden: list[int]) -> None:
 
 
 def from_db(queryset) -> list[dict]:
-    """The stored PrimexmRow rows as the dicts `build` takes."""
+    """The stored PrimexmRow or PrimexmExportRow rows as the dicts `build` takes."""
     return [{"account": r.account, "seq": r.seq, "time": r.time, "wallet": r.wallet, "type": r.type, "currency": r.currency, "balance": r.balance, "amount": r.amount,
-             "comment": r.comment, "ticket": r.ticket, "symbol": _symbol(r.comment), "hidden_before": r.hidden_before, "derived": r.hidden_before > 0} for r in queryset]
+             "comment": r.comment, "ticket": r.ticket, "symbol": _symbol(r.comment), "hidden_before": getattr(r, "hidden_before", 0), "derived": getattr(r, "hidden_before", 0) > 0} for r in queryset]
 
 
 def resolve(rows: list[dict], position_times: dict | None = None, live_balance: Decimal | None = None) -> tuple[list[dict], dict]:

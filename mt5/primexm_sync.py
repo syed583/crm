@@ -19,7 +19,7 @@ from django.conf import settings as dj_settings
 from django.db import transaction
 
 from mt5 import primexm_statement as ps
-from mt5.models import PrimexmDay, PrimexmFetch, PrimexmPosition, PrimexmRow
+from mt5.models import PrimexmDay, PrimexmExportRow, PrimexmFetch, PrimexmImport, PrimexmPosition, PrimexmRow
 
 log = logging.getLogger("mt5.primexm")
 OVERLAP = timedelta(days=2)               # a daily run asks again for the last two days: rows already stored are skipped, so nothing is added twice
@@ -138,15 +138,79 @@ def _window(kind: str, account: str, cfg: dict, now: datetime) -> datetime:
     return datetime.combine(cfg["opening_day"], datetime.min.time(), tzinfo=timezone.utc)
 
 
-def run(kind: str = PrimexmFetch.MANUAL, reader=None, now: datetime | None = None, environ=None) -> PrimexmFetch:
-    """One fetch. On a failure the data already stored stays exactly as it was and the failure is written to the log and to the fetch row. Running it twice gives the same data."""
+def inbox_dir(environ=None) -> Path:
+    env = os.environ if environ is None else environ
+    return Path(env.get("PRIMEXM_INBOX") or Path(dj_settings.BASE_DIR) / "local_reports" / "primexm" / "inbox")
+
+
+def _unique(folder: Path, name: str) -> Path:
+    target = folder / name
+    n = 1
+    while target.exists():
+        target = folder / f"{Path(name).stem} ({n}){Path(name).suffix}"
+        n += 1
+    return target
+
+
+def import_inbox(account: str, inbox: Path, now: datetime) -> dict:
+    """Imports every new CSV of the inbox (the PrimeXM wallet export: Account, Seq, Prev, Time, Wallet, Type, Currency, Balance, Amount, Comment, Comment 2, Position Seq) and moves it
+    to inbox\\done. A file whose content was imported before (same SHA-256) is moved to done and not imported again. A file that cannot be read stays in the inbox and is reported.
+    Returns {files, new_rows, duplicates, errors, empty}."""
+    import hashlib
+    import shutil
+    info = {"files": [], "new_rows": 0, "duplicates": [], "errors": [], "empty": False}
+    inbox.mkdir(parents=True, exist_ok=True)
+    done = inbox / "done"
+    files = sorted(f for f in inbox.iterdir() if f.is_file() and f.suffix.lower() == ".csv")
+    info["empty"] = not files
+    for f in files:
+        try:
+            data = f.read_bytes()
+            digest = hashlib.sha256(data).hexdigest()
+            if PrimexmImport.objects.filter(sha256=digest).exists():
+                done.mkdir(exist_ok=True)
+                shutil.move(str(f), _unique(done, f.name))
+                info["duplicates"].append(f.name)
+                continue
+            rows = ps.parse_export(data.decode("utf-8-sig"))
+            if not rows:
+                raise ValueError("the file has no rows")
+            others = {r["account"] for r in rows} - {account}
+            if others:
+                raise ValueError(f"the file is for another account ({len(others)} other account name(s) in it), not {account}")
+            models_ = [PrimexmExportRow(account=account, seq=r["seq"], time=r["time"], wallet=r["wallet"], type=r["type"], currency=r["currency"], balance=r["balance"], amount=r["amount"],
+                                        comment=r["comment"][:300], ticket=r["ticket"][:40], prev=r["prev"], position_seq=r["position_seq"]) for r in rows]
+            with transaction.atomic():
+                before = PrimexmExportRow.objects.filter(account=account).count()
+                PrimexmExportRow.objects.bulk_create(models_, batch_size=500, update_conflicts=True, unique_fields=["account", "seq"],
+                                                     update_fields=["time", "wallet", "type", "currency", "balance", "amount", "comment", "ticket", "prev", "position_seq"])
+                new = PrimexmExportRow.objects.filter(account=account).count() - before
+                PrimexmImport.objects.create(sha256=digest, filename=f.name[:200], account=account, imported_at=now, rows=len(rows), rows_new=new, first_day=rows[0]["time"].date(),
+                                             last_day=rows[-1]["time"].date())
+            done.mkdir(exist_ok=True)
+            shutil.move(str(f), _unique(done, f.name))
+            info["files"].append(f.name)
+            info["new_rows"] += new
+        except Exception as exc:                  # the file stays where it is and the problem is on the page and in the log
+            info["errors"].append(f"{f.name}: {scrub(exc)}")
+            log.error("PrimeXM export %s not imported: %s", f.name, exc)
+    return info
+
+
+def run(kind: str = PrimexmFetch.MANUAL, reader=None, now: datetime | None = None, environ=None, inbox: Path | None = None) -> PrimexmFetch:
+    """One run: import the export files of the inbox, then fetch the API (balance check). On an API failure the data already stored stays as it was and the failure is written to the
+    log and to the fetch row. Running it twice gives the same data."""
     given = now
     now = now or datetime.now(timezone.utc)
     cfg, problem = configured(environ)
     fetch = PrimexmFetch(account=(cfg or {}).get("account", ""), kind=kind, started_at=now)
+    imported = {"files": [], "new_rows": 0, "duplicates": [], "errors": [], "empty": False}
     try:
         if not cfg:
             raise PrimexmError(problem)
+        imported = import_inbox(cfg["account"], inbox or inbox_dir(environ), now)
+        if imported["empty"]:
+            log.warning("PrimeXM inbox is empty: no export arrived")
         reader = reader or Reader(environ=environ)
         account = cfg["account"]
         live = reader.account(account)
@@ -176,44 +240,125 @@ def run(kind: str = PrimexmFetch.MANUAL, reader=None, now: datetime | None = Non
         fetch.closing = fetch.difference = fetch.reconciles = fetch.live_balance = None
         fetch.summary = {}
         log.error("PrimeXM %s fetch failed: %s", kind, fetch.error)
+        if cfg and imported["new_rows"]:          # the export files that arrived are good data: the days are rebuilt from them, without the balance check
+            try:
+                with transaction.atomic():
+                    rebuild(fetch, cfg, now, None)
+            except Exception as exc2:
+                log.error("PrimeXM statement not rebuilt: %s", scrub(exc2, environ))
+    fetch.summary = dict(fetch.summary or {}, inbox={k: v for k, v in imported.items()})
     fetch.finished_at = datetime.now(timezone.utc) if given is None else now
     fetch.save()
     return fetch
 
 
-def rebuild(fetch: PrimexmFetch, cfg: dict, now: datetime, live_balance: Decimal | None) -> dict:
-    """The daily statement from the stored rows, written to the database (every day, replacing the old days). The same `build` as the command that reads an export."""
+def api_closing(account: str, day: date, rows_by_wallet: dict) -> Decimal | None:
+    """What the account balance was at the end of `day` (UTC) according to the API rows, or None when the API cannot say. A wallet's balance at that moment is the balance of its last row
+    read, and that is exact only when the next row read of the same wallet names it as its predecessor (`prev`): nothing hidden lies between. A wallet with no row yet counts 0 when
+    its first row read says it is the first."""
+    if not rows_by_wallet:
+        return None                                  # no API row at all: it has nothing to say about any day
+    end = datetime.combine(day + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc)
+    total = Decimal("0")
+    for chain in rows_by_wallet.values():
+        before = [r for r in chain if r.time < end]
+        after = next((r for r in chain if r.time >= end), None)
+        last = before[-1] if before else None
+        if after is None:
+            if last is None:
+                continue
+            return None
+        if after.prev != (last.seq if last else -1):
+            return None
+        total += last.balance if last else Decimal("0")
+    return total
+
+
+def rebuild(fetch: PrimexmFetch, cfg: dict, now: datetime, live_balance: Decimal | None) -> dict | None:
+    """The daily statement, written to the database. The split of each day (profit, commission, swap, deposits, withdrawals, compensation) comes from the imported export rows, with the
+    same `build` as the command that reads an export. The API rows only check the closing. A day no export covers is EXPORT MISSING and has no figures."""
     account = cfg["account"]
-    stored = ps.from_db(PrimexmRow.objects.filter(account=account))
-    if not stored:
-        raise PrimexmError("PrimeXM returned no wallet rows for this account")
-    positions = dict(PrimexmPosition.objects.filter(account=account).values_list("seq", "time"))
-    rows, info = ps.resolve(stored, positions, live_balance)
-    st = ps.build(rows, cfg["opening_day"], rows[-1]["time"].date(), cfg["opening"], cfg["funded_through"], opening_title(cfg), tolerance=ps.TOLERANCE)
-    notes = []
-    if info["hidden_rows"]:
-        notes.append(f"{info['hidden_rows']} wallet rows are not given by PrimeXM one by one (they share a millisecond with a later row). {info['merged_rows']} stored rows carry the change of the hidden rows"
-                     " before them too: totals and balances are exact, the split between days and symbols is not.")
-    if info["live_difference"] is not None and info["tail_explained"] is False:
-        notes.append(f"PrimeXM's account balance differs from the wallets read by {info['live_difference']:,.2f} and no missing row explains it.")
-    days = []
-    for d in st["days"]:
-        ok = d["wallet_gap"] is None or d["wallet_gap"] <= ps.TOLERANCE
-        days.append(PrimexmDay(account=account, day=d["date"], opening=d["opening"], pnl=d["pnl"], commission=d["commission"], swap=d["swap"], compensation=d["compensation"],
-                               deposits=d["deposit"], in_opening=d["deposit_in_opening"], unread=d["unread"], other=d["other"], closing=d["closing"], wallet_total=d["wallet_total"],
-                               reconciles=ok, row_count=len(d["rows"]), merged=sum(1 for r in d["rows"] if r.get("derived"))))
+    export = ps.from_db(PrimexmExportRow.objects.filter(account=account))
+    api = list(PrimexmRow.objects.filter(account=account).order_by("time", "seq"))
+    api_days = {r.time.date() for r in api} | {t.date() for t in PrimexmPosition.objects.filter(account=account).values_list("time", flat=True)}
+    export_days = {r["time"].date() for r in export}
+    spans = [(i.first_day, i.last_day) for i in PrimexmImport.objects.filter(account=account)]
+    active = export_days | api_days
+    if not active:
+        raise PrimexmError("neither an export nor PrimeXM has a row for this account yet")
+    first_day, last_day = max(min(active), cfg["opening_day"]), max(active)
+
+    def covered(d: date) -> bool:
+        return d in export_days or any(a <= d <= b for a, b in spans)
+
+    st = ps.build(export, cfg["opening_day"], last_day, cfg["opening"], cfg["funded_through"], opening_title(cfg), tolerance=ps.TOLERANCE) if export else None
+    built = {d["date"]: d for d in st["days"]} if st else {}
+    by_wallet: dict[str, list] = {}
+    for r in api:
+        by_wallet.setdefault(r.wallet, []).append(r)
+    export_by_seq = {r["seq"]: r for r in export}
+    agree: dict = {}
+    for r in api:                                  # every API row of a covered day must be the same row in the export (same sequence number, same balance)
+        if covered(r.time.date()):
+            e = export_by_seq.get(r.seq)
+            ok_, n_ = agree.get(r.time.date(), (0, 0))
+            agree[r.time.date()] = (ok_ + (1 if e is not None and abs(e["balance"] - r.balance) <= Decimal("0.01") else 0), n_ + 1)
+    days, missing, mismatched, unconfirmed = [], [], [], []
+    d = first_day
+    while d <= last_day:
+        b = built.get(d)
+        if not covered(d) and d in api_days:
+            status = "missing"
+            missing.append(d.isoformat())
+        elif not covered(d):
+            status = "no_activity"
+        else:
+            status = "ok"
+        row = dict(account=account, day=d, opening=0, pnl=0, commission=0, swap=0, compensation=0, deposits=0, withdrawals=0, in_opening=0, unread=0, other=0, closing=0, wallet_total=None,
+                   reconciles=True, row_count=0, merged=0, note="", status=status, has_export=status != "missing", api_closing=None)
+        if b:
+            row.update(opening=b["opening"], pnl=b["pnl"], commission=b["commission"], swap=b["swap"], compensation=b["compensation"], deposits=b["deposit"], withdrawals=b["withdrawal"],
+                       in_opening=b["deposit_in_opening"], unread=b["unread"], other=b["other"], closing=b["closing"], wallet_total=b["wallet_total"], row_count=len(b["rows"]))
+        if status == "ok" and b:
+            api_c = live_balance if (d == last_day and live_balance is not None) else api_closing(account, d, by_wallet)
+            row["api_closing"] = api_c
+            earlier_missing = any(m < d.isoformat() for m in missing)
+            good, seen = agree.get(d, (0, 0))
+            if api_c is None:
+                status = "api_unconfirmed"
+                unconfirmed.append(d.isoformat())
+                row["note"] = f"{good} of {seen} API rows agree with the export" if seen else "no API row this day"
+            elif abs(b["closing"] - api_c) > ps.TOLERANCE:
+                status = "after_missing" if earlier_missing else "mismatch"
+                row["note"] = f"export closing {b['closing']:,.2f}, API {api_c:,.2f}"
+            if seen and good < seen:
+                status = "mismatch"
+                row["note"] = f"{seen - good} of {seen} API rows are not the same in the export"
+            if status == "ok" and b["wallet_gap"] is not None and b["wallet_gap"] > ps.TOLERANCE:
+                status = "after_missing" if earlier_missing else "mismatch"       # the export's own balances do not add up to its own changes
+            row["status"], row["reconciles"] = status, status not in ("mismatch",)
+            if status == "mismatch":
+                mismatched.append(d.isoformat())
+        days.append(PrimexmDay(**row))
+        d += timedelta(days=1)
     PrimexmDay.objects.filter(account=account).delete()
     PrimexmDay.objects.bulk_create(days)
-    fetch.closing = st["closing"]
-    if live_balance is not None:
-        fetch.difference = st["closing"] - live_balance
-    bad_days = [d.day.isoformat() for d in days if not d.reconciles]
-    fetch.reconciles = (not bad_days) and (live_balance is None or abs(fetch.difference) <= ps.TOLERANCE) and info["tail_explained"] is not False
+    covered_days = [x for x in days if x.has_export and x.status != "no_activity" and x.day in built]
+    newest = covered_days[-1] if covered_days else None
+    fetch.closing = newest.closing if newest else None
+    if newest and newest.day == last_day and live_balance is not None:
+        fetch.difference = newest.closing - live_balance
+    fetch.reconciles = not mismatched and (fetch.difference is None or abs(fetch.difference) <= ps.TOLERANCE)
+    notes = [f"EXPORT MISSING for {len(missing)} day(s): {', '.join(missing)}. Drop the PrimeXM wallet export in the inbox folder."] if missing else []
+    if unconfirmed:
+        notes.append(f"The API could not confirm the closing of {len(unconfirmed)} day(s) (rows PrimeXM hides lie around them): they are not marked OK.")
+    notes.append("The split of each day comes from the export files; the PrimeXM API is used only for the balance check.")
+    flags = ps.flags(st, notes) if st else notes + ["No export has been imported yet: no day has figures."]
     fetch.summary = {"opening": str(cfg["opening"]), "opening_day": cfg["opening_day"].isoformat(), "opening_title": opening_title(cfg), "funded_through": cfg["funded_through"].isoformat(),
-                     "totals": {k: str(v) for k, v in st["totals"].items()}, "flags": ps.flags(st, notes), "gap": ({"from": st["gap"]["from"].isoformat(), "to": st["gap"]["to"].isoformat(),
-                     "text": st["gap"]["text"]} if st["gap"] else None), "first_row": st["first_row"].isoformat(), "last_row": st["last_row"].isoformat(), "hidden_rows": info["hidden_rows"],
-                     "unread_tail": str(info["tail"]), "merged_rows": info["merged_rows"], "bad_days": bad_days, "live_difference": None if info["live_difference"] is None else str(info["live_difference"]),
-                     "rows": st["rows"]}
+                     "totals": {k: str(v) for k, v in st["totals"].items()} if st else {}, "flags": flags,
+                     "gap": ({"from": st["gap"]["from"].isoformat(), "to": st["gap"]["to"].isoformat(), "text": st["gap"]["text"]} if st and st["gap"] else None),
+                     "first_row": st["first_row"].isoformat() if st else "", "last_row": st["last_row"].isoformat() if st else "", "bad_days": mismatched, "missing_days": missing,
+                     "unconfirmed_days": unconfirmed, "export_rows": len(export), "imports": len(spans)}
     return st
 
 

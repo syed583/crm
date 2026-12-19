@@ -342,7 +342,51 @@ class PrimexmDay(models.Model):
     reconciles = models.BooleanField(default=True)
     row_count = models.IntegerField(default=0)
     merged = models.IntegerField(default=0, help_text="Rows of this day that include the change of rows PrimeXM did not give one by one: the day's split is not exact, the totals are")
+    withdrawals = models.DecimalField(max_digits=24, decimal_places=8, default=0)
+    status = models.CharField(max_length=20, default="ok", help_text="ok, mismatch (does not reconcile), api_unconfirmed, missing (no export yet), after_missing, no_activity")
+    note = models.CharField(max_length=200, blank=True, help_text="What the check of this day found, in words")
+    has_export = models.BooleanField(default=True, help_text="False: no export covers this day, so no figure of it is shown")
+    api_closing = models.DecimalField(max_digits=24, decimal_places=8, null=True, blank=True, help_text="The closing PrimeXM's API gives for this day, where it can say it exactly")
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["account", "day"], name="primexmday_once")]
         ordering = ["day"]
+
+
+class PrimexmExportRow(models.Model):
+    """One row of the PrimeXM wallet export (the CSV the user drops in the inbox): every row, with its own change (`Amount`). This is the source of the daily split; the API rows
+    (PrimexmRow) only check the balance. The same sequence number is never stored twice: a later export of the same rows replaces them."""
+
+    account = models.CharField(max_length=60)
+    seq = models.IntegerField()
+    time = models.DateTimeField(help_text="UTC, to the millisecond")
+    wallet = models.CharField(max_length=20)
+    type = models.CharField(max_length=20)
+    currency = models.CharField(max_length=8, blank=True)
+    balance = models.DecimalField(max_digits=34, decimal_places=12)
+    amount = models.DecimalField(max_digits=34, decimal_places=12)
+    comment = models.CharField(max_length=300, blank=True)
+    ticket = models.CharField(max_length=40, blank=True)
+    prev = models.IntegerField(default=-1)
+    position_seq = models.IntegerField(default=-1)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["account", "seq"], name="primexmexportrow_once")]
+        indexes = [models.Index(fields=["account", "time"])]
+        ordering = ["seq"]
+
+
+class PrimexmImport(models.Model):
+    """One export file that was imported. The hash of its content is unique: the same file is never imported twice, whatever it is called."""
+
+    sha256 = models.CharField(max_length=64, unique=True)
+    filename = models.CharField(max_length=200)
+    account = models.CharField(max_length=60)
+    imported_at = models.DateTimeField()
+    rows = models.IntegerField(default=0)
+    rows_new = models.IntegerField(default=0)
+    first_day = models.DateField()
+    last_day = models.DateField()
+
+    class Meta:
+        ordering = ["-imported_at", "-id"]

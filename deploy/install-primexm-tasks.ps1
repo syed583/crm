@@ -16,6 +16,10 @@ while ($monday.DayOfWeek -ne [DayOfWeek]::Monday) { $monday = $monday.AddDays(1)
 $weekly = Get-LocalFromDubai ($monday.AddHours(3).AddMinutes(30))
 
 $script = Join-Path $App "deploy\primexm-job.ps1"
+# the folder the user drops the PrimeXM wallet export (CSV) in once a day, after 02:00 Dubai; the daily job imports it and moves it to inbox\done
+$inbox = Join-Path $App "local_reports\primexm\inbox"
+if (-not $Dry) { New-Item -ItemType Directory -Force -Path (Join-Path $inbox "done") | Out-Null }
+Write-Host "Export inbox: $inbox"
 $tasks = @(
     @{ Name = "STG PrimeXM daily";  Kind = "daily";  Trigger = { New-ScheduledTaskTrigger -Daily -At $daily.ToString("HH:mm") };                                                  Local = $daily },
     @{ Name = "STG PrimeXM weekly"; Kind = "weekly"; Trigger = { New-ScheduledTaskTrigger -Weekly -DaysOfWeek $weekly.DayOfWeek -At $weekly.ToString("HH:mm") };                    Local = $weekly }

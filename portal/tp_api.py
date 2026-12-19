@@ -210,7 +210,7 @@ def slippage(rows: list[dict], mt5_rows=(), detail: list | None = None) -> dict:
             mt5_lots[order] = mt5_lots.get(order, 0.0) + (_number(m.get("LotVolume")) or 0.0)
     seen_ids = set()
     out = {"a": blank_slippage(), "b": blank_slippage(), "logins": {}, "logins_book": {"a": {}, "b": {}}, "symbols": {"a": {}, "b": {}},
-           "check": {"orders": 0, "no_mt5": 0, "lots_differ": 0}}
+           "check": {"orders": 0, "no_mt5": 0, "lots_differ": 0}, "logins_lots": {"a": {}, "b": {}}}
     legs_of: dict[tuple, dict] = {}
     lots_of_order: dict[str, float] = {}
     for index, r in enumerate(rows):
@@ -224,6 +224,9 @@ def slippage(rows: list[dict], mt5_rows=(), detail: list | None = None) -> dict:
                 continue
             seen_ids.add(row_id)
         asked, got = _number(r.get("PlatformRequestPrice")), _number(r.get("PlatformExecutionPrice"))
+        who, vol, csize = str(r.get("Login", "")).strip(), _number(r.get("Volume")) or 0.0, _number(r.get("ContractSize"))
+        if who and csize:                                # every deal of the account, whatever its order type: the lots that went to each book (the A/B split of a mixed account)
+            out["logins_lots"][book][who] = out["logins_lots"][book].get(who, 0.0) + vol / csize
         if r.get("MtOrderType") not in MARKET_ORDERS or not asked or not got:
             side["left_out"] += 1
             continue
@@ -273,13 +276,14 @@ def slippage(rows: list[dict], mt5_rows=(), detail: list | None = None) -> dict:
         side["money"] = round(side["money"], 2) + 0.0
     out["logins"] = {k: round(v, 2) + 0.0 for k, v in out["logins"].items()}
     out["logins_book"] = {b: {k: round(v, 2) + 0.0 for k, v in per.items()} for b, per in out["logins_book"].items()}
+    out["logins_lots"] = {b: {k: round(v, 6) for k, v in per.items()} for b, per in out["logins_lots"].items()}
     out["symbols"] = {b: {k: {"orders": v["orders"], "lots": round(v["lots"], 4), "money": round(v["money"], 2) + 0.0} for k, v in per.items()} for b, per in out["symbols"].items()}
     out["orders"] = orders
     return out
 
 
 def _slip_key(platform: str, day) -> str:
-    return "tp.slippage4." + "".join(c if c.isalnum() else "_" for c in platform) + "." + day.isoformat()
+    return "tp.slippage5." + "".join(c if c.isalnum() else "_" for c in platform) + "." + day.isoformat()
 
 
 def day_slippage(platform: str, day) -> dict:
@@ -301,7 +305,7 @@ def period_slippage(platform: str, first, last, budget_seconds: float = 8.0) -> 
     """The sums of day_slippage() from `first` to `last` (dates). Days not kept yet are asked from the bridge one at a time until the time budget is
     used up; `left` is how many days are still to come, so the page asks again until it is 0 and the bridge is never asked twice for a day."""
     out = {"a": blank_slippage(), "b": blank_slippage(), "logins": {}, "logins_book": {"a": {}, "b": {}}, "symbols": {"a": {}, "b": {}},
-           "check": {"orders": 0, "no_mt5": 0, "lots_differ": 0}, "left": 0, "days": 0}
+           "check": {"orders": 0, "no_mt5": 0, "lots_differ": 0}, "left": 0, "days": 0, "logins_lots": {"a": {}, "b": {}}}
     started, day = time.monotonic(), first
     while day <= last:
         if cache.get(_slip_key(platform, day)) is None and time.monotonic() - started >= budget_seconds:
@@ -318,6 +322,9 @@ def period_slippage(platform: str, first, last, budget_seconds: float = 8.0) -> 
                     mine = out["symbols"][book].setdefault(symbol, {"orders": 0, "lots": 0.0, "money": 0.0})
                     for k in mine:
                         mine[k] += s[k]
+            for book in ("a", "b"):
+                for login, lots in part.get("logins_lots", {}).get(book, {}).items():
+                    out["logins_lots"][book][login] = out["logins_lots"][book].get(login, 0.0) + lots
             for login, money in part.get("logins", {}).items():
                 out["logins"][login] = out["logins"].get(login, 0.0) + money
             for k in out["check"]:

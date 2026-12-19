@@ -143,6 +143,10 @@ class EndToEnd(TestCase):
             self.assertEqual(len(ok), 3, label)
             # 2. every LP: the statement, the old LP page and the box on All MT5 accounts say the same, and the number is on the page
             box = {r["login"]: r for r in (accounts_page.context["lp_costs"] or {"rows": []})["rows"]}
+            html = accounts_page.content.decode()
+            for login in box:                                               # a stable key per line: the live refresh must not move the total line (it did when a line was drawn again)
+                self.assertIn(f'<tr data-key="cov-{login}">', html, label)
+            self.assertLess(html.rindex('data-key="cov-'), html.index('id="lp-costs-total"'), label)
             for lp in ok:
                 o = old[lp["login"]]
                 b = lp["balances"]

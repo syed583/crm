@@ -86,8 +86,13 @@
     plan.remove.forEach(function (k) { oldByKey[k].el.remove(); });
     plan.replace.forEach(function (idx) { var r = n[idx]; oldByKey[r.key].el.replaceWith(document.importNode(r.el, true)); });
     plan.add.forEach(function (idx) {
-      var node = document.importNode(n[idx].el, true), after = n[idx + 1] && oldByKey[n[idx + 1].key];
-      if (after && after.el.isConnected) { body.insertBefore(node, after.el); } else { body.appendChild(node); }
+      var node = document.importNode(n[idx].el, true), after = null;
+      for (var j = idx + 1; j < n.length && !after; j++) {                // the next row that is already on the page (so a total row at the bottom stays at the bottom)
+        var next = oldByKey[n[j].key];
+        if (next && next.el.isConnected) { after = next; }
+      }
+      if (after) { body.insertBefore(node, after.el); } else { body.appendChild(node); }
+      oldByKey[n[idx].key] = {key: n[idx].key, el: node};
     });
     var foot = [oldT.tFoot, newT.tFoot];
     if (foot[0] && foot[1] && same(foot[0]) !== same(foot[1])) { foot[0].replaceWith(document.importNode(foot[1], true)); }

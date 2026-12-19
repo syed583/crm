@@ -187,6 +187,14 @@ class SlippageFromTheBridge(SimpleTestCase):
         return {"BookType": book, "MtOrderType": kind, "Direction": direction, "PlatformRequestPrice": asked, "PlatformExecutionPrice": got,
                 "Volume": volume, "UsdPriceConversionRate": rate}
 
+    def test_the_lots_each_login_had_in_each_book_count_every_deal_not_only_market_orders(self):
+        legs = [{**self.row("Buy", 1.1, 1.1, volume=800000, book=2), "Login": "7", "ContractSize": 100000.0, "ID": "1"},          # 8 lots to the A-book
+                {**self.row("Buy", 1.1, 1.1, volume=200000, book=1), "Login": "7", "ContractSize": 100000.0, "ID": "2"},          # 2 lots stayed in the B-book
+                {**self.row("Sell", 1.1, 1.1, volume=100000, book=2, kind="StopLoss"), "Login": "7", "ContractSize": 100000.0, "ID": "3"},     # not a market order: still lots
+                {**self.row("Buy", 1.1, 1.1, volume=100000, book=2), "Login": "8", "ContractSize": 100000.0, "ID": "4"}]
+        out = tp_api.slippage(legs)
+        self.assertEqual(out["logins_lots"], {"a": {"7": 9.0, "8": 1.0}, "b": {"7": 2.0}})
+
     def test_a_buy_filled_higher_and_a_sell_filled_lower_are_worse_for_the_client(self):
         out = tp_api.slippage([self.row("Buy", 1.10000, 1.10002), self.row("Sell", 1.10000, 1.09998), self.row("Buy", 1.1, 1.0999), self.row("Sell", 1.1, 1.1)])
         a = out["a"]

@@ -1,6 +1,8 @@
 """Every MT5 group and every MT5 account shows in the CRM, read only: groups with or without a product,
 accounts of CRM clients and accounts that exist only on MT5, with search and filters on both pages."""
 
+from unittest import mock
+
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase, override_settings
@@ -612,3 +614,24 @@ class MarkupByBookTests(TestCase):
         rows = [self.row("A", 100.0, 1), self.row("mixed", 5.0, 2), self.row("B", 30.0, 3)]
         m = views_staff._book_money(rows, [{"book": r["book"], "login": r["login"], "profit": 0.0} for r in rows], False)
         self.assertEqual((m["kept"], m["kept_b"], m["kept_total"]), (105.0, 30.0, 135.0))
+
+    def test_a_mixed_account_is_split_by_the_legs_the_bridge_sent_to_each_book(self):
+        from clients import views_staff
+        rows = [self.row("mixed", 10.0, 7)]
+        rows[0]["period"].update(lots=38.0, gross=1540.2, swap=0.0, commission=-114.0, fees=0.0, spread=443.0, a_lots=38.0, a_gross=1540.2, a_commission=-114.0, a_spread=443.0, symbols={})
+        kept = {"left": 0, "logins_lots": {"a": {"7": 30.4}, "b": {"7": 7.6}}}
+        with mock.patch.object(views_staff, "_kept_slippage", return_value=kept):
+            self.assertTrue(views_staff._apply_bridge_split(rows, (None, None)))
+        f = rows[0]["period"]
+        self.assertEqual((round(f["a_lots"], 4), round(f["a_gross"], 2), round(f["a_commission"], 2), round(f["a_spread"], 2), round(f["a_kept"], 2), round(f["b_kept"], 2)), (30.4, 1232.16, -91.2, 354.4, 8.0, 2.0))
+        m = views_staff._book_money(rows, [{"book": "mixed", "login": 7, "profit": 0.0}], False)
+        self.assertEqual((m["a"]["lots"], m["b"]["lots"], m["a"]["gross"], m["b"]["gross"], m["kept"], m["kept_b"], m["kept_total"]), (30.4, 7.6, 1232.16, 308.04, 8.0, 2.0, 10.0))
+        self.assertEqual(round(m["a"]["net"] + m["b"]["net"], 2), round(1540.2 - 114.0, 2))              # A + B is exactly the account
+
+    def test_until_the_bridge_is_read_a_mixed_account_stays_split_by_mt5(self):
+        from clients import views_staff
+        rows = [self.row("mixed", 10.0, 7)]
+        with mock.patch.object(views_staff, "_kept_slippage", return_value={"left": 3, "logins_lots": {"a": {}, "b": {}}}):
+            self.assertFalse(views_staff._apply_bridge_split(rows, (None, None)))
+        self.assertEqual(rows[0]["period"]["a_lots"], 1.0)
+        self.assertIsNone(views_staff._apply_bridge_split([self.row("A", 1.0, 1)], (None, None)))

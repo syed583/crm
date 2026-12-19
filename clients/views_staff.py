@@ -910,6 +910,8 @@ def mt5_users(request):
         totals["close_accounts"] = len(closed_rows)
         totals["close_is_now"] = period[1] >= timezone.localdate()          # the last day is today: the closing balance is the balance now
         totals["close_later"] = sum(1 for r in usd if "close" in r and r["close"] is None)
+    # a mixed account (or one whose book is not set): the A-book and B-book lots come from the legs the trade bridge sent to each book, 100% of each
+    bridge_split = _apply_bridge_split(usd, period) if period and not period_error else None
     # A-book / B-book % of each account, when dates are picked or the mixed A/B box is ticked
     ab = _book_split(rows, usd, period, data.get("server_now")) if period or "real_mixed" in acct_types else None
     # the closed trading of the dates, split by book: what to settle with the liquidity provider and what is the broker's own
@@ -994,7 +996,7 @@ def mt5_users(request):
         "export_query": _without(request.GET, "page", "export", "per"), "book_query": _without(request.GET, "page", "export", "per", "book"), "credit_box": credit_box, "deposit_box": deposit_box, "credit_link": _box_link(request, "credit"), "deposit_link": _deposit_link(request, period),
         "open_symbols": open_symbols, "open_list": open_list[:300], "open_total": len(open_list),
         "open_buy": round(sum(v["buy"] for v in open_symbols), 2), "open_sell": round(sum(v["sell"] for v in open_symbols), 2),
-        "open_profit": round(sum(v["profit"] for v in open_symbols), 2), "with_demo": with_demo, "ab": ab, "money": money, "lp_costs": lp_costs, "settlement": settlement, "book_view": book_view, "book_side": book_side, "can_split_edit": _is_owner(request.user), "is_owner": _is_owner(request.user),
+        "open_profit": round(sum(v["profit"] for v in open_symbols), 2), "with_demo": with_demo, "ab": ab, "money": money, "lp_costs": lp_costs, "bridge_split": bridge_split, "settlement": settlement, "book_view": book_view, "book_side": book_side, "can_split_edit": _is_owner(request.user), "is_owner": _is_owner(request.user),
         "demo_marks": _demo_marks(data), "memo_view": memo_view,
         "summary": summary, "other_notes": other_notes, "pickmode": pickmode, "pick": ",".join(map(str, picked)) if pickmode else "", "picked_count": len(picked) if pickmode else 0,
         "unpick_query": _without(request.GET, "pick", "pickmode", "page"), "pick_max": MT5_PICK_MAX,
@@ -1106,6 +1108,35 @@ def _group_rows(rows, period) -> list[dict]:
     return sorted(out.values(), key=order)
 
 
+def _apply_bridge_split(usd, period):
+    """Mixed accounts (and accounts whose book is not set) are split between the books by what the trade bridge did with their orders: the legs it sent to an A-book
+    liquidity provider are A-book, the legs it kept are B-book, so 100% of the account is in one book or the other. MT5 shows one accumulated deal for an order and gives it
+    a provider price even when part of it stayed with us, so MT5's own price cannot tell the books apart. Each A-part figure of the account (lots, profit, swap, commission,
+    fees, spread, markup) is the whole figure times the bridge's share of lots; the B part is the rest, so A + B stays exactly the account.
+    Returns True when the bridge's legs were used, False when an account had to stay split by MT5's price (the bridge was not read yet), None when no account needs it."""
+    todo = [r for r in usd if r.get("period") and r.get("book") not in ("A", "B") and r["period"]["lots"]]
+    if not todo:
+        return None
+    kept = _kept_slippage(period)
+    if not kept or kept["left"]:
+        return False
+    lots, done = kept.get("logins_lots") or {"a": {}, "b": {}}, True
+    for r in todo:
+        a_lots, b_lots = lots["a"].get(str(r["login"]), 0.0), lots["b"].get(str(r["login"]), 0.0)
+        if a_lots + b_lots <= 0:
+            done = False                                  # the bridge has no leg of this account: it stays split by MT5's provider price
+            continue
+        share, f = a_lots / (a_lots + b_lots), r["period"]
+        f["a_lots"], f["a_gross"], f["a_swap"] = f["lots"] * share, f["gross"] * share, f["swap"] * share
+        f["a_commission"], f["a_fees"] = (f["commission"] + f["fees"]) * share, f["fees"] * share
+        f["a_spread"] = f["spread"] * share
+        f["b_kept"], f["a_kept"] = f["a_kept"] * (1 - share), f["a_kept"] * share         # the markup MT5 measured on the account, split the same way
+        f["bridge_share_a"] = share
+        for sym in f.get("symbols", {}).values():
+            sym["a_lots"], sym["a_spread"], sym["a_deals"] = sym["lots"] * share, sym["spread"] * share, round(sym["deals"] * share)
+    return done
+
+
 def _book_money(closed, usd, unknown, positions=None) -> dict:
     """The dates' closed trading of these accounts split into A-book and B-book, the same way as the %: Group mapping decides A-book and B-book
     accounts, a mixed one is split deal by deal. A-book plus B-book is exactly the trading result of the balance card above."""
@@ -1125,7 +1156,7 @@ def _book_money(closed, usd, unknown, positions=None) -> dict:
             a[key] += part
             b[key] += whole - part
         kept += 0.0 if book == "B" else f["a_kept"]
-        kept_b += f["a_kept"] if book == "B" else 0.0
+        kept_b += f["a_kept"] if book == "B" else f.get("b_kept", 0.0)
         on_a = f["spread"] if book == "A" else 0.0 if book == "B" else f["a_spread"]
         spread_a, spread_b = spread_a + on_a, spread_b + f["spread"] - on_a
         spread_lots, lots = spread_lots + f["spread_lots"], lots + f["lots"]

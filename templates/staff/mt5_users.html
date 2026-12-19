@@ -172,6 +172,17 @@
     <tr><th><strong>B-book</strong></th><td class="r" id="spread-b" title="{{ money.b.spread|floatformat:2|intcomma }}">{% if money.trusted %}{{ money.b.spread|usd0 }}{% else %}&ndash;{% endif %}<br><a class="small" href="?{{ book_query }}{% if book_query %}&{% endif %}book=b&memo=spread#memo-detail">symbols and accounts</a></td>
       <td class="r slip" id="slippage-b" data-live-ignore data-book="b"><span class="val">&hellip;</span><br><span class="sub small muted">reading from the trade bridge</span><br><span class="small muted" id="b-markup-note">B-book: slippage including markup, pending Tools for Brokers</span><br><a class="small" href="?{{ book_query }}{% if book_query %}&{% endif %}book=b&memo=slippage#memo-detail">symbols, accounts and orders</a></td></tr>
   </table></div>
+  <div class="flow-h">Company total: slippage and markup <span class="muted small">for information, not added to any total above</span></div>
+  <div class="table-wrap"><table class="plain-sum books" id="company-memo">
+    <thead><tr><th></th><th class="r">Amount</th><th>Where it comes from</th></tr></thead>
+    <tr><th><strong>Slippage</strong><br><span class="muted small">all orders, A-book and B-book legs added</span></th>
+      <td class="r" id="slip-company" data-live-ignore><span class="val">&hellip;</span></td>
+      <td class="small muted"><span class="sub" id="slip-company-sub">reading from the trade bridge</span><br>Price when the trade bridge got the order against the price the deal was done at, market orders only. Positive = worse for clients.</td></tr>
+    <tr><th><strong>Markup kept over the LP's price</strong><br><span class="muted small">A-book deals only</span></th>
+      <td class="r" id="markup-company">{% if money.trusted %}{% include "staff/_signed2.html" with v=money.kept %}{% else %}&ndash;{% endif %}</td>
+      <td class="small muted">{% if money.trusted %}Read from MT5's own deals: the client's price against the liquidity provider's price on the hedged deals. Calculated, not booked by MT5.{% else %}MT5 did not give enough to work it out.{% endif %}</td></tr>
+  </table></div>
+  <div class="muted small" id="company-memo-note" style="margin-top:6px">The trade bridge itself shows no price difference between the client's price and the LP's price on A-book legs, and only a markup setting in points (no money) on B-book legs. So the markup line above comes from MT5, and the two sources are not yet confirmed to agree: both are pending Tools for Brokers. No other markup figure is guessed.</div>
   {% if money.by_group %}
   <div class="flow-h">Spread and slippage by group (memo)</div>
   <div class="table-wrap"><table class="plain-sum books" id="group-memos">
@@ -263,6 +274,15 @@
         if (j.nodata || j.error) { box.querySelector(".val").textContent = "No data"; box.querySelector(".sub").textContent = j.nodata || "could not be read"; return; }
         show(box, j[box.dataset.book], j.left);
       });
+      var tot = document.getElementById("slip-company");
+      if (tot) {
+        if (j.nodata || j.error) { tot.querySelector(".val").textContent = "No data"; }
+        else {
+          var sum = (j.a ? j.a.money : 0) + (j.b ? j.b.money : 0);
+          tot.querySelector(".val").textContent = (sum < 0 ? "-" : "") + money(sum);
+          document.getElementById("slip-company-sub").textContent = (sum > 0 ? "worse for clients" : sum < 0 ? "better for clients" : "no difference") + " · A-book " + money(j.a ? j.a.money : 0) + ", B-book " + money(j.b ? j.b.money : 0) + (j.left ? " · still reading" : "");
+        }
+      }
       if (!j.nodata && !j.error) { fill(j); groups(j); bookTable(j); } else {
         document.querySelectorAll("#settlement .slip-cell, #slip-total").forEach(function (c) { c.textContent = "No data"; });
         document.querySelectorAll(".gslip").forEach(function (c) { c.querySelector(".val").textContent = "No data"; c.querySelector(".sub").textContent = j.nodata || "could not be read"; });

@@ -234,6 +234,17 @@ class AllGroupsAndAccountsTests(TestCase):
             self.assertLess(html.index(f'id="spread-{book}"'), html.index(f'id="slippage-{book}"'))
             self.assertGreater(html.index(f'id="spread-{book}"'), html.index('id="combined"'))
 
+    def test_the_company_total_of_slippage_and_markup_is_one_small_table_in_no_total(self):
+        page = self.client.get(reverse("staff_mt5_users"), self.two_deals())
+        m = page.context["money"]
+        html = page.content.decode()
+        for text in ('id="company-memo"', "Company total: slippage and markup", 'id="slip-company"', 'id="markup-company"', "Markup kept over the LP's price", "not added to any total above",
+                     "pending Tools for Brokers"):
+            self.assertContains(page, text)
+        self.assertLess(html.index('id="memos"'), html.index('id="company-memo"'))
+        self.assertEqual((m["a"]["net"], m["b"]["net"], m["combined"], page.context["totals"]["close_pl"]), (95.0, -44.0, 51.0, 51.0))        # no total moved
+        self.assertNotContains(self.client.get(reverse("staff_mt5_users")), "company-memo")               # without dates there is nothing to total
+
     def test_spread_is_listed_for_each_group_and_book_and_adds_up_to_the_book_lines(self):
         page = self.client.get(reverse("staff_mt5_users"), self.two_deals())
         m = page.context["money"]

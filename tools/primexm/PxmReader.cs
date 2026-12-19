@@ -114,7 +114,8 @@ namespace PxmReader
             }
             if (envPath == null || rest.Count == 0) return Fail(5, "usage: PxmReader --env <.env file> accounts | history <account> <fromMs> <toMs> | positions <account> <fromMs> <toMs>");
             var cmd = rest[0];
-            if (cmd != "accounts" && cmd != "history" && cmd != "positions" && cmd != "wallet-at" && cmd != "wallet-scan") return Fail(5, "unknown command " + cmd);
+            if (cmd != "accounts" && cmd != "history" && cmd != "positions" && cmd != "wallet-at" && cmd != "wallet-scan" && cmd != "wallet-walk") return Fail(5, "unknown command " + cmd);
+            if (cmd == "wallet-walk" && rest.Count < 4) return Fail(5, "usage: wallet-walk <account> <fromMs> <toMs>");
             if (cmd == "wallet-scan" && rest.Count < 4) return Fail(5, "usage: wallet-scan <account> <fromMs> <toMs> [stepMs]");
             if (cmd == "wallet-at" && rest.Count < 3) return Fail(5, "usage: wallet-at <account> <toMs>");
             if ((cmd == "history" || cmd == "positions") && rest.Count < 4) return Fail(5, "usage: " + cmd + " <account> <fromMs> <toMs>");
@@ -153,6 +154,7 @@ namespace PxmReader
                         + (ApiError.Length > 0 ? ": " + ApiError : (logger.LastError.Length > 0 ? ": " + logger.LastError : "")));
                 if (cmd == "accounts") return Accounts(client);
                 if (cmd == "wallet-at") return WalletAt(client, rest[1], rest[2]);
+                if (cmd == "wallet-walk") return WalletWalk(client, rest[1], rest[2], rest[3]);
                 if (cmd == "wallet-scan") return WalletScan(client, rest[1], rest[2], rest[3], rest.Count > 4 ? rest[4] : "3600000");
                 long from, to;
                 if (!long.TryParse(rest[2], out from) || !long.TryParse(rest[3], out to)) return Fail(5, "from and to are Unix milliseconds");
@@ -171,7 +173,7 @@ namespace PxmReader
         // The accounts this API login can see: the exposure/accounts stream sends them all in its first reply. Only the name and the currency are written.
         private static int Accounts(XCoreApiRabbitMqClient client)
         {
-            var seen = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            var seen = new SortedDictionary<string, Account>(StringComparer.Ordinal);
             var last = Environment.TickCount;
             var got = false;
             client.Subscribe(AccountDataType.AccountData, delegate (IMessage m)
@@ -179,7 +181,7 @@ namespace PxmReader
                 var r = (AccountApiResponse_Account)m;
                 lock (Gate)
                 {
-                    foreach (var a in r.Data) seen[a.Name] = a.Currency;
+                    foreach (var a in r.Data) seen[a.Name] = a.Clone();
                     got = true;
                     last = Environment.TickCount;
                 }
@@ -192,7 +194,8 @@ namespace PxmReader
             }
             try { client.Unsubscribe(AccountDataType.AccountData); } catch (Exception) { }
             if (!got) return Fail(4, "no account list arrived within 45 seconds (this API login may see no accounts)");
-            foreach (var kv in seen) Out("{\"kind\":\"account\",\"account\":" + J(kv.Key) + ",\"currency\":" + J(kv.Value) + "}");
+            foreach (var kv in seen) Out("{\"kind\":\"account\",\"account\":" + J(kv.Key) + ",\"currency\":" + J(kv.Value.Currency) + ",\"balance\":" + N(kv.Value.Balance) + ",\"equity\":" + N(kv.Value.Equity)
+                + ",\"now\":" + J(kv.Value.Now) + ",\"asked_at\":" + (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds + "}");
             return 0;
         }
 
@@ -244,6 +247,37 @@ namespace PxmReader
                     + ",\"value\":" + N(h.Value) + ",\"comment\":" + J(h.Comment) + ",\"name\":" + J(h.Name) + ",\"balance\":" + N(h.Balance) + ",\"equity\":" + N(h.Equity)
                     + ",\"percentage\":" + N(h.Percentage) + ",\"currency\":" + J(h.Currency) + ",\"amount\":" + J(h.Amount) + ",\"prev\":" + h.Prev + ",\"cash\":" + N(h.Cash)
                     + ",\"comment2\":" + J(h.Comment2) + ",\"type\":" + h.Type + ",\"position_sequence\":" + h.PositionSequence + "}");
+            }
+            return 0;
+        }
+
+        // Walks the wallet back in time: asks for the latest row as of <toMs>, then as of one millisecond before that row, until <fromMs>. Every row that has a millisecond of its own is
+        // read this way; rows that share a millisecond with a later row (the daily 22:00 profit and swap rows) cannot be asked for one by one, so the caller finds them as gaps in the
+        // chain of `prev` and in the sequence numbers. One request per row, never more than <fromMs> back.
+        private static int WalletWalk(XCoreApiRabbitMqClient client, string account, string fromText, string toText)
+        {
+            long from, to;
+            if (!long.TryParse(fromText, out from) || !long.TryParse(toText, out to)) return Fail(5, "from and to are Unix milliseconds");
+            var seen = new HashSet<int>();
+            var at = to;
+            while (at >= from)
+            {
+                AccountApiHistoryResponseAccount resp = null;
+                var done = new ManualResetEvent(false);
+                client.AccountHistoryRequest(account, 0, false, 0, at, delegate (AccountApiHistoryResponseAccount r) { resp = r; done.Set(); });
+                if (!done.WaitOne(60000)) return Fail(4, "the wallet request timed out at " + at + (ApiError.Length > 0 ? " (the API said: " + ApiError + ")" : ""));
+                if (resp.Data.Count == 0) break;
+                long earliest = long.MaxValue;
+                foreach (var h in resp.Data)
+                {
+                    if (h.Time < earliest) earliest = h.Time;
+                    if (h.Time < from || !seen.Add(h.SequenceId)) continue;
+                    Out("{\"kind\":\"wallet\",\"account\":" + J(account) + ",\"seq\":" + h.SequenceId + ",\"time\":" + h.Time + ",\"source\":" + J(h.Source) + ",\"total\":" + N(h.Total)
+                        + ",\"value\":" + N(h.Value) + ",\"comment\":" + J(h.Comment) + ",\"balance\":" + N(h.Balance) + ",\"equity\":" + N(h.Equity) + ",\"currency\":" + J(h.Currency)
+                        + ",\"amount\":" + J(h.Amount) + ",\"prev\":" + h.Prev + ",\"cash\":" + N(h.Cash) + ",\"comment2\":" + J(h.Comment2) + ",\"type\":" + h.Type + ",\"position_sequence\":" + h.PositionSequence + "}");
+                }
+                if (earliest == long.MaxValue || earliest - 1 >= at) break;
+                at = earliest - 1;
             }
             return 0;
         }

@@ -22,6 +22,8 @@
   {% if history|length > 1 %}<div class="small muted" style="margin-top:6px">Earlier snapshots of these dates: {% for h in history %}{% if h.pk != snap.pk %}<a href="?from={{ start|date:'Y-m-d' }}&amp;to={{ end|date:'Y-m-d' }}&amp;snapshot={{ h.pk }}">{{ h.taken_at|date:"j M H:i" }}</a>{% if not forloop.last %} &middot; {% endif %}{% endif %}{% endfor %}</div>{% endif %}
 </div>
 
+{% include "portal/_primexm.html" %}
+
 {% if stmt %}
 {% for p in stmt.problems %}<div class="msg error">{{ p }}</div>{% endfor %}
 {% if not stmt.lps %}<div class="msg">No coverage accounts are set in .env (COVERAGE_1_NAME, _SERVER, _LOGIN, _INVESTOR_PASSWORD).</div>{% endif %}

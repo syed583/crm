@@ -15,9 +15,9 @@ from decimal import ROUND_HALF_UP, Decimal
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
 NOT_IN_HISTORY = "not in PrimeXM history"
-KINDS = ("deposit_in_opening", "deposit", "compensation", "pnl", "commission", "swap", "other")
+KINDS = ("deposit_in_opening", "deposit", "compensation", "pnl", "commission", "swap", "unread", "other")
 KIND_LABEL = {"deposit_in_opening": "included in opening", "deposit": "deposit", "compensation": "PnL compensation", "pnl": "trade profit/loss", "commission": "commission",
-              "swap": "swap", "other": "other (not classified)"}
+              "swap": "swap", "unread": "rows not readable one by one (total only)", "other": "other (not classified)"}
 
 
 def cents(value) -> Decimal:
@@ -59,6 +59,10 @@ def parse_export(source) -> list[dict]:
 def classify(row: dict, funded_through: date) -> str:
     """What a row is for the statement. The deposits of the funding day are already in the opening balance, so they are shown but not counted as deposits."""
     t, wallet, comment = row["type"].upper(), row["wallet"], row["comment"].lower()
+    if t == "UNREAD":
+        return "unread"
+    if t == "GAP":                      # rows PrimeXM does not give one by one: the total is exact (from the wallet balances), the kind is the wallet's
+        return {"pl": "pnl", "swap": "swap"}.get(wallet, "other")
     if t == "COMMISSION":
         return "commission"
     if t == "SWAP":
@@ -99,7 +103,7 @@ def build(rows: list[dict], start: date, end: date, opening: Decimal, funded_thr
         for r in todays:
             block[r["kind"]] += r["amount"]
             wallets[r["wallet"]] = r["balance"]
-        counted = sum((block[k] for k in ("deposit", "compensation", "pnl", "commission", "swap", "other")), ZERO)
+        counted = sum((block[k] for k in ("deposit", "compensation", "pnl", "commission", "swap", "unread", "other")), ZERO)
         opening_day, run = run, run + counted
         wallet_total = sum(wallets.values(), ZERO) if wallets else None
         gap = abs(wallet_total - run) if wallet_total is not None else None
@@ -137,6 +141,8 @@ def flags(st: dict, notes: list[str] | None = None) -> list[str]:
     out.append(f"The opening of {cents(st['opening']):,.2f} is a figure entered by the user, not a balance the API returned. PrimeXM history first shows money on {st['first_row']:%d %b %Y %H:%M} UTC.")
     if st["totals"]["deposit_in_opening"]:
         out.append(f"{cents(st['totals']['deposit_in_opening']):,.2f} of deposits on {st['funded_through']:%d %b %Y} are included in the opening, not counted again.")
+    if st["totals"]["unread"]:
+        out.append(f"{cents(st['totals']['unread']):,.2f} is the total of rows PrimeXM does not give one by one yet (they share a millisecond with a later row). It is taken from PrimeXM's own balance, so it is not a second check.")
     if st["totals"]["other"]:
         out.append(f"{cents(st['totals']['other']):,.2f} is in rows that are not deposit, compensation, profit, commission or swap: look at them.")
     c = st["checks"]
@@ -154,7 +160,7 @@ def flags(st: dict, notes: list[str] | None = None) -> list[str]:
 
 
 DETAIL_COLUMNS = ["day", "time_utc", "seq", "type", "amount", "commission", "swap", "profit", "balance", "equity", "symbol", "lots", "ticket", "wallet", "comment"]
-DAILY_COLUMNS = ["day", "opening", "trade_pnl", "commission", "swap", "compensation", "deposits", "included_in_opening", "closing"]
+DAILY_COLUMNS = ["day", "opening", "trade_pnl", "commission", "swap", "compensation", "deposits", "included_in_opening", "not_readable_one_by_one", "closing"]
 
 
 def detail_rows(st: dict) -> list[dict]:
@@ -164,17 +170,18 @@ def detail_rows(st: dict) -> list[dict]:
     for d in st["days"]:
         for r in d["rows"]:
             k = r["kind"]
+            note = " (includes rows PrimeXM did not give one by one)" if r.get("derived") else ""
             out.append({"day": d["date"].isoformat(), "time_utc": r["time"].strftime("%Y-%m-%d %H:%M:%S.%f")[:-3], "seq": r["seq"], "type": KIND_LABEL[k], "amount": f"{r['amount']:.6f}",
                         "commission": f"{r['amount']:.6f}" if k == "commission" else "", "swap": f"{r['amount']:.6f}" if k == "swap" else "",
                         "profit": f"{r['amount']:.6f}" if k == "pnl" else "", "balance": f"{r['balance']:.6f}", "equity": "", "symbol": r["symbol"], "lots": "",
-                        "ticket": r["ticket"], "wallet": r["wallet"], "comment": r["comment"]})
+                        "ticket": r["ticket"], "wallet": r["wallet"], "comment": r["comment"] + note})
     return out
 
 
 def daily_rows(st: dict) -> list[dict]:
     return [{"day": d["date"].isoformat(), "opening": f"{cents(d['opening']):.2f}", "trade_pnl": f"{cents(d['pnl']):.2f}", "commission": f"{cents(d['commission']):.2f}",
              "swap": f"{cents(d['swap']):.2f}", "compensation": f"{cents(d['compensation']):.2f}", "deposits": f"{cents(d['deposit']):.2f}",
-             "included_in_opening": f"{cents(d['deposit_in_opening']):.2f}", "closing": f"{cents(d['closing']):.2f}"} for d in st["days"]]
+             "included_in_opening": f"{cents(d['deposit_in_opening']):.2f}", "not_readable_one_by_one": f"{cents(d['unread']):.2f}", "closing": f"{cents(d['closing']):.2f}"} for d in st["days"]]
 
 
 def write_csv(path, columns, rows) -> None:
@@ -182,3 +189,76 @@ def write_csv(path, columns, rows) -> None:
         w = csv.DictWriter(fh, fieldnames=columns)
         w.writeheader()
         w.writerows(rows)
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------------
+# Rows kept in the database -> the same rows the export gives.
+#  * PrimeXM's wallet request gives the BALANCE of the wallet after each row (its `Amount` field is that balance as text, not the change). The change of a row is therefore the
+#    balance after it minus the balance after the previous row of the same wallet: `amounts` works it out.
+#  * The request returns one row per millisecond, so rows that share a millisecond with a later row (the daily 22:00 profit and swap rows) are not given. The sequence numbers
+#    say how many are hidden: every number from 1 to the last is a wallet row or a position row. Every row says which row came before it in ITS wallet (`prev`, true for all
+#    866 rows of the first export checked): when that is not the previous row read, hidden rows of the wallet lie between, and this row carries their change too: the total is
+#    exact, the split between days and symbols is not.
+#  * PrimeXM's own account balance settles what no later row has uncovered yet at the very end (`resolve`).
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+TOLERANCE = Decimal("0.05")
+
+
+def hidden_seqs(wallet_seqs, position_seqs) -> list[int]:
+    """The sequence numbers that are neither a wallet row nor a position row (empty when no position history is known)."""
+    wallet_seqs, position_seqs = set(wallet_seqs), set(position_seqs)
+    if not position_seqs or not wallet_seqs:
+        return []
+    return sorted(set(range(1, max(wallet_seqs | position_seqs) + 1)) - wallet_seqs - position_seqs)
+
+
+def amounts(rows: list[dict], hidden: list[int]) -> None:
+    """Sets `amount` (the change of the wallet at this row) and `hidden_before` (0 when the row before it in its wallet was read; otherwise the hidden sequence numbers since the
+    previous row read, at least 1) on every row, in place. Needs `seq`, `wallet`, `balance`, `prev` on each row."""
+    from bisect import bisect_right
+    before: dict[str, dict] = {}
+    for r in sorted(rows, key=lambda x: x["seq"]):
+        prev = before.get(r["wallet"])
+        r["amount"] = r["balance"] - (prev["balance"] if prev else ZERO)
+        lo = prev["seq"] if prev else 0
+        r["hidden_before"] = 0 if r["prev"] == (prev["seq"] if prev else -1) else max(1, bisect_right(hidden, r["seq"] - 1) - bisect_right(hidden, lo))
+        before[r["wallet"]] = r
+
+
+def from_db(queryset) -> list[dict]:
+    """The stored PrimexmRow rows as the dicts `build` takes."""
+    return [{"account": r.account, "seq": r.seq, "time": r.time, "wallet": r.wallet, "type": r.type, "currency": r.currency, "balance": r.balance, "amount": r.amount,
+             "comment": r.comment, "ticket": r.ticket, "symbol": _symbol(r.comment), "hidden_before": r.hidden_before, "derived": r.hidden_before > 0} for r in queryset]
+
+
+def resolve(rows: list[dict], position_times: dict | None = None, live_balance: Decimal | None = None) -> tuple[list[dict], dict]:
+    """The rows plus, when PrimeXM's account balance is given, one derived row for the rows at the very end that no later row has uncovered yet. Returns (rows, info)."""
+    from bisect import bisect_right
+    rows = sorted(rows, key=lambda r: r["seq"])
+    position_times = position_times or {}
+    hidden = hidden_seqs({r["seq"] for r in rows}, position_times)
+    known = sorted({**position_times, **{r["seq"]: r["time"] for r in rows}}.items())
+    known_seqs = [k for k, _ in known]
+    info = {"hidden_rows": len(hidden), "merged_rows": sum(1 for r in rows if r.get("hidden_before")), "tail": ZERO, "tail_explained": None, "live_difference": None}
+    out = list(rows)
+    if live_balance is not None and rows:
+        last_of: dict[str, dict] = {}
+        for r in rows:
+            last_of[r["wallet"]] = r
+        tail = Decimal(live_balance) - sum((r["balance"] for r in last_of.values()), ZERO)
+        info["live_difference"] = tail
+        floor = min(r["seq"] for r in last_of.values())
+        if abs(tail) > TOLERANCE:
+            after = [h for h in hidden if h > floor]
+            if after:                                     # rows are known to exist after the last row of some wallet: this is them
+                i = bisect_right(known_seqs, after[0])
+                last = rows[-1]
+                out.append({"account": last["account"], "seq": last["seq"], "time": known[i][1] if i < len(known) else last["time"], "wallet": "unread", "type": "UNREAD",
+                            "currency": last["currency"], "balance": tail, "amount": tail, "ticket": "", "symbol": "", "derived": True, "hidden_before": len(after),
+                            "comment": "rows at the latest millisecond that PrimeXM does not give one by one: the total is PrimeXM's account balance minus the wallets read"})
+                info["tail"], info["tail_explained"] = tail, True
+            else:
+                info["tail_explained"] = False            # a difference with no missing row to explain it: it does not reconcile
+    out.sort(key=lambda r: (r["time"], r["seq"], 0 if r.get("derived") else 1))
+    return out, info

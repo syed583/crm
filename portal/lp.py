@@ -8,7 +8,7 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 
 from core.decorators import money_role_required
-from mt5 import coverage_eod, lp_statement
+from mt5 import coverage_eod, lp_statement, primexm_page
 from mt5.models import LPSnapshot
 
 
@@ -77,4 +77,5 @@ def lp_statement_page(request):
     quick = [("Last 7 days", today - timedelta(days=6), today), ("This month", today.replace(day=1), today),
              ("Since 1 Sep", date(today.year if today.month >= 9 else today.year - 1, 9, 1), today)]
     return render(request, "portal/lp_statement.html", {"start": start, "end": end, "today": today, "range_note": note, "stmt": stmt, "snap": snap, "compare": compare,
-                                                       "waiting": lp_statement.waiting(start, end), "asked": request.GET.get("asked") == "1", "history": history, "quick": quick})
+                                                       "waiting": lp_statement.waiting(start, end), "asked": request.GET.get("asked") == "1", "history": history, "quick": quick,
+                                                       "primexm": primexm_page.context()})

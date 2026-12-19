@@ -257,3 +257,92 @@ class LPDeal(models.Model):
     @property
     def is_trade(self) -> bool:
         return self.deal_type in (0, 1)
+
+
+class PrimexmRow(models.Model):
+    """One wallet row of the PrimeXM B2B account, as PrimeXM gives it. `seq` is PrimeXM's own sequence number: the same row is never stored twice. Money is in the account currency."""
+
+    account = models.CharField(max_length=60)
+    seq = models.IntegerField()
+    time = models.DateTimeField(help_text="UTC, to the millisecond")
+    wallet = models.CharField(max_length=20, help_text="USD (cash: deposits, commission), pl (daily profit adjustments), swap")
+    type = models.CharField(max_length=20, help_text="API, COMMISSION, PL, SWAP as PrimeXM names them")
+    currency = models.CharField(max_length=8, blank=True)
+    balance = models.DecimalField(max_digits=34, decimal_places=12, help_text="Balance of this wallet after the row")
+    amount = models.DecimalField(max_digits=34, decimal_places=12, default=0, help_text="The change of the wallet at this row: its balance minus the balance after the previous row of the wallet")
+    comment = models.CharField(max_length=300, blank=True)
+    ticket = models.CharField(max_length=40, blank=True)
+    prev = models.IntegerField(default=-1, help_text="Sequence number of the previous row of the same wallet (-1 = the first)")
+    position_seq = models.IntegerField(default=-1)
+    hidden_before = models.IntegerField(default=0, help_text="Rows PrimeXM did not give (they share a millisecond with a later row) since the previous row of this wallet: the change of this row includes them")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["account", "seq"], name="primexmrow_once")]
+        indexes = [models.Index(fields=["account", "time"])]
+        ordering = ["seq"]
+
+
+class PrimexmPosition(models.Model):
+    """One position-history row of the PrimeXM account (a trade or a daily profit adjustment). Used to count the wallet rows that cannot be read one by one."""
+
+    account = models.CharField(max_length=60)
+    seq = models.IntegerField()
+    time = models.DateTimeField()
+    symbol = models.CharField(max_length=40, blank=True)
+    mode = models.SmallIntegerField(default=0)
+    comment = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["account", "seq"], name="primexmposition_once")]
+        indexes = [models.Index(fields=["account", "time"])]
+        ordering = ["seq"]
+
+
+class PrimexmFetch(models.Model):
+    """One run of the PrimeXM job (daily, weekly or by hand): what it fetched, the closing it built, and the check against PrimeXM's own balance. Never holds a setting or a password."""
+
+    DAILY, WEEKLY, MANUAL = "daily", "weekly", "manual"
+    account = models.CharField(max_length=60)
+    kind = models.CharField(max_length=10, default=MANUAL)
+    started_at = models.DateTimeField()
+    finished_at = models.DateTimeField(null=True, blank=True)
+    ok = models.BooleanField(default=False)
+    error = models.TextField(blank=True)
+    wallet_added = models.IntegerField(default=0)
+    position_added = models.IntegerField(default=0)
+    wallet_total = models.IntegerField(default=0)
+    position_total = models.IntegerField(default=0)
+    window_from = models.DateTimeField(null=True, blank=True)
+    live_balance = models.DecimalField(max_digits=24, decimal_places=8, null=True, blank=True, help_text="The account balance PrimeXM reported when it was read")
+    closing = models.DecimalField(max_digits=24, decimal_places=8, null=True, blank=True)
+    difference = models.DecimalField(max_digits=24, decimal_places=8, null=True, blank=True, help_text="Our closing minus PrimeXM's balance")
+    reconciles = models.BooleanField(null=True)
+    summary = models.JSONField(default=dict, help_text="Opening, label, totals, flags of the statement built from this run")
+
+    class Meta:
+        ordering = ["-started_at", "-id"]
+
+
+class PrimexmDay(models.Model):
+    """One day of the PrimeXM statement, rebuilt from the stored rows after every successful fetch. Days that were not fetched have no row here: they are not shown as zeros."""
+
+    account = models.CharField(max_length=60)
+    day = models.DateField(help_text="UTC day (the PrimeXM day closes at 22:00 UTC)")
+    opening = models.DecimalField(max_digits=24, decimal_places=8)
+    pnl = models.DecimalField(max_digits=24, decimal_places=8, default=0)
+    commission = models.DecimalField(max_digits=24, decimal_places=8, default=0)
+    swap = models.DecimalField(max_digits=24, decimal_places=8, default=0)
+    compensation = models.DecimalField(max_digits=24, decimal_places=8, default=0)
+    deposits = models.DecimalField(max_digits=24, decimal_places=8, default=0)
+    in_opening = models.DecimalField(max_digits=24, decimal_places=8, default=0)
+    unread = models.DecimalField(max_digits=24, decimal_places=8, default=0, help_text="Rows PrimeXM does not let us read one by one, known only as a total")
+    other = models.DecimalField(max_digits=24, decimal_places=8, default=0)
+    closing = models.DecimalField(max_digits=24, decimal_places=8)
+    wallet_total = models.DecimalField(max_digits=24, decimal_places=8, null=True, blank=True, help_text="The wallet balances PrimeXM reports for the end of this day, added")
+    reconciles = models.BooleanField(default=True)
+    row_count = models.IntegerField(default=0)
+    merged = models.IntegerField(default=0, help_text="Rows of this day that include the change of rows PrimeXM did not give one by one: the day's split is not exact, the totals are")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["account", "day"], name="primexmday_once")]
+        ordering = ["day"]

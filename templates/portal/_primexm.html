@@ -1,0 +1,37 @@
+{% load humanize %}
+{% if primexm.missing_tables %}<div class="msg error" id="primexm-missing">PrimeXM: the tables are not made yet. Run <code>manage.py migrate</code> on the server, then <code>manage.py primexm_sync --kind manual</code>.</div>
+{% elif primexm %}{% with px=primexm %}
+<div class="card" id="primexm">
+  <h2 style="margin-top:0">PrimeXM B2B <span class="muted small">{{ px.account }} &middot; USD &middot; days are UTC (the PrimeXM day closes at 22:00 UTC)</span>
+    <span id="primexm-status" class="{% if px.status == 'ok' %}ok{% else %}bad{% endif %}" style="margin-left:8px"><strong>{{ px.status_word }}</strong></span></h2>
+  <p class="muted small" id="primexm-last">Last successful fetch: {% if px.last_ok %}<strong>{{ px.last_ok.finished_at|date:"Y-m-d H:i" }} UTC</strong> ({{ px.last_ok.kind }}, {{ px.last_ok.wallet_added }} new wallet rows, {{ px.last_ok.wallet_total }} stored){% else %}<strong>never</strong>{% endif %}. Made from the database: this page never calls PrimeXM.</p>
+  {% if px.stale %}<div class="msg error" id="primexm-stale"><strong>STALE.</strong> The connection to PrimeXM failed on three days in a row. The figures below are from the last good fetch and are not up to date.</div>{% endif %}
+  {% if px.error %}<div class="msg error" id="primexm-error"><strong>The last fetch failed</strong> ({{ px.last.started_at|date:"Y-m-d H:i" }} UTC): {{ px.error }}. The last good data is kept below; the days after it are not shown, not shown as zero.</div>{% endif %}
+  {% if px.bad_days or px.last_ok.reconciles == False %}<div class="msg error" id="primexm-mismatch"><strong>Does not reconcile.</strong>{% if px.bad_days %} Days: {{ px.bad_days|join:", " }}.{% endif %}{% if px.last_ok.difference %} Our closing minus PrimeXM's balance: {{ px.last_ok.difference|floatformat:2 }}.{% endif %}</div>{% endif %}
+  {% if px.days %}
+  <table class="table" id="primexm-summary" style="margin-top:8px">
+    <tr><th>{{ px.summary.opening_title }}</th><td class="r">{{ px.summary.opening|floatformat:2|intcomma }}</td></tr>
+    {% if px.summary.gap %}<tr><td>{{ px.summary.gap.from }} to {{ px.summary.gap.to }}</td><td class="r muted">{{ px.summary.gap.text }}</td></tr>{% endif %}
+    <tr><td>Deposits of the funding day, included in the opening (not counted again)</td><td class="r muted">{{ px.totals.deposit_in_opening|floatformat:2|intcomma }}</td></tr>
+    <tr><td>Trade profit/loss</td><td class="r">{{ px.totals.pnl|floatformat:2|intcomma }}</td></tr>
+    <tr><td>Commission</td><td class="r">{{ px.totals.commission|floatformat:2|intcomma }}</td></tr>
+    <tr><td>Swap</td><td class="r">{{ px.totals.swap|floatformat:2|intcomma }}</td></tr>
+    <tr id="primexm-compensation"><td>PnL compensation</td><td class="r">{{ px.totals.compensation|floatformat:2|intcomma }}</td></tr>
+    <tr><td>Deposits after the funding day</td><td class="r">{{ px.totals.deposit|floatformat:2|intcomma }}</td></tr>
+    {% if px.totals.unread %}<tr><td>Rows PrimeXM does not give one by one (total only)</td><td class="r">{{ px.totals.unread|floatformat:2|intcomma }}</td></tr>{% endif %}
+    <tr class="end"><th>Closing on {{ px.newest_day|date:"Y-m-d" }}</th><td class="r"><strong>{{ px.days.0.closing|floatformat:2|intcomma }}</strong></td></tr>
+    {% if px.last_ok.live_balance is not None %}<tr><td>PrimeXM's own balance when it was read</td><td class="r">{{ px.last_ok.live_balance|floatformat:2|intcomma }}</td></tr>{% endif %}
+  </table>
+  <ul class="muted small" id="primexm-flags">{% for f in px.flags %}<li>{{ f }}</li>{% endfor %}</ul>
+  <div style="overflow-x:auto"><table class="table" id="primexm-days">
+    <thead><tr><th>Day</th><th class="r">Opening</th><th class="r">Trade P&amp;L</th><th class="r">Commission</th><th class="r">Swap</th><th class="r">Compensation</th><th class="r">Deposits</th><th class="r">Closing</th><th>Check</th></tr></thead>
+    <tbody>{% for d in px.days %}
+      <tr {% if not d.reconciles %}class="bad"{% endif %}><td style="white-space:nowrap">{{ d.day|date:"Y-m-d" }}</td><td class="r">{{ d.opening|floatformat:2|intcomma }}</td><td class="r">{{ d.pnl_total|floatformat:2|intcomma }}</td><td class="r">{{ d.commission|floatformat:2|intcomma }}</td><td class="r">{{ d.swap|floatformat:2|intcomma }}</td><td class="r">{{ d.compensation|floatformat:2|intcomma }}</td><td class="r">{{ d.deposits|floatformat:2|intcomma }}{% if d.in_opening %} <span class="muted small">(+{{ d.in_opening|floatformat:2|intcomma }} in opening)</span>{% endif %}</td><td class="r"><strong>{{ d.closing|floatformat:2|intcomma }}</strong></td><td>{% if d.reconciles %}<span class="ok">OK</span>{% else %}<span class="bad">does not reconcile</span>{% endif %}{% if d.merged %} <span class="muted small" title="PrimeXM does not give every row of this day one by one: the total is exact, the split between days is not">&#9888; {{ d.merged }} row{{ d.merged|pluralize }} include hidden rows</span>{% endif %}</td></tr>
+      {% if d.detail %}<tr><td colspan="9" style="padding:0 0 6px 24px"><details><summary class="muted small">{{ d.detail|length }} rows</summary>
+        <table class="table small"><thead><tr><th>Time (UTC)</th><th>What</th><th>Symbol</th><th>Ticket</th><th class="r">Amount</th><th>Comment</th></tr></thead><tbody>{% for r in d.detail %}<tr><td>{{ r.time|date:"H:i:s" }}</td><td>{{ r.kind }}</td><td>{{ r.symbol }}</td><td>{{ r.ticket }}</td><td class="r">{{ r.amount|floatformat:6 }}</td><td class="muted">{{ r.comment }}</td></tr>{% endfor %}</tbody></table></details></td></tr>{% endif %}
+    {% endfor %}</tbody>
+  </table></div>
+  <p class="muted small">Row by row detail is kept for the last {{ px.detail_days }} days on this page. A day PrimeXM has not delivered is not in the table: it is never shown as zero.</p>
+  {% else %}<div class="msg">No PrimeXM data has been fetched yet.</div>{% endif %}
+</div>
+{% endwith %}{% endif %}

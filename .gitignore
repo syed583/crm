@@ -39,3 +39,6 @@ logs/bridge-*
 # reconciliation inputs and reports: they hold client names
 reconcile/
 coverage_eod/
+
+# PrimeXM reader build output (built by tools/primexm/build.ps1 from the SDK in vendor/)
+tools/primexm/bin/

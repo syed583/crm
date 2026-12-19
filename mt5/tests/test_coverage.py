@@ -1,7 +1,7 @@
 """The LP coverage accounts of .env are read through a (here fake) MetaTrader5 terminal, read only, and a password never shows."""
 
 import calendar
-from datetime import date, datetime
+from datetime import date, datetime, time
 from io import StringIO
 from types import SimpleNamespace as NS
 from unittest import mock
@@ -109,11 +109,25 @@ class Reading(SimpleTestCase):
         self.assertEqual(later["excluded"], 86.0)
         self.assertEqual(later["closing_balance"], 9814.0)
 
-    def test_days_that_start_before_the_set_opening_are_not_adjusted_and_say_so(self):
+    def test_days_that_start_before_the_set_opening_start_at_it(self):
         acct = coverage.configured({**ENV, "COVERAGE_1_OPENING": "2026-12-15:5000"})[0][0]
         r = coverage.read(acct, date(2026, 12, 14), date(2026, 12, 16), api=FakeTerminal())
-        self.assertEqual((r["excluded"], r["opening_balance"], r["closing_balance"]), (0.0, 5086.0, 9900.0))
+        self.assertEqual((r["excluded"], r["opening_balance"], r["closing_balance"]), (73.5, 5000.0, 9826.5))       # 5,000.00 counts from the 15th; what was there before it is not ours
+        self.assertTrue(r["opening_set"]["applied"])
+
+    def test_days_that_end_before_the_set_opening_are_not_adjusted_and_say_so(self):
+        acct = coverage.configured({**ENV, "COVERAGE_1_OPENING": "2026-12-15:5000"})[0][0]
+        r = coverage.read(acct, date(2026, 12, 13), date(2026, 12, 14), api=FakeTerminal())
+        self.assertEqual(r["excluded"], 0.0)
         self.assertFalse(r["opening_set"]["applied"])
+
+    def test_an_opening_with_a_time_is_the_balance_right_after_that_minute(self):
+        acct = coverage.configured({**ENV, "COVERAGE_1_OPENING": "2026-12-14 12:30:5000"})[0][0]
+        self.assertEqual((acct["opening"], acct["opening_time"]), ((date(2026, 12, 14), 5000.0), time(12, 30)))
+        self.assertEqual(coverage.opening_moment(acct)[1], "2026-12-14 12:30")
+        self.assertEqual(coverage.opening_moment(acct)[0], calendar.timegm(datetime(2026, 12, 14, 12, 31).timetuple()))
+        for text in ("2026-12-14 25:61:5000", "2026-12-14 12:30", "x:5000"):
+            self.assertIsNone(coverage.configured({**ENV, "COVERAGE_1_OPENING": text})[0][0]["opening"], text)
 
     def test_a_badly_written_opening_is_a_problem_and_not_used(self):
         accounts, problems = coverage.configured({**ENV, "COVERAGE_1_OPENING": "20713"})

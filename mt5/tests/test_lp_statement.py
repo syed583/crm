@@ -144,8 +144,11 @@ class Balances(TestCase):
         st, b = self.figures(environ=env)
         self.assertEqual((b["PXM"]["opening"], b["PXM"]["excluded"], b["PXM"]["closing"], b["PXM"]["gap"]), (Decimal("500.00"), Decimal("-4566.50"), Decimal("5466.50"), 0))
         self.assertTrue(b["PXM"]["opening_set"]["applied"])
-        st, before = self.figures(environ=env, start=date(2026, 12, 13), end=date(2026, 12, 17))
-        self.assertFalse(before["PXM"]["opening_set"]["applied"])                                 # the dates start before the set day: nothing is taken off
+        st, starts_before = self.figures(environ=env, start=date(2026, 12, 13), end=date(2026, 12, 17))
+        self.assertTrue(starts_before["PXM"]["opening_set"]["applied"])                           # dates that start before the set day start at it
+        self.assertEqual((starts_before["PXM"]["opening"], starts_before["PXM"]["gap"]), (Decimal("500.00"), 0))
+        st, before = self.figures(environ=env, start=date(2026, 12, 10), end=date(2026, 12, 13))
+        self.assertFalse(before["PXM"]["opening_set"]["applied"])                                 # dates that end before the set day: nothing is taken off
         self.assertEqual(before["PXM"]["excluded"], 0)
         self.assertEqual(before["PXM"]["gap"], 0)
 

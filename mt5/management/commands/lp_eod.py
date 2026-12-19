@@ -63,7 +63,7 @@ class Command(BaseCommand):
             if r.get("opening_set"):
                 o = r["opening_set"]
                 w("    " + (f"opening set in .env to {o['amount']:,.2f} on {o['day']}: {r['excluded']:,.2f} before it is not counted (taken off the balance and the equity)" if o["applied"]
-                            else f"opening of {o['day']} is set in .env but these days start before it: not applied"))
+                            else f"opening of {o['day']} is set in .env but these days end before it: not applied"))
             w(f"    end of day: equity {_n(r['equity'])}, floating {_n(r['floating'])}, open positions {r['positions_count'] if r['positions_count'] is not None else 'not available'}"
               f" ({r['positions_lots'] if r['positions_lots'] is not None else 'not available'} lots)  [{r['eod']}]")
             w(f"    closed {r['closed_trades']} trades, {r['closed_lots']:.2f} lots: profit {r['gross_profit']:,.2f}, swap {r['swap']:,.2f}, commission {r['commission']:,.2f}, fees {r['fees']:,.2f}"

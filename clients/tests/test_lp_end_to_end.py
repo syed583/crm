@@ -112,10 +112,11 @@ class EndToEnd(TestCase):
         make(881303, names["m"], 4000.0, [trade(4, -20.0, -0.5, -1.0, lp=True), trade(5, 35.0, -0.5, -1.0)])
         self.client.force_login(make_owner(get_user_model().objects.create_user("boss", password="b" * 12, is_staff=True)))
         self.term = LPTerminal()
-        self.ranges = [(TODAY, TODAY), (TODAY - timedelta(days=1), TODAY), (TODAY - timedelta(days=6), TODAY), (TODAY - timedelta(days=10), TODAY - timedelta(days=2))]
+        self.ranges = [(TODAY, TODAY), (TODAY - timedelta(days=1), TODAY), (TODAY - timedelta(days=6), TODAY), (TODAY - timedelta(days=10), TODAY - timedelta(days=2)),
+                       (TODAY - timedelta(days=10), TODAY - timedelta(days=7))]
 
-    def snapshot(self, start, end):
-        return lp_statement.take(start, end, api=self.term, environ=ENV, client_reader=lambda a, b: (None, "no client deals in this test"), tp_reader=lambda a, b: (None, ""))
+    def snapshot(self, start, end, environ=None):
+        return lp_statement.take(start, end, api=self.term, environ=environ or ENV, client_reader=lambda a, b: (None, "no client deals in this test"), tp_reader=lambda a, b: (None, ""))
 
     def old_rows(self, start, end):
         res = coverage_eod.period_figures(start, end, api=self.term, environ=ENV, refresh=True)
@@ -177,10 +178,12 @@ class EndToEnd(TestCase):
                     self.assertNotContains(page, secret)
 
     def test_the_opening_set_in_env_follows_the_dates_you_pick(self):
-        """SGX has COVERAGE_4_OPENING = 400 on the day six days ago. A range that starts that day opens at 400; a range that starts later opens at 400 plus what the account
-        moved between that day and the start (-85.00 on the 4th day back, -3.00 yesterday); a range that starts earlier is not changed."""
-        expected = {(TODAY, TODAY): Decimal("312.00"), (TODAY - timedelta(days=1), TODAY): Decimal("315.00"), (TODAY - timedelta(days=6), TODAY): Decimal("400.00")}
-        for (start, end), applied in zip(self.ranges, (True, True, True, False)):
+        """SGX has COVERAGE_4_OPENING = 400 on the day six days ago. A range that starts that day, or before it, opens at 400 and counts from that day; a range that starts
+        later opens at 400 plus what the account moved between that day and the start (-85.00 on the 4th day back, -3.00 yesterday); a range that ends before that
+        day is not changed."""
+        expected = {(TODAY, TODAY): Decimal("312.00"), (TODAY - timedelta(days=1), TODAY): Decimal("315.00"), (TODAY - timedelta(days=6), TODAY): Decimal("400.00"),
+                    (TODAY - timedelta(days=10), TODAY - timedelta(days=2)): Decimal("400.00")}
+        for (start, end), applied in zip(self.ranges, (True, True, True, True, False)):
             snap = self.snapshot(start, end)
             b = {lp["name"]: lp["balances"] for lp in lp_statement.statement(snap)["lps"] if lp["ok"]}["SGX"]
             self.assertEqual(b["opening_set"]["applied"], applied, (start, end))
@@ -189,6 +192,22 @@ class EndToEnd(TestCase):
                 self.assertEqual(b["opening"], expected[(start, end)], (start, end))
             else:
                 self.assertEqual(b["excluded"], 0)
+
+    def test_an_opening_with_a_time_makes_the_first_deposit_the_opening(self):
+        """PXM got its 10,000.00 funding at 12:00 four days ago, with a trade in the same minute. Setting the opening to 10,000.00 after that minute: the funding is
+        the start balance, not a deposit on top of it; everything after it is counted; the check still adds up."""
+        env = {**ENV, "COVERAGE_1_OPENING": f"{TODAY - timedelta(days=4)} 12:00:10000"}
+        for start, end in ((TODAY - timedelta(days=30), TODAY), (TODAY - timedelta(days=4), TODAY), (TODAY - timedelta(days=2), TODAY)):
+            st = lp_statement.statement(self.snapshot(start, end, environ=env))
+            b = {lp["name"]: lp["balances"] for lp in st["lps"] if lp["ok"]}["PXM"]
+            self.assertEqual(b["gap"], 0, (start, end))
+            self.assertEqual(b["withdrawals"], Decimal("500.00"), (start, end))
+            if start < TODAY - timedelta(days=3):
+                self.assertEqual((b["opening"], b["deposits"]), (Decimal("10000.00"), Decimal("0.00")), (start, end))
+            self.assertEqual(b["opening_set"]["day"], f"{TODAY - timedelta(days=4)} 12:00")
+            self.assertEqual(b["closing"], Decimal("25000.00") + b["excluded"] * -1, (start, end))
+        page = self.client.get(reverse("lp_statement"), {"from": str(TODAY - timedelta(days=30)), "to": str(TODAY)})
+        self.assertContains(page, "counted from")
 
     def test_the_client_side_pages_add_up_to_each_other(self):
         for start, end in self.ranges[:3]:

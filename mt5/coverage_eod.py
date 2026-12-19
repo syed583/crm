@@ -153,7 +153,8 @@ def _read_after_end(row: dict | None, end: date) -> bool:
 
 def _override(acct: dict) -> str:
     o = acct.get("opening")
-    return f"{o[0].isoformat()}:{o[1]:.2f}" if o else ""
+    at = acct.get("opening_time")
+    return f"{o[0].isoformat()}{' ' + at.strftime('%H:%M') if at else ''}:{o[1]:.2f}" if o else ""
 
 
 def _folder(start: date, end: date) -> str:

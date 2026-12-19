@@ -103,6 +103,12 @@ def _clean(text: str, password: str) -> str:
     return str(text).replace(password, "***") if password else str(text)
 
 
+def cents(v) -> float:
+    """One amount of a deal in whole cents. MT5 books every deal in cents (SCOPE's 1,404 deals with a fraction of a cent add up to its balance only this way), so every
+    figure is worked out from cents, whichever page it is for."""
+    return float(Decimal(str(round(float(v or 0), 2))))
+
+
 def _moves_balance(deal_type: int) -> bool:
     return deal_type not in CREDIT_TYPES
 
@@ -177,7 +183,8 @@ def read(acct: dict, start: date, end: date, api=None, path: str = "") -> dict:
             money = {"deposits": 0.0, "withdrawals": 0.0, "credit": 0.0, "other": 0.0}
             in_days = after = since_set = 0.0
             for d in deals:
-                moved = (d.profit + d.swap + d.commission + d.fee) if _moves_balance(d.type) else 0.0
+                profit, swap, commission, fee = cents(d.profit), cents(d.swap), cents(d.commission), cents(d.fee)
+                moved = (profit + swap + commission + fee) if _moves_balance(d.type) else 0.0
                 if set_first is not None and d.time >= set_first:
                     since_set += moved
                 if d.time > last:
@@ -189,16 +196,16 @@ def read(acct: dict, start: date, end: date, api=None, path: str = "") -> dict:
                 if d.type in (DEAL_BUY, DEAL_SELL):
                     trade["deals"] += 1
                     trade["lots"] += d.volume
-                    trade["profit"] += d.profit
-                    trade["swap"] += d.swap
-                    trade["commission"] += d.commission
-                    trade["fee"] += d.fee
+                    trade["profit"] += profit
+                    trade["swap"] += swap
+                    trade["commission"] += commission
+                    trade["fee"] += fee
                 elif d.type == DEAL_BALANCE:
-                    money["deposits" if d.profit >= 0 else "withdrawals"] += abs(d.profit)
+                    money["deposits" if profit >= 0 else "withdrawals"] += abs(profit)
                 elif d.type in CREDIT_TYPES:
-                    money["credit"] += d.profit
+                    money["credit"] += profit
                 else:
-                    money["other"] += d.profit + d.swap + d.commission + d.fee
+                    money["other"] += profit + swap + commission + fee
             out["trade"] = {k: round(v, 2) for k, v in trade.items()}
             out["money"] = {k: round(v, 2) for k, v in money.items()}
             out["net_result"] = round(trade["profit"] + trade["swap"] + trade["commission"] + trade["fee"], 2)
@@ -341,7 +348,7 @@ def history_check(acct: dict, start: date, days: int = 3, api=None, path: str = 
                 return out
             balance = float(info.balance)
             first = calendar.timegm(datetime.combine(start, time.min).timetuple())
-            moves = lambda d: (d.profit + d.swap + d.commission + d.fee) if _moves_balance(d.type) else 0.0       # noqa: E731
+            moves = lambda d: (cents(d.profit) + cents(d.swap) + cents(d.commission) + cents(d.fee)) if _moves_balance(d.type) else 0.0       # noqa: E731
             opened = {}                                                  # position id -> time of its first opening deal
             for d in deals:
                 if getattr(d, "entry", None) == 0 and getattr(d, "position_id", 0):
@@ -351,8 +358,7 @@ def history_check(acct: dict, start: date, days: int = 3, api=None, path: str = 
             before = [d for d in closing if d.time < first]
             carried = [d for d in closing if d.time >= first and getattr(d, "position_id", 0) in opened and opened[d.position_id] < first]
             walk = sum(moves(d) for d in deals)
-            cents = lambda v: float(Decimal(str(round(float(v or 0), 2))))                          # noqa: E731  one amount in whole cents, as the LP statement keeps it
-            walk_cents = sum(cents(d.profit) + cents(d.swap) + cents(d.commission) + cents(getattr(d, "fee", 0)) for d in deals if _moves_balance(d.type))
+            walk_exact = sum((d.profit + d.swap + d.commission + d.fee) for d in deals if _moves_balance(d.type))          # the deals added with their fractions of a cent
             subcent = sum(1 for d in deals if _moves_balance(d.type) and any(abs(float(v or 0) * 100 - round(float(v or 0) * 100)) > 1e-6 for v in (d.profit, d.swap, d.commission, getattr(d, "fee", 0))))
             first_money = next((d for d in sorted(deals, key=lambda x: x.time) if d.type == DEAL_BALANCE), None)
             ends = []
@@ -365,7 +371,7 @@ def history_check(acct: dict, start: date, days: int = 3, api=None, path: str = 
                        first_deal=_clock(min(d.time for d in deals)) if deals else None,
                        first_money=({"time": _clock(first_money.time), "amount": round(first_money.profit, 2)} if first_money else None),
                        walk=round(walk, 2), gap=round(balance - walk, 2), complete=abs(balance - walk) < 0.01,
-                       walk_cents=round(walk_cents, 2), gap_cents=round(balance - walk_cents, 2), subcent=subcent,
+                       gap_exact=round(balance - walk_exact, 2), subcent=subcent,
                        balance_before=round(balance - sum(moves(d) for d in deals if d.time >= first), 2), day_ends=ends,
                        before={"trades": len(before), **{k: total(before, k) for k in ("volume", "profit", "swap", "commission")}},
                        carried={"trades": len(carried), **{k: total(carried, k) for k in ("volume", "profit", "swap", "commission")}})

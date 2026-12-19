@@ -257,7 +257,7 @@ class HistoryCommand(SimpleTestCase):
 
         text = self.run_it(SubCent())
         self.assertIn("1 deals carry a fraction of a cent", text)
-        self.assertIn("each deal rounded to cents", text)
+        self.assertIn("MT5 books every deal in cents", text)
 
     def test_it_says_when_the_history_is_not_whole(self):
         text = self.run_it(HistoryTerminal(whole=False))

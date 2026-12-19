@@ -51,7 +51,8 @@ class LPTerminal:
         self.deals = {
             5001: [d(1, old, profit=-120.0, swap=-4.0, commission=-9.0), d(2, y, profit=75.5, swap=-2.25, commission=-6.5), d(3, TODAY, profit=-30.0, commission=-3.0, swap=1.0),
                    d(4, old, kind=2, profit=10000.0), d(5, y, kind=2, profit=-500.0)],
-            5002: [d(11, y, profit=210.0, commission=-12.0, fee=-0.5), d(12, TODAY, profit=-15.0, swap=3.0, commission=-1.0), d(13, TODAY - timedelta(days=9), profit=5.0)],
+            5002: [d(11, y, profit=210.0, commission=-12.0, fee=-0.5), d(12, TODAY, profit=-15.0, swap=3.0, commission=-1.0), d(13, TODAY - timedelta(days=9), profit=5.0),
+                   d(14, y, profit=0.004), d(15, y, profit=0.004), d(16, TODAY, profit=-0.003, swap=0.004)],         # fractions of a cent: every page books them in cents, as MT5 does
             5003: [d(21, y, profit=1.0)],
             5004: [d(31, TODAY - timedelta(days=8), profit=999.0), d(32, old, profit=-80.0, commission=-5.0), d(33, TODAY, profit=40.0, swap=-1.0, commission=-2.0), d(34, y, kind=4, profit=-3.0)],
         }
@@ -145,7 +146,7 @@ class EndToEnd(TestCase):
             for lp in ok:
                 o = old[lp["login"]]
                 b = lp["balances"]
-                tol = Decimal("0.01")
+                tol = Decimal("0")                                          # to the cent: no rounding difference is allowed
                 self.assertLessEqual(abs(lp["total"]["net"] - Decimal(str(o["net_result"]))), tol, (label, lp["name"], "net"))
                 self.assertLessEqual(abs(lp["total"]["profit"] - Decimal(str(o["gross_profit"]))), tol, (label, lp["name"], "profit"))
                 self.assertLessEqual(abs(lp["total"]["swap"] - Decimal(str(o["swap"]))), tol, (label, lp["name"], "swap"))

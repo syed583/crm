@@ -50,8 +50,8 @@ class Command(BaseCommand):
                 w(f"    history complete: NO. The balance now is {r['balance']:,.2f} but the deals add up to {r['walk']:,.2f} (difference {r['gap']:,.2f}). "
                   "MT5 did not give the whole history, so a balance at the start worked out from it can be wrong for this account.")
             if r["subcent"]:
-                w(f"    {r['subcent']} deals carry a fraction of a cent. Added exactly the deals leave a difference of {r['gap']:,.2f} to the balance now; each deal rounded to cents "
-                  f"(as the LP statement does) leaves {r['gap_cents']:,.2f}.")
+                w(f"    {r['subcent']} deals carry a fraction of a cent. MT5 books every deal in cents: each deal in cents leaves {r['gap']:,.2f} to the balance now "
+                  f"(the deals added with their fractions would leave {r['gap_exact']:,.2f}).")
             w(f"    balance at the start of {start} (= end of the day before): {r['balance_before']:,.2f} {r['currency']}")
             for e in r["day_ends"]:
                 w(f"    balance at the end of {e['day']}: {e['balance']:,.2f}")

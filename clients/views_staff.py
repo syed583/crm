@@ -1232,6 +1232,14 @@ def _lp_costs(period):
         res = coverage_eod.period_figures(period[0], period[1], ask_collector=True, saved_only=True)
     except Exception:                                  # an unreadable file must not take the page down
         return None
+    try:                                               # the PrimeXM B2B account is no MT5 account: its line comes from the stored statement (database only)
+        from mt5 import primexm_page
+        px = primexm_page.lp_row(period[0], period[1])
+    except Exception:
+        px = None
+    if px:
+        res["rows"].append(px)
+        res["totals"] = coverage_eod.totals(res["rows"])
     if not res["rows"]:
         return None
     for r in res["rows"]:                              # the balance must add up: start + deposits - withdrawals + other + net result = end (this is what makes an opening balance checkable)

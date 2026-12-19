@@ -69,3 +69,32 @@ def context() -> dict | None:
     return {"account": account, "status": status, "status_word": status_word, "last": last, "last_ok": last_ok, "stale": stale, "days": days, "summary": summary, "totals": totals,
             "error": "" if last.ok else last.error, "flags": summary.get("flags", []), "bad_days": summary.get("bad_days", []), "missing_days": summary.get("missing_days", []), "inbox": ((last.summary or {}).get("inbox") or {}), "detail_days": DETAIL_DAYS,
             "newest_day": days[0].day if days else None, "last_import": PrimexmImport.objects.filter(account=account).order_by("-imported_at", "-id").first()}
+
+
+def lp_row(start, end):
+    """The PrimeXM B2B account as one line of the "What we pay the liquidity provider" table (same columns as a coverage account), from the stored days only (no call to PrimeXM).
+    None when PrimeXM is not set up or has no day in these dates. A day without its export makes the line "not read", never zeros."""
+    if "mt5_primexmfetch" not in connection.introspection.table_names():
+        return None
+    last = PrimexmFetch.objects.order_by("-started_at", "-id").first()
+    if last is None:
+        return None
+    account = last.account
+    days = list(PrimexmDay.objects.filter(account=account, day__gte=start, day__lte=end).order_by("day"))
+    if not days:
+        return None
+    row = {"name": "PrimeXM B2B", "login": account, "currency": "USD", "stale": False, "excluded": 0, "equity": None, "floating": None, "positions_count": None, "positions_lots": None,
+           "closed_trades": 0, "closed_lots": 0, "fees": 0.0}
+    missing = [d.day.isoformat() for d in days if d.status == "missing"]
+    if missing:
+        return {**row, "ok": False, "error": "EXPORT MISSING for " + ", ".join(missing) + ": drop the PrimeXM wallet export in the inbox"}
+    f = lambda v: float(round(v, 2))
+    pnl = sum(d.pnl + d.unread for d in days)
+    swap, comm = sum(d.swap for d in days), sum(d.commission for d in days)
+    notes = [f"from the PrimeXM wallet export, to {days[-1].day.day} {days[-1].day:%b}"]
+    bad = [d.day for d in days if d.status in ("mismatch", "after_missing")]
+    if bad:
+        notes.append(f"DOES NOT RECONCILE with PrimeXM's balance on {len(bad)} day(s)")
+    return {**row, "ok": True, "note": "; ".join(notes), "opening_balance": f(days[0].opening), "closing_balance": f(days[-1].closing),
+            "deposits": f(sum(d.deposits for d in days)), "withdrawals": f(-sum(d.withdrawals for d in days)), "gross_profit": f(pnl), "swap": f(swap), "commission": f(comm),
+            "net_result": f(pnl + swap + comm), "other": f(sum(d.compensation + d.other for d in days))}

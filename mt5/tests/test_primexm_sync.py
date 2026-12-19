@@ -484,3 +484,42 @@ class Secrets(InboxCase):
             got = primexm_sync.Reader(exe="reader.exe", env_file="C:/crm/.env", environ=ENV).account("ACC")
         self.assertEqual(seen["cmd"], ["reader.exe", "--env", "C:/crm/.env", "accounts"])
         self.assertEqual(got["balance"], D("1.5"))
+
+
+class InTheCoverageTable(InboxCase):
+    """The PrimeXM B2B account is a line of the "What we pay the liquidity provider" table next to the MT5 coverage accounts, and is in its totals."""
+
+    PERIOD = (datetime(2026, 11, 1).date(), datetime(2026, 11, 12).date())
+
+    def costs(self):
+        from clients import views_staff
+        mt5 = {"ok": True, "name": "LUNARO STG", "login": 2318, "currency": "USD", "stale": False, "excluded": 0, "opening_balance": 100.0, "closing_balance": 90.0, "deposits": 0.0, "withdrawals": 0.0,
+               "gross_profit": -10.0, "swap": 0.0, "commission": 0.0, "fees": 0.0, "other": 0.0, "net_result": -10.0, "closed_trades": 1, "closed_lots": 1.0, "equity": None, "floating": None,
+               "positions_count": None, "positions_lots": None}
+        res = {"rows": [mt5], "totals": {}}
+        with mock.patch("mt5.coverage_eod.period_figures", return_value=res):
+            return views_staff._lp_costs(self.PERIOD)
+
+    def test_the_b2b_line_has_the_figures_of_the_export_and_is_in_the_totals(self):
+        self.drop(EXPORT)
+        self.run_job()
+        res = self.costs()
+        b2b = [r for r in res["rows"] if r["name"] == "PrimeXM B2B"][0]
+        self.assertEqual((b2b["opening_balance"], b2b["deposits"], b2b["withdrawals"], b2b["gross_profit"], b2b["swap"], b2b["commission"], b2b["closing_balance"], b2b["gap"]),
+                         (49000.0, 0.0, 0.0, -195.72, -1.5, -0.03, 48802.75, 0.0))
+        self.assertEqual((res["totals"]["accounts"], res["totals"]["closing_balance"], res["totals"]["gap"]), (2, 48892.75, 0.0))
+
+    def test_a_missing_day_makes_the_line_not_read_never_zeros(self):
+        self.drop(EXPORT)
+        FakeApi = ExportMissing.api_with_a_day_the_export_lacks
+        self.run_job(reader=FakeApi(self), now=NOW.replace(day=14))
+        self.PERIOD = (datetime(2026, 11, 1).date(), datetime(2026, 11, 14).date())
+        b2b = [r for r in self.costs()["rows"] if r["name"] == "PrimeXM B2B"][0]
+        self.assertFalse(b2b["ok"])
+        self.assertIn("EXPORT MISSING for 2026-11-13", b2b["error"])
+
+    def test_no_line_when_primexm_has_no_day_in_the_dates(self):
+        self.drop(EXPORT)
+        self.run_job()
+        self.PERIOD = (datetime(2026, 9, 1).date(), datetime(2026, 10, 1).date())
+        self.assertEqual([r["name"] for r in self.costs()["rows"]], ["LUNARO STG"])

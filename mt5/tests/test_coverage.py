@@ -238,3 +238,30 @@ class HistoryCommand(SimpleTestCase):
         text = self.run_it(HistoryTerminal(whole=False))
         self.assertIn("history complete: NO", text)
         self.assertIn("can be wrong for this account", text)
+
+
+class MoneyEntries(SimpleTestCase):
+    def run_it(self, term):
+        out = StringIO()
+        real = coverage.money_entries
+        with mock.patch.dict("os.environ", ENV, clear=False), mock.patch("mt5.coverage.money_entries", side_effect=lambda a, api=None, path="": real(a, api=term, path=path)):
+            call_command("lp_money_entries", "--from", "2026-08-01", stdout=out)
+        return out.getvalue()
+
+    def test_every_non_trade_entry_is_listed_with_the_balance_after_it_and_no_password(self):
+        text = self.run_it(HistoryTerminal())
+        self.assertIn("1 non-trade entry from 2026-08-01", text)
+        self.assertIn("2026-08-20 12:00  balance", text)
+        self.assertIn("1,000.00   balance after       1,000.00", text)
+        self.assertIn("2026-08 0.00", text)                      # the month started with nothing
+        self.assertIn("2026-09 897.00", text)                    # and September with what the trades of August left
+        self.assertNotIn("s3cretPW", text)
+
+    def test_a_history_that_does_not_add_up_says_so(self):
+        text = self.run_it(HistoryTerminal(whole=False))
+        self.assertIn("MT5 did not give the whole history", text)
+        self.assertIn("0 non-trade entries", text)
+
+    def test_a_refused_login_is_not_read(self):
+        text = self.run_it(FakeTerminal(login_ok=False))
+        self.assertIn("NOT READ", text)

@@ -351,6 +351,59 @@ def history_check(acct: dict, start: date, days: int = 3, api=None, path: str = 
     return out
 
 
+def money_entries(acct: dict, api=None, path: str = "") -> dict:
+    """Every entry of the account that is not a buy/sell trade (deposit, withdrawal, credit, charge, correction), oldest first, each with the balance right after it
+    and the balance of the account just after the trades of that moment, plus the balance at the start of every month. Read only, whole history. Times are the
+    server's clock. Never raises."""
+    out = {"n": acct["n"], "name": acct["name"], "login": acct["login"], "server": acct["server"], "ok": False, "error": "", "entries": []}
+    if api is None:
+        try:
+            import MetaTrader5 as api                  # noqa: N813
+        except ImportError:
+            out["error"] = "The MetaTrader5 package is not installed (pip install MetaTrader5)."
+            return out
+    with LOCK:
+        try:
+            if not (api.initialize(path=path, timeout=INIT_TIMEOUT_MS) if path else api.initialize(timeout=INIT_TIMEOUT_MS)):
+                out["error"] = f"The MT5 terminal did not start: {api.last_error()}"
+                return out
+            if not api.login(acct["login"], password=acct["password"], server=acct["server"]):
+                out["error"] = _clean(f"Login refused: {api.last_error()}", acct["password"])
+                return out
+            info = api.account_info()
+            if info is None:
+                out["error"] = f"No account information: {api.last_error()}"
+                return out
+            deals = api.history_deals_get(datetime(2000, 1, 1), datetime.now() + timedelta(days=3))
+            if deals is None:
+                out["error"] = f"Deals could not be read: {api.last_error()}"
+                return out
+            run = Decimal("0")
+            entries, months, seen = [], [], set()
+            for d in sorted(deals, key=lambda x: (x.time, getattr(x, "ticket", 0))):
+                month = _clock(d.time)[:7]
+                if month not in seen:
+                    seen.add(month)
+                    months.append({"month": month, "balance": str(run.quantize(Decimal("0.01")))})
+                if _moves_balance(d.type):
+                    run += Decimal(str(d.profit)) + Decimal(str(d.swap)) + Decimal(str(d.commission)) + Decimal(str(d.fee))
+                if d.type not in (DEAL_BUY, DEAL_SELL):
+                    entries.append({"time": _clock(d.time), "type": int(d.type), "amount": str(Decimal(str(d.profit)).quantize(Decimal("0.01"))),
+                                    "credit": d.type in CREDIT_TYPES, "comment": _clean(str(getattr(d, "comment", "") or "")[:40], acct["password"]),
+                                    "after": str(run.quantize(Decimal("0.01")))})
+            out.update(ok=True, currency=str(info.currency), balance=str(Decimal(str(info.balance)).quantize(Decimal("0.01"))), walk=str(run.quantize(Decimal("0.01"))),
+                       entries=entries, months=months, deals=len(deals))
+        except Exception as exc:
+            out["ok"] = False
+            out["error"] = _clean(f"{type(exc).__name__}: {exc}", acct["password"])
+        finally:
+            try:
+                api.shutdown()
+            except Exception:
+                pass
+    return out
+
+
 def read_all(start: date, end: date, api=None, environ=None) -> tuple[list[dict], list[str]]:
     accounts, problems = configured(environ)
     rows = [read(a, start, end, api=api, path=terminal_path(environ)) for a in accounts]

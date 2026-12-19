@@ -43,7 +43,8 @@ class Command(BaseCommand):
             w("  no export imported yet: no day has figures (EXPORT MISSING)")
         else:
             w(f"  export closing {f.closing:,.2f}; PrimeXM balance {f.live_balance:,.2f}; difference {f.difference:,.6f}" if f.difference is not None else f"  export closing {f.closing:,.2f}; no API check for the newest day")
-        w("  " + ("reconciles" if f.reconciles else "DOES NOT RECONCILE: " + ", ".join(f.summary.get("bad_days", [])) + (f" (difference {f.difference:,.2f})" if f.difference is not None else "")))
+        if f.closing is not None:
+            w("  " + ("reconciles" if f.reconciles else "DOES NOT RECONCILE: " + ", ".join(f.summary.get("bad_days", [])) + (f" (difference {f.difference:,.2f})" if f.difference is not None else "")))
         if f.summary.get("missing_days"):
             w("  EXPORT MISSING for: " + ", ".join(f.summary["missing_days"]))
         for flag in f.summary.get("flags", []):

@@ -351,6 +351,9 @@ def history_check(acct: dict, start: date, days: int = 3, api=None, path: str = 
             before = [d for d in closing if d.time < first]
             carried = [d for d in closing if d.time >= first and getattr(d, "position_id", 0) in opened and opened[d.position_id] < first]
             walk = sum(moves(d) for d in deals)
+            cents = lambda v: float(Decimal(str(round(float(v or 0), 2))))                          # noqa: E731  one amount in whole cents, as the LP statement keeps it
+            walk_cents = sum(cents(d.profit) + cents(d.swap) + cents(d.commission) + cents(getattr(d, "fee", 0)) for d in deals if _moves_balance(d.type))
+            subcent = sum(1 for d in deals if _moves_balance(d.type) and any(abs(float(v or 0) * 100 - round(float(v or 0) * 100)) > 1e-6 for v in (d.profit, d.swap, d.commission, getattr(d, "fee", 0))))
             first_money = next((d for d in sorted(deals, key=lambda x: x.time) if d.type == DEAL_BALANCE), None)
             ends = []
             for i in range(max(days, 1)):
@@ -362,6 +365,7 @@ def history_check(acct: dict, start: date, days: int = 3, api=None, path: str = 
                        first_deal=_clock(min(d.time for d in deals)) if deals else None,
                        first_money=({"time": _clock(first_money.time), "amount": round(first_money.profit, 2)} if first_money else None),
                        walk=round(walk, 2), gap=round(balance - walk, 2), complete=abs(balance - walk) < 0.01,
+                       walk_cents=round(walk_cents, 2), gap_cents=round(balance - walk_cents, 2), subcent=subcent,
                        balance_before=round(balance - sum(moves(d) for d in deals if d.time >= first), 2), day_ends=ends,
                        before={"trades": len(before), **{k: total(before, k) for k in ("volume", "profit", "swap", "commission")}},
                        carried={"trades": len(carried), **{k: total(carried, k) for k in ("volume", "profit", "swap", "commission")}})

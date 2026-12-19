@@ -248,6 +248,17 @@ class HistoryCommand(SimpleTestCase):
         self.assertIn("(old trades): 1 (2.00 lots), profit 300.00, swap -5.00, commission -4.00", text)
         self.assertNotIn("s3cretPW", text)
 
+    def test_it_says_when_deals_carry_a_fraction_of_a_cent(self):
+        class SubCent(HistoryTerminal):
+            def history_deals_get(self, a, b):
+                deals = super().history_deals_get(a, b)
+                deals[3].profit = -100.004                              # one trade with a fraction of a cent
+                return deals
+
+        text = self.run_it(SubCent())
+        self.assertIn("1 deals carry a fraction of a cent", text)
+        self.assertIn("each deal rounded to cents", text)
+
     def test_it_says_when_the_history_is_not_whole(self):
         text = self.run_it(HistoryTerminal(whole=False))
         self.assertIn("history complete: NO", text)

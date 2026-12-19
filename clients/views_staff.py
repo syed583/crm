@@ -1112,7 +1112,7 @@ def _book_money(closed, usd, unknown, positions=None) -> dict:
     from mt5.tradecosts import TRUST_AT
     keys = ("lots", "gross", "swap", "commission")
     a, b = dict.fromkeys(keys, 0.0), dict.fromkeys(keys, 0.0)
-    kept = 0.0
+    kept = kept_b = 0.0     # kept over the LP price: on the A-book deals, and on the deals of B-book groups that MT5 also gave a provider price
     spread_a = spread_b = spread_lots = lots = 0.0          # spread paid: shown beside the sum, not in it (it is inside the trade profit)
     tested = agreed = 0
     groups = {}          # the same spread and lots for each MT5 group, kept apart for the A-book and the B-book part of it
@@ -1125,6 +1125,7 @@ def _book_money(closed, usd, unknown, positions=None) -> dict:
             a[key] += part
             b[key] += whole - part
         kept += 0.0 if book == "B" else f["a_kept"]
+        kept_b += f["a_kept"] if book == "B" else 0.0
         on_a = f["spread"] if book == "A" else 0.0 if book == "B" else f["a_spread"]
         spread_a, spread_b = spread_a + on_a, spread_b + f["spread"] - on_a
         spread_lots, lots = spread_lots + f["spread_lots"], lots + f["lots"]
@@ -1164,7 +1165,7 @@ def _book_money(closed, usd, unknown, positions=None) -> dict:
     for side, book_totals in (("a", a), ("b", b)):
         book_totals["accounts"] = len(members[side])
         book_totals["groups"] = len({group for _, group in members[side]})
-    return {"a": a, "b": b, "by_group": by_group, "combined": round(a["net"] + b["net"], 2) + 0.0, "unknown": unknown, "trusted": trusted, "spread_share": spread_share, "kept": round(kept, 2) + 0.0, "with_lp": with_lp, "with_lp_abs": abs(with_lp),
+    return {"a": a, "b": b, "by_group": by_group, "combined": round(a["net"] + b["net"], 2) + 0.0, "unknown": unknown, "trusted": trusted, "spread_share": spread_share, "kept": round(kept, 2) + 0.0, "kept_b": round(kept_b, 2) + 0.0, "kept_total": round(kept + kept_b, 2) + 0.0, "with_lp": with_lp, "with_lp_abs": abs(with_lp),
             "yours": -b["net"] + 0.0, "yours_abs": abs(b["net"]), "floating": {k: round(v, 2) + 0.0 for k, v in floating.items()},
             "open_swap": {k: round(v, 2) + 0.0 for k, v in open_swap.items()}}
 

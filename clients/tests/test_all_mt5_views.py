@@ -238,10 +238,12 @@ class AllGroupsAndAccountsTests(TestCase):
         page = self.client.get(reverse("staff_mt5_users"), self.two_deals())
         m = page.context["money"]
         html = page.content.decode()
-        for text in ('id="company-memo"', "Company total: slippage and markup", 'id="slip-company"', 'id="markup-company"', "Markup kept over the LP's price", "not added to any total above",
+        for text in ('id="company-memo"', "Company total: slippage and markup", 'id="slip-company"', 'id="markup-a"', 'id="markup-b"', 'id="markup-company"', "Markup kept over the LP's price: A-book",
+                     "Markup kept over the LP's price: B-book", "Markup, company total", "not added to any total above",
                      "pending Tools for Brokers"):
             self.assertContains(page, text)
         self.assertLess(html.index('id="memos"'), html.index('id="company-memo"'))
+        self.assertEqual(m["kept_total"], round(m["kept"] + m["kept_b"], 2))                           # the company total is the A-book part and the B-book part, 100% of both
         self.assertEqual((m["a"]["net"], m["b"]["net"], m["combined"], page.context["totals"]["close_pl"]), (95.0, -44.0, 51.0, 51.0))        # no total moved
         self.assertNotContains(self.client.get(reverse("staff_mt5_users")), "company-memo")               # without dates there is nothing to total
 
@@ -594,3 +596,19 @@ class AccountTypeGroupAndPeriodTests(TestCase):
         self.assertContains(r, "P/L in period")
         r = self.client.get(reverse("staff_mt5_users"))
         self.assertIsNone(r.context["period"])                                                                    # no dates: MT5 deals are not read
+
+
+class MarkupByBookTests(TestCase):
+    """The markup over the LP's price is counted 100% for each deal: A-book accounts, the A-book deals of mixed accounts, and the deals of B-book groups that carry a provider price."""
+
+    @staticmethod
+    def row(book, kept, login):
+        f = {"lots": 1.0, "gross": 10.0, "swap": 0.0, "commission": -1.0, "fees": 0.0, "a_lots": 1.0 if book != "B" else 0.0, "a_gross": 10.0 if book != "B" else 0.0, "a_swap": 0.0,
+             "a_commission": -1.0 if book != "B" else 0.0, "a_kept": kept, "spread": 4.0, "a_spread": 4.0 if book != "B" else 0.0, "spread_lots": 1.0, "tested": 1, "agreed": 1}
+        return {"period": f, "book": book, "group": f"g-{book}", "login": login}
+
+    def test_every_account_adds_its_markup_to_its_own_book_and_the_company_total_is_both(self):
+        from clients import views_staff
+        rows = [self.row("A", 100.0, 1), self.row("mixed", 5.0, 2), self.row("B", 30.0, 3)]
+        m = views_staff._book_money(rows, [{"book": r["book"], "login": r["login"], "profit": 0.0} for r in rows], False)
+        self.assertEqual((m["kept"], m["kept_b"], m["kept_total"]), (105.0, 30.0, 135.0))

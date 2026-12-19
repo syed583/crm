@@ -178,9 +178,15 @@
     <tr><th><strong>Slippage</strong><br><span class="muted small">all orders, A-book and B-book legs added</span></th>
       <td class="r" id="slip-company" data-live-ignore><span class="val">&hellip;</span></td>
       <td class="small muted"><span class="sub" id="slip-company-sub">reading from the trade bridge</span><br>Price when the trade bridge got the order against the price the deal was done at, market orders only. Positive = worse for clients.</td></tr>
-    <tr><th><strong>Markup kept over the LP's price</strong><br><span class="muted small">A-book deals only</span></th>
-      <td class="r" id="markup-company">{% if money.trusted %}{% include "staff/_signed2.html" with v=money.kept %}{% else %}&ndash;{% endif %}</td>
+    <tr><th><strong>Markup kept over the LP's price: A-book</strong><br><span class="muted small">A-book groups, and the A-book deals of mixed accounts</span></th>
+      <td class="r" id="markup-a">{% if money.trusted %}{% include "staff/_signed2.html" with v=money.kept %}{% else %}&ndash;{% endif %}</td>
       <td class="small muted">{% if money.trusted %}Read from MT5's own deals: the client's price against the liquidity provider's price on the hedged deals. Calculated, not booked by MT5.{% else %}MT5 did not give enough to work it out.{% endif %}</td></tr>
+    <tr><th><strong>Markup kept over the LP's price: B-book</strong><br><span class="muted small">deals of B-book groups that carry a provider price</span></th>
+      <td class="r" id="markup-b">{% if money.trusted %}{% include "staff/_signed2.html" with v=money.kept_b %}{% else %}&ndash;{% endif %}</td>
+      <td class="small muted">Same calculation. These deals are in the B-book table above; MT5 still recorded a provider price on them, so the markup can be measured.</td></tr>
+    <tr class="end"><th><strong>Markup, company total</strong><br><span class="muted small">A-book + B-book</span></th>
+      <td class="r total" id="markup-company">{% if money.trusted %}<strong>{% include "staff/_signed2.html" with v=money.kept_total %}</strong>{% else %}&ndash;{% endif %}</td>
+      <td class="small muted">The two lines above added.</td></tr>
   </table></div>
   <div class="muted small" id="company-memo-note" style="margin-top:6px">The trade bridge itself shows no price difference between the client's price and the LP's price on A-book legs, and only a markup setting in points (no money) on B-book legs. So the markup line above comes from MT5, and the two sources are not yet confirmed to agree: both are pending Tools for Brokers. No other markup figure is guessed.</div>
   {% if money.by_group %}

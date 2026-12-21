@@ -186,3 +186,7 @@ body.trdgo-fake-full .trdgo-card.is-full { position:fixed; inset:0; z-index:9999
   .trdgo-box .astro-wheel { position:absolute; right:-36px; top:18px; width:150px; height:150px; opacity:.3; }
   .trdgo-box .astro-text { position:relative; z-index:1; }
 }
+
+/* Events: the TradingView calendar in a dark card */
+.events-card { padding:0; overflow:hidden; background:#131722; border-radius:18px; } .events-card .tradingview-widget-container { min-height:760px; }
+.events-card .tradingview-widget-copyright { padding:8px 14px; font-size:12px; color:#9aa3c2; } .events-card .tradingview-widget-copyright a { color:#7cc0ff; }

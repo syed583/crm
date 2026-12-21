@@ -100,3 +100,15 @@ class DashboardTests(TestCase):
         ds = {1: [deal(1, 100, 2, 50.0), deal(2, 10, 0, 5.0, commission=-1.0)]}
         now = int(time.time())
         self.assertEqual(views_dashboard.series_for({1: 54.0}, ds, [now - 200, now - 50, now]), [0.0, 50.0, 54.0])
+
+    def test_the_events_tab_shows_the_tradingview_calendar_for_clients_only(self):
+        r = self.client.get(reverse("client_events"))
+        self.assertContains(r, "embed-widget-events.js")
+        self.assertContains(r, "utm_campaign=events")
+        self.assertContains(r, "data-live-off")                                 # the page's own refresh must not redraw the widget
+        self.assertContains(self.client.get(reverse("client_home")), reverse("client_events"))     # the menu has it
+        self.client.logout()
+        self.assertEqual(self.client.get(reverse("client_events")).status_code, 302)
+        staff = User.objects.create_user("st2", password="p" * 12, is_staff=True)
+        self.client.force_login(staff)
+        self.assertNotEqual(self.client.get(reverse("client_events")).status_code, 200)

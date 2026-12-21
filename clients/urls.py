@@ -20,6 +20,7 @@ urlpatterns = [
     path("client/money/", c.money, name="client_money"),
     path("client/accounts/live.json", c.accounts_live_json, name="client_accounts_live"),
     path("client/dashboard.json", views_dashboard.dashboard_json, name="client_dashboard_json"),
+    path("client/events/", views_dashboard.events_page, name="client_events"),
     path("client/trdgo/", views_trdgo.trdgo_page, name="client_trdgo"),
     path("client/trdgo/link/", views_trdgo.trdgo_link, name="client_trdgo_link"),
     path("client/summary/", c.my_summary, name="client_summary"),

@@ -6,6 +6,7 @@ import time
 
 from django.core.cache import cache
 from django.http import JsonResponse
+from django.shortcuts import render
 from django.utils import timezone
 
 from mt5.manager_service import ManagerServiceError, get_manager_service
@@ -43,6 +44,12 @@ def series_for(balances: dict[int, float], deals: dict[int, list], stamps: list[
             total += now_balance - after
         out.append(round(total, 2))
     return out
+
+
+@client_required
+def events_page(request):
+    """The economic calendar (TradingView's own widget, loaded by the browser from TradingView)."""
+    return render(request, "clients/events.html")
 
 
 @client_required

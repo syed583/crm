@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{% static 'css/app.css' %}?v=39">
-<link rel="stylesheet" href="{% static 'css/glass.css' %}?v=12">
+<link rel="stylesheet" href="{% static 'css/glass.css' %}?v=13">
 <style>:root { --brand: {{ brand.brand_colour|default:"#2563eb" }}; }</style>
 </head>
 <body class="{% if user.is_authenticated %}with-sidebar{% else %}public{% endif %}">
@@ -65,6 +65,7 @@
   <nav>
     <div class="nav-group">My account</div>
     <a href="{% url 'client_home' %}" class="{% if n == 'client_home' or n == 'client_account_detail' %}active{% endif %}"><i class="ic ic-home"></i>Dashboard</a>
+    <a href="{% url 'client_events' %}" class="{% if n == 'client_events' %}active{% endif %}"><i class="ic ic-pulse"></i>Events</a>
     <a href="{% url 'client_terminal' %}" class="{% if n == 'client_terminal' %}active{% endif %}"><i class="ic ic-pulse"></i>Web terminal</a>
     <a href="{% url 'client_wallet' %}" class="{% if n == 'client_wallet' %}active{% endif %}"><i class="ic ic-money"></i>Wallet</a>
     <a href="{% url 'client_summary' %}" class="{% if n == 'client_summary' %}active{% endif %}"><i class="ic ic-chart"></i>Summary &amp; P/L</a>

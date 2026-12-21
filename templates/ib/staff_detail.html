@@ -19,6 +19,17 @@
     {% if ib.parent %}<p class="muted small">Rates given by <strong>{{ ib.parent.code }}</strong>: {{ ib.plan.per_lot }} USD per lot base{% for r in ib.plan.rates.all %}, {{ r.label }} {{ r.per_lot }}{% endfor %}.</p>{% else %}<label>Plan <select name="plan">{% for p in plans %}<option value="{{ p.pk }}" {% if ib.plan_id == p.pk %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>{% endif %}
     <label>Payout account <select name="payout_account"><option value="">-- none --</option>{% for a in accounts %}<option value="{{ a.pk }}" {% if ib.payout_account_id == a.pk %}selected{% endif %}>{{ a.login }} ({{ a.product|default:a.group.short_name }})</option>{% endfor %}</select></label>
     <button class="primary">{% if ib.status == 'active' %}Save{% else %}Activate IB{% endif %}</button></form>
+  {% if ib.plan %}<form method="post" class="card stack" style="grid-column:1/-1">{% csrf_token %}<input type="hidden" name="action" value="custom_rebate">
+    <h2>Custom rebate for this IB</h2>
+    <p class="muted small">{% if custom_own %}This IB has a rebate of its own.{% else %}This IB is on the shared plan <b>{{ ib.plan.name }}</b>. Saving here gives it a private copy, so other IBs on the plan are not changed.{% endif %}
+      Pick a symbol exactly as the account's group names it (XAUUSD.c is not XAUUSD.cnt), or use a star: <code>XAU*</code>. {% if ib.parent %}It cannot be above {{ ib.parent.code }}'s rate.{% endif %}</p>
+    <label>Base rate, USD per lot <input type="text" inputmode="decimal" name="custom_base" value="{{ ib.plan.per_lot }}" size="8"></label>
+    <datalist id="symbol-names">{% for n in symbol_names %}<option value="{{ n }}">{% endfor %}</datalist>
+    <table class="plain small"><thead><tr><th>Symbol or mask</th><th>USD per lot (empty = remove)</th></tr></thead>
+    {% for r in custom_rows %}<tr><td><input type="text" name="ov_symbol_{{ forloop.counter0 }}" value="{{ r.symbol_mask }}" list="symbol-names" size="16"></td><td><input type="text" inputmode="decimal" name="ov_rate_{{ forloop.counter0 }}" value="{{ r.per_lot }}" size="8"></td></tr>{% endfor %}
+    {% with start=custom_rows|length %}{% for i in "0123" %}<tr><td><input type="text" name="ov_symbol_{{ start|add:forloop.counter0 }}" list="symbol-names" size="16" placeholder="add a symbol"></td><td><input type="text" inputmode="decimal" name="ov_rate_{{ start|add:forloop.counter0 }}" size="8"></td></tr>{% endfor %}
+    <input type="hidden" name="ov_total" value="{{ start|add:4 }}">{% endwith %}</table>
+    <button class="primary">Save custom rebate</button></form>{% endif %}
   <div class="card"><h2>Actions</h2>
     <form method="post" class="inline-form" data-confirm="Pay {{ pending|floatformat:2 }} USD into {% if ib.client.reward_to == 'wallet' %}the partner's CRM wallet{% else %}{{ ib.payout_account.login }}{% endif %} now?">{% csrf_token %}<input type="hidden" name="action" value="payout"><button class="primary" {% if ib.status != 'active' %}disabled title="Only an active partner can be paid"{% elif pending == 0 %}disabled{% elif ib.client.reward_to != 'wallet' and not ib.payout_account %}disabled{% endif %}>Pay pending now</button></form>
     {% if ib.status == 'active' %}<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="suspend"><button>Suspend</button></form>{% endif %}

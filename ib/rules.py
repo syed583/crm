@@ -59,6 +59,8 @@ def rate_over_cap(child_plan, parent_plan, symbols=None) -> list[tuple[str, Deci
     if symbols is None:
         from .services import _sample_symbols
         symbols = _sample_symbols()
+    symbols = list(dict.fromkeys(list(symbols) + [r.symbol_mask.upper() for r in child_plan.rates.all()
+                                                  if not r.symbol_mask.startswith("@") and "*" not in r.symbol_mask]))   # a symbol set by hand is checked too
     out = []
     for symbol in symbols:
         mine, cap = plan_rate(child_plan, symbol), plan_rate(parent_plan, symbol)
@@ -150,7 +152,7 @@ def violations() -> dict[str, tuple[Decimal, str]]:
         if ib.parent_id or ib.plan_id is None:
             continue
         spread = worst_spread(ib)
-        if spread <= 0:
+        if spread <= 0 and ib.plan.owner_ib_id is None:      # an owner plan with no spread earning is already covered by the plan check above
             continue
         for symbol in _symbols_of(ib.plan, sample):
             markup, rate = plan_markup(ib.plan, symbol), plan_rate(ib.plan, symbol)

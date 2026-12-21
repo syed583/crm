@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Rebate by symbol{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Rebate by symbol</h1>
+<p class="muted">Set how much USD per lot a plan pays for one exact symbol. The name must be the one the account's group uses: <b>XAUUSD.c</b> and <b>XAUUSD.cnt</b> are two different symbols. A symbol with no rebate here uses its family rate, or the plan's base rate. The rules still apply: a rate cannot be above the markup, and a sub-IB cannot be given more than the IB above.</p></div>
+<div><a class="btn" href="{% url 'ib_rebates' %}">Rates by family</a> <a class="btn" href="{% url 'ib_plans' %}">Plans</a></div></div>
+{% if not plans %}<div class="card"><p class="empty">No plan yet. <a href="{% url 'ib_rebates' %}">Make one first</a>.</p></div>
+{% elif not loaded %}<div class="card"><p class="empty">The symbol list is not loaded yet. Run <code>load_contract_sizes</code> on the server once.</p></div>
+{% else %}
+<form method="get" class="card filters" style="margin-bottom:12px">
+  <label>Plan <select name="plan" onchange="this.form.submit()">{% for p in plans %}<option value="{{ p.pk }}" {% if p.pk == plan.pk %}selected{% endif %}>{{ p.name }} (base {{ p.per_lot }})</option>{% endfor %}</select></label>
+  <label>Find a symbol <input type="search" name="q" value="{{ q }}" placeholder="e.g. XAUUSD or gold"></label>
+  <button>Search</button>
+</form>
+<form method="post" class="card">{% csrf_token %}
+  <input type="hidden" name="plan" value="{{ plan.pk }}"><input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="page" value="{{ page.number }}">
+  <div class="table-wrap"><table class="grid"><thead><tr><th>Symbol</th><th>Description</th><th class="r">Contract size</th><th class="r">Pays now (no custom)</th><th>Custom rebate, USD per lot</th></tr></thead>
+  {% for r in rows %}<tr><td><strong>{{ r.symbol }}</strong></td><td class="muted small">{{ r.description }}</td><td class="r">{% if r.contract is None %}<span class="muted">none</span>{% else %}{{ r.contract|floatformat:"-5" }}{% endif %}</td><td class="r">{{ r.inherited }}</td>
+    <td><input type="text" inputmode="decimal" name="rate|{{ r.symbol }}" value="{{ r.custom|default_if_none:'' }}" size="7" aria-label="Rebate for {{ r.symbol }}"><input type="hidden" name="old|{{ r.symbol }}" value="{{ r.custom|default_if_none:'' }}"></td></tr>
+  {% empty %}<tr><td colspan="5" class="empty-row">No symbol matches.</td></tr>{% endfor %}</table></div>
+  <p class="muted small">An empty box means no custom rebate for that symbol. Only the boxes you change are saved. Page {{ page.number }} of {{ page.paginator.num_pages }}.
+    {% if page.has_previous %}<a href="?plan={{ plan.pk }}&q={{ q|urlencode }}&page={{ page.previous_page_number }}">&laquo; Previous</a>{% endif %}
+    {% if page.has_next %}<a href="?plan={{ plan.pk }}&q={{ q|urlencode }}&page={{ page.next_page_number }}">Next &raquo;</a>{% endif %}</p>
+  <button class="primary">Save this page</button>
+</form>
+{% endif %}
+{% endblock %}

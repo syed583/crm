@@ -19,5 +19,6 @@ urlpatterns = [
     path("settings/ib-network/", views.ib_network_settings, name="ib_network"),
     path("settings/ib-plans/", views.plans_settings, name="ib_plans"),
     path("settings/ib-rebates/", views.rebates, name="ib_rebates"),
+    path("settings/ib-rebates/symbols/", views.rebate_symbols, name="ib_symbol_rebates"),
     path("settings/ib-spreads/", views.spreads_settings, name="ib_spreads"),
 ]

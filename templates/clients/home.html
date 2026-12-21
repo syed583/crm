@@ -86,10 +86,10 @@
         <a href="{% url 'client_tickets' %}"><span>&#9993;</span>Support</a>
         <a href="{% url 'client_offers' %}" class="{% if claimable %}pulse{% endif %}"><span>&#9733;</span>Claim{% if claimable %} ({{ claimable }}){% endif %}</a>
         <a href="{% url 'client_summary' %}"><span>&#8721;</span>Summary</a>
-        {% if trdgo_on %}<a href="{% url 'client_trdgo' %}"><span><i class="ic ic-chart"></i></span>TRDGO</a>{% endif %}
       </div>
     </section>
     {% if astro_on %}{% include "clients/_astro_card.html" %}{% endif %}
+    {% if trdgo_on %}{% include "clients/_trdgo_card.html" %}{% endif %}
   </div>
 
   <section class="dcard dperf">

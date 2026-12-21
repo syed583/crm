@@ -162,3 +162,9 @@ code { background:rgba(99,102,241,.10); }
 .astro-known { font-size:13.5px; padding:9px 12px; border-radius:10px; background:rgba(99,102,241,.08); }
 .astro-more { padding:4px 0; } .astro-more summary { cursor:pointer; margin-bottom:8px; }
 .trdgo-card { padding:0; overflow:hidden; } .trdgo-card p { padding:16px 20px; margin:0; } .trdgo-card iframe { display:block; width:100%; height:calc(100vh - 230px); min-height:640px; border:0; background:#fff; }
+/* the TRDGO box: the same shape as the Astro box, in teal */
+.astro-card.trdgo-box { border-color:rgba(94,234,212,.55);
+  background:radial-gradient(420px 260px at 85% 50%, rgba(94,234,212,.22), transparent 70%), radial-gradient(1.2px 1.2px at 12% 18%, #fff, transparent), radial-gradient(1px 1px at 38% 78%, #fff, transparent), radial-gradient(1px 1px at 62% 24%, #fff, transparent), linear-gradient(135deg, #062a33 0%, #0b3f4a 55%, #0f5360 100%);
+  box-shadow:0 2px 2px rgba(15,23,42,.12), 0 24px 44px -16px rgba(8,70,85,.75), 0 0 0 1px rgba(255,255,255,.06) inset; }
+.astro-card.trdgo-box:hover { box-shadow:0 2px 2px rgba(15,23,42,.12), 0 34px 60px -16px rgba(8,110,125,.85), 0 0 34px rgba(94,234,212,.28); }
+.trdgo-box .astro-kicker, .trdgo-box .astro-go { color:#5eead4; } .trdgo-box .astro-sub { color:#c2ece6; } .trdgo-box .astro-wheel { filter:drop-shadow(0 0 18px rgba(94,234,212,.4)); }

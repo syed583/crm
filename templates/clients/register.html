@@ -4,7 +4,7 @@
 {% block content %}
 <div class="auth">
   <div class="auth-brand">
-    <div class="a-logo"><span class="logo-mark">{{ brand.company_name|slice:":1" }}</span>{{ brand.company_name }}</div>
+    <div class="a-logo">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt="{{ brand.company_name }}">{% else %}<img class="a-logo-full" src="{% static 'img/stg-logo.png' %}?v=1" alt="{{ brand.company_name }}">{% endif %}</div>
     <h1>Open your account</h1>
     <p>Takes two minutes. No deposit needed to start. Verify your identity when you are ready for a live account; a demo account is available right away.</p>
     <ol class="auth-points"><li>Fill in your details</li><li>Verify your identity (KYC)</li><li>Open a live account and fund it</li></ol>

@@ -4,16 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}{{ brand.company_name }}{% endblock %}</title>
+<link rel="icon" type="image/png" href="{% static 'img/favicon.png' %}?v=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{% static 'css/app.css' %}?v=39">
-<link rel="stylesheet" href="{% static 'css/glass.css' %}?v=2">
+<link rel="stylesheet" href="{% static 'css/glass.css' %}?v=4">
 <style>:root { --brand: {{ brand.brand_colour|default:"#2563eb" }}; }</style>
 </head>
 <body class="{% if user.is_authenticated %}with-sidebar{% else %}public{% endif %}">
 {% if user.is_authenticated %}
 <aside class="sidebar" id="sidebar">
-  <a class="logo" href="{% url 'post_login' %}">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt="">{% else %}<span class="logo-mark">{{ brand.company_name|slice:":1" }}</span>{% endif %}<span class="logo-text">{{ brand.company_name }}</span></a>
+  <a class="logo" href="{% url 'post_login' %}">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt=""><span class="logo-text">{{ brand.company_name }}</span>{% else %}<img class="logo-full" src="{% static 'img/stg-logo.png' %}?v=1" alt="{{ brand.company_name }}">{% endif %}</a>
   {% with n=request.resolver_match.url_name %}
   {% if user.is_staff %}
   {% if can_see.clients %}<form class="nav-search" action="{% url 'staff_search' %}" role="search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" name="q" id="nav-q" placeholder="Search client, email, login…  ( / )" autocomplete="off" value="{{ nav_query|default:'' }}"></form>{% endif %}
@@ -103,7 +104,7 @@
 </header>
 {% else %}
 <header class="public-bar">
-  <a class="public-logo" href="{% url 'login' %}"><span class="logo-mark">{{ brand.company_name|slice:":1" }}</span>{{ brand.company_name }}</a>
+  <a class="public-logo" href="{% url 'login' %}">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt="">{{ brand.company_name }}{% else %}<img class="public-logo-img" src="{% static 'img/stg-logo.png' %}?v=1" alt="{{ brand.company_name }}">{% endif %}</a>
   <div><a class="btn small-btn primary" href="{% url 'login' %}">Log in</a><a class="btn small-btn" href="{% url 'register' %}">Open an account</a></div>
 
 </header>

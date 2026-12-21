@@ -150,3 +150,10 @@ code { background:rgba(99,102,241,.10); }
 .portal-switch a { padding:7px 20px; font-size:13px; font-weight:800; color:#9a9ba3; border-radius:999px; transition:background .18s ease, color .18s ease, box-shadow .18s ease; }
 .portal-switch a:hover { color:#fff; text-decoration:none; }
 .portal-switch a.on { color:#fff; background:linear-gradient(180deg, #4aa8ff, #2386f5); box-shadow:0 4px 12px -2px rgba(35,134,245,.7), inset 0 1px 0 rgba(255,255,255,.35); }
+
+/* the STG Markets logo (a transparent PNG: gold on any dark or light ground) */
+.sidebar .logo { padding:16px 18px 14px; }
+.logo img.logo-full { height:48px; width:auto; max-width:100%; filter:drop-shadow(0 2px 8px rgba(224,190,110,.25)); }
+.a-logo { margin-bottom:22px; } .a-logo img.a-logo-full { height:84px; width:auto; max-width:100%; filter:drop-shadow(0 4px 14px rgba(224,190,110,.3)); }
+.a-logo img:not(.a-logo-full) { height:44px; width:auto; }
+.public-logo img.public-logo-img { height:38px; width:auto; vertical-align:middle; }

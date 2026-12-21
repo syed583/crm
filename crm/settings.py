@@ -81,7 +81,7 @@ CSRF_TRUSTED_ORIGINS = [o.strip() for o in os.environ.get('CRM_CSRF_TRUSTED_ORIG
 
 ROOT_URLCONF = 'crm.urls'
 # the Group mapping page saves every MT5 group in one form (about 250 groups x 7 fields)
-DATA_UPLOAD_MAX_NUMBER_FIELDS = 5000
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 10000      # the symbol group page posts three boxes for each of the ~2,400 symbols
 
 TEMPLATES = [
     {

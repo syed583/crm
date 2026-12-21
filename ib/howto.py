@@ -24,12 +24,12 @@ PAGES = [
         "A payout that failed can be tried again. 'Download' gives the list for your accountant.",
     ]),
     ("ib_symbol_groups", "Symbol groups", "Step 1: lists of symbols that are paid together.", [
-        "Make a group, for example Gold or Majors, then search symbols (XAU finds all gold) and add them. 'Add all found' adds every match at once.",
+        "Make a group, for example Gold or Majors. Its page lists every symbol: tick the ones in the group and type the rebate (USD per lot) next to each. Search narrows the list.",
         "Use the exact name the account's group uses: XAUUSD.c and XAUUSD.cnt are two different symbols.",
         "Adding or taking out a symbol updates every rule that uses the group.",
     ]),
     ("ib_plans", "Rebate rules", "Step 2: how much an IB earns per lot.", [
-        "A rule is made of lines. Each line is a symbol group and either 'Same rebate for all' (one amount for every symbol in it) or 'Custom rate per symbol'.",
+        "A rule is made of symbol groups. Each symbol pays the rebate you typed in its group (on the group page, with its tick). Use 'Same rebate for all ticked' there to fill many at once.",
         "A symbol in no line gets the rule's 'all other symbols' amount.",
         "Step 3: open an IB, choose the rule in the dropdown and tick the account types its clients may open. It applies to that IB's clients automatically.",
         "A sub-IB can never be given more than the IB above, and rebates cannot go above the company's markup when one is set.",

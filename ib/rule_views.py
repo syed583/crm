@@ -2,6 +2,8 @@
 
 from urllib.parse import urlencode
 
+from decimal import Decimal
+
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import models
@@ -72,15 +74,16 @@ def symbol_group(request, pk):
                 messages.success(request, "Group deleted.")
                 return redirect("ib_symbol_groups")
             elif action == "save_page":
-                shown = {k[5:] for k in request.POST if k.startswith("show|")}
+                state = {k[2:]: v for k, v in request.POST.items() if k.startswith("s|")}      # "1|10.00": was ticked, old rate
+                shown = set(state)
                 ticked = {k[3:] for k in request.POST if k.startswith("in|")}
-                was = {k[4:] for k in request.POST if k.startswith("was|")}
+                was = {sym for sym, v in state.items() if v.startswith("1")}
                 rates, bad = {}, 0
                 for key, value in request.POST.items():
                     if not key.startswith("rate|"):
                         continue
                     symbol, new = key[5:], value.strip()
-                    if new == request.POST.get("oldrate|" + symbol, "").strip():
+                    if new == state.get(symbol, "0|").partition("|")[2].strip():
                         continue
                     if new == "":
                         rates[symbol] = None
@@ -88,6 +91,12 @@ def symbol_group(request, pk):
                         bad += 1
                     else:
                         rates[symbol] = rr.money(new)
+                fill = rr.money(request.POST.get("fill")) if (request.POST.get("fill") or "").strip() else None
+                if (request.POST.get("fill") or "").strip() and fill is None:
+                    raise AccountRuleError("The rebate for all ticked symbols must be an amount, for example 8.00.")
+                if fill is not None:                                                  # one rebate for every ticked symbol on the page
+                    for symbol in ticked:
+                        rates[symbol] = fill
                 done = rr.save_group_page(group, ticked=ticked, was=was, rates=rates, shown=shown)
                 text = f"Saved: {done['added']} added, {done['removed']} taken out, {done['rates']} rate(s) changed."
                 (messages.error(request, f"{bad} value(s) were not amounts and were left as they were. " + text) if bad else messages.success(request, text))
@@ -107,9 +116,9 @@ def symbol_group(request, pk):
         symbols = symbols.filter(symbol__in=list(mine))
     if q:
         symbols = symbols.filter(models.Q(symbol__icontains=q) | models.Q(description__icontains=q))
-    page = Paginator(symbols.order_by("symbol"), PAGE).get_page(_page_number(request))
-    rows = [{"symbol": r.symbol, "description": r.description, "contract": r.contract_size, "in": r.symbol in mine, "rate": mine.get(r.symbol)} for r in page]
-    return render(request, "ib/symbol_group.html", {"group": group, "count": len(mine), "q": q, "show": show, "rows": rows, "page": page,
+    rows = [{"symbol": r.symbol, "description": r.description, "contract": r.contract_size, "in": r.symbol in mine, "rate": mine.get(r.symbol)}
+            for r in symbols.order_by("symbol")[:3000]]                          # every symbol on one page
+    return render(request, "ib/symbol_group.html", {"group": group, "count": len(mine), "q": q, "show": show, "rows": rows,
                                                     "loaded": ContractSize.objects.exists(), "rules": IBPlan.objects.filter(lines__group=group).distinct()})
 
 
@@ -177,14 +186,8 @@ def rule_detail(request, pk):
                 messages.success(request, "Rule saved.")
             elif action == "add_line":
                 group = get_object_or_404(SymbolGroup, pk=safe_int(request.POST.get("group"), 0))
-                mode = request.POST.get("mode", "")
-                rate = rr.money(request.POST.get("per_lot") or "0")
-                if rate is None:
-                    raise AccountRuleError("The rebate must be an amount, for example 8.00.")
-                line = rr.add_line(plan, group, mode=mode, per_lot=rate)
-                messages.success(request, "Line added." + (" Now set the rate of each symbol." if line.mode == "custom" else ""))
-                if line.mode == "custom":
-                    return redirect("ib_rule_line", pk=plan.pk, line=line.pk)
+                rr.add_line(plan, group, mode="custom", per_lot=Decimal("0"))          # the rates are the ones typed in the group
+                messages.success(request, f"{group.name} is in the rule. Its rebates are the ones set in the group.")
             elif action == "change_line":
                 line = get_object_or_404(RebateLine, pk=safe_int(request.POST.get("line"), 0), plan=plan)
                 rate = rr.money(request.POST.get("per_lot") or "0")
@@ -205,7 +208,7 @@ def rule_detail(request, pk):
         return redirect("ib_rule", pk=plan.pk)
     used = {line.group_id for line in plan.lines.all()}
     return render(request, "ib/rule.html", {
-        "plan": plan, "lines": plan.lines.select_related("group").annotate(n=models.Count("group__members")), "payout_fields": [(k, l, getattr(plan, k)) for k, l in RULE_FIELDS],
+        "plan": plan, "lines": plan.lines.select_related("group").annotate(n=models.Count("group__members", distinct=True), rated=models.Count("group__members", filter=models.Q(group__members__rate__isnull=False), distinct=True)), "payout_fields": [(k, l, getattr(plan, k)) for k, l in RULE_FIELDS],
         "groups": [g for g in SymbolGroup.objects.annotate(n=models.Count("members")) if g.pk not in used and g.n],
         "old_rates": plan.rates.filter(line__isnull=True), "ibs": IBProfile.objects.filter(plan=plan).select_related("client__user"),
         "markup_on": has_markup_columns(), "modes": RebateLine.Mode.choices})

@@ -6,21 +6,15 @@
 <div><a class="btn" href="{% url 'ib_plans' %}">&laquo; All rules</a> <a class="btn" href="{% url 'ib_symbol_groups' %}">Symbol groups</a></div></div>
 
 <div class="card" style="margin-bottom:12px"><h2>Symbol groups in this rule</h2>
-  <div class="table-wrap"><table class="grid"><thead><tr><th>Symbol group</th><th class="r">Symbols</th><th>How it pays</th><th class="r">USD per lot</th><th></th></tr></thead>
-  {% for l in lines %}<tr>
-    <td><form id="lf{{ l.pk }}" method="post">{% csrf_token %}<input type="hidden" name="line" value="{{ l.pk }}"></form><strong>{{ l.group.name }}</strong></td><td class="r">{{ l.n }}</td>
-    <td><select name="mode" form="lf{{ l.pk }}" style="min-width:210px">{% for v, label in modes %}<option value="{{ v }}" {% if l.mode == v %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></td>
-    <td class="r">{% if l.mode == "same" %}<input type="text" inputmode="decimal" name="per_lot" form="lf{{ l.pk }}" value="{{ l.per_lot }}" size="7">{% else %}<span class="muted">per symbol</span><input type="hidden" name="per_lot" form="lf{{ l.pk }}" value="{{ l.per_lot }}">{% endif %}</td>
-    <td><div style="display:flex;flex-wrap:wrap;gap:4px"><button name="action" value="change_line" form="lf{{ l.pk }}" class="small-btn">Save</button>
-      {% if l.mode == "custom" %}<a class="btn small-btn" href="{% url 'ib_rule_line' plan.pk l.pk %}">Set each symbol</a>{% endif %}
+  <p class="muted small">The rebate of each symbol is the one you typed in its group. A symbol whose box is empty there gets the rebate for all other symbols. You set the rebates only in the group, not here.</p>
+  <div class="table-wrap"><table class="grid"><thead><tr><th>Symbol group</th><th class="r">Symbols</th><th class="r">With a rebate</th><th></th></tr></thead>
+  {% for l in lines %}<tr><td><form id="lf{{ l.pk }}" method="post">{% csrf_token %}<input type="hidden" name="line" value="{{ l.pk }}"></form><strong>{{ l.group.name }}</strong></td><td class="r">{{ l.n }}</td><td class="r">{{ l.rated }}</td>
+    <td><div style="display:flex;flex-wrap:wrap;gap:4px"><a class="btn small-btn" href="{% url 'ib_symbol_group' l.group_id %}">Set the rebates</a>
       <button name="action" value="delete_line" form="lf{{ l.pk }}" class="small-btn" data-confirm="Take {{ l.group.name }} out of this rule?">Remove</button></div></td></tr>
-  {% empty %}<tr><td colspan="5" class="empty-row">No line yet. Add a symbol group below.</td></tr>{% endfor %}</table></div>
+  {% empty %}<tr><td colspan="4" class="empty-row">No group yet. Add a symbol group below.</td></tr>{% endfor %}</table></div>
   {% if groups %}<form method="post" class="filters" style="margin-top:10px">{% csrf_token %}<input type="hidden" name="action" value="add_line">
     <label>Symbol group <select name="group">{% for g in groups %}<option value="{{ g.pk }}">{{ g.name }} ({{ g.n }})</option>{% endfor %}</select></label>
-    <label>How it pays <select name="mode">{% for v, label in modes %}<option value="{{ v }}">{{ label }}</option>{% endfor %}</select></label>
-    <label>USD per lot <input type="text" inputmode="decimal" name="per_lot" value="0" size="7"></label>
     <button class="primary">Add to the rule</button></form>
-  <p class="muted small">For "Custom rate per symbol" the USD box is ignored: you set each symbol on the next page.</p>
   {% else %}<p class="muted small" style="margin-top:10px">Every symbol group with symbols is already in this rule. <a href="{% url 'ib_symbol_groups' %}">Make another group</a> to add more.</p>{% endif %}
 </div>
 

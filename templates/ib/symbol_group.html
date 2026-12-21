@@ -2,7 +2,7 @@
 {% block title %}Symbol group {{ group.name }}{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Group: {{ group.name }} <span class="muted small">{{ count }} symbol{{ count|pluralize }} ticked</span></h1>
-<p class="muted">Tick the symbols that belong to this group. The <b>rebate box</b> is the USD per lot for that symbol, used when a rule pays this group as "Custom rate per symbol". Leave it empty if the rule pays one rebate for all. The name must be the exact one the account's MT5 group uses: <b>XAUUSD.c</b> and <b>XAUUSD.cnt</b> are two different symbols.{% if rules %} Used by: {% for r in rules %}<a href="{% url 'ib_rule' r.pk %}">{{ r.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}. A change here updates those rules at once.{% endif %}</p></div>
+<p class="muted">Tick the symbols that belong to this group and type the <b>rebate</b> (USD per lot) for each. Any rule that uses this group pays these rebates. A ticked symbol with an empty box gets the rule's rebate for all other symbols. The name must be the exact one the account's MT5 group uses: <b>XAUUSD.c</b> and <b>XAUUSD.cnt</b> are two different symbols.{% if rules %} Used by: {% for r in rules %}<a href="{% url 'ib_rule' r.pk %}">{{ r.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}. A change here updates those rules at once.{% endif %}</p></div>
 <div><a class="btn" href="{% url 'ib_symbol_groups' %}">&laquo; All groups</a></div></div>
 
 {% if not loaded %}<form method="post" class="card">{% csrf_token %}<input type="hidden" name="action" value="load_symbols">
@@ -12,20 +12,19 @@
   <label>Search <input type="search" name="q" value="{{ q }}" placeholder="e.g. XAU or gold or JPY"></label>
   <label>Show <select name="show" onchange="this.form.submit()"><option value="all" {% if show == "all" %}selected{% endif %}>All symbols</option><option value="in" {% if show == "in" %}selected{% endif %}>Only ticked</option></select></label>
   <button>Search</button></form>
-<form method="post" class="card">{% csrf_token %}<input type="hidden" name="action" value="save_page"><input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="show" value="{{ show }}"><input type="hidden" name="page" value="{{ page.number }}">
-  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><span class="small muted">{{ page.paginator.count }} symbol{{ page.paginator.count|pluralize }}. Page {{ page.number }} of {{ page.paginator.num_pages }}.</span>
-    <span><button type="button" class="small-btn" onclick="document.querySelectorAll('input.pick').forEach(function(c){c.checked=true})">Tick all on this page</button>
-    <button type="button" class="small-btn" onclick="document.querySelectorAll('input.pick').forEach(function(c){c.checked=false})">Untick all on this page</button>
-    {% if q %}<button name="action" value="add_all" class="small-btn" data-confirm="Tick every symbol found by this search ({{ page.paginator.count }}) for the group?">Tick all {{ page.paginator.count }} found</button>{% endif %}
-    <button class="primary small-btn">Save this page</button></span></div>
-  <div class="table-wrap"><table class="grid"><thead><tr><th>Tick</th><th>Symbol</th><th>Description</th><th class="r">Contract size</th><th title="USD per lot">Rebate</th></tr></thead>
-  {% for r in rows %}<tr><td><input type="checkbox" class="pick" name="in|{{ r.symbol }}" {% if r.in %}checked{% endif %} aria-label="{{ r.symbol }} in the group">{% if r.in %}<input type="hidden" name="was|{{ r.symbol }}" value="1">{% endif %}<input type="hidden" name="show|{{ r.symbol }}" value="1"></td>
+<form method="post" class="card">{% csrf_token %}<input type="hidden" name="action" value="save_page"><input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="show" value="{{ show }}">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><label class="small"><b>Same rebate for all ticked:</b> <input type="text" inputmode="decimal" name="fill" size="7" placeholder="e.g. 8"> <span class="muted">(optional, then press Save)</span></label><span class="small muted">{{ rows|length }} symbol{{ rows|length|pluralize }} on this page{% if q %} (search: {{ q }}){% endif %}.</span>
+    <span><button type="button" class="small-btn" onclick="document.querySelectorAll('input.pick').forEach(function(c){c.checked=true})">Tick all shown</button>
+    <button type="button" class="small-btn" onclick="document.querySelectorAll('input.pick').forEach(function(c){c.checked=false})">Untick all shown</button>
+    {% if q %}{% endif %}
+    <button class="primary small-btn">Save</button></span></div>
+  <div class="table-wrap" style="max-height:72vh;overflow:auto"><table class="grid"><thead style="position:sticky;top:0;z-index:1"><tr><th>Tick</th><th>Symbol</th><th>Description</th><th class="r">Contract size</th><th title="USD per lot">Rebate</th></tr></thead>
+  {% for r in rows %}<tr><td><input type="checkbox" class="pick" name="in|{{ r.symbol }}" {% if r.in %}checked{% endif %} aria-label="{{ r.symbol }} in the group"><input type="hidden" name="s|{{ r.symbol }}" value="{% if r.in %}1{% else %}0{% endif %}|{{ r.rate|default_if_none:'' }}"></td>
     <td><strong>{{ r.symbol }}</strong></td><td class="muted small">{{ r.description }}</td><td class="r">{% if r.contract is None %}<span class="muted">none</span>{% else %}{{ r.contract|floatformat:"-5" }}{% endif %}</td>
-    <td><input type="text" inputmode="decimal" name="rate|{{ r.symbol }}" value="{{ r.rate|default_if_none:'' }}" size="7" aria-label="Rebate for {{ r.symbol }}"><input type="hidden" name="oldrate|{{ r.symbol }}" value="{{ r.rate|default_if_none:'' }}"></td></tr>
+    <td><input type="text" inputmode="decimal" name="rate|{{ r.symbol }}" value="{{ r.rate|default_if_none:'' }}" size="7" aria-label="Rebate for {{ r.symbol }}"></td></tr>
   {% empty %}<tr><td colspan="5" class="empty-row">No symbol matches.</td></tr>{% endfor %}</table></div>
-  <p class="muted small">{% if page.has_previous %}<a href="?q={{ q|urlencode }}&show={{ show }}&page={{ page.previous_page_number }}">&laquo; Previous</a>{% endif %} {% if page.has_next %}<a href="?q={{ q|urlencode }}&show={{ show }}&page={{ page.next_page_number }}">Next &raquo;</a>{% endif %}
-    Save before you go to another page: only this page is saved.</p>
-  <button class="primary">Save this page</button></form>
+  <p class="muted small">Search to narrow the list, or leave the search empty to see every symbol. Press Save to keep your ticks and rebates.</p>
+  <button class="primary">Save</button></form>
 {% endif %}
 <div class="cols" style="margin-top:12px">
 <form method="post" class="card filters">{% csrf_token %}<input type="hidden" name="action" value="rename"><label>Group name <input type="text" name="name" value="{{ group.name }}" maxlength="60" required></label><button>Rename</button></form>

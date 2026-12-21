@@ -3,7 +3,7 @@
 {% block content %}
 {% ib_howto "ib_plans" %}
 <div class="page-head"><div><h1>2. Rebate rules</h1>
-<p class="muted">A rule says how much an IB gets per lot. Pick symbol groups, and for each one choose <b>the same rebate for all</b> its symbols or a <b>custom rate</b> per symbol. Then choose the rule on the IB's page: it applies to that IB and its clients automatically.</p></div>
+<p class="muted">A rule says how much an IB gets per lot. Pick symbol groups: each symbol pays the rebate you typed in its group. All other symbols get the amount you set here. Then choose the rule on the IB's page: it applies to that IB and its clients automatically.</p></div>
 <div><a class="btn" href="{% url 'ib_symbol_groups' %}">1. Symbol groups</a> <a class="btn" href="{% url 'staff_ibs' %}">IB partners</a></div></div>
 {% if not groups %}<div class="card" style="margin-bottom:12px"><p>You have no symbol group yet. <a href="{% url 'ib_symbol_groups' %}"><b>Make a group of symbols first</b></a>, then come back here.</p></div>{% endif %}
 <form method="post" class="card filters" style="margin-bottom:12px">{% csrf_token %}

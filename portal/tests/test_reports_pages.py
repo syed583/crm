@@ -234,7 +234,7 @@ class LivePnlMappingTests(SymbolsByGroupTests):
 
     def test_the_rebate_rules_page_is_written_in_plain_words(self):
         r = self.client.get(reverse("ib_plans"))
-        for text in ("Rebate rules", "Same rebate for all", "custom rate", "Make the rule"):
+        for text in ("Rebate rules", "Make the rule"):
             self.assertContains(r, text)
         self.assertNotContains(r, "run_ib_commissions")
         from decimal import Decimal

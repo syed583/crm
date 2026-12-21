@@ -57,7 +57,7 @@ class RuleTests(RuleBase):
         self.assertTrue(all("XAGUSD" in m.symbol for m in g.members.all()))
         n = g.members.count()
         first = g.members.first().symbol
-        self.client.post(reverse("ib_symbol_group", args=[g.pk]), {"action": "save_page", f"was|{first}": "1", f"show|{first}": "1"}, follow=True)      # tick taken off
+        self.client.post(reverse("ib_symbol_group", args=[g.pk]), {"action": "save_page", f"s|{first}": "1|"}, follow=True)      # tick taken off
         self.assertEqual(g.members.count(), n - 1)
         self.assertContains(self.client.post(reverse("ib_symbol_groups"), {"name": "silver"}, follow=True), "already exists")
 
@@ -67,18 +67,42 @@ class RuleTests(RuleBase):
         self.assertContains(page, "XAUUSD.c")
         self.assertContains(page, 'name="rate|XAUUSD.c"')
         self.assertContains(page, 'name="in|XAUUSD.c"')
-        data = {"action": "save_page", "in|XAUUSD.c": "on", "show|XAUUSD.c": "1", "rate|XAUUSD.c": "10", "oldrate|XAUUSD.c": "",
-                "in|XAUUSD.cnt": "on", "show|XAUUSD.cnt": "1", "rate|XAUUSD.cnt": "", "oldrate|XAUUSD.cnt": "",
-                "show|XAUUSD.m": "1", "rate|XAUUSD.m": "6", "oldrate|XAUUSD.m": ""}                      # a rate typed on a symbol with no tick puts it in
+        data = {"action": "save_page", "in|XAUUSD.c": "on", "s|XAUUSD.c": "0|", "rate|XAUUSD.c": "10",
+                "in|XAUUSD.cnt": "on", "s|XAUUSD.cnt": "0|", "rate|XAUUSD.cnt": "",
+                "s|XAUUSD.m": "0|", "rate|XAUUSD.m": "6"}                      # a rate typed on a symbol with no tick puts it in
         r = self.client.post(reverse("ib_symbol_group", args=[g.pk]), data, follow=True)
         self.assertContains(r, "3 added")
         self.assertEqual({m.symbol: m.rate for m in g.members.all()}, {"XAUUSD.c": D("10.00"), "XAUUSD.cnt": None, "XAUUSD.m": D("6.00")})
         rr.add_line(self.rule, g, mode="custom", per_lot=D("0"))
         self.assertEqual((plan_rate(self.rule, "XAUUSD.c"), plan_rate(self.rule, "XAUUSD.cnt"), plan_rate(self.rule, "XAUUSD.m")), (D("10.00"), D("4.00"), D("6.00")))
-        data = {"action": "save_page", "in|XAUUSD.c": "on", "was|XAUUSD.c": "1", "show|XAUUSD.c": "1", "rate|XAUUSD.c": "11", "oldrate|XAUUSD.c": "10.00"}       # change a rate: the rule follows
+        data = {"action": "save_page", "in|XAUUSD.c": "on", "s|XAUUSD.c": "1|10.00", "rate|XAUUSD.c": "11"}       # change a rate: the rule follows
         self.client.post(reverse("ib_symbol_group", args=[g.pk]), data, follow=True)
         self.assertEqual(plan_rate(self.rule, "XAUUSD.c"), D("11.00"))
         self.assertEqual(plan_rate(self.rule, "XAUUSD.m"), D("6.00"))                                        # not on this page: untouched
+
+    def test_a_rule_only_picks_the_group_and_the_rebates_come_from_the_group_page(self):
+        r = self.client.post(reverse("ib_symbol_group", args=[self.gold.pk]), {"action": "save_page", "fill": "7", "in|XAUUSD.c": "on", "s|XAUUSD.c": "1|",
+                                                                          "in|XAUUSD.cnt": "on", "s|XAUUSD.cnt": "1|", "s|XAUUSD.m": "1|", "rate|XAUUSD.m": "3"}, follow=True)
+        self.assertContains(r, "Saved")
+        r = self.client.post(reverse("ib_rule", args=[self.rule.pk]), {"action": "add_line", "group": self.gold.pk}, follow=True)      # no mode or amount asked
+        self.assertContains(r, "is in the rule")
+        self.assertEqual((plan_rate(self.rule, "XAUUSD.c"), plan_rate(self.rule, "XAUUSD.cnt")), (D("7.00"), D("7.00")))
+        self.assertEqual(plan_rate(self.rule, "XAUUSD.m"), D("4.00"))                      # unticked in the page: taken out, so the rule's base rate
+        self.assertNotContains(self.client.get(reverse("ib_rule", args=[self.rule.pk])), "Same rebate for all")
+
+    def test_every_symbol_is_on_one_page_and_the_whole_list_can_be_ticked_and_saved_at_once(self):
+        g = SymbolGroup.objects.create(name="Everything")
+        page = self.client.get(reverse("ib_symbol_group", args=[g.pk]))
+        total = ContractSize.objects.count()
+        self.assertEqual(page.content.decode().count('name="rate|'), total)
+        data = {"action": "save_page"}
+        for symbol in ContractSize.objects.values_list("symbol", flat=True):
+            data[f"s|{symbol}"] = "0|"
+            data[f"in|{symbol}"] = "on"
+            data[f"rate|{symbol}"] = ""
+        r = self.client.post(reverse("ib_symbol_group", args=[g.pk]), data, follow=True)
+        self.assertContains(r, f"{total} added")
+        self.assertEqual(g.members.count(), total)
 
     def test_same_rebate_for_all_pays_every_symbol_of_the_group_and_others_the_base_rate(self):
         rr.add_line(self.rule, self.gold, mode="same", per_lot=D("9"))

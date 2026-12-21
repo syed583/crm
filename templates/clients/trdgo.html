@@ -7,12 +7,13 @@
 <div class="card"><p>TRDGO is not switched on yet. Please check again soon.</p><p><a href="{% url 'client_home' %}">Back to my dashboard</a></p></div>
 {% else %}
 <p class="muted">You are signed in automatically. <a href="{% url 'client_home' %}">Back to my dashboard</a></p>
-<div class="card trdgo-card">
+<div class="card trdgo-card" id="trdgo-wrap">
+  <button type="button" class="trdgo-full" id="trdgo-full" aria-pressed="false" title="Show TRDGO on the whole screen">&#x26F6; Full screen</button>
   <p id="trdgo-status" class="muted">Opening TRDGO...</p>
-  <iframe id="trdgo" title="TRDGO" allow="clipboard-write" data-link="{% url 'client_trdgo_link' %}" hidden></iframe>
+  <iframe id="trdgo" title="TRDGO" allow="clipboard-write; fullscreen; autoplay" allowfullscreen data-link="{% url 'client_trdgo_link' %}" hidden></iframe>
 </div>
 <p class="small muted">Does the page above look empty or ask you to log in? Some browsers block pages inside pages.
   <a href="#" id="trdgo-tab" rel="noopener">Open TRDGO in a new tab</a></p>
-<script src="{% static 'js/trdgo.js' %}?v=1" defer></script>
+<script src="{% static 'js/trdgo.js' %}?v=2" defer></script>
 {% endif %}
 {% endblock %}

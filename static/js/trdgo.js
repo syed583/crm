@@ -11,6 +11,22 @@
   }
   fresh().then(function (url) { frame.src = url; frame.hidden = false; status.hidden = true; })
     .catch(function (e) { status.textContent = e.message || 'TRDGO could not be opened. Please reload the page.'; status.className = 'bad'; });
+  /* full screen: the browser's own full screen where it has one (Esc leaves it), otherwise the page fills the window and the button leaves it */
+  var wrap = document.getElementById('trdgo-wrap'), full = document.getElementById('trdgo-full'), fake = false;
+  function paint() {
+    var on = !!(document.fullscreenElement || document.webkitFullscreenElement) || fake;
+    wrap.classList.toggle('is-full', on); full.setAttribute('aria-pressed', on ? 'true' : 'false'); full.innerHTML = on ? '&#x2715; Exit full screen' : '&#x26F6; Full screen';
+    document.body.classList.toggle('trdgo-fake-full', fake);
+  }
+  full.addEventListener('click', function () {
+    var inFull = document.fullscreenElement || document.webkitFullscreenElement;
+    if (inFull) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+    if (fake) { fake = false; paint(); return; }
+    var ask = wrap.requestFullscreen || wrap.webkitRequestFullscreen;
+    if (ask) { Promise.resolve(ask.call(wrap)).catch(function () { fake = true; paint(); }); } else { fake = true; paint(); }
+  });
+  document.addEventListener('fullscreenchange', paint); document.addEventListener('webkitfullscreenchange', paint);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && fake) { fake = false; paint(); } });
   tab.addEventListener('click', function (ev) {
     ev.preventDefault();
     var w = window.open('', '_blank');                                   // opened now, so the browser does not block it; it is sent to TRDGO as soon as the link arrives

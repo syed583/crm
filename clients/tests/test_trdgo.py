@@ -96,4 +96,5 @@ class TrdgoTests(TestCase):
         r = self.client.get(reverse("client_trdgo"))
         self.assertContains(r, 'id="trdgo"')
         self.assertContains(r, 'id="trdgo-tab"')
+        self.assertContains(r, 'id="trdgo-full"')                       # the full screen button
         self.assertNotContains(r, KEY)

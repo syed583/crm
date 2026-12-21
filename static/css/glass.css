@@ -168,3 +168,9 @@ code { background:rgba(99,102,241,.10); }
   box-shadow:0 2px 2px rgba(15,23,42,.12), 0 24px 44px -16px rgba(8,70,85,.75), 0 0 0 1px rgba(255,255,255,.06) inset; }
 .astro-card.trdgo-box:hover { box-shadow:0 2px 2px rgba(15,23,42,.12), 0 34px 60px -16px rgba(8,110,125,.85), 0 0 34px rgba(94,234,212,.28); }
 .trdgo-box .astro-kicker, .trdgo-box .astro-go { color:#5eead4; } .trdgo-box .astro-sub { color:#c2ece6; } .trdgo-box .astro-wheel { filter:drop-shadow(0 0 18px rgba(94,234,212,.4)); }
+/* TRDGO: full screen button and full screen layout */
+.trdgo-card { position:relative; } .trdgo-full { position:absolute; z-index:5; top:10px; right:14px; padding:6px 14px; font-weight:700; font-size:13px; border-radius:10px; box-shadow:0 6px 16px -6px rgba(0,0,0,.45); }
+.trdgo-card.is-full { background:#fff; border-radius:0; } .trdgo-card.is-full iframe { height:100vh; min-height:0; }
+body.trdgo-fake-full .trdgo-card.is-full { position:fixed; inset:0; z-index:9999; margin:0; }
+.trdgo-box .astro-chips span { color:#5eead4; border-color:rgba(94,234,212,.45); }
+.trdgo-card iframe[hidden] { display:none; }

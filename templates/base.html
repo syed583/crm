@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{% static 'css/app.css' %}?v=39">
-<link rel="stylesheet" href="{% static 'css/glass.css' %}?v=6">
+<link rel="stylesheet" href="{% static 'css/glass.css' %}?v=7">
 <style>:root { --brand: {{ brand.brand_colour|default:"#2563eb" }}; }</style>
 </head>
 <body class="{% if user.is_authenticated %}with-sidebar{% else %}public{% endif %}">
@@ -77,6 +77,7 @@
     <a href="{% url 'client_strategies' %}" class="{% if n == 'client_strategies' %}active{% endif %}"><i class="ic ic-copy"></i>Copy trading</a>
     <a href="{% url 'client_pamm' %}" class="{% if n == 'client_pamm' %}active{% endif %}"><i class="ic ic-pie"></i>PAMM funds</a>
     <a href="{% url 'client_contests' %}" class="{% if n == 'client_contests' or n == 'client_leaderboard' %}active{% endif %}"><i class="ic ic-trophy"></i>Competitions</a>
+    {% if trdgo_on %}<a href="{% url 'client_trdgo' %}" class="{% if n == 'client_trdgo' %}active{% endif %}"><i class="ic ic-chart"></i>TRDGO</a>{% endif %}
     <div class="nav-group">Help</div>
     <a href="{% url 'client_tickets' %}" class="{% if n == 'client_tickets' or n == 'client_ticket' %}active{% endif %}"><i class="ic ic-chat"></i>Support</a>
     <a href="{% url 'telegram_page' %}" class="{% if n == 'telegram_page' %}active{% endif %}"><i class="ic ic-chat"></i>Telegram alerts</a>

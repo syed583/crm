@@ -4,7 +4,7 @@ from . import views_client as c
 from . import balancesheet, booksheet, desk, desk_login, documents, onboarding, partner_settlement, payments, settlement, statement_views
 from . import views_mt5check as m
 from . import views_staff as s
-from . import views_astro, views_dashboard, views_sumsub
+from . import views_astro, views_dashboard, views_sumsub, views_trdgo
 
 urlpatterns = [
     path("after-login/", c.post_login, name="post_login"),
@@ -20,6 +20,8 @@ urlpatterns = [
     path("client/money/", c.money, name="client_money"),
     path("client/accounts/live.json", c.accounts_live_json, name="client_accounts_live"),
     path("client/dashboard.json", views_dashboard.dashboard_json, name="client_dashboard_json"),
+    path("client/trdgo/", views_trdgo.trdgo_page, name="client_trdgo"),
+    path("client/trdgo/link/", views_trdgo.trdgo_link, name="client_trdgo_link"),
     path("client/summary/", c.my_summary, name="client_summary"),
     path("client/astro/", views_astro.astro_page, name="client_astro"),
     path("client/astro/save/", views_astro.astro_save, name="client_astro_save"),

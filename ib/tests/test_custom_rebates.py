@@ -167,6 +167,6 @@ class SymbolPageTests(CustomRebateTests):
 
     def test_the_ib_page_has_the_symbol_button_and_no_group_creation(self):
         r = self.client.get(reverse("staff_ib_detail", args=[self.twin.pk]))
-        self.assertContains(r, "Pick symbols from the list")
+        self.assertContains(r, "Search all symbols")
         self.assertContains(r, "set on the MT5 server by your team")
         self.assertNotContains(r, "Create the group on MT5")

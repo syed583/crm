@@ -187,6 +187,11 @@ body.trdgo-fake-full .trdgo-card.is-full { position:fixed; inset:0; z-index:9999
   .trdgo-box .astro-text { position:relative; z-index:1; }
 }
 
-/* Events: the TradingView calendar in a dark card */
-.events-card { padding:0; overflow:hidden; background:#131722; border-radius:18px; } .events-card .tradingview-widget-container { min-height:760px; }
-.events-card .tradingview-widget-copyright { padding:8px 14px; font-size:12px; color:#9aa3c2; } .events-card .tradingview-widget-copyright a { color:#7cc0ff; }
+/* Events: the TradingView calendar in the same dark card as the Dashboard, the widget itself transparent so it takes the card's colours */
+.events-card { overflow:hidden; border-radius:22px; color:#f2f4fb; background:linear-gradient(180deg, #1c1e27, #15161c); border:1px solid rgba(255,255,255,.08); box-shadow:0 20px 40px -24px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.06); }
+.events-card > header { display:flex; align-items:center; gap:12px; padding:16px 20px; border-bottom:1px solid rgba(255,255,255,.08); }
+.events-card > header h2 { margin:0; flex:1; font-size:18px; font-weight:700; color:#f2f4fb; }
+.events-ico { width:40px; height:40px; border-radius:12px; display:grid; place-items:center; background:rgba(47,155,255,.14); color:#2f9bff; } .events-ico .ic { color:#2f9bff; }
+.events-note { font-size:12px; color:#9aa3c2; }
+.events-card .tradingview-widget-container { min-height:760px; padding:6px 8px 0; }
+.events-card .tradingview-widget-copyright { padding:10px 14px 14px; font-size:12px; color:#9aa3c2; } .events-card .tradingview-widget-copyright a { color:#7cc0ff; text-decoration:none; }

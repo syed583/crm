@@ -3,14 +3,15 @@
 {% block content %}
 <h1>Events</h1>
 <p class="muted">The economic calendar: the news that moves the markets, with its time, importance and the figures. Times are shown in your own time zone.</p>
-<div class="card events-card" data-live-off>
+<div class="events-card" data-live-off>
+  <header><span class="events-ico"><i class="ic ic-pulse"></i></span><h2>Economic calendar</h2><span class="events-note">your time zone</span></header>
   <div class="tradingview-widget-container">
     <div class="tradingview-widget-container__widget"></div>
     <div class="tradingview-widget-copyright"><a href="https://www.tradingview.com/economic-calendar/?utm_source=crm.stgmarkets.com&amp;utm_medium=widget&amp;utm_campaign=events" rel="noopener nofollow" target="_blank"><span class="blue-text">Economic Calendar</span></a><span class="trademark"> by TradingView</span></div>
     <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-events.js" async>
     {
       "colorTheme": "dark",
-      "isTransparent": false,
+      "isTransparent": true,
       "locale": "en",
       "countryFilter": "ar,au,br,ca,cn,fr,de,in,id,it,jp,kr,mx,ru,sa,za,tr,gb,us,eu",
       "importanceFilter": "-1,0,1",

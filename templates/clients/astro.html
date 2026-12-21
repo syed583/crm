@@ -8,9 +8,10 @@
 <div class="card"><p>Astro is not switched on yet. It will appear here as soon as {{ brand.company_name }} turns it on.</p></div>
 
 {% elif state == "form" %}
-<form class="card stack astro-form" id="astro-form" method="post" action="{% url 'client_astro_save' %}" data-cities="{% static 'data/cities.json' %}">{% csrf_token %}
+<form class="card stack astro-form" id="astro-form" method="post" action="{% url 'client_astro_save' %}" data-cities="{% static 'data/cities.json' %}" data-cc="{{ home_cc }}">{% csrf_token %}
   <h2>{% if profile %}Change my birth details{% else %}Your birth details{% endif %}</h2>
   <p class="muted">Astro needs when and where you were born to draw your chart. We send these details to TRD Astro (trdastro.com) so it can prepare your page. We do not send your password, your MT5 login or your e-mail.</p>
+  <p class="astro-known">Already taken from your account: <b>{{ full_name }}</b>{% if birth_date %}, born <b>{{ birth_date|date:"j M Y" }}</b>{% endif %}. You only add what we do not have: the time and place of birth.</p>
   {% if problem %}<div class="msg error">{{ problem }}</div>{% endif %}
   <div class="two">
     <label>Date of birth<input type="date" name="birth_date" value="{{ birth_date|date:'Y-m-d' }}" required max="{% now 'Y-m-d' %}"></label>
@@ -51,5 +52,5 @@
   <form method="post" action="{% url 'client_astro_delete' %}" class="inline-form" data-confirm="Delete your Astro details here and at TRD Astro?">{% csrf_token %}<button class="small-btn">Delete my Astro data</button></form></div>
 <p class="muted small">Astrological prediction only, not a guarantee or financial advice.</p>
 {% endif %}
-<script src="{% static 'js/astro.js' %}?v=1" defer></script>
+<script src="{% static 'js/astro.js' %}?v=2" defer></script>
 {% endblock %}

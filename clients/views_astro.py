@@ -86,7 +86,8 @@ def astro_page(request):
     except astro.AstroError as err:
         problem = err.message
     return render(request, "clients/astro.html", {"client": client, "state": "form", "profile": profile, "terms": terms, "problem": problem, "qualities": astro.QUALITIES,
-                                                  "birth_date": profile.birth_date if profile else client.date_of_birth})
+                                                  "birth_date": profile.birth_date if profile else client.date_of_birth,
+                                                  "home_cc": ipcountry.code_of_country(client.country), "full_name": client.user.get_full_name() or client.user.username})
 
 
 @client_required

@@ -51,12 +51,12 @@
     var q = place.value.trim().toLowerCase().replace(/,.*$/, '');
     if (q.length < 2) { box.hidden = true; return; }
     load().then(function (d) {
-      var starts = [], inside = [];
-      for (var i = 0; i < d.c.length && starts.length < 8; i++) {                 // the list is biggest city first, so the first matches are the best ones
+      var home = (form.dataset.cc || '').toUpperCase(), starts = [], inside = [], mine = [];
+      for (var i = 0; i < d.c.length && starts.length < 14; i++) {                // the list is biggest city first, so the first matches are the best ones
         var n = d.c[i][0].toLowerCase();
-        if (n.indexOf(q) === 0) { starts.push(d.c[i]); } else if (inside.length < 4 && n.indexOf(q) > 0) { inside.push(d.c[i]); }
+        if (n.indexOf(q) === 0) { if (home && d.c[i][1] === home) { mine.push(d.c[i]); } else { starts.push(d.c[i]); } } else if (inside.length < 4 && n.indexOf(q) > 0) { inside.push(d.c[i]); }
       }
-      var list = starts.concat(inside).slice(0, 8);
+      var list = mine.concat(starts, inside).slice(0, 8);                        // cities of the client's own country come first
       box.innerHTML = '';
       list.forEach(function (c) {
         var b = document.createElement('button'); b.type = 'button'; b.textContent = c[0] + ', ' + c[1] + '  (' + c[2] + ', ' + c[3] + ')';

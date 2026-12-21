@@ -170,3 +170,45 @@ class ConnectionFlagTests(TestCase):
         self.assertIn("Enable connection", str(ctx.exception))
         self.assertIs(MT5Group.objects.get(name="real\\A").connection_enabled, False)
         self.assertIs(MT5Group.objects.get(name="real\\C").connection_enabled, None)
+
+
+@override_settings(CRM_MT5_FAKE="1")
+class FirstDepositTests(TestCase):
+    """A client with no real account still sees the deposit form; the deposit opens the account."""
+
+    def setUp(self):
+        import_groups(SAMPLE, "json")
+        self.lev = LeverageOption.objects.create(value=100)
+        self.live = GroupMapping.objects.get(group__name=SAMPLE["groups"][0]["name"])
+        self.live.product, self.live.kind, self.live.open_for_new_accounts = ProductTier.objects.create(name="Gold"), "live", True
+        self.live.save()
+        u = get_user_model().objects.create_user("newbie", password="p" * 12, first_name="N", last_name="B", email="n@x.io")
+        self.c = Client.objects.create(user=u, country="AE", kyc_status=Client.KYC.PENDING)
+        self.client.login(username="newbie", password="p" * 12)
+
+    def test_the_deposit_form_is_there_without_a_real_account(self):
+        r = self.client.get(reverse("client_money"))
+        self.assertContains(r, 'id="money-form"')
+        self.assertContains(r, "Confirm deposit")
+        self.assertNotContains(r, "Deposits and withdrawals work on real accounts")
+        self.assertNotContains(r, 'data-type="withdrawal">&#8593;')
+
+    def test_the_deposit_opens_the_real_account_and_requests_the_money(self):
+        r = self.client.post(reverse("client_money"), {"type": "deposit", "amount": "300.00", "method": "bank", "reference": "T1",
+                                                       "mapping": self.live.pk, "leverage": self.lev.pk}, follow=True)
+        acct = TradingAccount.objects.get(client=self.c, kind="live")
+        tx = Transaction.objects.get()
+        self.assertEqual((tx.account_id, tx.type, tx.amount, tx.status), (acct.pk, "deposit", Decimal("300.00"), Transaction.Status.PENDING))
+        self.assertContains(r, "was opened for this deposit")
+
+    def test_a_bad_amount_opens_no_account(self):
+        self.client.post(reverse("client_money"), {"type": "deposit", "amount": "0", "method": "bank", "mapping": self.live.pk, "leverage": self.lev.pk})
+        self.assertFalse(TradingAccount.objects.filter(client=self.c).exists())
+        self.assertFalse(Transaction.objects.exists())
+
+    def test_a_withdrawal_without_an_account_is_not_possible(self):
+        self.client.post(reverse("client_money"), {"type": "withdrawal", "amount": "50", "method": "bank", "holder": "A", "bank": "B", "number": "1",
+                                                   "mapping": self.live.pk, "leverage": self.lev.pk})
+        tx = Transaction.objects.filter(type="withdrawal")
+        self.assertFalse(tx.exists())
+

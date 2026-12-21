@@ -373,8 +373,29 @@ from .services import account_overview, request_transaction  # noqa: E402
 @client_required
 def money(request):
     client = request.client
-    form = RequestTransactionForm(request.POST or None, client=client)
-    if request.method == "POST" and form.is_valid():
+    first_deposit = not client.accounts.filter(kind="live", status="active").exists()      # no real account yet: the deposit opens one
+    opener = OpenAccountForm(request.POST or None, kind=TradingAccount.Kind.LIVE) if first_deposit else None
+    data = request.POST or None
+    if first_deposit and request.method == "POST":
+        data = request.POST.copy()
+        data["type"] = "deposit"
+        form = RequestTransactionForm(data, client=client)
+        form.fields["account"].required = False
+        if form.is_valid() and opener.is_valid():
+            try:
+                account, created = open_account(client, opener.cleaned_data["mapping"], opener.cleaned_data["leverage"],
+                                                TradingAccount.Kind.LIVE, actor=None, request=request)
+            except (AccountRuleError, ManagerServiceError) as exc:
+                messages.error(request, f"Your real account could not be opened, so the deposit was not made: {exc}")
+            else:
+                request.session[ONE_TIME_KEY] = sealed_for_session({"account_id": account.pk, "login": created.login,
+                                                                    "master": created.master_password, "investor": created.investor_password})
+                messages.info(request, f"Your real account {account.login} was opened for this deposit. Its login details: open the account on the Dashboard and use Reset password if you need new ones.")
+                data["account"] = str(account.pk)
+                first_deposit, opener = False, None
+    if not (first_deposit and request.method == "POST"):
+        form = RequestTransactionForm(data, client=client)
+    if request.method == "POST" and not first_deposit and form.is_valid():
         d = form.cleaned_data
         try:
             tx = request_transaction(client, d["account"], d["type"], Decimal(d["amount"]), method=d["method"],
@@ -416,9 +437,9 @@ def money(request):
     return render(request, "clients/money.html", {
         "client": client, "form": form,
         "transactions": client.transactions.select_related("account")[:100],
-        "has_live": client.accounts.filter(kind="live").exists(),
+        "has_live": client.accounts.filter(kind="live").exists(), "first_deposit": first_deposit, "opener": opener,
         "live_accounts": live_accounts, "totals": totals,
-        "initial_type": "withdrawal" if initial_type == "withdrawal" else "deposit",
+        "initial_type": "withdrawal" if initial_type == "withdrawal" and not first_deposit else "deposit",
         "gateway_methods": sorted(__import__("core.gateways", fromlist=["METHODS"]).METHODS),
         "on_methods": sorted(__import__("core.gateways", fromlist=["available_methods"]).available_methods()),
         "gateway_rates": __import__("json").dumps(_gateway_rates()),

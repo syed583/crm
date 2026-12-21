@@ -205,6 +205,16 @@ def login_history(request):
 
 
 @role_required(ROLE_OWNER, ROLE_COMPLIANCE)
+def login_countries(request):
+    """The countries the logins come from, on a 3D globe and in a table (read only; the country is looked up from the IP address on this server)."""
+    from . import logincountries
+    period = request.GET.get("days") if request.GET.get("days") in logincountries.PERIODS else "30"
+    data = logincountries.summarise(logincountries.PERIODS[period])
+    rows = [{**r, "last": r["last"].isoformat() if r["last"] else ""} for r in data["rows"]]
+    return render(request, "core/login_countries.html", {"rows": rows, "totals": data["totals"], "period": period, "periods": list(logincountries.PERIODS), "since": data["since"]})
+
+
+@role_required(ROLE_OWNER, ROLE_COMPLIANCE)
 def country_access(request):
     """Countries whose residents may not register, open accounts or deposit."""
     from .access import blocked_countries, set_blocked_countries

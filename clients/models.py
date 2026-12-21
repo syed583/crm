@@ -746,3 +746,28 @@ class SheetSnapshot(models.Model):
 
     class Meta:
         ordering = ["-created_at", "-pk"]
+
+
+class AstroProfile(models.Model):
+    """What a client typed in for the TRD Astro page (clients/astro.py): birth details they agreed to share, and the user id TRD Astro gave back. Deleted on request."""
+
+    client = models.OneToOneField(Client, on_delete=models.CASCADE, related_name="astro")
+    full_name = models.CharField(max_length=120, blank=True)
+    name_system = models.CharField(max_length=12, default="chaldean")
+    gender = models.CharField(max_length=6, blank=True)
+    birth_date = models.DateField()
+    birth_time = models.TimeField(null=True, blank=True)
+    time_quality = models.CharField(max_length=12, default="exact")
+    place_name = models.CharField(max_length=120)
+    place_country = models.CharField(max_length=2, blank=True)
+    place_lat = models.FloatField()
+    place_lon = models.FloatField()
+    place_tz = models.CharField(max_length=60)
+    consent_at = models.DateTimeField(default=timezone.now)
+    terms_version = models.CharField(max_length=40, blank=True)
+    remote_user_id = models.CharField(max_length=80, blank=True)
+    remote_mode = models.CharField(max_length=5, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return f"Astro profile of client {self.client_id}"

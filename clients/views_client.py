@@ -104,8 +104,10 @@ def home(request):
     from trading.models import Contest, PammFund, Strategy
     cards = [c for c in PromoCard.objects.select_related("rule") if c.is_live]
     rules = [r for r in BonusRule.objects.filter(active=True) if r.is_live]
+    from . import astro
     return render(request, "clients/home.html", {
         "client": client,
+        "astro_on": astro.configured(),
         "accounts": accounts,
         "has_demo": client.accounts.filter(kind=TradingAccount.Kind.DEMO, status="active").exists(),
         "cards": cards,

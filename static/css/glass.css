@@ -1,0 +1,152 @@
+/* ===== Glass theme (loaded after app.css, so it only repaints; no layout is changed) =====
+   Aurora background, frosted-glass panels, layered 3D shadows, glowing accents. Turn it off by removing the <link> in templates/base.html and templates/desk/base.html. */
+:root {
+  --glass:rgba(255,255,255,.62); --glass-strong:rgba(255,255,255,.82); --glass-line:rgba(255,255,255,.7); --glass-edge:rgba(99,102,241,.16);
+  --glow:0 0 0 1px rgba(255,255,255,.55) inset, 0 1px 0 rgba(255,255,255,.9) inset;
+  --depth:0 1px 1px rgba(15,23,42,.05), 0 8px 18px -6px rgba(30,41,99,.20), 0 24px 48px -16px rgba(30,41,99,.28);
+  --depth-hi:0 2px 2px rgba(15,23,42,.06), 0 16px 30px -8px rgba(37,99,235,.30), 0 38px 70px -18px rgba(79,70,229,.38);
+  --violet:#7c3aed; --cyan:#06b6d4; --pink:#ec4899;
+  --shadow:var(--depth); --shadow-2:var(--depth-hi); --muted:#4f5d78;
+}
+html {
+  background-color:#dfe7ff;
+  background-image:
+    radial-gradient(1000px 640px at 6% -8%, rgba(99,102,241,.70), transparent 62%),
+    radial-gradient(900px 620px at 98% 2%, rgba(34,211,238,.55), transparent 62%),
+    radial-gradient(1000px 700px at 78% 108%, rgba(236,72,153,.42), transparent 62%),
+    radial-gradient(800px 560px at 0% 100%, rgba(16,185,129,.30), transparent 62%),
+    linear-gradient(160deg, #dfe7ff 0%, #e9e4ff 45%, #d9f3ff 100%);
+  background-attachment:fixed; background-repeat:no-repeat; min-height:100%;
+}
+body, body.with-sidebar, body.public { background:transparent; }
+body::before {                                           /* slow drifting light, moves only a transform so it costs almost nothing */
+  content:""; position:fixed; inset:-20%; z-index:-1; pointer-events:none;
+  background:radial-gradient(500px 360px at 30% 30%, rgba(255,255,255,.55), transparent 70%), radial-gradient(420px 320px at 75% 65%, rgba(167,139,250,.35), transparent 70%);
+  animation:aurora 38s ease-in-out infinite alternate;
+}
+@keyframes aurora { from { transform:translate3d(-4%, -3%, 0) scale(1); } to { transform:translate3d(5%, 4%, 0) scale(1.12); } }
+
+/* ----- the shell ----- */
+.sidebar {
+  background:linear-gradient(185deg, rgba(10,18,52,.92) 0%, rgba(24,20,76,.90) 55%, rgba(8,47,73,.90) 100%);
+  -webkit-backdrop-filter:blur(22px) saturate(160%); backdrop-filter:blur(22px) saturate(160%);
+  box-shadow:6px 0 40px -8px rgba(15,23,80,.55), inset -1px 0 0 rgba(255,255,255,.08);
+}
+.sidebar nav a { transition:transform .18s ease, background .18s ease, box-shadow .18s ease; }
+.sidebar nav a:hover { background:rgba(255,255,255,.10); transform:translateX(3px); box-shadow:inset 0 0 0 1px rgba(255,255,255,.10); }
+.sidebar nav a.active { background:linear-gradient(100deg, #4f46e5 0%, #2563eb 55%, #06b6d4 120%); box-shadow:0 0 0 1px rgba(255,255,255,.22) inset, 0 10px 24px -6px rgba(79,70,229,.75), 0 0 22px rgba(34,211,238,.30); }
+.nav-group { color:#a5b4fc; text-shadow:0 0 12px rgba(129,140,248,.55); }
+.topbar { background:rgba(255,255,255,.55); -webkit-backdrop-filter:blur(18px) saturate(170%); backdrop-filter:blur(18px) saturate(170%); border-bottom:1px solid var(--glass-line); box-shadow:0 8px 28px -14px rgba(30,41,99,.35); }
+
+/* ----- glass panels ----- */
+.card, .tile, .table-wrap, .box, .kpi, .acct, .ib-tile, .profile-head, .offer-card, .strategy, .kcard, .confirm-box, .bubble, main > form.filters, main > .filters,
+.st-search, .st-filter, .st-row, .portal-switch, .auth-card, .proof {
+  background:var(--glass); border:1px solid var(--glass-line); box-shadow:var(--glow), var(--depth);
+  -webkit-backdrop-filter:blur(16px) saturate(160%); backdrop-filter:blur(16px) saturate(160%);
+}
+.card, .tile, .kpi, .box, .acct, .ib-tile, .offer-card, .strategy { transition:transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .22s ease; transform-style:preserve-3d; }
+.card:hover, .tile:hover, .kpi:hover, .box:hover, .acct:hover, .ib-tile:hover, .offer-card:hover, .strategy:hover {
+  transform:perspective(1000px) translateY(-4px) rotateX(1.2deg); box-shadow:var(--glow), var(--depth-hi);
+}
+.table-wrap:hover { transform:none; }
+.tile::before { height:3px; background:linear-gradient(90deg, var(--violet), var(--brand), var(--cyan)); box-shadow:0 0 14px rgba(99,102,241,.8); }
+.tile .num, .kpi .num, .kpi .big { background:linear-gradient(120deg, #1e1b4b 0%, #2563eb 60%, #06b6d4 120%); -webkit-background-clip:text; background-clip:text; color:transparent; -webkit-text-fill-color:transparent; }
+.tile .num.ok, .kpi .num.ok { background:linear-gradient(120deg, #047857, #10b981); -webkit-background-clip:text; background-clip:text; }
+.tile .num.bad, .kpi .num.bad { background:linear-gradient(120deg, #b91c1c, #f43f5e); -webkit-background-clip:text; background-clip:text; }
+.card h2::before { background:linear-gradient(180deg, var(--violet), var(--cyan)); box-shadow:0 0 10px rgba(124,58,237,.7); }
+.tile.warn { background:rgba(255,247,222,.78); }
+.hero, .ib-hero { box-shadow:0 2px 2px rgba(15,23,42,.08), 0 22px 44px -14px rgba(37,99,235,.55), inset 0 1px 0 rgba(255,255,255,.28); }
+
+/* ----- tables ----- */
+table.grid th { background:rgba(236,240,255,.94); color:#475569; }
+table.grid td { border-bottom-color:rgba(99,102,241,.10); }
+table.grid tbody tr { transition:background .15s ease, box-shadow .15s ease; }
+table.grid tbody tr:hover td { background:rgba(99,102,241,.08); }
+table.plain td, table.plain th { border-bottom-color:rgba(99,102,241,.12); }
+
+/* ----- forms and buttons ----- */
+input[type=text], input[type=email], input[type=password], input[type=number], input[type=date], input[type=datetime-local], input[type=month], select, textarea, .ss-input {
+  background:rgba(255,255,255,.72); border-color:rgba(99,102,241,.22); box-shadow:inset 0 1px 3px rgba(30,41,99,.08);
+}
+input:focus, select:focus, textarea:focus { border-color:#6366f1; box-shadow:0 0 0 3px rgba(99,102,241,.22), 0 0 18px rgba(99,102,241,.30); background:#fff; }
+button, .btn { background:linear-gradient(180deg, rgba(255,255,255,.92), rgba(238,242,255,.78)); border-color:rgba(99,102,241,.25); box-shadow:0 1px 0 rgba(255,255,255,.9) inset, 0 4px 10px -4px rgba(30,41,99,.30); transition:transform .15s ease, box-shadow .15s ease, filter .15s ease; }
+button:hover, .btn:hover { background:linear-gradient(180deg, #fff, rgba(224,231,255,.9)); transform:translateY(-1px); box-shadow:0 1px 0 #fff inset, 0 10px 18px -6px rgba(79,70,229,.40); }
+button:active, .btn:active { transform:translateY(1px); box-shadow:0 1px 3px rgba(30,41,99,.30) inset; }
+button.primary, .btn.primary, .action { background:linear-gradient(180deg, #6d7cff 0%, #3b5bf0 55%, #2547d0 100%); border-color:#2f49c9; color:#fff; box-shadow:0 1px 0 rgba(255,255,255,.45) inset, 0 10px 22px -6px rgba(59,91,240,.75), 0 0 0 1px rgba(255,255,255,.12); }
+button.primary:hover, .btn.primary:hover, .action:hover { background:linear-gradient(180deg, #7f8dff 0%, #4a68f5 55%, #2d52e0 100%); box-shadow:0 1px 0 rgba(255,255,255,.5) inset, 0 16px 30px -8px rgba(59,91,240,.85), 0 0 24px rgba(99,102,241,.45); }
+.tag, .chip { backdrop-filter:blur(6px); }
+.msg { background:rgba(239,246,255,.78); backdrop-filter:blur(10px); }
+
+/* ----- small things ----- */
+code { background:rgba(99,102,241,.10); }
+::selection { background:rgba(99,102,241,.35); }
+* { scrollbar-width:thin; scrollbar-color:rgba(99,102,241,.45) transparent; }
+.avatar { box-shadow:0 0 0 2px rgba(255,255,255,.3), 0 0 16px rgba(34,211,238,.7); }
+.logo-mark { box-shadow:0 6px 16px -2px rgba(34,211,238,.6), inset 0 1px 0 rgba(255,255,255,.5); }
+
+/* A browser that cannot blur gets a more solid panel, so text never sits on a busy picture */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  .card, .tile, .table-wrap, .box, .kpi, .acct, .ib-tile, .profile-head, .offer-card, .strategy, .kcard, .bubble, .topbar { background:rgba(255,255,255,.94); }
+  .sidebar { background:#0b1f3b; }
+}
+@media (prefers-reduced-motion:reduce) {
+  body::before { animation:none; }
+  .card:hover, .tile:hover, .kpi:hover, .box:hover, .acct:hover, .ib-tile:hover, .offer-card:hover, .strategy:hover, button:hover, .btn:hover, .sidebar nav a:hover { transform:none; }
+}
+@media print { body, html { background:#fff; } body::before { display:none; } .card, .tile, .table-wrap, .topbar { -webkit-backdrop-filter:none; backdrop-filter:none; background:#fff; box-shadow:none; } }
+
+/* ----- the login-country globe ----- */
+.globe-grid { display:grid; grid-template-columns:minmax(0, 1.25fr) minmax(360px, 1fr); gap:16px; align-items:start; }
+.globe-card { position:relative; border-radius:20px; overflow:hidden; min-height:560px; border:1px solid rgba(165,180,252,.35);
+  background:radial-gradient(900px 520px at 30% 20%, #1e2a78 0%, #0b1240 55%, #04071c 100%);
+  box-shadow:0 2px 2px rgba(15,23,42,.1), 0 30px 60px -18px rgba(37,50,160,.65), inset 0 1px 0 rgba(255,255,255,.18), inset 0 0 80px rgba(99,102,241,.18); }
+.globe-card canvas { display:block; width:100%; height:560px; cursor:grab; touch-action:none; }
+.globe-card canvas.grab { cursor:grabbing; }
+.globe-tip { position:absolute; z-index:3; min-width:150px; padding:8px 11px; border-radius:10px; font-size:12px; line-height:1.45; color:#fff; pointer-events:none;
+  background:rgba(15,23,70,.78); border:1px solid rgba(255,255,255,.28); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); box-shadow:0 10px 24px -8px rgba(0,0,0,.6); }
+.globe-fail { position:absolute; inset:auto 16px 60px 16px; color:#fecaca; font-size:13px; text-align:center; }
+.globe-tools { position:absolute; top:14px; right:14px; display:flex; gap:6px; }
+.globe-tools button { background:rgba(255,255,255,.12); color:#fff; border-color:rgba(255,255,255,.28); box-shadow:none; -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); }
+.globe-tools button:hover { background:rgba(255,255,255,.24); }
+.globe-legend { position:absolute; left:14px; bottom:12px; right:14px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; font-size:11.5px; color:#c7d2fe; }
+.globe-legend .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; box-shadow:0 0 8px currentColor; }
+.globe-legend .ramp { width:90px; height:6px; border-radius:99px; background:linear-gradient(90deg,#38bdf8,#818cf8,#d946ef,#fb7185,#fbbf24); }
+.globe-list .table-wrap { max-height:480px; overflow:auto; box-shadow:none; }
+.globe-list table.grid th, .globe-list table.grid td { padding:8px 6px; }
+.globe-list td.r { white-space:nowrap; }
+.globe-list tr[data-code] { cursor:pointer; }
+.globe-list tr.picked td { background:rgba(99,102,241,.16); }
+.globe-list tr.picked td:first-child { box-shadow:inset 3px 0 0 #6366f1; }
+@media (max-width:980px) { .globe-grid { grid-template-columns:1fr; } .globe-card, .globe-card canvas { min-height:420px; height:420px; } }
+
+/* ----- the Astro box on the client home, and its page ----- */
+.astro-wrap { container-type:inline-size; max-width:680px; margin:16px 0; }
+.astro-card { position:relative; display:grid; grid-template-columns:minmax(0, 1fr) 190px; align-items:center; gap:4px; min-height:240px; margin:0; padding:22px 8px 22px 26px;
+  border-radius:24px; overflow:hidden; text-decoration:none !important; color:#fff; border:1px solid rgba(244,201,129,.55);
+  background:radial-gradient(420px 260px at 85% 50%, rgba(244,201,129,.20), transparent 70%), radial-gradient(1.2px 1.2px at 12% 18%, #fff, transparent), radial-gradient(1px 1px at 38% 78%, #fff, transparent), radial-gradient(1px 1px at 62% 24%, #fff, transparent), linear-gradient(135deg, #2a1450 0%, #3d2166 55%, #52307d 100%);
+  box-shadow:0 2px 2px rgba(15,23,42,.12), 0 24px 44px -16px rgba(60,28,110,.75), 0 0 0 1px rgba(255,255,255,.06) inset; transition:transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .25s ease; }
+.astro-card:hover { transform:perspective(1000px) translateY(-4px) rotateX(1.5deg); box-shadow:0 2px 2px rgba(15,23,42,.12), 0 34px 60px -16px rgba(90,40,160,.85), 0 0 34px rgba(244,201,129,.25); }
+.astro-kicker { font-size:11.5px; font-weight:800; letter-spacing:.16em; text-transform:uppercase; color:#f4c981; }
+.astro-title { font-size:42px; font-weight:800; line-height:1.1; margin:6px 0 4px; letter-spacing:-.01em; }
+.astro-sub { margin:0 0 14px; color:#d9cdf0; font-size:15px; max-width:32ch; }
+.astro-chips { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+.astro-chips span { display:inline-flex; align-items:center; gap:7px; padding:6px 13px; border-radius:999px; font-weight:700; font-size:13.5px; color:#f4c981; border:1px solid rgba(244,201,129,.45); background:rgba(255,255,255,.05); }
+.astro-go { font-weight:800; color:#f4c981; font-size:15px; }
+.astro-wheel { width:250px; max-width:none; justify-self:end; margin-right:-62px; filter:drop-shadow(0 0 18px rgba(244,201,129,.35)); }
+.astro-ring { transform-box:fill-box; transform-origin:center; animation:astro-spin 120s linear infinite; }
+.astro-yy { transform-box:fill-box; transform-origin:center; animation:astro-spin 40s linear infinite reverse; }
+@keyframes astro-spin { to { transform:rotate(360deg); } }
+@container (max-width:540px) { .astro-card { grid-template-columns:1fr; padding-right:22px; } .astro-wheel { position:absolute; right:-80px; top:50%; margin:-110px 0 0; width:220px; opacity:.38; } .astro-text { position:relative; z-index:1; } }
+@media (prefers-reduced-motion:reduce) { .astro-ring, .astro-yy { animation:none; } .astro-card:hover { transform:none; } }
+.astro-frame-card { padding:0; overflow:hidden; } .astro-frame-card p { padding:16px 20px; margin:0; }
+#astro-frame { display:block; width:100%; min-height:600px; border:0; background:#0f0a24; }
+.astro-form label { position:relative; } .astro-results { position:absolute; z-index:6; left:0; right:0; top:100%; margin-top:2px; max-height:260px; overflow:auto; padding:4px; border-radius:10px; background:#fff; border:1px solid var(--line-2); box-shadow:var(--depth-hi); font-weight:400; }
+.astro-results button { display:block; width:100%; text-align:left; border:0; box-shadow:none; background:none; border-radius:7px; padding:7px 10px; font-weight:500; } .astro-results button:hover { background:rgba(99,102,241,.12); transform:none; }
+.astro-form input[type=time], .astro-form input[type=date], .astro-form input[type=text], .astro-form select { display:block; width:100%; margin-top:4px; }
+.astro-form label.check input { display:inline-block; width:auto; margin:3px 0 0; }
+
+/* ----- the Client | IB switch (shown only to someone who has an IB profile) ----- */
+.portal-switch { padding:3px; gap:2px; border:1px solid rgba(255,255,255,.10); background:linear-gradient(180deg, #2c2d34, #1f2026); box-shadow:0 6px 16px -6px rgba(15,23,42,.55), inset 0 1px 0 rgba(255,255,255,.08); }
+.portal-switch a { padding:7px 20px; font-size:13px; font-weight:800; color:#9a9ba3; border-radius:999px; transition:background .18s ease, color .18s ease, box-shadow .18s ease; }
+.portal-switch a:hover { color:#fff; text-decoration:none; }
+.portal-switch a.on { color:#fff; background:linear-gradient(180deg, #4aa8ff, #2386f5); box-shadow:0 4px 12px -2px rgba(35,134,245,.7), inset 0 1px 0 rgba(255,255,255,.35); }

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Login countries{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Login countries</h1><p class="muted">Where people log in from, on a turning globe. The country is found from the IP address on this server; nothing is sent anywhere. Someone using a VPN shows the country of the VPN.</p></div>
+  <div class="seg">{% for d in periods %}<a class="btn small-btn {% if d == period %}primary{% endif %}" href="?days={{ d }}">{{ d }} days</a> {% endfor %}</div></div>
+
+<div class="tiles">
+  <div class="tile"><div class="num">{{ totals.countries }}</div><div class="lbl">countries</div></div>
+  <div class="tile"><div class="num">{{ totals.logins }}</div><div class="lbl">successful logins (staff and clients)</div></div>
+  <div class="tile {% if totals.failed %}warn{% endif %}"><div class="num">{{ totals.failed }}</div><div class="lbl">wrong passwords or 2FA codes</div></div>
+  <div class="tile"><div class="num small-num">{% if rows %}{{ rows.0.flag }} {{ rows.0.name }}{% else %}-{% endif %}</div><div class="lbl">busiest country</div></div>
+</div>
+
+<div class="globe-grid">
+  <div class="globe-card">
+    <canvas id="globe" data-world="{% static 'data/world-110m.json' %}" data-home='{"lat":25.2,"lon":55.3,"name":"Office","code":"AE"}' aria-label="A turning globe with the countries people log in from"></canvas>
+    <div id="globe-tip" class="globe-tip" hidden></div>
+    <p id="globe-fail" class="globe-fail" hidden>The map could not be loaded. The table on the right still has every figure.</p>
+    <div class="globe-tools"><button type="button" id="globe-spin" class="small-btn">Pause</button><button type="button" id="globe-in" class="small-btn" aria-label="Zoom in">+</button><button type="button" id="globe-out" class="small-btn" aria-label="Zoom out">&minus;</button><button type="button" id="globe-home" class="small-btn">Reset</button></div>
+    <div class="globe-legend"><span><i class="dot" style="background:#38bdf8"></i>few</span><span class="ramp"></span><span><i class="dot" style="background:#fbbf24"></i>many</span><span><i class="dot" style="background:#fb7185"></i>mostly failed</span><span><i class="dot" style="background:#facc15"></i>office</span></div>
+  </div>
+  <div class="card globe-list">
+    <h2>By country</h2>
+    {% if rows %}
+    <div class="table-wrap"><table class="grid" id="lc-table"><thead><tr><th>#</th><th>Country</th><th class="r">Logins</th><th class="r">Failed</th><th class="r">IPs</th><th>Last</th></tr></thead><tbody>
+    {% for r in rows %}<tr data-code="{{ r.code }}" data-key="lc-{{ r.code }}" title="Show on the globe"><td class="muted">{{ forloop.counter }}</td><td class="nowrap"><span class="flag">{{ r.flag }}</span> {{ r.name }} <span class="muted small">{{ r.code }}</span></td><td class="r">{{ r.logins }}{% if r.staff %} <span class="muted small" title="staff logins">({{ r.staff }} staff)</span>{% endif %}</td><td class="r {% if r.failed %}bad{% endif %}">{{ r.failed }}</td><td class="r">{{ r.ips }}</td><td class="muted small nowrap" data-iso="{{ r.last }}">{{ r.last|slice:":10" }}</td></tr>
+    {% endfor %}</tbody></table></div>
+    {% else %}<p class="muted">No login has been recorded in these {{ period }} days yet.</p>{% endif %}
+    <p class="small muted" style="margin-top:10px">Not drawn: {{ totals.lan }} from the office network or this computer, {{ totals.unknown }} from an address with no known country. Open <a href="{% url 'login_history' %}">Login history</a> for every single login.</p>
+  </div>
+</div>
+{{ rows|json_script:"lc-data" }}
+<script src="{% static 'js/globe.js' %}?v=1" defer></script>
+{% endblock %}

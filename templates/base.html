@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{% static 'css/app.css' %}?v=39">
+<link rel="stylesheet" href="{% static 'css/glass.css' %}?v=2">
 <style>:root { --brand: {{ brand.brand_colour|default:"#2563eb" }}; }</style>
 </head>
 <body class="{% if user.is_authenticated %}with-sidebar{% else %}public{% endif %}">
@@ -55,6 +56,7 @@
     {% endif %}
     {% if is_owner %}<div class="nav-group">Admin</div>
     <a href="{% url 'staff_users' %}" class="{% if n == 'staff_users' %}active{% endif %}"><i class="ic ic-users"></i>Team &amp; access</a>
+    <a href="{% url 'login_countries' %}" class="{% if n == 'login_countries' %}active{% endif %}"><i class="ic ic-pulse"></i>Login countries</a>
     <a href="{% url 'settings_general' %}" class="{% if n == 'settings_general' or n == 'product_settings' or n == 'leverage_settings' or n == 'pipeline_settings' or n == 'templates_settings' or n == 'scoring_settings' or n == 'assignment_settings' or n == 'promo_cards' or n == 'ib_plans' or n == 'contest_settings' %}active{% endif %}"><i class="ic ic-cog"></i>Settings</a>
     <a href="{% url 'admin:index' %}"><i class="ic ic-db"></i>Database admin</a>{% endif %}
   </nav>
@@ -91,7 +93,7 @@
   <div class="crumb">{{ brand.company_name }}{% block crumb %}{% endblock %}</div>
   <div class="top-right">
     {% if user.is_staff %}{% if not settlement_only %}<a class="top-icon bell" href="{% url 'notifications' %}" title="Notifications" aria-label="Notifications"><i class="ic ic-bell"></i><span class="bell-count" id="notif-badge" {% if not notif_unread %}hidden{% endif %}>{% if notif_unread > 99 %}99+{% else %}{{ notif_unread }}{% endif %}</span></a>{% endif %}{% if can_see.sales %}<a class="btn small-btn" href="{% url 'lead_new' %}">+ Lead</a>{% endif %}<span class="top-avatar" title="{{ user.get_full_name|default:user.username }}">{{ user.first_name|default:user.username|slice:":1"|upper }}</span>
-    {% else %}{% if request.client %}<span class="portal-switch" role="group" aria-label="Switch portal"><a href="{% url 'client_home' %}" class="{% if request.resolver_match.url_name != 'partner_home' and request.resolver_match.url_name != 'partner_password' %}on{% endif %}" {% if request.resolver_match.url_name != 'partner_home' and request.resolver_match.url_name != 'partner_password' %}aria-current="page"{% endif %}>Client portal</a><a href="{% url 'partner_home' %}" class="{% if request.resolver_match.url_name == 'partner_home' or request.resolver_match.url_name == 'partner_password' %}on{% endif %}" {% if request.resolver_match.url_name == 'partner_home' or request.resolver_match.url_name == 'partner_password' %}aria-current="page"{% endif %}>IB portal</a></span>{% endif %}{% if request.client %}{% if request.client.kyc_status == 'approved' %}<span class="top-pill ok">Verified</span>{% else %}<a class="top-pill warn" href="{% url 'client_kyc' %}">Verify identity</a>{% endif %}{% endif %}
+    {% else %}{% if request.client %}{% if has_ib %}<span class="portal-switch" role="group" aria-label="Switch portal"><a href="{% url 'client_home' %}" class="{% if request.resolver_match.url_name != 'partner_home' and request.resolver_match.url_name != 'partner_password' %}on{% endif %}" {% if request.resolver_match.url_name != 'partner_home' and request.resolver_match.url_name != 'partner_password' %}aria-current="page"{% endif %} title="Client portal">Client</a><a href="{% url 'partner_home' %}" class="{% if request.resolver_match.url_name == 'partner_home' or request.resolver_match.url_name == 'partner_password' %}on{% endif %}" {% if request.resolver_match.url_name == 'partner_home' or request.resolver_match.url_name == 'partner_password' %}aria-current="page"{% endif %} title="IB portal">IB</a></span>{% endif %}{% endif %}{% if request.client %}{% if request.client.kyc_status == 'approved' %}<span class="top-pill ok">Verified</span>{% else %}<a class="top-pill warn" href="{% url 'client_kyc' %}">Verify identity</a>{% endif %}{% endif %}
     {% if request.client %}<a class="top-icon bell" href="{% url 'client_notifications' %}" title="Alerts" aria-label="Alerts"><i class="ic ic-bell"></i>{% if client_unread %}<span class="bell-count">{% if client_unread > 99 %}99+{% else %}{{ client_unread }}{% endif %}</span>{% endif %}</a>{% endif %}
     <a class="top-icon" href="{% url 'client_tickets' %}" title="Support"><i class="ic ic-chat"></i></a>
     <a class="btn primary small-btn" href="{% url 'client_money' %}">Deposit</a>

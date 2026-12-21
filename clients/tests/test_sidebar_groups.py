@@ -33,4 +33,4 @@ class OwnerSidebar(TestCase):
         self.assertEqual(g["Clients"], ["Clients", "KYC queue", "Support", "Telegram alerts"])
         self.assertEqual(g["MT5"], ["All MT5 accounts", "Live P/L", "Trade costs", "Bridge (A-book)", "Symbols by group", "MT5 check", "Group mapping", "MT5 groups"])
         self.assertEqual(g["Products"][:3], ["IB partners", "Copy trading", "PAMM"])
-        self.assertEqual(g["Admin"], ["Team & access", "Settings", "Database admin"])
+        self.assertEqual(g["Admin"], ["Team & access", "Login countries", "Settings", "Database admin"])

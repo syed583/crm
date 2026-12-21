@@ -19,6 +19,7 @@ urlpatterns = [
     path("telegram/", telegram_views.telegram_page, name="telegram_page"),
     path("telegram/status/", telegram_views.telegram_status, name="telegram_status"),
     path("settings/logins/", views.login_history, name="login_history"),
+    path("settings/login-countries/", views.login_countries, name="login_countries"),
     path("settings/countries/", views.country_access, name="country_access"),
     path("settings/users/", views.staff_users, name="staff_users"),
 ]

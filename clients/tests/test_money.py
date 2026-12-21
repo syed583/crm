@@ -76,12 +76,16 @@ class MoneyTests(TestCase):
                                                        "method": "bank"}, follow=True)
         self.assertContains(r, "Withdrawals need approved KYC")
 
-    def test_the_top_bar_switches_between_the_client_portal_and_the_ib_portal(self):
+    def test_the_client_ib_switch_shows_only_for_someone_who_has_an_ib_profile(self):
+        from ib.models import IBProfile
+        page = self.client.get(reverse("client_money")).content.decode()
+        self.assertNotIn("portal-switch", page)                       # a client who is not an IB has no switch
+        IBProfile.objects.create(client=self.client_obj, code="IBTEST1")
         page = self.client.get(reverse("client_money")).content.decode()
         self.assertIn('class="portal-switch"', page)
-        self.assertRegex(page, r'<a href="/client/" class="on"[^>]*>Client portal</a><a href="/partner/" class="" >IB portal</a>')
+        self.assertRegex(page, r'<a href="/client/" class="on"[^>]*>Client</a><a href="/partner/" class="" [^>]*>IB</a>')
         partner = self.client.get(reverse("partner_home")).content.decode()
-        self.assertRegex(partner, r'<a href="/client/" class="" >Client portal</a><a href="/partner/" class="on"[^>]*>IB portal</a>')
+        self.assertRegex(partner, r'<a href="/client/" class="" [^>]*>Client</a><a href="/partner/" class="on"[^>]*>IB</a>')
         self.client.logout(); self.client.force_login(self.staff)
         self.assertNotIn("portal-switch", self.client.get(reverse("staff_transactions")).content.decode())
 

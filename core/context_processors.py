@@ -28,9 +28,11 @@ def crm(request):
         from .notifications import unread_count
         unread = unread_count(user)
     client_new = 0
+    has_ib = False
     if user and user.is_authenticated and not user.is_staff and getattr(user, "client", None):
         from .notifications import client_unread
         client_new = client_unread(user.client, user)
+        has_ib = user.client.__class__.objects.filter(pk=user.client.pk, ib__isnull=False).exists()      # the Client | IB switch is only for someone who has an IB profile
     return {
         "brand": vals,
         "can_settle": settles,
@@ -39,6 +41,7 @@ def crm(request):
         "support_waiting": waiting,
         "notif_unread": unread,
         "client_unread": client_new,
+        "has_ib": has_ib,
         "roles": user_roles(user) if user else set(),
         "role_title": _role_title(user),
         "can_money": has_role(user, *MONEY_ROLES) if user and user.is_authenticated else False,

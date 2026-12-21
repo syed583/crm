@@ -76,9 +76,14 @@ class SavingTheDetails(Base):
         Client.objects.filter(pk=self.c.pk).update(date_of_birth=datetime.date(2003, 8, 4))
         r = self.client.get(reverse("client_astro"))
         self.assertContains(r, "Asha Rao")                                  # the name is never typed again
-        self.assertContains(r, 'value="2003-08-04"')                        # the date of birth is filled in
+        self.assertContains(r, 'type="hidden" name="birth_date" value="2003-08-04"')    # the date of birth is not asked again
+        self.assertNotContains(r, 'type="date" name="birth_date"')
         self.assertContains(r, "the time and place of birth")               # and only these two are asked
         self.assertContains(r, 'data-cc="IN"')                              # the city search starts with the client's own country
+
+    def test_a_client_without_a_date_of_birth_on_file_is_asked_for_it(self):
+        r = self.client.get(reverse("client_astro"))
+        self.assertContains(r, 'type="date" name="birth_date"')
 
     def test_a_saved_form_creates_the_user_with_consent_and_accepts_the_terms(self):
         r = self.client.post(reverse("client_astro_save"), FORM)

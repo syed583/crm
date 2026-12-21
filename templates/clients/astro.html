@@ -11,14 +11,12 @@
 <form class="card stack astro-form" id="astro-form" method="post" action="{% url 'client_astro_save' %}" data-cities="{% static 'data/cities.json' %}" data-cc="{{ home_cc }}">{% csrf_token %}
   <h2>{% if profile %}Change my birth details{% else %}Your birth details{% endif %}</h2>
   <p class="muted">Astro needs when and where you were born to draw your chart. We send these details to TRD Astro (trdastro.com) so it can prepare your page. We do not send your password, your MT5 login or your e-mail.</p>
-  <p class="astro-known">Already taken from your account: <b>{{ full_name }}</b>{% if birth_date %}, born <b>{{ birth_date|date:"j M Y" }}</b>{% endif %}. You only add what we do not have: the time and place of birth.</p>
+  <p class="astro-known">Already taken from your account: <b>{{ full_name }}</b>{% if birth_date %}, born <b>{{ birth_date|date:"j M Y" }}</b>. You only add what we do not have: the time and place of birth.{% else %}. We do not have your date of birth yet, so please add it with the time and place of birth.{% endif %}</p>
   {% if problem %}<div class="msg error">{{ problem }}</div>{% endif %}
-  <div class="two">
-    <label>Date of birth<input type="date" name="birth_date" value="{{ birth_date|date:'Y-m-d' }}" required max="{% now 'Y-m-d' %}"></label>
-    <label>How well do you know the time?
-      <select name="time_quality" id="astro-quality">{% for v, t in qualities %}<option value="{{ v }}" {% if profile.time_quality == v or not profile and v == 'exact' %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
-  </div>
+  {% if birth_date %}<input type="hidden" name="birth_date" value="{{ birth_date|date:'Y-m-d' }}">
+  {% else %}<label>Date of birth<input type="date" name="birth_date" value="" required max="{% now 'Y-m-d' %}"></label>{% endif %}
   <label id="astro-time-row">Time of birth (local time where you were born)<input type="time" name="birth_time" value="{{ profile.birth_time|time:'H:i' }}"></label>
+  <label class="check"><input type="checkbox" id="astro-dontknow" {% if profile.time_quality == 'unknown' %}checked{% endif %}> <span>I do not know my time of birth</span></label>
   <label>Place of birth
     <input type="text" id="astro-place" name="place_name" value="{{ profile.place_name }}" autocomplete="off" placeholder="Start typing your city, for example Mumbai" required>
     <div id="astro-results" class="astro-results" hidden></div>
@@ -31,10 +29,14 @@
     <label>Time zone<input type="text" id="astro-tz-m" list="astro-tzlist" placeholder="for example Asia/Kolkata"></label><datalist id="astro-tzlist"></datalist>
     <p class="muted small">Type the nearest city above, then these values are used instead of a list entry.</p>
   </details>
+  <details class="small astro-more"><summary>More options (how sure the time is, numerology name system, gender)</summary>
+  <label>How well do you know the time?
+    <select name="time_quality" id="astro-quality">{% for v, t in qualities %}<option value="{{ v }}" {% if profile.time_quality == v or not profile and v == 'exact' %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
   <div class="two">
     <label>Name system for the numerology number<select name="name_system"><option value="chaldean" {% if profile.name_system == 'chaldean' or not profile %}selected{% endif %}>Chaldean</option><option value="pythagorean" {% if profile.name_system == 'pythagorean' %}selected{% endif %}>Pythagorean</option></select></label>
     <label>Gender (only used by the Chinese system, optional)<select name="gender"><option value="">Not stated</option><option value="male" {% if profile.gender == 'male' %}selected{% endif %}>Male</option><option value="female" {% if profile.gender == 'female' %}selected{% endif %}>Female</option></select></label>
   </div>
+  </details>
   <label class="check"><input type="checkbox" name="agree"> <span>I agree that my name, date, time and place of birth are sent to and stored by TRD Astro to prepare my chart and outlook, and I accept their
     {% if terms.terms_url %}<a href="{{ terms.terms_url }}" target="_blank" rel="noopener">Terms</a>{% else %}Terms{% endif %} and
     {% if terms.privacy_url %}<a href="{{ terms.privacy_url }}" target="_blank" rel="noopener">Privacy notice</a>{% else %}Privacy notice{% endif %}. I can delete my details at any time.</span></label>
@@ -52,5 +54,5 @@
   <form method="post" action="{% url 'client_astro_delete' %}" class="inline-form" data-confirm="Delete your Astro details here and at TRD Astro?">{% csrf_token %}<button class="small-btn">Delete my Astro data</button></form></div>
 <p class="muted small">Astrological prediction only, not a guarantee or financial advice.</p>
 {% endif %}
-<script src="{% static 'js/astro.js' %}?v=2" defer></script>
+<script src="{% static 'js/astro.js' %}?v=3" defer></script>
 {% endblock %}

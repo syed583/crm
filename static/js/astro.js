@@ -29,7 +29,11 @@
   var f = { lat: document.getElementById('astro-lat'), lon: document.getElementById('astro-lon'), tz: document.getElementById('astro-tz'), cc: document.getElementById('astro-cc') };
   var quality = document.getElementById('astro-quality'), timeRow = document.getElementById('astro-time-row');
   function syncTime() { timeRow.hidden = quality.value === 'unknown'; }
-  quality.addEventListener('change', syncTime); syncTime();
+  var dk = document.getElementById('astro-dontknow');
+  function fromBox() { if (dk.checked) { quality.value = 'unknown'; } else if (quality.value === 'unknown') { quality.value = 'exact'; } syncTime(); }
+  function fromSelect() { dk.checked = quality.value === 'unknown'; syncTime(); }
+  if (dk) { dk.addEventListener('change', fromBox); }
+  quality.addEventListener('change', fromSelect); fromSelect();
 
   function load() {
     if (cities) { return Promise.resolve(cities); }

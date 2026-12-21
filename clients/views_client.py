@@ -108,6 +108,7 @@ def home(request):
     return render(request, "clients/home.html", {
         "client": client,
         "astro_on": astro.configured(),
+        "default_kind": "real" if (not accounts or any(x.kind != "demo" and x.status == "active" for x in accounts)) else "demo",
         "accounts": accounts,
         "has_demo": client.accounts.filter(kind=TradingAccount.Kind.DEMO, status="active").exists(),
         "cards": cards,

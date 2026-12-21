@@ -79,5 +79,6 @@ class PagesCarryTheRefresh(TestCase):
 
     def test_the_other_pollers_stop_while_the_tab_is_hidden(self):
         root = Path(__file__).resolve().parents[2] / "templates"
-        for name in ("base.html", "clients/_account_overview.html", "clients/home.html", "portal/live_pnl.html", "support/thread.html"):
+        for name in ("base.html", "clients/_account_overview.html", "portal/live_pnl.html", "support/thread.html"):
             self.assertIn("document.hidden", (root / name).read_text(encoding="utf-8"), name)
+        self.assertIn("document.hidden", (root.parent / "static" / "js" / "dashboard.js").read_text(encoding="utf-8"))      # the Dashboard polls from its own script

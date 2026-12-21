@@ -90,6 +90,19 @@ class RuleTests(RuleBase):
         self.assertEqual(plan_rate(self.rule, "XAUUSD.m"), D("4.00"))                      # unticked in the page: taken out, so the rule's base rate
         self.assertNotContains(self.client.get(reverse("ib_rule", args=[self.rule.pk])), "Same rebate for all")
 
+    def test_the_rule_page_gives_the_rule_to_the_ticked_ibs(self):
+        other = IBPlan.objects.create(name="Other", per_lot=D("1"), auto_payout=False)
+        one, two = self.ib("one", other), self.ib("two", other)
+        sub = self.ib("sub", IBPlan.objects.create(name="Sub", per_lot=D("0.5"), auto_payout=False), one)
+        page = self.client.get(reverse("ib_rule", args=[self.rule.pk]))
+        self.assertContains(page, "Give this rule to IBs")
+        self.assertNotContains(page, f'value="{sub.pk}"')                                     # sub-IBs keep what their parent gave
+        r = self.client.post(reverse("ib_rule", args=[self.rule.pk]), {"action": "give", "ib": [one.pk, sub.pk]}, follow=True)
+        self.assertContains(r, f"given to {one.code}")
+        one.refresh_from_db(), two.refresh_from_db(), sub.refresh_from_db()
+        self.assertEqual((one.plan_id, two.plan_id), (self.rule.pk, other.pk))
+        self.assertEqual(sub.plan.name, "Sub")
+
     def test_every_symbol_is_on_one_page_and_the_whole_list_can_be_ticked_and_saved_at_once(self):
         g = SymbolGroup.objects.create(name="Everything")
         page = self.client.get(reverse("ib_symbol_group", args=[g.pk]))

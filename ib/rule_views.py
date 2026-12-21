@@ -198,6 +198,16 @@ def rule_detail(request, pk):
             elif action == "delete_line":
                 rr.delete_line(get_object_or_404(RebateLine, pk=safe_int(request.POST.get("line"), 0), plan=plan))
                 messages.success(request, "Line removed.")
+            elif action == "give":
+                picked = IBProfile.objects.filter(pk__in=[safe_int(v, 0) for v in request.POST.getlist("ib")], parent__isnull=True,
+                                                  status=IBProfile.Status.ACTIVE).select_related("plan")
+                moved = [ib.code for ib in picked if ib.plan_id != plan.pk]
+                with guarded():
+                    for ib in picked:
+                        if ib.plan_id != plan.pk:
+                            ib.plan = plan
+                            ib.save(update_fields=["plan"])
+                messages.success(request, f"Rule {plan.name} is now given to {', '.join(moved)}." if moved else "Those IBs already have this rule.")
             elif action == "drop_old":
                 with guarded():
                     n, _ = IBPlanRate.objects.filter(plan=plan, line__isnull=True, pk__in=[safe_int(v, 0) for v in request.POST.getlist("old")]).delete()
@@ -211,6 +221,7 @@ def rule_detail(request, pk):
         "plan": plan, "lines": plan.lines.select_related("group").annotate(n=models.Count("group__members", distinct=True), rated=models.Count("group__members", filter=models.Q(group__members__rate__isnull=False), distinct=True)), "payout_fields": [(k, l, getattr(plan, k)) for k, l in RULE_FIELDS],
         "groups": [g for g in SymbolGroup.objects.annotate(n=models.Count("members")) if g.pk not in used and g.n],
         "old_rates": plan.rates.filter(line__isnull=True), "ibs": IBProfile.objects.filter(plan=plan).select_related("client__user"),
+        "top_ibs": IBProfile.objects.filter(parent__isnull=True, status=IBProfile.Status.ACTIVE).select_related("client__user", "plan").order_by("code"),
         "markup_on": has_markup_columns(), "modes": RebateLine.Mode.choices})
 
 

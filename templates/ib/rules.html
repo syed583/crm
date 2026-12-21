@@ -11,6 +11,6 @@
   <label>Rebate for all other symbols, USD per lot <input type="text" inputmode="decimal" name="per_lot" value="0" size="6"></label>
   <button class="primary">Make the rule</button></form>
 <div class="card"><div class="table-wrap"><table class="grid"><thead><tr><th>Rule</th><th class="r">Other symbols, USD/lot</th><th class="r">Lines</th><th class="r">IBs on it</th><th></th></tr></thead>
-{% for r in rules %}<tr><td><strong>{{ r.name }}</strong>{% if not r.active %} <span class="tag warn">off</span>{% endif %}</td><td class="r">{{ r.per_lot }}</td><td class="r">{{ r.n_lines }}</td><td class="r">{{ r.n_ibs }}</td><td><a class="btn small-btn" href="{% url 'ib_rule' r.pk %}">Open</a></td></tr>
+{% for r in rules %}<tr><td><strong>{{ r.name }}</strong>{% if not r.active %} <span class="tag warn">off</span>{% endif %}</td><td class="r">{{ r.per_lot }}</td><td class="r">{{ r.n_lines }}</td><td class="r">{{ r.n_ibs }}</td><td><a class="btn small-btn" href="{% url 'ib_rule' r.pk %}#give">Give to IBs</a> <a class="btn small-btn" href="{% url 'ib_rule' r.pk %}">Open</a></td></tr>
 {% empty %}<tr><td colspan="5" class="empty-row">No rule yet. Make the first one above.</td></tr>{% endfor %}</table></div></div>
 {% endblock %}

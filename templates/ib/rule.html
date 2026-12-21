@@ -34,6 +34,10 @@
   <div style="max-height:260px;overflow:auto"><table class="plain small">{% for r in old_rates %}<tr><td><input type="checkbox" name="old" value="{{ r.pk }}"></td><td>{{ r.label }}</td><td class="r">{{ r.per_lot }} USD/lot</td></tr>{% endfor %}</table></div>
   <button class="small-btn" data-confirm="Remove the ticked older rates from this rule?">Remove the ticked rates</button></form>{% endif %}
 
-<div class="card"><h2>IBs on this rule</h2>
-  {% if ibs %}<p class="small">{% for i in ibs %}<a href="{% url 'staff_ib_detail' i.pk %}">{{ i.code }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% else %}<p class="empty">No IB yet. Choose this rule on an IB's page.</p>{% endif %}</div>
+<form method="post" class="card" id="give">{% csrf_token %}<input type="hidden" name="action" value="give"><h2>Give this rule to IBs</h2>
+  <p class="muted small">Tick the IBs that should earn by this rule, then press the button. It applies to them and their clients at once. A sub-IB keeps the rebate its parent gave. An IB is always on one rule: to move it back, give it another rule.</p>
+  <div class="table-wrap"><table class="plain small"><thead><tr><th></th><th>IB</th><th>Client</th><th>Rule now</th></tr></thead>
+  {% for i in top_ibs %}<tr><td><input type="checkbox" name="ib" value="{{ i.pk }}" {% if i.plan_id == plan.pk %}checked disabled{% endif %}></td><td><a href="{% url 'staff_ib_detail' i.pk %}">{{ i.code }}</a></td><td>{{ i.client }}</td><td>{% if i.plan_id == plan.pk %}<strong>this rule</strong>{% else %}{{ i.plan.name|default:"none" }}{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="4" class="empty-row">No active top IB yet.</td></tr>{% endfor %}</table></div>
+  <button class="primary" style="margin-top:8px">Give this rule to the ticked IBs</button></form>
 {% endblock %}

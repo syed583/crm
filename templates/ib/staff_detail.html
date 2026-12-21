@@ -51,12 +51,6 @@
   <div class="card"><h2>MT5 group</h2>
     <p class="muted small">The MT5 group of this IB's clients is set on the MT5 server by your team, not here.{% if ib.mt5_group %} Group on record: <code>{{ ib.mt5_group.name }}</code>.{% endif %}</p>
   </div>
-  {% if split_rows %}<div class="card" style="grid-column:1/-1"><h2>Per lot: who gets what <span class="muted small">(staff only, never shown to partners)</span></h2>
-    <p class="muted small">For one lot traded by a client of {{ ib.code }}. The sub-IB shares add up to the top IB's rebate. The company keeps the markup less that rebate less the spread earning.</p>
-    <div class="table-wrap"><table class="plain small"><thead><tr><th>Family</th><th class="r">Client lot</th><th class="r">Top IB rebate ({{ split_rows.0.top.code }})</th><th>Shares along the chain</th><th class="r">Spread earning</th><th class="r">Company markup</th><th class="r">Company keeps</th></tr></thead>
-    {% for r in split_rows %}<tr><td>{{ r.family }} <span class="muted">{{ r.symbol }}</span></td><td class="r">{{ r.lots }}</td><td class="r">{{ r.top_rebate }}</td>
-      <td>{% for owner, amount, level in r.shares %}<span class="tag">L{{ level }} {{ owner.code }}: {{ amount }}</span> {% endfor %}</td><td class="r">{{ r.spread }}</td>
-      <td class="r">{% if r.markup %}{{ r.markup }}{% else %}<span class="muted">not set</span>{% endif %}</td><td class="r {% if r.over %}bad{% endif %}">{% if r.keeps is None %}<span class="muted">-</span>{% else %}{{ r.keeps }}{% endif %}</td></tr>{% endfor %}</table></div></div>{% endif %}
   <div class="card"><h2>Add a client to this IB</h2>
     <p class="muted small">For a client who joined without this partner's link. Their live accounts move into {% if target_group %}<code>{{ target_group.name }}</code>{% else %}the partner's group once the partner has one (none yet){% endif %}; an account with open trades moves once they are closed.</p>
     <form method="post" class="filters" data-confirm="Put this client under {{ ib.code }}? Trades before the date keep their earlier IB.">{% csrf_token %}<input type="hidden" name="action" value="add_client">

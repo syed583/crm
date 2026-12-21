@@ -544,7 +544,6 @@ def ib_detail(request, pk):
         "suggested_group": "real\\IB\\" + ib.code, "templates": _template_groups() if not (ib.parent_id and ib.parent.mt5_group_id) else [],
         "custom_rows": [r for r in (ib.plan.rates.all() if ib.plan_id else []) if not r.symbol_mask.startswith("@")],
         "custom_own": bool(ib.plan_id and ib.plan.owner_ib_id == ib.pk), "symbol_names": list(ContractSize.objects.values_list("symbol", flat=True)[:5000]),
-        "split_rows": [dict(per_lot_split(ib, FAMILY_SAMPLES[key]), family=label) for key, label in CATEGORIES if key in FAMILY_SAMPLES and ib.plan_id],
         "ib": ib, "link": referral_link(request, ib), "plans": IBPlan.objects.filter(active=True, owner_ib__isnull=True), "accounts": ib.client.accounts.filter(kind="live"),
         "children": ib.children.select_related("client__user", "plan"), "chain": list(reversed(ib.chain_up())), "available": ib.available_total(),
         "movable_to": [x for x in IBProfile.objects.filter(status="active").select_related("client__user") if x.pk != ib.pk and ib.pk not in {n.pk for n in x.chain_up()}],

@@ -719,62 +719,13 @@ def run_commissions(*, days: int = 2, payout: bool = True, actor=None) -> dict:
     return result
 
 
-# ---------------------------------------------------------------- custom rebate for one IB
-
-import re as _re
-
-_MASK = _re.compile(r"^[A-Za-z0-9_.*#-]{1,32}$")
-
-
-def set_custom_rebate(ib: IBProfile, *, base: Decimal | None, overrides: dict[str, Decimal], actor, request=None) -> IBPlan:
-    """Give one IB a rebate of their own: an optional new base rate and the full list of per-symbol rates (a symbol such as XAUUSD.c,
-    or a mask such as XAU*). The IB gets a private copy of the plan they were on, so other IBs on that plan are not touched.
-    Everything goes through the rules: not above the IB above, rebates not above the company's markup."""
-    if ib.plan_id is None:
-        raise AccountRuleError("This IB has no plan yet. Activate the IB with a plan first.")
-    clean: dict[str, Decimal] = {}
-    for mask, value in overrides.items():
-        mask = (mask or "").strip()
-        if not _MASK.match(mask):
-            raise AccountRuleError(f"{mask!r} is not a symbol or a mask. Use a symbol like XAUUSD.c, or a star like XAU*.")
-        if value < 0 or value > Decimal("10000"):
-            raise AccountRuleError("A rebate must be between 0 and 10000 USD per lot.")
-        clean[mask.upper()] = value
-    original = ib.plan
-    try:
-        _apply_custom_rebate(ib, base, clean)
-    except AccountRuleError:
-        ib.plan = original                                 # the save was undone: keep the object in step with the database
-        original.refresh_from_db()
-        raise
-    plan = ib.plan
-    log("ib_custom_rebate", actor=actor, client=ib.client, request=request,
-        detail=f"{ib.code}: base {plan.per_lot}, {len(clean)} symbol rate(s)"[:250])
-    return plan
-
-
-def _apply_custom_rebate(ib: IBProfile, base, clean: dict) -> None:
-    with guarded():
-        plan = ib.plan
-        if plan.owner_ib_id != ib.pk:                      # still on a shared plan: make the IB's own copy first
-            old = plan
-            plan = IBPlan.objects.create(name=f"Custom {ib.code}", description=old.description, per_lot=old.per_lot, markup_per_lot=old.markup_per_lot,
-                                         deposit_percent=old.deposit_percent, cpa_amount=old.cpa_amount, cpa_min_deposit=old.cpa_min_deposit,
-                                         min_payout=old.min_payout, auto_payout=old.auto_payout, active=True, owner_ib=ib)
-            for r in old.rates.all():
-                IBPlanRate.objects.create(plan=plan, symbol_mask=r.symbol_mask, per_lot=r.per_lot, markup_per_lot=r.markup_per_lot)
-            ib.plan = plan
-            ib.save(update_fields=["plan"])
-        if base is not None:
-            plan.per_lot = base
-            plan.save(update_fields=["per_lot"])
-        for r in list(plan.rates.all()):                   # family rows (@gold ...) stay; symbol and mask rows are replaced by the list given
-            if not r.symbol_mask.startswith("@") and r.symbol_mask.upper() not in clean:
-                r.delete()
-        for mask, value in clean.items():
-            row = plan.rates.filter(symbol_mask__iexact=mask).first()
-            if row is None:
-                IBPlanRate.objects.create(plan=plan, symbol_mask=mask, per_lot=value)
-            elif row.per_lot != value:
-                row.per_lot = value
-                row.save(update_fields=["per_lot"])
+def allowed_account_types(client) -> list[int] | None:
+    """The account types (group mapping ids) a client may open as real accounts, from the IB they joined through: the nearest IB up the
+    chain that was given a list decides. None means no limit (no IB, or the IBs above gave no list)."""
+    ib = IBProfile.objects.filter(pk=client.referred_by_id).first() if getattr(client, "referred_by_id", None) else None
+    while ib is not None:
+        ids = list(ib.account_types.values_list("pk", flat=True))
+        if ids:
+            return ids
+        ib = ib.parent
+    return None

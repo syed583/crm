@@ -1,6 +1,8 @@
 from django.urls import path
 
-from . import views
+from django.views.generic import RedirectView
+
+from . import rule_views, views
 
 urlpatterns = [
     # the partner area: its own links, separate from the client area
@@ -15,11 +17,13 @@ urlpatterns = [
     path("ib/guide/", views.ib_guide, name="ib_guide"),
     path("ib/payouts/", views.ib_payouts, name="staff_ib_payouts"),
     path("ib/<int:pk>/", views.ib_detail, name="staff_ib_detail"),
-    path("ib/<int:pk>/symbols/", views.ib_symbols, name="ib_symbols"),
     path("ib/proof/<int:pk>/", views.proof_file, name="staff_ib_proof"),
     path("settings/ib-network/", views.ib_network_settings, name="ib_network"),
-    path("settings/ib-plans/", views.plans_settings, name="ib_plans"),
-    path("settings/ib-rebates/", views.rebates, name="ib_rebates"),
-    path("settings/ib-rebates/symbols/", views.rebate_symbols, name="ib_symbol_rebates"),
+    path("settings/ib-plans/", rule_views.rules_list, name="ib_plans"),
+    path("settings/ib-plans/<int:pk>/", rule_views.rule_detail, name="ib_rule"),
+    path("settings/ib-plans/<int:pk>/line/<int:line>/", rule_views.rule_line, name="ib_rule_line"),
+    path("settings/ib-symbol-groups/", rule_views.symbol_groups, name="ib_symbol_groups"),
+    path("settings/ib-symbol-groups/<int:pk>/", rule_views.symbol_group, name="ib_symbol_group"),
+    path("settings/ib-rebates/", RedirectView.as_view(pattern_name="ib_plans", permanent=False), name="ib_rebates"),
     path("settings/ib-spreads/", views.spreads_settings, name="ib_spreads"),
 ]

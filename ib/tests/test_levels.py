@@ -94,6 +94,8 @@ class IBLevelTests(TestCase):
 
     def test_owner_plan_editor_saves_rates(self):
         self.client.force_login(self.staff)
-        r = self.client.get(reverse("ib_plans"))
-        self.assertContains(r, "a special rate for certain symbols")
+        self.assertContains(self.client.get(reverse("ib_plans")), "Rebate rules")
+        plan = IBPlan.objects.filter(owner_ib__isnull=True, rates__symbol_mask="XAU*").first()
+        r = self.client.get(reverse("ib_rule", args=[plan.pk]))
+        self.assertContains(r, "Rates from the older system")
         self.assertContains(r, "XAU*")

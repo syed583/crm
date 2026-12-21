@@ -274,7 +274,7 @@ def open_account_view(request, kind):
     if kind == TradingAccount.Kind.LIVE and not client.can_open_live:
         messages.error(request, "A live account needs approved KYC first.")
         return redirect("client_kyc")
-    form = OpenAccountForm(request.POST or None, kind=kind)
+    form = OpenAccountForm(request.POST or None, kind=kind, client=client)
     have = list(client.accounts.filter(kind=kind, status="active").values_list("login", flat=True))
     if len(have) >= MOST_ACCOUNTS[kind]:
         if kind == TradingAccount.Kind.DEMO:
@@ -374,7 +374,7 @@ from .services import account_overview, request_transaction  # noqa: E402
 def money(request):
     client = request.client
     first_deposit = not client.accounts.filter(kind="live", status="active").exists()      # no real account yet: the deposit opens one
-    opener = OpenAccountForm(request.POST or None, kind=TradingAccount.Kind.LIVE) if first_deposit else None
+    opener = OpenAccountForm(request.POST or None, kind=TradingAccount.Kind.LIVE, client=client) if first_deposit else None
     data = request.POST or None
     if first_deposit and request.method == "POST":
         data = request.POST.copy()

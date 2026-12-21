@@ -93,7 +93,7 @@ class IBHowToTests(TestCase):
         from ib.howto import PAGES
         owner = make_owner(get_user_model().objects.create_user("owner-howto", password="p" * 12, is_staff=True))
         self.client.force_login(owner)
-        for name in ("staff_ibs", "staff_ib_tree", "staff_ib_payouts", "ib_network", "ib_plans", "ib_rebates", "ib_spreads"):
+        for name in ("staff_ibs", "staff_ib_tree", "staff_ib_payouts", "ib_network", "ib_plans", "ib_symbol_groups", "ib_spreads"):
             r = self.client.get(reverse(name))
             self.assertContains(r, "How this page works", msg_prefix=name)
         guide = self.client.get(reverse("ib_guide"))

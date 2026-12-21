@@ -232,21 +232,17 @@ class LivePnlMappingTests(SymbolsByGroupTests):
         self.assertEqual((d["unmapped"], d["unmapped_groups"]), (1, 1))
         self.assertContains(self.client.get(reverse("live_pnl")), "unmapped_note")
 
-    def test_the_partner_plans_page_is_written_in_plain_words(self):
+    def test_the_rebate_rules_page_is_written_in_plain_words(self):
         r = self.client.get(reverse("ib_plans"))
-        for text in ("Partner plans", "How a partner earns", "When clients trade", "for every 1 lot traded", "Share of deposits", "Reward for a new funded client", "Payout", "Advanced: a special rate"):
+        for text in ("Rebate rules", "Same rebate for all", "custom rate", "Make the rule"):
             self.assertContains(r, text)
         self.assertNotContains(r, "run_ib_commissions")
-        self.assertNotContains(r, "CPA")
         from decimal import Decimal
         from ib.models import IBPlan
-        IBPlan.objects.create(name="Gold", per_lot=Decimal("8"))
-        page = self.client.get(reverse("ib_plans"))
-        self.assertContains(page, "Gold")
-        post = {"plans-TOTAL_FORMS": "1", "plans-INITIAL_FORMS": "1", "plans-MIN_NUM_FORMS": "0", "plans-MAX_NUM_FORMS": "1000", "plans-0-id": IBPlan.objects.get().pk,
-                "plans-0-name": "Gold", "plans-0-description": "", "plans-0-per_lot": "9.5", "plans-0-deposit_percent": "0", "plans-0-cpa_amount": "0", "plans-0-cpa_min_deposit": "0",
-                "plans-0-min_payout": "0", "plans-0-active": "on", "rates-TOTAL_FORMS": "0", "rates-INITIAL_FORMS": "0", "rates-MIN_NUM_FORMS": "0", "rates-MAX_NUM_FORMS": "1000"}
-        self.client.post(reverse("ib_plans"), post)
+        self.client.post(reverse("ib_plans"), {"name": "Gold", "per_lot": "8"})
+        plan = IBPlan.objects.get()
+        self.assertContains(self.client.get(reverse("ib_plans")), "Gold")
+        self.client.post(reverse("ib_rule", args=[plan.pk]), {"action": "save", "name": "Gold", "per_lot": "9.5", "active": "on"})
         self.assertEqual(IBPlan.objects.get().per_lot, Decimal("9.50"))
 
 

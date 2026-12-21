@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Rule {{ plan.name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Rule: {{ plan.name }} {% if not plan.active %}<span class="tag warn">off</span>{% endif %}</h1>
+<p class="muted">{{ ibs|length }} IB{{ ibs|length|pluralize }} use this rule. A symbol that is in none of the lines below gets the rebate for all other symbols ({{ plan.per_lot }} USD per lot).</p></div>
+<div><a class="btn" href="{% url 'ib_plans' %}">&laquo; All rules</a> <a class="btn" href="{% url 'ib_symbol_groups' %}">Symbol groups</a></div></div>
+
+<div class="card" style="margin-bottom:12px"><h2>Symbol groups in this rule</h2>
+  <div class="table-wrap"><table class="grid"><thead><tr><th>Symbol group</th><th class="r">Symbols</th><th>How it pays</th><th class="r">USD per lot</th><th></th></tr></thead>
+  {% for l in lines %}<tr>
+    <td><form id="lf{{ l.pk }}" method="post">{% csrf_token %}<input type="hidden" name="line" value="{{ l.pk }}"></form><strong>{{ l.group.name }}</strong></td><td class="r">{{ l.n }}</td>
+    <td><select name="mode" form="lf{{ l.pk }}" style="min-width:210px">{% for v, label in modes %}<option value="{{ v }}" {% if l.mode == v %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></td>
+    <td class="r">{% if l.mode == "same" %}<input type="text" inputmode="decimal" name="per_lot" form="lf{{ l.pk }}" value="{{ l.per_lot }}" size="7">{% else %}<span class="muted">per symbol</span><input type="hidden" name="per_lot" form="lf{{ l.pk }}" value="{{ l.per_lot }}">{% endif %}</td>
+    <td><div style="display:flex;flex-wrap:wrap;gap:4px"><button name="action" value="change_line" form="lf{{ l.pk }}" class="small-btn">Save</button>
+      {% if l.mode == "custom" %}<a class="btn small-btn" href="{% url 'ib_rule_line' plan.pk l.pk %}">Set each symbol</a>{% endif %}
+      <button name="action" value="delete_line" form="lf{{ l.pk }}" class="small-btn" data-confirm="Take {{ l.group.name }} out of this rule?">Remove</button></div></td></tr>
+  {% empty %}<tr><td colspan="5" class="empty-row">No line yet. Add a symbol group below.</td></tr>{% endfor %}</table></div>
+  {% if groups %}<form method="post" class="filters" style="margin-top:10px">{% csrf_token %}<input type="hidden" name="action" value="add_line">
+    <label>Symbol group <select name="group">{% for g in groups %}<option value="{{ g.pk }}">{{ g.name }} ({{ g.n }})</option>{% endfor %}</select></label>
+    <label>How it pays <select name="mode">{% for v, label in modes %}<option value="{{ v }}">{{ label }}</option>{% endfor %}</select></label>
+    <label>USD per lot <input type="text" inputmode="decimal" name="per_lot" value="0" size="7"></label>
+    <button class="primary">Add to the rule</button></form>
+  <p class="muted small">For "Custom rate per symbol" the USD box is ignored: you set each symbol on the next page.</p>
+  {% else %}<p class="muted small" style="margin-top:10px">Every symbol group with symbols is already in this rule. <a href="{% url 'ib_symbol_groups' %}">Make another group</a> to add more.</p>{% endif %}
+</div>
+
+<form method="post" class="card stack" style="margin-bottom:12px">{% csrf_token %}<input type="hidden" name="action" value="save"><h2>Rule settings</h2>
+  <label>Name <input type="text" name="name" value="{{ plan.name }}" maxlength="60" required></label>
+  <label>Rebate for all other symbols, USD per lot <input type="text" inputmode="decimal" name="per_lot" value="{{ plan.per_lot }}" size="8"></label>
+  {% if markup_on %}<label>Company markup per lot, USD (0 = not set) <input type="text" inputmode="decimal" name="markup_per_lot" value="{{ plan.markup_per_lot }}" size="8"><span class="helptext">Rebates plus the IB's spread earning may not go above this. Staff only.</span></label>{% endif %}
+  <label class="check"><input type="checkbox" name="active" {% if plan.active %}checked{% endif %}> <span>Rule is on (can be given to IBs)</span></label>
+  <details><summary>Payout settings</summary>
+    <label>Note shown to partners <input type="text" name="description" value="{{ plan.description }}" maxlength="300"></label>
+    {% for key, label, value in payout_fields %}<label>{{ label }} <input type="text" inputmode="decimal" name="{{ key }}" value="{{ value }}" size="8"></label>{% endfor %}
+    <label class="check"><input type="checkbox" name="auto_payout" {% if plan.auto_payout %}checked{% endif %}> <span>Pay automatically</span></label></details>
+  <button class="primary">Save the rule</button></form>
+
+{% if old_rates %}<form method="post" class="card" style="margin-bottom:12px">{% csrf_token %}<input type="hidden" name="action" value="drop_old"><h2>Rates from the older system <span class="muted small">(still applied)</span></h2>
+  <p class="muted small">These were set before symbol groups existed. They keep paying exactly as before. A symbol in a line above takes the line's rate. Tick and remove the ones you no longer want.</p>
+  <div style="max-height:260px;overflow:auto"><table class="plain small">{% for r in old_rates %}<tr><td><input type="checkbox" name="old" value="{{ r.pk }}"></td><td>{{ r.label }}</td><td class="r">{{ r.per_lot }} USD/lot</td></tr>{% endfor %}</table></div>
+  <button class="small-btn" data-confirm="Remove the ticked older rates from this rule?">Remove the ticked rates</button></form>{% endif %}
+
+<div class="card"><h2>IBs on this rule</h2>
+  {% if ibs %}<p class="small">{% for i in ibs %}<a href="{% url 'staff_ib_detail' i.pk %}">{{ i.code }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% else %}<p class="empty">No IB yet. Choose this rule on an IB's page.</p>{% endif %}</div>
+{% endblock %}

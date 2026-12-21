@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% load ib_howto %}
+{% block title %}Rebate rules{% endblock %}
+{% block content %}
+{% ib_howto "ib_plans" %}
+<div class="page-head"><div><h1>2. Rebate rules</h1>
+<p class="muted">A rule says how much an IB gets per lot. Pick symbol groups, and for each one choose <b>the same rebate for all</b> its symbols or a <b>custom rate</b> per symbol. Then choose the rule on the IB's page: it applies to that IB and its clients automatically.</p></div>
+<div><a class="btn" href="{% url 'ib_symbol_groups' %}">1. Symbol groups</a> <a class="btn" href="{% url 'ib_spreads' %}">Spread options</a> <a class="btn" href="{% url 'staff_ibs' %}">IB partners</a></div></div>
+{% if not groups %}<div class="card" style="margin-bottom:12px"><p>You have no symbol group yet. <a href="{% url 'ib_symbol_groups' %}"><b>Make a group of symbols first</b></a>, then come back here.</p></div>{% endif %}
+<form method="post" class="card filters" style="margin-bottom:12px">{% csrf_token %}
+  <label>New rule name <input type="text" name="name" maxlength="60" placeholder="e.g. Standard IB" required></label>
+  <label>Rebate for all other symbols, USD per lot <input type="text" inputmode="decimal" name="per_lot" value="0" size="6"></label>
+  <button class="primary">Make the rule</button></form>
+<div class="card"><div class="table-wrap"><table class="grid"><thead><tr><th>Rule</th><th class="r">Other symbols, USD/lot</th><th class="r">Lines</th><th class="r">IBs on it</th><th></th></tr></thead>
+{% for r in rules %}<tr><td><strong>{{ r.name }}</strong>{% if not r.active %} <span class="tag warn">off</span>{% endif %}</td><td class="r">{{ r.per_lot }}</td><td class="r">{{ r.n_lines }}</td><td class="r">{{ r.n_ibs }}</td><td><a class="btn small-btn" href="{% url 'ib_rule' r.pk %}">Open</a></td></tr>
+{% empty %}<tr><td colspan="5" class="empty-row">No rule yet. Make the first one above.</td></tr>{% endfor %}</table></div></div>
+{% endblock %}

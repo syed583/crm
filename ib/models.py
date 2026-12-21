@@ -53,6 +53,9 @@ class IBPlanRate(models.Model):
     markup_per_lot = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True,
                                          help_text="The company's markup in USD per lot for these symbols; empty = the plan's own figure")
 
+    line = models.ForeignKey("RebateLine", null=True, blank=True, on_delete=models.CASCADE, related_name="compiled",
+                             help_text="Set when the row was made from a rule line (symbol group); empty for rows from the older system")
+
     class Meta:
         ordering = ["plan", "symbol_mask"]
 
@@ -76,6 +79,60 @@ class IBPlanRate(models.Model):
         if m.startswith("*"):
             return s.endswith(m[1:])
         return s == m
+
+
+class SymbolGroup(models.Model):
+    """A named list of exact symbols (for example "Gold" or "Majors") that a rebate rule can price together."""
+    name = models.CharField(max_length=60, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class SymbolGroupMember(models.Model):
+    group = models.ForeignKey(SymbolGroup, on_delete=models.CASCADE, related_name="members")
+    symbol = models.CharField(max_length=40, help_text="The exact symbol as the account's MT5 group names it (XAUUSD.c is not XAUUSD.cnt)")
+
+    class Meta:
+        ordering = ["symbol"]
+        constraints = [models.UniqueConstraint(fields=["group", "symbol"], name="ib_symbolgroup_symbol_once")]
+
+    def __str__(self) -> str:
+        return f"{self.group.name}: {self.symbol}"
+
+
+class RebateLine(models.Model):
+    """One row of a rebate rule: a symbol group paid either one rate for all its symbols, or a rate per symbol."""
+    class Mode(models.TextChoices):
+        SAME = "same", "Same rebate for all"
+        CUSTOM = "custom", "Custom rate per symbol"
+
+    plan = models.ForeignKey(IBPlan, on_delete=models.CASCADE, related_name="lines")
+    group = models.ForeignKey(SymbolGroup, on_delete=models.PROTECT, related_name="lines")
+    mode = models.CharField(max_length=6, choices=Mode.choices, default=Mode.SAME)
+    per_lot = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"), help_text="USD per standard lot (used when the mode is Same rebate for all)")
+    position = models.PositiveSmallIntegerField(default=0, help_text="When a symbol is in two lines of one rule, the later line wins")
+
+    class Meta:
+        ordering = ["plan", "position", "pk"]
+
+    def __str__(self) -> str:
+        return f"{self.plan.name}: {self.group.name} ({self.get_mode_display()})"
+
+
+class RebateLineRate(models.Model):
+    """The rate for one symbol of a Custom line."""
+    line = models.ForeignKey(RebateLine, on_delete=models.CASCADE, related_name="symbol_rates")
+    symbol = models.CharField(max_length=40)
+    per_lot = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"))
+
+    class Meta:
+        ordering = ["symbol"]
+        constraints = [models.UniqueConstraint(fields=["line", "symbol"], name="ib_rebateline_symbol_once")]
 
 
 class IBSpreadOption(models.Model):
@@ -126,6 +183,8 @@ class IBProfile(models.Model):
                                       help_text="Spread the IB chose for new clients")
     mt5_group = models.OneToOneField("mt5.MT5Group", null=True, blank=True, on_delete=models.PROTECT, related_name="ib_owner",
                                      help_text="The IB's own MT5 group: their clients' live accounts are placed there")
+    account_types = models.ManyToManyField("mt5.GroupMapping", blank=True, related_name="+",
+                                           help_text="The account types this IB's clients may open as real accounts; none ticked = all of them")
     markup = models.JSONField(default=dict, blank=True,
                               help_text="Spread markup in points per symbol family in the IB own group, for example forex 10 and gold 30")
     created_at = models.DateTimeField(auto_now_add=True)

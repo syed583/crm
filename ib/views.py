@@ -1,16 +1,16 @@
 from decimal import Decimal
 
-from django import forms
 from django.contrib import messages
 from django.contrib.auth import login
 from django.shortcuts import get_object_or_404, redirect, render
-from django.db import models
 from django.urls import reverse
 from django.utils import timezone
 
 from clients.decorators import client_required
 from clients.forms import RegisterForm
-from clients.models import TradingAccount, log
+from django.db.models import Count
+
+from clients.models import TradingAccount, log, openable_mappings
 from clients.services import AccountRuleError
 from core.decorators import money_role_required, role_required
 from core.lockout import too_many_signups
@@ -18,9 +18,9 @@ from core.models import Setting
 from core.parsing import safe_int
 from mt5.instruments import CATEGORIES
 
-from .models import ContractSize, IBCommission, IBPlan, IBPlanRate, IBProfile, IBSpreadOption, plan_rate
-from .rules import guarded, per_lot_split, plan_markup, FAMILY_SAMPLES, has_markup_columns
-from .services import (retry_failed_payout, accept_invitation, assign_client, categories, invitation_for, invite_sub_ib, reissue_invitation, reverse_commission, set_custom_rebate, set_parent, subtree_over_cap,
+from .models import IBCommission, IBPlan, IBProfile, IBSpreadOption
+from .rules import guarded
+from .services import (retry_failed_payout, accept_invitation, assign_client, categories, invitation_for, invite_sub_ib, reissue_invitation, reverse_commission, set_parent,
                        max_depth, add_proofs, apply_for_ib, approve_ib, attribute_referral, pay_out, reject_ib, request_payout, run_commissions, set_spread,
                        apply_spread_to_accounts, ib_target_group, placed_message, markup_cap, create_ib_group, change_ib_markup)
 
@@ -86,28 +86,6 @@ def spread_message(r: dict, option) -> str:
         parts.append(f"{len(r['failed'])} could not be moved; our team will check them.")
     parts.append("New live accounts your clients open will use it too.")
     return " ".join(parts)
-
-class PlanForm(forms.ModelForm):
-    """A plan row. The markup box may be left out of a form (older pages, scripts): then the plan keeps the markup it has."""
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields["markup_per_lot"].required = False
-
-    def clean_markup_per_lot(self):
-        value = self.cleaned_data.get("markup_per_lot")
-        return value if value is not None else (self.instance.markup_per_lot if self.instance.pk else Decimal("0"))
-
-
-PlanFormSet = forms.modelformset_factory(IBPlan, form=PlanForm, fields=["name", "description", "per_lot", "markup_per_lot", "deposit_percent", "cpa_amount", "cpa_min_deposit",
-                                                          "min_payout", "auto_payout", "active"], extra=1, can_delete=True,
-                                         widgets={"description": forms.TextInput(attrs={"size": 26})},
-                                         labels={"per_lot": "USD per lot", "deposit_percent": "Share of deposits %", "cpa_amount": "Per funded client (CPA), USD",
-                                                 "cpa_min_deposit": "CPA minimum deposit",
-                                                 "min_payout": "Minimum payout", "auto_payout": "Pay automatically"})
-RateFormSet = forms.modelformset_factory(IBPlanRate, fields=["plan", "symbol_mask", "per_lot", "markup_per_lot"], extra=2, can_delete=True,
-                                         widgets={"symbol_mask": forms.TextInput(attrs={"size": 10})})
-
 
 def _public_base(request) -> str:
     """The web address people outside use: the PUBLIC_URL setting when there is one, else the address this request came to."""
@@ -471,6 +449,8 @@ def ib_detail(request, pk):
                 plan = IBPlan.objects.filter(pk=safe_int(request.POST.get("plan"), 0)).first()
                 acc = TradingAccount.objects.filter(pk=safe_int(request.POST.get("payout_account"), 0), client=ib.client).first()
                 approve_ib(ib, plan=plan, payout_account=acc, actor=request.user, request=request)
+                if request.POST.get("types_form"):
+                    ib.account_types.set(openable_mappings("live").filter(pk__in=[safe_int(v, 0) for v in request.POST.getlist("account_types")]))
                 messages.success(request, "IB activated.")
             elif action == "reject":
                 reject_ib(ib, reason=request.POST.get("reason", ""), actor=request.user, request=request)
@@ -488,23 +468,6 @@ def ib_detail(request, pk):
                 when = _when_from(request.POST.get("effective"))
                 set_parent(ib, parent, actor=request.user, effective_from=when, request=request)
                 messages.success(request, "Moved. Trades before that moment keep their old path.")
-            elif action == "custom_rebate":
-                from decimal import Decimal, InvalidOperation
-
-                def amount(text):
-                    try:
-                        n = Decimal(str(text).strip()).quantize(Decimal("0.01"))
-                    except (InvalidOperation, ValueError):
-                        raise AccountRuleError(f"{text!r} is not an amount.")
-                    return n
-                base = request.POST.get("custom_base", "").strip()
-                overrides = {}
-                for i in range(min(safe_int(request.POST.get("ov_total"), 0, 0), 200)):
-                    symbol, rate = request.POST.get(f"ov_symbol_{i}", "").strip(), request.POST.get(f"ov_rate_{i}", "").strip()
-                    if symbol and rate:                    # an emptied rate removes that row
-                        overrides[symbol] = amount(rate)
-                set_custom_rebate(ib, base=amount(base) if base else None, overrides=overrides, actor=request.user, request=request)
-                messages.success(request, f"Custom rebate saved for {ib.code}. Other partners on the same plan are not changed.")
             elif action == "create_group":
                 if request.POST.get("confirm") != "on":
                     raise AccountRuleError("Tick the box to confirm: this creates a group on the MT5 server.")
@@ -542,8 +505,9 @@ def ib_detail(request, pk):
     return render(request, "ib/staff_detail.html", {
         "find_by": FIND_BY, "target_group": ib_target_group(ib), "markup_rows": _markup_rows(ib),
         "suggested_group": "real\\IB\\" + ib.code, "templates": _template_groups() if not (ib.parent_id and ib.parent.mt5_group_id) else [],
-        "custom_rows": [r for r in (ib.plan.rates.all() if ib.plan_id else []) if not r.symbol_mask.startswith("@")],
-        "custom_own": bool(ib.plan_id and ib.plan.owner_ib_id == ib.pk), "symbol_names": list(ContractSize.objects.values_list("symbol", flat=True)[:5000]),
+        "account_choices": openable_mappings("live"), "selected_types": set(ib.account_types.values_list("pk", flat=True)),
+        "rule_lines": ib.plan.lines.select_related("group").annotate(n=Count("group__members")) if ib.plan_id else [],
+        "old_count": ib.plan.rates.filter(line__isnull=True).count() if ib.plan_id else 0,
         "ib": ib, "link": referral_link(request, ib), "plans": IBPlan.objects.filter(active=True, owner_ib__isnull=True), "accounts": ib.client.accounts.filter(kind="live"),
         "children": ib.children.select_related("client__user", "plan"), "chain": list(reversed(ib.chain_up())), "available": ib.available_total(),
         "movable_to": [x for x in IBProfile.objects.filter(status="active").select_related("client__user") if x.pk != ib.pk and ib.pk not in {n.pk for n in x.chain_up()}],
@@ -636,100 +600,6 @@ def _families(names) -> dict:
         by_family.setdefault(instruments.category(instruments.instrument(name)), []).append(name)
     families = [(labels[key], by_family[key]) for key, _ in instruments.CATEGORIES if key in by_family]
     return {"error": "", "families": families, "count": len(names)}
-
-
-@role_required("Owner")
-def plans_settings(request):
-    rates_fs = RateFormSet(request.POST or None, queryset=IBPlanRate.objects.filter(plan__owner_ib__isnull=True).select_related("plan"), prefix="rates")
-    if request.method == "POST":
-        fs = PlanFormSet(request.POST, queryset=IBPlan.objects.filter(owner_ib__isnull=True), prefix="plans")
-        if fs.is_valid() and rates_fs.is_valid():
-            try:
-                with guarded():                      # a save that puts a sub-IB above its parent, or the rebates above the markup, is refused
-                    fs.save()
-                    rates_fs.save()
-            except AccountRuleError as exc:
-                messages.error(request, str(exc))
-            else:
-                messages.success(request, "IB plans saved.")
-                for plan in IBPlan.objects.filter(owner_ib__isnull=True):
-                    over = subtree_over_cap(plan)
-                    if over:
-                        messages.warning(request, f"Still not right from before this change: these sub-IBs earn more per lot than the IB above them ({', '.join(over)}). Their extra is not paid; lower their rates.")
-                return redirect("ib_plans")
-        else:
-            messages.error(request, "Some rows could not be saved. Check the highlighted fields.")
-    else:
-        fs = PlanFormSet(queryset=IBPlan.objects.filter(owner_ib__isnull=True), prefix="plans")
-    return render(request, "ib/plans.html", {"formset": fs, "rates": rates_fs, "title": "IB commission plans",
-                  "help_text": "Per lot: USD per closed standard lot traded by referred clients (from MT5 deal history). Deposit share: % of each approved deposit. Auto payout pays into the IB's MT5 account when the commission job runs (python manage.py run_ib_commissions, or the Run button on the IB page)."})
-
-
-@role_required("Owner")
-def rebates(request):
-    """One grid: what each plan pays per lot for each family of symbols."""
-    from decimal import Decimal, InvalidOperation
-
-    def money(value):
-        try:
-            number = Decimal(str(value).strip()).quantize(Decimal("0.01"))
-        except (InvalidOperation, ValueError):
-            return None
-        return number if number.is_finite() and 0 <= number <= 10000 else None
-
-    families = [c for c in CATEGORIES if c[0] != "other"]
-    if request.method == "POST":
-        name = request.POST.get("new_name", "").strip()[:60]
-        if name and not IBPlan.objects.filter(name__iexact=name).exists():
-            IBPlan.objects.create(name=name, per_lot=money(request.POST.get("new_rate")) or Decimal("0"))
-        bad = 0
-        try:
-            with guarded():                             # a rate above the parent's, or rebates above the company's markup, are refused: nothing is saved
-                for plan in IBPlan.objects.filter(owner_ib__isnull=True):
-                    if f"other_{plan.pk}" not in request.POST:
-                        continue
-                    other = money(request.POST.get(f"other_{plan.pk}") or "0")
-                    if other is None:
-                        bad += 1
-                    else:
-                        plan.per_lot = other
-                        fields = ["per_lot"]
-                        if f"markup_{plan.pk}" in request.POST:
-                            markup = money(request.POST.get(f"markup_{plan.pk}") or "0")
-                            if markup is None:
-                                bad += 1
-                            else:
-                                plan.markup_per_lot = markup
-                                fields.append("markup_per_lot")
-                        plan.save(update_fields=fields)
-                    for key, _ in families:
-                        text = request.POST.get(f"{key}_{plan.pk}", "").strip()
-                        mine = IBPlanRate.objects.filter(plan=plan, symbol_mask="@" + key)
-                        if not text:
-                            mine.delete()                       # empty = use "Everything else"
-                        elif money(text) is None:
-                            bad += 1
-                        elif mine.exists():
-                            mine.update(per_lot=money(text))
-                        else:
-                            IBPlanRate.objects.create(plan=plan, symbol_mask="@" + key, per_lot=money(text))
-        except AccountRuleError as exc:
-            messages.error(request, str(exc))
-            return redirect("ib_rebates")
-        log("settings_changed", actor=request.user, request=request, detail="IB rebate rates")
-        messages.error(request, f"{bad} value(s) were not numbers and were left as they were.") if bad else messages.success(request, "Rebate rates saved.")
-        return redirect("ib_rebates")
-    rows = []
-    for plan in IBPlan.objects.filter(active=True).prefetch_related("rates"):
-        by = {r.symbol_mask: r.per_lot for r in plan.rates.all()}
-        keeps = []
-        for key, _ in families:                           # staff only: what the company keeps per lot once the rebate is paid (before any spread earning)
-            m = plan_markup(plan, FAMILY_SAMPLES.get(key, "EURUSD")) if has_markup_columns() else 0
-            keeps.append(m - plan_rate(plan, FAMILY_SAMPLES.get(key, "EURUSD")) if m else None)
-        rows.append({"plan": plan, "keeps": list(zip([k for k, _ in families], keeps)), "cells": [(key, by.get("@" + key)) for key, _ in families],
-                     "symbols": [r for r in plan.rates.all() if not r.symbol_mask.startswith("@")],
-                     "partners": IBProfile.objects.filter(plan=plan, status="active").count()})
-    return render(request, "ib/rebates.html", {"rows": rows, "families": families})
 
 
 def _when_from(text):
@@ -830,141 +700,3 @@ def ib_guide(request):
     pages = [{"title": title, "purpose": purpose, "steps": steps, "url": links.get(key, None) if key in links else reverse(key)}
              for key, title, purpose, steps in PAGES]
     return render(request, "ib/guide.html", {"pages": pages})
-
-
-SYMBOL_PAGE = 100
-
-
-def _without_exact(plan, symbol: str) -> "Decimal":
-    """What the plan pays for a symbol if no rate were set for that exact symbol (the family or the base rate)."""
-    for r in sorted(plan.rates.all(), key=lambda r: (r.symbol_mask.startswith("@"), "*" in r.symbol_mask)):
-        if r.symbol_mask.upper() != symbol.upper() and r.matches(symbol):
-            return r.per_lot
-    return plan.per_lot
-
-
-def _symbol_changes(request):
-    """The boxes the person changed on a symbol page: [(symbol, amount or None to remove)] and how many values were not amounts."""
-    from decimal import Decimal, InvalidOperation
-    changes, bad = [], 0
-    for key, value in request.POST.items():
-        if not key.startswith("rate|"):
-            continue
-        symbol, new = key[5:], value.strip()
-        if new == request.POST.get("old|" + symbol, "").strip():
-            continue                                    # untouched
-        if new == "":
-            changes.append((symbol, None))
-            continue
-        try:
-            number = Decimal(new).quantize(Decimal("0.01"))
-        except (InvalidOperation, ValueError):
-            bad += 1
-            continue
-        if not number.is_finite() or number < 0 or number > Decimal("10000"):
-            bad += 1
-            continue
-        changes.append((symbol, number))
-    return changes, bad
-
-
-def _symbol_rows(plan, q: str, page_no: int):
-    from django.core.paginator import Paginator
-    symbols = ContractSize.objects.all()
-    if q:
-        symbols = symbols.filter(models.Q(symbol__icontains=q) | models.Q(description__icontains=q))
-    page = Paginator(symbols.order_by("symbol"), SYMBOL_PAGE).get_page(page_no)
-    exact = {r.symbol_mask.upper(): r.per_lot for r in plan.rates.all() if not r.symbol_mask.startswith("@") and "*" not in r.symbol_mask}
-    return [{"symbol": s.symbol, "description": s.description, "contract": s.contract_size, "custom": exact.get(s.symbol.upper()),
-             "inherited": _without_exact(plan, s.symbol)} for s in page], page
-
-
-def _load_symbol_list(request) -> None:
-    """Fill the symbol table from the broker's list that ships with the CRM. It writes only the symbol table, never a plan or a rate."""
-    from io import StringIO
-    from django.core.management import call_command
-    out = StringIO()
-    call_command("load_contract_sizes", stdout=out)
-    messages.success(request, "The symbol list is loaded. " + out.getvalue().strip().splitlines()[0])
-
-
-def _report_symbol_save(request, changes, bad, who: str) -> None:
-    if bad:
-        messages.error(request, f"{bad} value(s) were not amounts and were left as they were. {len(changes)} saved.")
-    elif changes:
-        log("settings_changed", actor=request.user, request=request, detail=f"IB rebate by symbol on {who}: {len(changes)} change(s)")
-        messages.success(request, f"{len(changes)} symbol rebate(s) saved.")
-    else:
-        messages.success(request, "Nothing was changed.")
-
-
-@role_required("Owner")
-def rebate_symbols(request):
-    """Set the rebate for single symbols on a plan, exactly as the account's group names them (XAUUSD.c and XAUUSD.cnt are two symbols)."""
-    from urllib.parse import urlencode
-    plans = list(IBPlan.objects.filter(active=True, owner_ib__isnull=True).order_by("name"))
-    plan = next((p for p in plans if str(p.pk) == (request.GET.get("plan") or request.POST.get("plan"))), plans[0] if plans else None)
-    q = (request.GET.get("q") or request.POST.get("q") or "").strip()
-    page_no = safe_int(request.GET.get("page") or request.POST.get("page"), 1, 1)
-    back = reverse("ib_symbol_rebates") + "?" + urlencode({"plan": plan.pk if plan else "", "q": q, "page": page_no})
-    if request.method == "POST":
-        if request.POST.get("action") == "load_symbols":
-            _load_symbol_list(request)
-            return redirect(back)
-        if plan is not None:
-            exact = {r.symbol_mask.upper(): r for r in plan.rates.all() if not r.symbol_mask.startswith("@") and "*" not in r.symbol_mask}
-            changes, bad = _symbol_changes(request)
-            try:
-                with guarded():
-                    for symbol, number in changes:
-                        row = exact.get(symbol.upper())
-                        if number is None:
-                            if row is not None:
-                                row.delete()
-                        elif row is None:
-                            IBPlanRate.objects.create(plan=plan, symbol_mask=symbol, per_lot=number)
-                        else:
-                            row.per_lot = number
-                            row.save(update_fields=["per_lot"])
-            except AccountRuleError as exc:
-                messages.error(request, str(exc))
-            else:
-                _report_symbol_save(request, changes, bad, plan.name)
-        return redirect(back)
-    rows, page = _symbol_rows(plan, q, page_no) if plan is not None else ([], None)
-    return render(request, "ib/symbol_rebates.html", {"plans": plans, "plan": plan, "q": q, "rows": rows, "page": page,
-                                                      "loaded": ContractSize.objects.exists()})
-
-
-@money_role_required
-def ib_symbols(request, pk):
-    """The same page for one IB: the rebate per exact symbol for this IB only (it gets its own copy of the plan on the first save)."""
-    from urllib.parse import urlencode
-    ib = get_object_or_404(IBProfile.objects.select_related("client__user", "plan", "parent__plan"), pk=pk)
-    q = (request.GET.get("q") or request.POST.get("q") or "").strip()
-    page_no = safe_int(request.GET.get("page") or request.POST.get("page"), 1, 1)
-    back = reverse("ib_symbols", args=[ib.pk]) + "?" + urlencode({"q": q, "page": page_no})
-    if request.method == "POST":
-        if request.POST.get("action") == "load_symbols":
-            _load_symbol_list(request)
-            return redirect(back)
-        if ib.plan_id is None:
-            messages.error(request, "This IB has no plan yet. Activate the IB with a plan first.")
-            return redirect(back)
-        changes, bad = _symbol_changes(request)
-        wanted = {r.symbol_mask.upper(): r.per_lot for r in ib.plan.rates.all() if not r.symbol_mask.startswith("@")}
-        for symbol, number in changes:
-            if number is None:
-                wanted.pop(symbol.upper(), None)
-            else:
-                wanted[symbol.upper()] = number
-        try:
-            if changes:
-                set_custom_rebate(ib, base=None, overrides=wanted, actor=request.user, request=request)
-        except AccountRuleError as exc:
-            messages.error(request, str(exc))
-        else:
-            _report_symbol_save(request, changes, bad, ib.code)
-        return redirect(back)
-    rows, page = _symbol_rows(ib.plan, q, page_no) if ib.plan_id else ([], None)
-    return render(request, "ib/symbol_rebates.html", {"ib": ib, "plan": ib.plan, "q": q, "rows": rows, "page": page, "loaded": ContractSize.objects.exists()})

@@ -23,16 +23,16 @@ PAGES = [
         "Money moves only when you press Pay. It goes to the partner's CRM wallet or to the MT5 account they chose.",
         "A payout that failed can be tried again. 'Download' gives the list for your accountant.",
     ]),
-    ("ib_plans", "Partner plans", "How much a partner earns.", [
-        "A plan is a price list: so many dollars for each lot their clients trade, a share of deposits, or a one-time amount per new trader.",
-        "Each partner is given one plan when you approve them.",
-        "'Minimum payout' is the smallest amount a partner can ask for.",
-        "A special rate for certain symbols (for example gold) is set on the 'IB rebate' page, by family, so you never type symbol names.",
+    ("ib_symbol_groups", "Symbol groups", "Step 1: lists of symbols that are paid together.", [
+        "Make a group, for example Gold or Majors, then search symbols (XAU finds all gold) and add them. 'Add all found' adds every match at once.",
+        "Use the exact name the account's group uses: XAUUSD.c and XAUUSD.cnt are two different symbols.",
+        "Adding or taking out a symbol updates every rule that uses the group.",
     ]),
-    ("ib_rebates", "IB rebate", "Dollars per lot, by kind of instrument.", [
-        "One row per plan, one box per family: Forex, Gold, Silver, Indices, Energy, Crypto, Everything else.",
-        "Type how many dollars the partner earns per lot in that family. Leave a box empty to use 'Everything else'.",
-        "Press Save. The new rates count for trades closed from now on.",
+    ("ib_plans", "Rebate rules", "Step 2: how much an IB earns per lot.", [
+        "A rule is made of lines. Each line is a symbol group and either 'Same rebate for all' (one amount for every symbol in it) or 'Custom rate per symbol'.",
+        "A symbol in no line gets the rule's 'all other symbols' amount.",
+        "Step 3: open an IB, choose the rule in the dropdown and tick the account types its clients may open. It applies to that IB's clients automatically.",
+        "A sub-IB can never be given more than the IB above, and rebates cannot go above the company's markup when one is set.",
     ]),
     ("ib_spreads", "IB spread options", "Extra spread a partner can choose, and earn from.", [
         "Each option is one group on the trading server with a wider spread. The group decides which symbols can be traded.",

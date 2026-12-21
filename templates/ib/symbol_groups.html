@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% load ib_howto %}
+{% block title %}Symbol groups{% endblock %}
+{% block content %}
+{% ib_howto "ib_symbol_groups" %}
+<div class="page-head"><div><h1>1. Symbol groups</h1>
+<p class="muted">Make a group of symbols first, for example "Gold" or "Majors". Then a <a href="{% url 'ib_plans' %}">rebate rule</a> pays a rebate for each group, and the rule is given to an IB.</p></div>
+<div><a class="btn primary" href="{% url 'ib_plans' %}">2. Rebate rules</a> <a class="btn" href="{% url 'staff_ibs' %}">IB partners</a></div></div>
+<form method="post" class="card filters" style="margin-bottom:12px">{% csrf_token %}
+  <label>New group name <input type="text" name="name" maxlength="60" placeholder="e.g. Gold" required></label>
+  <button class="primary">Make the group</button></form>
+<div class="card"><div class="table-wrap"><table class="grid"><thead><tr><th>Group</th><th class="r">Symbols</th><th class="r">Used by rules</th><th></th></tr></thead>
+{% for g in groups %}<tr><td><strong>{{ g.name }}</strong></td><td class="r">{{ g.n }}</td><td class="r">{{ g.rules }}</td><td><a class="btn small-btn" href="{% url 'ib_symbol_group' g.pk %}">Open</a></td></tr>
+{% empty %}<tr><td colspan="4" class="empty-row">No group yet. Make the first one above.</td></tr>{% endfor %}</table></div></div>
+{% endblock %}

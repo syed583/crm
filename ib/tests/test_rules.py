@@ -77,12 +77,14 @@ class RuleTests(TestCase):
         self.assertEqual(self.master.spread_option.usd_per_lot, D("2.00"))
 
     def test_the_rebates_screen_blocks_a_rate_above_the_markup(self):
-        r = self.client.post(reverse("ib_rebates"), {f"other_{self.master.plan.pk}": "11", f"markup_{self.master.plan.pk}": "10"}, follow=True)
+        url = reverse("ib_rule", args=[self.master.plan.pk])
+        name = self.master.plan.name
+        r = self.client.post(url, {"action": "save", "name": name, "per_lot": "11", "markup_per_lot": "10"}, follow=True)
         self.assertContains(r, "Not saved")
         self.master.plan.refresh_from_db()
         self.assertEqual(self.master.plan.per_lot, D("8.00"))
-        r = self.client.post(reverse("ib_rebates"), {f"other_{self.master.plan.pk}": "9", f"markup_{self.master.plan.pk}": "10"}, follow=True)
-        self.assertContains(r, "Rebate rates saved")
+        r = self.client.post(url, {"action": "save", "name": name, "per_lot": "9", "markup_per_lot": "10"}, follow=True)
+        self.assertContains(r, "Rule saved")
 
     def test_a_markup_of_zero_means_not_set_and_checks_nothing(self):
         self.master.plan.markup_per_lot = D("0")
@@ -149,16 +151,14 @@ class RuleTests(TestCase):
 
     def test_a_plan_change_through_the_screen_is_blocked_and_a_good_one_saves(self):
         plan = self.master.plan
+        url = reverse("ib_rule", args=[plan.pk])
+
         def post(rate):
-            data = {"plans-TOTAL_FORMS": "1", "plans-INITIAL_FORMS": "1", "plans-0-id": plan.pk, "plans-0-name": plan.name, "plans-0-description": "",
-                    "plans-0-per_lot": rate, "plans-0-markup_per_lot": "10", "plans-0-deposit_percent": "0", "plans-0-cpa_amount": "0",
-                    "plans-0-cpa_min_deposit": "0", "plans-0-min_payout": "0", "plans-0-active": "on",
-                    "rates-TOTAL_FORMS": "0", "rates-INITIAL_FORMS": "0"}
-            return self.client.post(reverse("ib_plans"), data, follow=True)
+            return self.client.post(url, {"action": "save", "name": plan.name, "per_lot": rate, "markup_per_lot": "10", "active": "on"}, follow=True)
         self.assertContains(post("4"), "Not saved")
         plan.refresh_from_db()
         self.assertEqual(plan.per_lot, D("8.00"))
-        self.assertContains(post("6"), "IB plans saved")
+        self.assertContains(post("6"), "Rule saved")
         plan.refresh_from_db()
         self.assertEqual(plan.per_lot, D("6.00"))
 

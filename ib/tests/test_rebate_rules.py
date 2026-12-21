@@ -1,0 +1,208 @@
+"""Symbol groups, rebate rules and the account types an IB gives its clients. Test data only."""
+
+import time
+from decimal import Decimal
+from io import StringIO
+
+from django.contrib.auth import get_user_model
+from django.core.management import call_command
+from django.test import TestCase, override_settings
+from django.urls import reverse
+
+from clients.forms import OpenAccountForm
+from clients.models import Client
+from clients.services import AccountRuleError, open_account
+from clients.tests import make_owner
+from ib import rebate_rules as rr
+from ib.models import ContractSize, IBCommission, IBPlan, IBPlanRate, IBProfile, RebateLine, SymbolGroup, plan_rate
+from ib.services import approve_ib, apply_for_ib, attribute_referral, run_commissions
+from mt5.importer import import_groups
+from mt5.manager_service import _FAKE_ACCOUNTS, DealInfo
+from mt5.models import GroupMapping, LeverageOption
+from mt5.tests.test_importer import SAMPLE
+
+D = Decimal
+
+
+@override_settings(CRM_MT5_FAKE="1")
+class RuleBase(TestCase):
+    def setUp(self):
+        import_groups(SAMPLE, "json")
+        call_command("load_contract_sizes", stdout=StringIO())
+        self.lev = LeverageOption.objects.create(value=100)
+        self.owner = make_owner(get_user_model().objects.create_user("boss", password="s" * 12, is_staff=True))
+        self.client.force_login(self.owner)
+        self.gold = SymbolGroup.objects.create(name="Gold")
+        rr.add_symbols(self.gold, ["XAUUSD.c", "XAUUSD.cnt", "XAUUSD.m"])
+        self.rule = IBPlan.objects.create(name="Standard", per_lot=D("4"), markup_per_lot=D("12"), auto_payout=False)
+
+    def person(self, name, ref=None):
+        u = get_user_model().objects.create_user(name, password="p" * 12, first_name=name.title(), email=f"{name}@x.io")
+        c = Client.objects.create(user=u, country="AE", kyc_status="approved")
+        if ref is not None:
+            attribute_referral(c, ref.code)
+        return c
+
+    def ib(self, name, plan, parent=None):
+        return IBProfile.objects.create(client=self.person(name), code=IBProfile.new_code(), status="active", plan=plan, parent=parent, can_invite=True)
+
+
+class RuleTests(RuleBase):
+    def test_a_group_is_made_and_filled_from_the_pages(self):
+        r = self.client.post(reverse("ib_symbol_groups"), {"name": "Silver"}, follow=True)
+        self.assertContains(r, "Group Silver is made")
+        g = SymbolGroup.objects.get(name="Silver")
+        self.client.post(reverse("ib_symbol_group", args=[g.pk]), {"action": "add_all", "q": "XAGUSD"}, follow=True)
+        self.assertTrue(g.members.exists())
+        self.assertTrue(all("XAGUSD" in m.symbol for m in g.members.all()))
+        n = g.members.count()
+        first = g.members.first().symbol
+        self.client.post(reverse("ib_symbol_group", args=[g.pk]), {"action": "remove", "drop": [first]}, follow=True)
+        self.assertEqual(g.members.count(), n - 1)
+        self.assertContains(self.client.post(reverse("ib_symbol_groups"), {"name": "silver"}, follow=True), "already exists")
+
+    def test_same_rebate_for_all_pays_every_symbol_of_the_group_and_others_the_base_rate(self):
+        rr.add_line(self.rule, self.gold, mode="same", per_lot=D("9"))
+        for s in ("XAUUSD.c", "XAUUSD.cnt", "XAUUSD.m"):
+            self.assertEqual(plan_rate(self.rule, s), D("9.00"), s)
+        self.assertEqual(plan_rate(self.rule, "EURUSD.c"), D("4.00"))
+        self.assertEqual(plan_rate(self.rule, "XAUUSD.b"), D("4.00"))             # a similar name that is not in the group: the exact symbol decides
+
+    def test_custom_rate_per_symbol_and_a_symbol_without_a_rate_uses_the_base(self):
+        line = rr.add_line(self.rule, self.gold, mode="custom", per_lot=D("0"))
+        r = self.client.post(reverse("ib_rule_line", args=[self.rule.pk, line.pk]), {"rate|XAUUSD.c": "10", "old|XAUUSD.c": "", "rate|XAUUSD.cnt": "7", "old|XAUUSD.cnt": ""}, follow=True)
+        self.assertContains(r, "2 symbol rate(s) saved")
+        self.assertEqual((plan_rate(self.rule, "XAUUSD.c"), plan_rate(self.rule, "XAUUSD.cnt"), plan_rate(self.rule, "XAUUSD.m")), (D("10.00"), D("7.00"), D("4.00")))
+        self.client.post(reverse("ib_rule_line", args=[self.rule.pk, line.pk]), {"rate|XAUUSD.c": "", "old|XAUUSD.c": "10.00"}, follow=True)      # emptied: removed
+        self.assertEqual(plan_rate(self.rule, "XAUUSD.c"), D("4.00"))
+
+    def test_changing_the_group_updates_every_rule_that_uses_it(self):
+        rr.add_line(self.rule, self.gold, mode="same", per_lot=D("9"))
+        rr.add_symbols(self.gold, ["XAUUSD.b"])
+        self.assertEqual(plan_rate(self.rule, "XAUUSD.b"), D("9.00"))
+        rr.remove_symbols(self.gold, ["XAUUSD.m"])
+        self.assertEqual(plan_rate(self.rule, "XAUUSD.m"), D("4.00"))
+
+    def test_a_line_can_change_or_be_removed_and_the_rates_follow(self):
+        line = rr.add_line(self.rule, self.gold, mode="same", per_lot=D("9"))
+        self.client.post(reverse("ib_rule", args=[self.rule.pk]), {"action": "change_line", "line": line.pk, "mode": "same", "per_lot": "6"}, follow=True)
+        self.assertEqual(plan_rate(self.rule, "XAUUSD.c"), D("6.00"))
+        self.client.post(reverse("ib_rule", args=[self.rule.pk]), {"action": "delete_line", "line": line.pk}, follow=True)
+        self.assertEqual(plan_rate(self.rule, "XAUUSD.c"), D("4.00"))
+        self.assertFalse(IBPlanRate.objects.filter(plan=self.rule).exists())
+
+    def test_a_rate_above_the_company_markup_is_refused_and_nothing_is_saved(self):
+        with self.assertRaises(AccountRuleError):
+            rr.add_line(self.rule, self.gold, mode="same", per_lot=D("13"))            # the markup is 12
+        self.assertFalse(RebateLine.objects.exists())
+        self.assertEqual(plan_rate(self.rule, "XAUUSD.c"), D("4.00"))
+
+    def test_a_sub_ib_rule_cannot_pay_more_than_the_rule_of_the_ib_above(self):
+        rr.add_line(self.rule, self.gold, mode="same", per_lot=D("8"))
+        top = self.ib("top", self.rule)
+        sub_rule = IBPlan.objects.create(name="Sub", per_lot=D("3"), auto_payout=False)
+        self.ib("sub", sub_rule, top)
+        rr.add_line(sub_rule, self.gold, mode="same", per_lot=D("8"))                    # equal: allowed
+        with self.assertRaises(AccountRuleError):
+            rr.change_line(sub_rule.lines.get(), mode="same", per_lot=D("9"))              # above the 8 the top IB gets on gold
+        self.assertEqual(plan_rate(sub_rule, "XAUUSD.c"), D("8.00"))
+        with self.assertRaises(AccountRuleError):
+            rr.add_symbols(SymbolGroup.objects.create(name="Other"), ["XAUUSD.b"])           # unused group: fine, no rule to break
+            line = rr.add_line(sub_rule, SymbolGroup.objects.get(name="Other"), mode="same", per_lot=D("9"))
+
+    def test_rates_from_the_older_system_keep_working_and_a_line_wins_for_the_same_symbol(self):
+        IBPlanRate.objects.create(plan=self.rule, symbol_mask="@gold", per_lot=D("6"))
+        IBPlanRate.objects.create(plan=self.rule, symbol_mask="XAUUSD.c", per_lot=D("5"))     # hand-made exact row
+        self.assertEqual(plan_rate(self.rule, "XAUUSD.c"), D("5.00"))
+        rr.add_line(self.rule, self.gold, mode="same", per_lot=D("9"))
+        self.assertEqual(plan_rate(self.rule, "XAUUSD.c"), D("9.00"))
+        self.assertEqual(plan_rate(self.rule, "XAUUSD.b"), D("6.00"))                         # the family row is untouched
+        r = self.client.get(reverse("ib_rule", args=[self.rule.pk]))
+        self.assertContains(r, "Rates from the older system")
+        old = IBPlanRate.objects.get(plan=self.rule, symbol_mask="@gold")
+        self.client.post(reverse("ib_rule", args=[self.rule.pk]), {"action": "drop_old", "old": [old.pk]}, follow=True)
+        self.assertEqual(plan_rate(self.rule, "XAUUSD.b"), D("4.00"))
+
+    def test_a_group_used_by_a_rule_cannot_be_deleted(self):
+        rr.add_line(self.rule, self.gold, mode="same", per_lot=D("9"))
+        r = self.client.post(reverse("ib_symbol_group", args=[self.gold.pk]), {"action": "delete"}, follow=True)
+        self.assertContains(r, "still uses this group")
+        self.assertTrue(SymbolGroup.objects.filter(pk=self.gold.pk).exists())
+
+    def test_the_symbol_list_can_be_loaded_with_one_press(self):
+        ContractSize.objects.all().delete()
+        self.assertContains(self.client.get(reverse("ib_symbol_group", args=[self.gold.pk])), "Load the symbol list")
+        r = self.client.post(reverse("ib_symbol_group", args=[self.gold.pk]), {"action": "load_symbols"}, follow=True)
+        self.assertContains(r, "symbol list is loaded")
+        self.assertEqual(ContractSize.objects.count(), 2392)
+
+    def test_partners_and_clients_cannot_open_these_pages(self):
+        ib = self.ib("someone", self.rule)
+        self.client.force_login(ib.client.user)
+        for name, args in (("ib_symbol_groups", []), ("ib_plans", []), ("ib_rule", [self.rule.pk]), ("ib_symbol_group", [self.gold.pk])):
+            self.assertNotEqual(self.client.get(reverse(name, args=args)).status_code, 200, name)
+
+
+class IBPageTests(RuleBase):
+    def setUp(self):
+        super().setUp()
+        self.m1 = GroupMapping.objects.filter(kind="live").first() or GroupMapping.objects.all()[0]
+        self.mappings = list(GroupMapping.objects.all()[:2])
+        for m in self.mappings:
+            m.kind, m.open_for_new_accounts = "live", True
+            m.save()
+        self.top = self.ib("top", None)
+
+    def test_the_rule_and_the_account_types_are_given_on_the_ib_page_and_saved(self):
+        rr.add_line(self.rule, self.gold, mode="same", per_lot=D("9"))
+        url = reverse("staff_ib_detail", args=[self.top.pk])
+        page = self.client.get(url)
+        self.assertContains(page, "Rebate rule")
+        self.assertContains(page, "Account types this IB's clients can open")
+        r = self.client.post(url, {"action": "approve", "plan": self.rule.pk, "types_form": "1", "account_types": [self.mappings[0].pk]}, follow=True)
+        self.assertContains(r, "IB activated")
+        self.top.refresh_from_db()
+        self.assertEqual(self.top.plan_id, self.rule.pk)
+        self.assertEqual(list(self.top.account_types.values_list("pk", flat=True)), [self.mappings[0].pk])
+        self.assertContains(r, "XAUUSD".replace("XAUUSD", "Gold"))                        # the page lists the rule's groups
+        self.client.post(url, {"action": "approve", "plan": self.rule.pk, "types_form": "1"}, follow=True)      # none ticked: all allowed again
+        self.assertFalse(self.top.account_types.exists())
+
+    def test_a_client_who_joined_through_an_ib_sees_only_that_ibs_account_types(self):
+        self.top.account_types.set([self.mappings[0]])
+        joined = self.person("joined", ref=self.top)
+        form = OpenAccountForm(kind="live", client=joined)
+        self.assertEqual(list(form.fields["mapping"].queryset.values_list("pk", flat=True)), [self.mappings[0].pk])
+        self.assertFalse(OpenAccountForm({"mapping": self.mappings[1].pk, "leverage": self.lev.pk}, kind="live", client=joined).is_valid())
+        self.assertTrue(OpenAccountForm({"mapping": self.mappings[0].pk, "leverage": self.lev.pk}, kind="live", client=joined).is_valid())
+        walk_in = self.person("walkin")
+        self.assertEqual(OpenAccountForm(kind="live", client=walk_in).fields["mapping"].queryset.count(), 2)
+
+    def test_a_sub_ib_with_no_list_uses_the_list_of_the_ib_above_and_an_ib_with_no_list_shows_all(self):
+        sub = self.ib("sub", IBPlan.objects.create(name="Sub", per_lot=D("1"), auto_payout=False), self.top)
+        joined = self.person("joined", ref=sub)
+        self.assertEqual(OpenAccountForm(kind="live", client=joined).fields["mapping"].queryset.count(), 2)
+        self.top.account_types.set([self.mappings[1]])
+        self.assertEqual(list(OpenAccountForm(kind="live", client=joined).fields["mapping"].queryset.values_list("pk", flat=True)), [self.mappings[1].pk])
+
+
+class TradeRebateTests(RuleBase):
+    def test_a_client_who_trades_a_symbol_of_the_group_gives_the_ib_the_rate_of_the_rule(self):
+        m = GroupMapping.objects.all()[0]
+        m.kind, m.open_for_new_accounts = "live", True
+        m.save()
+        line = rr.add_line(self.rule, self.gold, mode="custom", per_lot=D("0"))
+        rr.set_symbol_rates(line, {"XAUUSD.c": D("10"), "XAUUSD.cnt": None})
+        c = self.person("ibperson")
+        acc, _ = open_account(c, m, self.lev, "live", actor=self.owner)
+        ib = apply_for_ib(c)
+        approve_ib(ib, plan=self.rule, payout_account=acc, actor=self.owner)
+        trader = self.person("trader", ref=ib)                                              # signs up through the IB's link
+        t_acc, _ = open_account(trader, m, self.lev, "live", actor=self.owner)
+        now = int(time.time())
+        deals = _FAKE_ACCOUNTS[t_acc.login]["deals"]
+        deals.append(DealInfo(ticket=1, time=now, action=0, entry=1, symbol="XAUUSD.c", volume_lots=2.0, price=1, profit=0, swap=0, commission=0, comment=""))
+        deals.append(DealInfo(ticket=2, time=now, action=1, entry=1, symbol="EURUSD.c", volume_lots=1.0, price=1, profit=0, swap=0, commission=0, comment=""))
+        run_commissions(days=2, payout=False, actor=self.owner)
+        got = {c.symbol: c.amount for c in IBCommission.objects.filter(kind="lot", ib=ib)}
+        self.assertEqual(got, {"XAUUSD.c": D("20.00"), "EURUSD.c": D("4.00")})

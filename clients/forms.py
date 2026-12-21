@@ -118,10 +118,15 @@ class OpenAccountForm(forms.Form):
     mapping = forms.ModelChoiceField(queryset=None, label="Account type", empty_label=None)
     leverage = forms.ModelChoiceField(queryset=LeverageOption.objects.none(), empty_label=None)
 
-    def __init__(self, *args, kind: str, staff: bool = False, **kwargs):
+    def __init__(self, *args, kind: str, staff: bool = False, client=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.kind = kind
         qs = staff_openable_mappings(kind) if staff else openable_mappings(kind)
+        if client is not None and not staff and kind == "live":
+            from ib.services import allowed_account_types          # a client who joined through an IB sees only the account types that IB was given
+            allowed = allowed_account_types(client)
+            if allowed:
+                qs = qs.filter(pk__in=allowed)
         self.fields["mapping"].queryset = qs
         if staff:       # staff choose from every group, so they see the full MT5 group name
             self.fields["mapping"].label = "MT5 group"

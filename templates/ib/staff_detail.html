@@ -9,22 +9,18 @@
 <p class="small" style="margin:6px 0 0">Jump to: <a href="#rebate"><b>1 Rebate</b></a> &middot; <a href="#network"><b>2 Network</b></a> &middot; <a href="#clients"><b>3 Clients</b></a> &middot; <a href="#money"><b>4 Money</b></a> &middot; <a href="#about"><b>5 Applicant and status</b></a></p>
 <h2 id="rebate" style="margin:26px 0 10px;font-size:21px">1. Rebate <span class="muted small" style="font-weight:400">what this IB earns per lot</span></h2>
 <div class="cols">
-  <form method="post" class="card stack">{% csrf_token %}<input type="hidden" name="action" value="approve"><h2>{% if ib.status == 'active' %}Plan and payout{% else %}Activate{% endif %}</h2>
-    {% if ib.parent %}<p class="muted small">Rates given by <strong>{{ ib.parent.code }}</strong>: {{ ib.plan.per_lot }} USD per lot base{% for r in ib.plan.rates.all %}, {{ r.label }} {{ r.per_lot }}{% endfor %}.</p>{% else %}<label>Plan <select name="plan">{% for p in plans %}<option value="{{ p.pk }}" {% if ib.plan_id == p.pk %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>{% endif %}
+  <form method="post" class="card stack">{% csrf_token %}<input type="hidden" name="action" value="approve"><input type="hidden" name="types_form" value="1"><h2>{% if ib.status == 'active' %}Rebate rule and account types{% else %}Activate{% endif %}</h2>
+    {% if ib.parent %}<p class="muted small">The rebate is given by <strong>{{ ib.parent.code }}</strong>, the IB above, and cannot be above theirs.</p>
+    {% else %}<label>Rebate rule <select name="plan">{% if not ib.plan_id %}<option value="">-- choose a rule --</option>{% endif %}{% for p in plans %}<option value="{{ p.pk }}" {% if ib.plan_id == p.pk %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select><span class="helptext">The rule's rebates apply to this IB and its clients automatically.</span></label>{% endif %}
     <label>Payout account <select name="payout_account"><option value="">-- none --</option>{% for a in accounts %}<option value="{{ a.pk }}" {% if ib.payout_account_id == a.pk %}selected{% endif %}>{{ a.login }} ({{ a.product|default:a.group.short_name }})</option>{% endfor %}</select></label>
+    <fieldset style="border:0;padding:0;margin:6px 0"><legend class="small"><strong>Account types this IB's clients can open</strong> <span class="muted">(none ticked = all)</span></legend>
+      {% for m in account_choices %}<label class="check small"><input type="checkbox" name="account_types" value="{{ m.pk }}" {% if m.pk in selected_types %}checked{% endif %}> <span>{{ m.product.name|default:"Account" }} ({{ m.group.short_name }})</span></label>{% empty %}<p class="muted small">No live account type is open for new accounts yet.</p>{% endfor %}</fieldset>
     <button class="primary">{% if ib.status == 'active' %}Save{% else %}Activate IB{% endif %}</button></form>
-  {% if ib.plan %}<form method="post" class="card stack">{% csrf_token %}<input type="hidden" name="action" value="custom_rebate">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h2 style="margin:0">Symbol rebates of this IB</h2>
-      <a class="btn primary" href="{% url 'ib_symbols' ib.pk %}">Search all symbols</a></div>
-    <p class="muted small">{% if custom_own %}<b>This IB has its own rebate</b> (a custom one, set for this IB only).{% else %}<b>Same as everyone on plan {{ ib.plan.name }}</b>: the symbol rebates set under Settings, Rebates, "Default symbol rebates" apply to this IB automatically. Leave it like this to keep them. To make this IB different, change a rate below: it then gets its own copy and other IBs are not changed.{% endif %}
-      Pick a symbol exactly as the account's group names it (XAUUSD.c is not XAUUSD.cnt), or use a star: <code>XAU*</code>. {% if ib.parent %}It cannot be above {{ ib.parent.code }}'s rate.{% endif %}</p>
-    <label>Base rate, USD per lot <input type="text" inputmode="decimal" name="custom_base" value="{{ ib.plan.per_lot }}" size="8"></label>
-    <datalist id="symbol-names">{% for n in symbol_names %}<option value="{{ n }}">{% endfor %}</datalist>
-    <table class="plain small"><thead><tr><th>Symbol or mask</th><th>USD per lot (empty = remove)</th></tr></thead>
-    {% for r in custom_rows %}<tr><td><input type="text" name="ov_symbol_{{ forloop.counter0 }}" value="{{ r.symbol_mask }}" list="symbol-names" size="16"></td><td><input type="text" inputmode="decimal" name="ov_rate_{{ forloop.counter0 }}" value="{{ r.per_lot }}" size="8"></td></tr>{% endfor %}
-    {% with start=custom_rows|length %}{% for i in "0123" %}<tr><td><input type="text" name="ov_symbol_{{ start|add:forloop.counter0 }}" list="symbol-names" size="16" placeholder="add a symbol"></td><td><input type="text" inputmode="decimal" name="ov_rate_{{ start|add:forloop.counter0 }}" size="8"></td></tr>{% endfor %}
-    <input type="hidden" name="ov_total" value="{{ start|add:4 }}">{% endwith %}</table>
-    <button class="primary">Save</button></form>{% endif %}
+  {% if ib.plan %}<div class="card"><h2>What this IB earns per lot</h2>
+    <p class="small">Rule <strong>{{ ib.plan.name }}</strong>{% if is_owner and not ib.plan.owner_ib_id %} &middot; <a href="{% url 'ib_rule' ib.plan.pk %}">open the rule</a>{% endif %}</p>
+    <table class="plain small">{% for l in rule_lines %}<tr><td>{{ l.group.name }}</td><td class="muted">{{ l.n }} symbols</td><td class="r">{% if l.mode == "same" %}{{ l.per_lot }} each{% else %}per symbol{% endif %}</td></tr>{% endfor %}
+      <tr><td>All other symbols</td><td></td><td class="r">{{ ib.plan.per_lot }}</td></tr></table>
+    {% if old_count %}<p class="muted small">+ {{ old_count }} rate(s) from the older system still apply.</p>{% endif %}</div>{% endif %}
 </div>
 <h2 id="network" style="margin:26px 0 10px;font-size:21px">2. Network <span class="muted small" style="font-weight:400">where this IB sits, its sub-IBs and invites</span></h2>
 <div class="cols">

@@ -174,3 +174,15 @@ code { background:rgba(99,102,241,.10); }
 body.trdgo-fake-full .trdgo-card.is-full { position:fixed; inset:0; z-index:9999; margin:0; }
 .trdgo-box .astro-chips span { color:#5eead4; border-color:rgba(94,234,212,.45); }
 .trdgo-card iframe[hidden] { display:none; }
+/* the TRDGO box, tidied: a slimmer picture on the right so the words never run into it, chips in two even rows */
+.trdgo-box { grid-template-columns:minmax(0, 1fr) 120px; padding:24px 8px 24px 28px; min-height:250px; }
+.trdgo-box .astro-title { font-size:40px; }
+.trdgo-box .astro-sub { max-width:34ch; margin-bottom:16px; }
+.trdgo-box .astro-chips { display:grid; grid-template-columns:repeat(2, max-content); gap:8px 8px; margin-bottom:18px; }
+.trdgo-box .astro-chips span { padding:6px 14px; font-size:13px; white-space:nowrap; }
+.trdgo-box .astro-wheel { width:210px; margin-right:-86px; opacity:.95; }
+@container (max-width:470px) {
+  .trdgo-box { grid-template-columns:1fr; padding-right:22px; }
+  .trdgo-box .astro-wheel { position:absolute; right:-70px; top:50%; margin:-105px 0 0; width:210px; opacity:.28; }
+  .trdgo-box .astro-text { position:relative; z-index:1; }
+}

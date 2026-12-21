@@ -16,6 +16,7 @@
   <div class="globe-card">
     <canvas id="globe" data-world="{% static 'data/world-110m.json' %}" data-home='{"lat":25.2,"lon":55.3,"name":"Office","code":"AE"}' aria-label="A turning globe with the countries people log in from"></canvas>
     <div id="globe-tip" class="globe-tip" hidden></div>
+    <p id="globe-wait" class="globe-fail">The map is not running yet. If this stays, press Ctrl+F5 to load the page again.</p>
     <p id="globe-fail" class="globe-fail" hidden>The map could not be loaded. The table on the right still has every figure.</p>
     <div class="globe-tools"><button type="button" id="globe-spin" class="small-btn">Pause</button><button type="button" id="globe-in" class="small-btn" aria-label="Zoom in">+</button><button type="button" id="globe-out" class="small-btn" aria-label="Zoom out">&minus;</button><button type="button" id="globe-home" class="small-btn">Reset</button></div>
     <div class="globe-legend"><span><i class="dot" style="background:#38bdf8"></i>few</span><span class="ramp"></span><span><i class="dot" style="background:#fbbf24"></i>many</span><span><i class="dot" style="background:#fb7185"></i>mostly failed</span><span><i class="dot" style="background:#facc15"></i>office</span></div>
@@ -31,5 +32,5 @@
   </div>
 </div>
 {{ rows|json_script:"lc-data" }}
-<script src="{% static 'js/globe.js' %}?v=1" defer></script>
+<script src="{% static 'js/globe.js' %}?v=2" defer></script>
 {% endblock %}

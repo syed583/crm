@@ -5,6 +5,7 @@
   'use strict';
   var canvas = document.getElementById('globe');
   if (!canvas) { return; }
+  var wait = document.getElementById('globe-wait'); if (wait) { wait.hidden = true; }
   var ctx = canvas.getContext('2d');
   var data = JSON.parse(document.getElementById('lc-data').textContent);
   var home = JSON.parse(canvas.dataset.home || '{"lat":25.2,"lon":55.3,"name":""}');

@@ -1,5 +1,7 @@
 """Staff pages for symbol groups and rebate rules (Owner only): make a group of symbols, make a rule from groups, give the rule to an IB."""
 
+from urllib.parse import urlencode
+
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import models
@@ -50,7 +52,7 @@ def symbol_groups(request):
 def symbol_group(request, pk):
     group = get_object_or_404(SymbolGroup, pk=pk)
     q = (request.GET.get("q") or request.POST.get("q") or "").strip()
-    back = reverse("ib_symbol_group", args=[group.pk]) + (f"?q={q}" if q else "")
+    back = reverse("ib_symbol_group", args=[group.pk]) + "?" + urlencode({"q": q, "show": request.POST.get("show") or request.GET.get("show") or "all", "page": _page_number(request)})
     if request.method == "POST":
         action = request.POST.get("action")
         try:
@@ -69,28 +71,45 @@ def symbol_group(request, pk):
                 group.delete()
                 messages.success(request, "Group deleted.")
                 return redirect("ib_symbol_groups")
-            elif action == "add":
-                n = rr.add_symbols(group, request.POST.getlist("pick"))
-                messages.success(request, f"{n} symbol(s) added.")
+            elif action == "save_page":
+                shown = {k[5:] for k in request.POST if k.startswith("show|")}
+                ticked = {k[3:] for k in request.POST if k.startswith("in|")}
+                was = {k[4:] for k in request.POST if k.startswith("was|")}
+                rates, bad = {}, 0
+                for key, value in request.POST.items():
+                    if not key.startswith("rate|"):
+                        continue
+                    symbol, new = key[5:], value.strip()
+                    if new == request.POST.get("oldrate|" + symbol, "").strip():
+                        continue
+                    if new == "":
+                        rates[symbol] = None
+                    elif rr.money(new) is None:
+                        bad += 1
+                    else:
+                        rates[symbol] = rr.money(new)
+                done = rr.save_group_page(group, ticked=ticked, was=was, rates=rates, shown=shown)
+                text = f"Saved: {done['added']} added, {done['removed']} taken out, {done['rates']} rate(s) changed."
+                (messages.error(request, f"{bad} value(s) were not amounts and were left as they were. " + text) if bad else messages.success(request, text))
             elif action == "add_all":
                 if not q:
                     raise AccountRuleError("Type something in the search box first. Then every symbol found can be added at once.")
                 found = ContractSize.objects.filter(models.Q(symbol__icontains=q) | models.Q(description__icontains=q)).values_list("symbol", flat=True)[:3000]
                 n = rr.add_symbols(group, found)
                 messages.success(request, f"{n} symbol(s) added.")
-            elif action == "remove":
-                n = rr.remove_symbols(group, request.POST.getlist("drop"))
-                messages.success(request, f"{n} symbol(s) taken out.")
         except AccountRuleError as exc:
             messages.error(request, str(exc))
         return redirect(back)
-    have = set(group.members.values_list("symbol", flat=True))
-    results = page = None
-    if q and ContractSize.objects.exists():
-        found = ContractSize.objects.filter(models.Q(symbol__icontains=q) | models.Q(description__icontains=q)).order_by("symbol")
-        page = Paginator(found, PAGE).get_page(_page_number(request))
-        results = [{"symbol": r.symbol, "description": r.description, "contract": r.contract_size, "in": r.symbol in have} for r in page]
-    return render(request, "ib/symbol_group.html", {"group": group, "members": sorted(have), "q": q, "results": results, "page": page,
+    mine = {m.symbol: m.rate for m in group.members.all()}
+    show = request.GET.get("show", "all")
+    symbols = ContractSize.objects.all()
+    if show == "in":
+        symbols = symbols.filter(symbol__in=list(mine))
+    if q:
+        symbols = symbols.filter(models.Q(symbol__icontains=q) | models.Q(description__icontains=q))
+    page = Paginator(symbols.order_by("symbol"), PAGE).get_page(_page_number(request))
+    rows = [{"symbol": r.symbol, "description": r.description, "contract": r.contract_size, "in": r.symbol in mine, "rate": mine.get(r.symbol)} for r in page]
+    return render(request, "ib/symbol_group.html", {"group": group, "count": len(mine), "q": q, "show": show, "rows": rows, "page": page,
                                                     "loaded": ContractSize.objects.exists(), "rules": IBPlan.objects.filter(lines__group=group).distinct()})
 
 

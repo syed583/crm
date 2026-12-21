@@ -57,9 +57,28 @@ class RuleTests(RuleBase):
         self.assertTrue(all("XAGUSD" in m.symbol for m in g.members.all()))
         n = g.members.count()
         first = g.members.first().symbol
-        self.client.post(reverse("ib_symbol_group", args=[g.pk]), {"action": "remove", "drop": [first]}, follow=True)
+        self.client.post(reverse("ib_symbol_group", args=[g.pk]), {"action": "save_page", f"was|{first}": "1", f"show|{first}": "1"}, follow=True)      # tick taken off
         self.assertEqual(g.members.count(), n - 1)
         self.assertContains(self.client.post(reverse("ib_symbol_groups"), {"name": "silver"}, follow=True), "already exists")
+
+    def test_the_group_page_lists_all_symbols_with_a_tick_and_a_rebate_box_and_saves_both(self):
+        g = SymbolGroup.objects.create(name="Mine")
+        page = self.client.get(reverse("ib_symbol_group", args=[g.pk]), {"q": "XAUUSD"})
+        self.assertContains(page, "XAUUSD.c")
+        self.assertContains(page, 'name="rate|XAUUSD.c"')
+        self.assertContains(page, 'name="in|XAUUSD.c"')
+        data = {"action": "save_page", "in|XAUUSD.c": "on", "show|XAUUSD.c": "1", "rate|XAUUSD.c": "10", "oldrate|XAUUSD.c": "",
+                "in|XAUUSD.cnt": "on", "show|XAUUSD.cnt": "1", "rate|XAUUSD.cnt": "", "oldrate|XAUUSD.cnt": "",
+                "show|XAUUSD.m": "1", "rate|XAUUSD.m": "6", "oldrate|XAUUSD.m": ""}                      # a rate typed on a symbol with no tick puts it in
+        r = self.client.post(reverse("ib_symbol_group", args=[g.pk]), data, follow=True)
+        self.assertContains(r, "3 added")
+        self.assertEqual({m.symbol: m.rate for m in g.members.all()}, {"XAUUSD.c": D("10.00"), "XAUUSD.cnt": None, "XAUUSD.m": D("6.00")})
+        rr.add_line(self.rule, g, mode="custom", per_lot=D("0"))
+        self.assertEqual((plan_rate(self.rule, "XAUUSD.c"), plan_rate(self.rule, "XAUUSD.cnt"), plan_rate(self.rule, "XAUUSD.m")), (D("10.00"), D("4.00"), D("6.00")))
+        data = {"action": "save_page", "in|XAUUSD.c": "on", "was|XAUUSD.c": "1", "show|XAUUSD.c": "1", "rate|XAUUSD.c": "11", "oldrate|XAUUSD.c": "10.00"}       # change a rate: the rule follows
+        self.client.post(reverse("ib_symbol_group", args=[g.pk]), data, follow=True)
+        self.assertEqual(plan_rate(self.rule, "XAUUSD.c"), D("11.00"))
+        self.assertEqual(plan_rate(self.rule, "XAUUSD.m"), D("6.00"))                                        # not on this page: untouched
 
     def test_same_rebate_for_all_pays_every_symbol_of_the_group_and_others_the_base_rate(self):
         rr.add_line(self.rule, self.gold, mode="same", per_lot=D("9"))

@@ -96,6 +96,8 @@ class SymbolGroup(models.Model):
 class SymbolGroupMember(models.Model):
     group = models.ForeignKey(SymbolGroup, on_delete=models.CASCADE, related_name="members")
     symbol = models.CharField(max_length=40, help_text="The exact symbol as the account's MT5 group names it (XAUUSD.c is not XAUUSD.cnt)")
+    rate = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True,
+                               help_text="USD per standard lot for this symbol when a rule line pays this group as Custom rate per symbol")
 
     class Meta:
         ordering = ["symbol"]

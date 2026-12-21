@@ -74,8 +74,10 @@ def compile_plan(plan: IBPlan) -> int:
     IBPlanRate.objects.filter(plan=plan, line__isnull=False).delete()
     chosen: dict[str, tuple[RebateLine, str, Decimal]] = {}
     for line in plan.lines.select_related("group").prefetch_related("group__members", "symbol_rates"):
-        custom = {r.symbol.upper(): r.per_lot for r in line.symbol_rates.all()}
+        custom = {r.symbol.upper(): r.per_lot for r in line.symbol_rates.all()}           # a rate set on the rule itself wins over the group's
         for member in line.group.members.all():
+            if line.mode == RebateLine.Mode.CUSTOM and member.rate is not None and member.symbol.upper() not in custom:
+                custom[member.symbol.upper()] = member.rate
             if line.mode == RebateLine.Mode.SAME:
                 chosen[member.symbol.upper()] = (line, member.symbol, line.per_lot)
             elif member.symbol.upper() in custom:           # custom: a symbol with no rate of its own uses the rule's base rate
@@ -138,3 +140,28 @@ def set_symbol_rates(line: RebateLine, rates: dict[str, Decimal | None]) -> None
             else:
                 RebateLineRate.objects.update_or_create(line=line, symbol=symbol, defaults={"per_lot": rate})
         save_rule(line.plan)
+
+
+@transaction.atomic
+def save_group_page(group: SymbolGroup, *, ticked: set[str], was: set[str], rates: dict[str, Decimal | None], shown: set[str]) -> dict:
+    """One save for a page of the group screen: tick = in the group, plus the rate box of each symbol. Only symbols shown on the page are touched.
+    A rate typed for a symbol that is not ticked puts it in the group. Rules that use the group are rebuilt once, inside the money rules."""
+    have = {m.symbol: m for m in group.members.all()}
+    known = set(known_symbols(shown))
+    unticked = {s for s in was if s not in ticked and s in shown}                       # the person took the tick off
+    add = {s for s in (ticked | {s for s, r in rates.items() if r is not None and s not in unticked}) if s in known and s not in have}
+    drop = {s for s in unticked if s in have}
+    SymbolGroupMember.objects.bulk_create([SymbolGroupMember(group=group, symbol=s, rate=rates.get(s)) for s in sorted(add)])
+    group.members.filter(symbol__in=drop).delete()
+    RebateLineRate.objects.filter(line__group=group, symbol__in=drop).delete()
+    changed = 0
+    for symbol, rate in rates.items():
+        member = have.get(symbol)
+        if member is None or symbol in drop or member.rate == rate:
+            continue
+        member.rate = rate
+        member.save(update_fields=["rate"])
+        changed += 1
+    if add or drop or changed:
+        recompile_group(group)
+    return {"added": len(add), "removed": len(drop), "rates": changed}

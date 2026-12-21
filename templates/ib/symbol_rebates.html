@@ -14,7 +14,7 @@
 </form>
 <form method="post" class="card">{% csrf_token %}
   <input type="hidden" name="plan" value="{{ plan.pk }}"><input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="page" value="{{ page.number }}">
-  <div class="table-wrap"><table class="grid"><thead><tr><th>Symbol</th><th>Description</th><th class="r">Contract size</th><th class="r">Pays now (no custom)</th><th>Custom rebate, USD per lot</th></tr></thead>
+  <div class="table-wrap"><table class="grid"><thead><tr><th>Symbol</th><th>Description</th><th class="r">Contract size</th><th class="r">Pays now (no custom)</th><th title="USD per lot">Custom rebate</th></tr></thead>
   {% for r in rows %}<tr><td><strong>{{ r.symbol }}</strong></td><td class="muted small">{{ r.description }}</td><td class="r">{% if r.contract is None %}<span class="muted">none</span>{% else %}{{ r.contract|floatformat:"-5" }}{% endif %}</td><td class="r">{{ r.inherited }}</td>
     <td><input type="text" inputmode="decimal" name="rate|{{ r.symbol }}" value="{{ r.custom|default_if_none:'' }}" size="7" aria-label="Rebate for {{ r.symbol }}"><input type="hidden" name="old|{{ r.symbol }}" value="{{ r.custom|default_if_none:'' }}"></td></tr>
   {% empty %}<tr><td colspan="5" class="empty-row">No symbol matches.</td></tr>{% endfor %}</table></div>

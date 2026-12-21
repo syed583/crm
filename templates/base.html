@@ -17,39 +17,41 @@
   {% if user.is_staff %}
   {% if can_see.clients %}<form class="nav-search" action="{% url 'staff_search' %}" role="search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" name="q" id="nav-q" placeholder="Search client, email, login…  ( / )" autocomplete="off" value="{{ nav_query|default:'' }}"></form>{% endif %}
   <nav>
-    {% if can_settle %}<div class="nav-group">Funds</div>
-    <a href="{% url 'settlement' %}" class="{% if n == 'settlement' %}active{% endif %}"><i class="ic ic-money"></i>Settlement</a>
-    <a href="{% url 'book_sheet' %}" class="{% if n == 'book_sheet' or n == 'pl_sheet' or n == 'pl_sheet_saved' %}active{% endif %}"><i class="ic ic-chart"></i>A / B balance sheet</a>{% endif %}
     {% if not settlement_only %}<div class="nav-group">Overview</div>
     <a href="{% url 'dashboard' %}" class="{% if n == 'dashboard' %}active{% endif %}"><i class="ic ic-home"></i>Dashboard</a>
     {% if can_see.reports %}<a href="{% url 'reports' %}" class="{% if n == 'reports' or n == 'reports_sales' or n == 'reports_money' or n == 'client_accounts' %}active{% endif %}"><i class="ic ic-chart"></i>Reports</a>{% endif %}
     {% if can_see.reports %}<a href="{% url 'team_report' %}" class="{% if n == 'team_report' %}active{% endif %}"><i class="ic ic-chart"></i>Team report</a>{% endif %}
-    {% if can_money %}{% if can_see.books %}<a href="{% url 'live_pnl' %}" class="{% if n == 'live_pnl' %}active{% endif %}"><i class="ic ic-pulse"></i>Live P/L</a>{% endif %}
-    {% if can_money %}{% if can_see.books %}<a href="{% url 'trade_costs' %}" class="{% if n == 'trade_costs' %}active{% endif %}"><i class="ic ic-chart"></i>Trade costs</a>{% endif %}{% endif %}
-    {% if can_money %}{% if can_see.books %}<a href="{% url 'bridge_status' %}" class="{% if n == 'bridge_status' %}active{% endif %}"><i class="ic ic-pulse"></i>Bridge (A-book)</a>{% endif %}{% endif %}
+    {% endif %}
+    {% if can_settle or not settlement_only %}<div class="nav-group">Accounting</div>{% endif %}
+    {% if can_settle %}<a href="{% url 'settlement' %}" class="{% if n == 'settlement' %}active{% endif %}"><i class="ic ic-money"></i>Settlement</a>
+    <a href="{% url 'book_sheet' %}" class="{% if n == 'book_sheet' or n == 'pl_sheet' or n == 'pl_sheet_saved' %}active{% endif %}"><i class="ic ic-chart"></i>A / B balance sheet</a>{% endif %}
+    {% if not settlement_only %}
+    {% if can_see.money %}<a href="{% url 'staff_transactions' %}" class="{% if n == 'staff_transactions' %}active{% endif %}"><i class="ic ic-money"></i>Deposits &amp; withdrawals</a>{% endif %}
+    {% if can_money %}{% if can_see.money %}<a href="{% url 'staff_wallets' %}" class="{% if n == 'staff_wallets' %}active{% endif %}"><i class="ic ic-money"></i>Wallets</a>{% endif %}{% endif %}
     {% if can_money %}{% if can_see.books %}<a href="{% url 'lp_eod' %}" class="{% if n == 'lp_eod' %}active{% endif %}"><i class="ic ic-money"></i>LP coverage (EOD)</a>{% endif %}{% endif %}
-    
-    
-    {% if can_see.books %}<a href="{% url 'symbol_groups' %}" class="{% if n == 'symbol_groups' %}active{% endif %}"><i class="ic ic-layers"></i>Symbols by group</a>{% endif %}{% endif %}
     <div class="nav-group">Sales</div>
     {% if can_see.sales %}<a href="{% url 'leads' %}" class="{% if n == 'leads' or n == 'kanban' or n == 'lead_detail' or n == 'lead_new' or n == 'lead_import' %}active{% endif %}"><i class="ic ic-funnel"></i>Leads &amp; pipeline</a>{% endif %}
     {% if can_see.sales %}<a href="{% url 'tasks' %}" class="{% if n == 'tasks' %}active{% endif %}"><i class="ic ic-check"></i>Tasks</a>{% endif %}
     <div class="nav-group">Clients</div>
-    {% if can_see.clients %}<a href="{% url 'staff_clients' %}" class="{% if n == 'staff_clients' or n == 'staff_client_detail' or n == 'staff_account_detail' %}active{% endif %}"><i class="ic ic-users"></i>Clients</a>{% endif %}{% if can_see.clients %}<a href="{% url 'staff_mt5_users' %}" class="{% if n == 'staff_mt5_users' or n == 'account_desk' %}active{% endif %}"><i class="ic ic-server"></i>All MT5 accounts</a>{% endif %}
+    {% if can_see.clients %}<a href="{% url 'staff_clients' %}" class="{% if n == 'staff_clients' or n == 'staff_client_detail' or n == 'staff_account_detail' %}active{% endif %}"><i class="ic ic-users"></i>Clients</a>{% endif %}
     {% if can_see.kyc %}<a href="{% url 'staff_kyc_queue' %}" class="{% if n == 'staff_kyc_queue' %}active{% endif %}"><i class="ic ic-id"></i>KYC queue</a>{% endif %}
-    {% if can_see.money %}<a href="{% url 'staff_transactions' %}" class="{% if n == 'staff_transactions' %}active{% endif %}"><i class="ic ic-money"></i>Deposits &amp; withdrawals</a>{% endif %}
-    {% if can_money %}{% if can_see.money %}<a href="{% url 'staff_wallets' %}" class="{% if n == 'staff_wallets' %}active{% endif %}"><i class="ic ic-money"></i>Wallets</a>{% endif %}{% endif %}
     {% if can_see.support %}<a href="{% url 'staff_tickets' %}" class="{% if n == 'staff_tickets' or n == 'staff_ticket' %}active{% endif %}"><i class="ic ic-chat"></i>Support<span class="nav-badge" id="support-badge" {% if not support_waiting %}hidden{% endif %}>{{ support_waiting }}</span></a>{% endif %}
     <a href="{% url 'telegram_page' %}" class="{% if n == 'telegram_page' %}active{% endif %}"><i class="ic ic-chat"></i>Telegram alerts</a>
-    <div class="nav-group">Products</div>
-    {% if can_money %}{% if can_see.ib %}<a href="{% url 'staff_ibs' %}" class="{% if n == 'staff_ibs' or n == 'staff_ib_detail' %}active{% endif %}"><i class="ic ic-share"></i>IB partners</a>{% endif %}
-    {% if can_see.trading %}<a href="{% url 'staff_strategies' %}" class="{% if n == 'staff_strategies' %}active{% endif %}"><i class="ic ic-copy"></i>Copy trading</a>{% endif %}
-    {% if can_see.trading %}<a href="{% url 'staff_pamm' %}" class="{% if n == 'staff_pamm' or n == 'staff_pamm_fund' %}active{% endif %}"><i class="ic ic-pie"></i>PAMM</a>{% endif %}
-    {% if can_see.offers %}{% if is_owner %}<a href="{% url 'offer_rules' %}" class="{% if n == 'offer_rules' or n == 'offer_new' or n == 'offer_edit' or n == 'offer_awards' %}active{% endif %}"><i class="ic ic-gift"></i>Bonuses &amp; offers</a>{% else %}<a href="{% url 'offer_awards' %}" class="{% if n == 'offer_awards' %}active{% endif %}"><i class="ic ic-gift"></i>Bonuses</a>{% endif %}{% endif %}{% endif %}
-    {% if can_see.offers %}<a href="{% url 'staff_contests' %}" class="{% if n == 'staff_contests' or n == 'staff_leaderboard' %}active{% endif %}"><i class="ic ic-trophy"></i>Competitions</a>{% endif %}
     <div class="nav-group">MT5</div>
-    {% if can_money %}{% if can_see.mt5 %}<a href="{% url 'staff_mt5_check' %}" class="{% if n == 'staff_mt5_check' or n == 'staff_mt5_reconcile' %}active{% endif %}"><i class="ic ic-server"></i>MT5 check</a>{% endif %}
-    {% if can_see.mt5 %}<a href="{% url 'group_mapping' %}" class="{% if n == 'group_mapping' %}active{% endif %}"><i class="ic ic-layers"></i>Group mapping</a>{% endif %}{% if is_owner %}<a href="{% url 'mt5_groups' %}" class="{% if n == 'mt5_groups' or n == 'mt5_group_edit' %}active{% endif %}"><i class="ic ic-db"></i>MT5 groups</a>{% endif %}{% endif %}
+    {% if can_see.clients %}<a href="{% url 'staff_mt5_users' %}" class="{% if n == 'staff_mt5_users' or n == 'account_desk' %}active{% endif %}"><i class="ic ic-server"></i>All MT5 accounts</a>{% endif %}
+    {% if can_money %}{% if can_see.books %}<a href="{% url 'live_pnl' %}" class="{% if n == 'live_pnl' %}active{% endif %}"><i class="ic ic-pulse"></i>Live P/L</a>{% endif %}{% endif %}
+    {% if can_money %}{% if can_see.books %}<a href="{% url 'trade_costs' %}" class="{% if n == 'trade_costs' %}active{% endif %}"><i class="ic ic-chart"></i>Trade costs</a>{% endif %}{% endif %}
+    {% if can_money %}{% if can_see.books %}<a href="{% url 'bridge_status' %}" class="{% if n == 'bridge_status' %}active{% endif %}"><i class="ic ic-pulse"></i>Bridge (A-book)</a>{% endif %}{% endif %}
+    {% if can_money %}{% if can_see.books %}<a href="{% url 'symbol_groups' %}" class="{% if n == 'symbol_groups' %}active{% endif %}"><i class="ic ic-layers"></i>Symbols by group</a>{% endif %}{% endif %}
+    {% if can_money %}{% if can_see.mt5 %}<a href="{% url 'staff_mt5_check' %}" class="{% if n == 'staff_mt5_check' or n == 'staff_mt5_reconcile' %}active{% endif %}"><i class="ic ic-server"></i>MT5 check</a>{% endif %}{% endif %}
+    {% if can_money %}{% if can_see.mt5 %}<a href="{% url 'group_mapping' %}" class="{% if n == 'group_mapping' %}active{% endif %}"><i class="ic ic-layers"></i>Group mapping</a>{% endif %}{% endif %}
+    {% if can_money %}{% if is_owner %}<a href="{% url 'mt5_groups' %}" class="{% if n == 'mt5_groups' or n == 'mt5_group_edit' %}active{% endif %}"><i class="ic ic-db"></i>MT5 groups</a>{% endif %}{% endif %}
+    <div class="nav-group">Products</div>
+    {% if can_money %}{% if can_see.ib %}<a href="{% url 'staff_ibs' %}" class="{% if n == 'staff_ibs' or n == 'staff_ib_detail' %}active{% endif %}"><i class="ic ic-share"></i>IB partners</a>{% endif %}{% endif %}
+    {% if can_money %}{% if can_see.trading %}<a href="{% url 'staff_strategies' %}" class="{% if n == 'staff_strategies' %}active{% endif %}"><i class="ic ic-copy"></i>Copy trading</a>{% endif %}{% endif %}
+    {% if can_money %}{% if can_see.trading %}<a href="{% url 'staff_pamm' %}" class="{% if n == 'staff_pamm' or n == 'staff_pamm_fund' %}active{% endif %}"><i class="ic ic-pie"></i>PAMM</a>{% endif %}{% endif %}
+    {% if can_money %}{% if can_see.offers %}{% if is_owner %}<a href="{% url 'offer_rules' %}" class="{% if n == 'offer_rules' or n == 'offer_new' or n == 'offer_edit' or n == 'offer_awards' %}active{% endif %}"><i class="ic ic-gift"></i>Bonuses &amp; offers</a>{% else %}<a href="{% url 'offer_awards' %}" class="{% if n == 'offer_awards' %}active{% endif %}"><i class="ic ic-gift"></i>Bonuses</a>{% endif %}{% endif %}{% endif %}
+    {% if can_see.offers %}<a href="{% url 'staff_contests' %}" class="{% if n == 'staff_contests' or n == 'staff_leaderboard' %}active{% endif %}"><i class="ic ic-trophy"></i>Competitions</a>{% endif %}
     {% endif %}
     {% if is_owner %}<div class="nav-group">Admin</div>
     <a href="{% url 'staff_users' %}" class="{% if n == 'staff_users' %}active{% endif %}"><i class="ic ic-users"></i>Team &amp; access</a>

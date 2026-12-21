@@ -11,7 +11,7 @@ from django.urls import reverse
 from clients.models import Client
 from clients.services import AccountRuleError
 from clients.tests import make_owner
-from ib.models import IBPlan, IBPlanRate, IBProfile, plan_rate
+from ib.models import ContractSize, IBPlan, IBPlanRate, IBProfile, plan_rate
 from ib.services import set_custom_rebate
 from mt5.importer import import_groups
 from mt5.tests.test_importer import SAMPLE
@@ -131,3 +131,42 @@ class CustomRebateTests(TestCase):
     def test_partners_and_clients_cannot_open_the_symbol_page(self):
         self.client.force_login(self.master.client.user)
         self.assertNotEqual(self.client.get(reverse("ib_symbol_rebates")).status_code, 200)
+
+
+@override_settings(CRM_MT5_FAKE="1")
+class SymbolPageTests(CustomRebateTests):
+    """The symbol page for one IB, the load button, and the MT5 group card being gone."""
+
+    def test_the_symbol_list_can_be_loaded_with_one_press_and_the_page_then_lists_it(self):
+        from ib.models import ContractSize
+        ContractSize.objects.all().delete()
+        r = self.client.get(reverse("ib_symbols", args=[self.twin.pk]))
+        self.assertContains(r, "Load the symbol list")
+        r = self.client.post(reverse("ib_symbols", args=[self.twin.pk]), {"action": "load_symbols"}, follow=True)
+        self.assertContains(r, "symbol list is loaded")
+        self.assertEqual(ContractSize.objects.count(), 2392)
+        self.assertContains(self.client.get(reverse("ib_symbols", args=[self.twin.pk]), {"q": "XAUUSD.cnt"}), "XAUUSD.cnt")
+
+    def test_a_rebate_set_on_the_ib_symbol_page_is_for_that_ib_only(self):
+        url = reverse("ib_symbols", args=[self.twin.pk])
+        r = self.client.post(url, {"rate|XAUUSD.c": "10", "old|XAUUSD.c": "", "q": "XAUUSD"}, follow=True)
+        self.assertContains(r, "1 symbol rebate(s) saved")
+        self.twin.refresh_from_db()
+        self.master.refresh_from_db()
+        self.assertEqual(plan_rate(self.twin.plan, "XAUUSD.c"), D("10.00"))
+        self.assertEqual(plan_rate(self.master.plan, "XAUUSD.c"), D("8.00"))                 # the other IB on the shared plan is unchanged
+        r = self.client.post(url, {"rate|XAUUSD.c": "", "old|XAUUSD.c": "10.00"}, follow=True)         # emptied: removed
+        self.twin.refresh_from_db()
+        self.assertEqual(plan_rate(self.twin.plan, "XAUUSD.c"), D("8.00"))
+
+    def test_the_ib_symbol_page_refuses_a_rate_above_the_parent(self):
+        r = self.client.post(reverse("ib_symbols", args=[self.sub.pk]), {"rate|XAUUSD.c": "9", "old|XAUUSD.c": ""}, follow=True)
+        self.assertContains(r, "cannot be above")
+        self.sub.refresh_from_db()
+        self.assertEqual(plan_rate(self.sub.plan, "XAUUSD.c"), D("5.00"))
+
+    def test_the_ib_page_has_the_symbol_button_and_no_group_creation(self):
+        r = self.client.get(reverse("staff_ib_detail", args=[self.twin.pk]))
+        self.assertContains(r, "Pick symbols from the list")
+        self.assertContains(r, "set on the MT5 server by your team")
+        self.assertNotContains(r, "Create the group on MT5")

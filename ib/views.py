@@ -844,68 +844,128 @@ def _without_exact(plan, symbol: str) -> "Decimal":
     return plan.per_lot
 
 
+def _symbol_changes(request):
+    """The boxes the person changed on a symbol page: [(symbol, amount or None to remove)] and how many values were not amounts."""
+    from decimal import Decimal, InvalidOperation
+    changes, bad = [], 0
+    for key, value in request.POST.items():
+        if not key.startswith("rate|"):
+            continue
+        symbol, new = key[5:], value.strip()
+        if new == request.POST.get("old|" + symbol, "").strip():
+            continue                                    # untouched
+        if new == "":
+            changes.append((symbol, None))
+            continue
+        try:
+            number = Decimal(new).quantize(Decimal("0.01"))
+        except (InvalidOperation, ValueError):
+            bad += 1
+            continue
+        if not number.is_finite() or number < 0 or number > Decimal("10000"):
+            bad += 1
+            continue
+        changes.append((symbol, number))
+    return changes, bad
+
+
+def _symbol_rows(plan, q: str, page_no: int):
+    from django.core.paginator import Paginator
+    symbols = ContractSize.objects.all()
+    if q:
+        symbols = symbols.filter(models.Q(symbol__icontains=q) | models.Q(description__icontains=q))
+    page = Paginator(symbols.order_by("symbol"), SYMBOL_PAGE).get_page(page_no)
+    exact = {r.symbol_mask.upper(): r.per_lot for r in plan.rates.all() if not r.symbol_mask.startswith("@") and "*" not in r.symbol_mask}
+    return [{"symbol": s.symbol, "description": s.description, "contract": s.contract_size, "custom": exact.get(s.symbol.upper()),
+             "inherited": _without_exact(plan, s.symbol)} for s in page], page
+
+
+def _load_symbol_list(request) -> None:
+    """Fill the symbol table from the broker's list that ships with the CRM. It writes only the symbol table, never a plan or a rate."""
+    from io import StringIO
+    from django.core.management import call_command
+    out = StringIO()
+    call_command("load_contract_sizes", stdout=out)
+    messages.success(request, "The symbol list is loaded. " + out.getvalue().strip().splitlines()[0])
+
+
+def _report_symbol_save(request, changes, bad, who: str) -> None:
+    if bad:
+        messages.error(request, f"{bad} value(s) were not amounts and were left as they were. {len(changes)} saved.")
+    elif changes:
+        log("settings_changed", actor=request.user, request=request, detail=f"IB rebate by symbol on {who}: {len(changes)} change(s)")
+        messages.success(request, f"{len(changes)} symbol rebate(s) saved.")
+    else:
+        messages.success(request, "Nothing was changed.")
+
+
 @role_required("Owner")
 def rebate_symbols(request):
     """Set the rebate for single symbols on a plan, exactly as the account's group names them (XAUUSD.c and XAUUSD.cnt are two symbols)."""
-    from decimal import Decimal, InvalidOperation
-    from django.core.paginator import Paginator
+    from urllib.parse import urlencode
     plans = list(IBPlan.objects.filter(active=True, owner_ib__isnull=True).order_by("name"))
     plan = next((p for p in plans if str(p.pk) == (request.GET.get("plan") or request.POST.get("plan"))), plans[0] if plans else None)
     q = (request.GET.get("q") or request.POST.get("q") or "").strip()
     page_no = safe_int(request.GET.get("page") or request.POST.get("page"), 1, 1)
-    if request.method == "POST" and plan is not None:
-        exact = {r.symbol_mask.upper(): r for r in plan.rates.all() if not r.symbol_mask.startswith("@") and "*" not in r.symbol_mask}
-        changes, bad = [], 0
-        for key, value in request.POST.items():
-            if not key.startswith("rate|"):
-                continue
-            symbol, new = key[5:], value.strip()
-            if new == request.POST.get("old|" + symbol, "").strip():
-                continue                                    # untouched
-            if new == "":
-                changes.append((symbol, None))
-                continue
+    back = reverse("ib_symbol_rebates") + "?" + urlencode({"plan": plan.pk if plan else "", "q": q, "page": page_no})
+    if request.method == "POST":
+        if request.POST.get("action") == "load_symbols":
+            _load_symbol_list(request)
+            return redirect(back)
+        if plan is not None:
+            exact = {r.symbol_mask.upper(): r for r in plan.rates.all() if not r.symbol_mask.startswith("@") and "*" not in r.symbol_mask}
+            changes, bad = _symbol_changes(request)
             try:
-                number = Decimal(new).quantize(Decimal("0.01"))
-            except (InvalidOperation, ValueError):
-                bad += 1
-                continue
-            if not number.is_finite() or number < 0 or number > Decimal("10000"):
-                bad += 1
-                continue
-            changes.append((symbol, number))
+                with guarded():
+                    for symbol, number in changes:
+                        row = exact.get(symbol.upper())
+                        if number is None:
+                            if row is not None:
+                                row.delete()
+                        elif row is None:
+                            IBPlanRate.objects.create(plan=plan, symbol_mask=symbol, per_lot=number)
+                        else:
+                            row.per_lot = number
+                            row.save(update_fields=["per_lot"])
+            except AccountRuleError as exc:
+                messages.error(request, str(exc))
+            else:
+                _report_symbol_save(request, changes, bad, plan.name)
+        return redirect(back)
+    rows, page = _symbol_rows(plan, q, page_no) if plan is not None else ([], None)
+    return render(request, "ib/symbol_rebates.html", {"plans": plans, "plan": plan, "q": q, "rows": rows, "page": page,
+                                                      "loaded": ContractSize.objects.exists()})
+
+
+@money_role_required
+def ib_symbols(request, pk):
+    """The same page for one IB: the rebate per exact symbol for this IB only (it gets its own copy of the plan on the first save)."""
+    from urllib.parse import urlencode
+    ib = get_object_or_404(IBProfile.objects.select_related("client__user", "plan", "parent__plan"), pk=pk)
+    q = (request.GET.get("q") or request.POST.get("q") or "").strip()
+    page_no = safe_int(request.GET.get("page") or request.POST.get("page"), 1, 1)
+    back = reverse("ib_symbols", args=[ib.pk]) + "?" + urlencode({"q": q, "page": page_no})
+    if request.method == "POST":
+        if request.POST.get("action") == "load_symbols":
+            _load_symbol_list(request)
+            return redirect(back)
+        if ib.plan_id is None:
+            messages.error(request, "This IB has no plan yet. Activate the IB with a plan first.")
+            return redirect(back)
+        changes, bad = _symbol_changes(request)
+        wanted = {r.symbol_mask.upper(): r.per_lot for r in ib.plan.rates.all() if not r.symbol_mask.startswith("@")}
+        for symbol, number in changes:
+            if number is None:
+                wanted.pop(symbol.upper(), None)
+            else:
+                wanted[symbol.upper()] = number
         try:
-            with guarded():
-                for symbol, number in changes:
-                    row = exact.get(symbol.upper())
-                    if number is None:
-                        if row is not None:
-                            row.delete()
-                    elif row is None:
-                        IBPlanRate.objects.create(plan=plan, symbol_mask=symbol, per_lot=number)
-                    else:
-                        row.per_lot = number
-                        row.save(update_fields=["per_lot"])
+            if changes:
+                set_custom_rebate(ib, base=None, overrides=wanted, actor=request.user, request=request)
         except AccountRuleError as exc:
             messages.error(request, str(exc))
         else:
-            if changes:
-                log("settings_changed", actor=request.user, request=request, detail=f"IB rebate by symbol on {plan.name}: {len(changes)} change(s)")
-            messages.success(request, f"{len(changes)} symbol rebate(s) saved." if changes else "Nothing was changed.") if not bad else \
-                messages.error(request, f"{bad} value(s) were not amounts and were left as they were. {len(changes)} saved.")
-        from urllib.parse import urlencode
-        return redirect(reverse("ib_symbol_rebates") + "?" + urlencode({"plan": plan.pk, "q": q, "page": page_no}))
-    rows, source = [], "list"
-    if plan is not None:
-        symbols = ContractSize.objects.all()
-        if q:
-            symbols = symbols.filter(models.Q(symbol__icontains=q) | models.Q(description__icontains=q))
-        page = Paginator(symbols.order_by("symbol"), SYMBOL_PAGE).get_page(page_no)
-        exact = {r.symbol_mask.upper(): r.per_lot for r in plan.rates.all() if not r.symbol_mask.startswith("@") and "*" not in r.symbol_mask}
-        for s in page:
-            rows.append({"symbol": s.symbol, "description": s.description, "contract": s.contract_size, "custom": exact.get(s.symbol.upper()),
-                         "inherited": _without_exact(plan, s.symbol)})
-    else:
-        page = None
-    return render(request, "ib/symbol_rebates.html", {"plans": plans, "plan": plan, "q": q, "rows": rows, "page": page,
-                                                      "loaded": ContractSize.objects.exists()})
+            _report_symbol_save(request, changes, bad, ib.code)
+        return redirect(back)
+    rows, page = _symbol_rows(ib.plan, q, page_no) if ib.plan_id else ([], None)
+    return render(request, "ib/symbol_rebates.html", {"ib": ib, "plan": ib.plan, "q": q, "rows": rows, "page": page, "loaded": ContractSize.objects.exists()})

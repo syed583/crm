@@ -16,6 +16,7 @@ from clients.services import AccountRuleError, staff_post_transaction
 from mt5.instruments import rebate_lots, standard_sizes
 from mt5.manager_service import ManagerServiceError, get_manager_service
 
+from .rules import check_move, guarded
 from .models import (IBAssignment, IBCommission, IBInvitation, IBParentLink, IBPayout, IBPlan, IBPlanRate, IBProfile, IBProof, IBSpreadOption,
                      plan_rate)
 
@@ -96,7 +97,8 @@ def approve_ib(ib: IBProfile, *, plan: IBPlan | None, payout_account: TradingAcc
         raise AccountRuleError("The payout account must belong to the IB.")
     ib.status, ib.plan, ib.payout_account = IBProfile.Status.ACTIVE, plan or ib.plan, payout_account or ib.payout_account
     ib.approved_at, ib.approved_by, ib.reject_reason = timezone.now(), actor, ""
-    ib.save()
+    with guarded():
+        ib.save()
     log("ib_approved", actor=actor, client=ib.client, request=request, detail=f"{ib.code} plan={ib.plan} payout={ib.payout_account}")
     return ib
 
@@ -154,8 +156,9 @@ def set_spread(ib: IBProfile, option: IBSpreadOption | None, *, actor, request=N
     if option is not None and ib.parent_id:              # a sub-IB's markup stays within its parent's, for every family
         from mt5.markup import FAMILIES
         check_markup(ib.parent, {f: option.markup_points for f in FAMILIES})
-    ib.spread_option = option
-    ib.save(update_fields=["spread_option"])
+    with guarded(hide=True):                 # a partner can pick this: the check never shows them the company's figures
+        ib.spread_option = option
+        ib.save(update_fields=["spread_option"])
     log("ib_spread_set", actor=actor, client=ib.client, request=request, detail=f"{ib.code}: {option.name if option else 'broker default'}")
     return ib
 
@@ -443,8 +446,9 @@ def set_parent(ib: IBProfile, parent: IBProfile | None, *, actor, effective_from
     """Staff move an IB (and everything under it) below another IB. Earlier trades keep the old path."""
     if parent is not None:
         check_parent(ib, parent)
+        check_move(ib, parent)                  # the IB's rates may not be above the new parent's
     when = effective_from or timezone.now()
-    with db_tx.atomic():
+    with guarded(), db_tx.atomic():
         ib.parent_links.filter(effective_to__isnull=True).update(effective_to=when)
         IBParentLink.objects.create(ib=ib, parent=parent, effective_from=when)
         ib.parent = parent

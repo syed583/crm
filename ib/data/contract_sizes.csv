@@ -1,0 +1,2393 @@
+symbol,description,digits,base_currency,profit_currency,contract_size,type
+1000BONKUSD.sc,1000 Bonk,5,USD,USD,1000,cfd
+1000FLOKIUSD.sc,1000 Floki,5,USD,USD,1000,cfd
+1000PEPEUSD.m,1000 Pepe,6,USD,USD,1000,cfd
+1000PEPEUSD.sc,1000 Pepe,6,USD,USD,1000,cfd
+1000SHIBUSD.m,1000 Shiba Inu,5,USD,USD,1000,cfd
+1000SHIBUSD.sc,1000 Shiba Inu,5,USD,USD,1000,cfd
+100GBP.c,FTSE 100 Index Cash,2,GBP,GBP,1,cfd
+100GBP.s,FTSE 100 Index Cash,2,GBP,GBP,1,cfd
+100GBP.v,FTSE 100 Index Cash,2,GBP,GBP,1,cfd
+1INCHUSD.sc,1INCH,4,USD,USD,1000,cfd
+225JPN.c,Nikkei 225 Index Cash,2,JPY,JPY,100,cfd
+225JPN.s,Nikkei 225 Index Cash,2,JPY,JPY,100,cfd
+225JPN.v,Nikkei 225 Index Cash,2,JPY,JPY,100,cfd
+225JPY,Nikkei 225 Index Cash,2,JPY,JPY,100,cfd
+2ZUSD.sc,DoubleZero,4,USD,USD,1000,cfd
+A,"Agilent Technologies, Inc.",2,USD,USD,100,cfd
+AA,Alcoa Corporation Common Stock,2,USD,USD,100,cfd
+AAL,American Airlines Group,2,USD,USD,100,cfd
+AAL.sf,American Airlines,2,USD,USD,1,cfd
+AALA,Anglo American,3,GBP,GBP,100,cfd
+AAP,Advance Auto Parts Inc Advance Auto Parts Inc W/I,2,USD,USD,100,cfd
+AAPL,Apple,2,USD,USD,100,cfd
+AAPL.sf,APPLE Inc,2,USD,USD,1,cfd
+AAPLUS.m,Apple Inc.,2,USD,USD,1,cfd
+AAVEUSD.m,Aave,2,USD,USD,1,cfd
+AAVEUSD.sc,Aave,2,USD,USD,1,cfd
+AAVUSD.b,AAVE vs US Dollar,2,AAV,USD,1,forex no leverage
+ABBN,Abb,3,CHF,CHF,100,cfd
+ABBV,AbbVie Inc. Common Stock,2,USD,USD,100,cfd
+ABI,Anheuser Busch Inbev NV,3,EUR,EUR,100,cfd
+ABNB,Airbnb Inc,2,USD,USD,100,cfd
+ABNB.sf,Airbnb Inc,2,USD,USD,1,cfd
+ABNBUS.m,Airbnb,2,USD,USD,1,cfd
+ABT,Abbott Laboratories Common Stock,2,USD,USD,100,cfd
+ACA,Credit Agricole,3,EUR,EUR,100,cfd
+ACM,AECOM,2,USD,USD,100,cfd
+ACN,Accenture plc Class A Ordinary Shares (Ireland),2,USD,USD,100,cfd
+ACWI,iShares MSCI ACWI Index Fund,2,USD,USD,100,cfd
+ADAUSD.b,Cardano vs US Dollar,5,ADA,USD,1,forex no leverage
+ADAUSD.c,Cardano / US Dollar,4,USD,USD,1,cfd
+ADAUSD.ht,Cardano,4,USD,USD,1,cfd
+ADAUSD.s,Cardano / US Dollar,4,USD,USD,1,cfd
+ADAUSD.sc,Cardano,4,USD,USD,1000,cfd
+ADAUSD.sf,Cardano vs USD,4,ADA,USD,5000,cfd
+ADAUSD.v,Cardano / US Dollar,4,USD,USD,1,cfd
+ADBE,Adobe Inc. - Common Stock,2,USD,USD,100,cfd
+ADBEUS.24_7.sc,24/7 Adobe Inc.,2,USD,USD,1,cfd
+ADI,"Analog Devices, Inc. - Common Stock",2,USD,USD,100,cfd
+ADM,Archer-Daniels-Midland Company Common Stock,2,USD,USD,100,cfd
+ADP,"Automatic Data Processing, Inc. - Common Stock",2,USD,USD,100,cfd
+ADS,Adidas,3,EUR,EUR,100,cfd
+ADS.sf,"ADS, Adidas ( 1 Lot = 1 Share )",2,EUR,EUR,1,cfd
+ADSK,"Autodesk, Inc. - Common Stock",2,USD,USD,100,cfd
+ADT,ADT Inc.,2,USD,USD,100,cfd
+AD_03.vg,AUD Mar 2027-10.03.2027,5,USD,USD,1,futures
+AD_12.vg,AUD Dec 2026-09.12.2026,5,USD,USD,1,futures
+AEE,Ameren Corporation Common Stock,2,USD,USD,100,cfd
+AEP,American Electric Power Company Inc,2,USD,USD,100,cfd
+AER,AerCap Holdings N.V.,2,USD,USD,100,cfd
+AEROUSD.m,Aerodrome Finance,4,USD,USD,1000,cfd
+AEROUSD.sc,Aerodrome Finance,4,USD,USD,1000,cfd
+AES,The AES Corporation,2,USD,USD,100,cfd
+AEX25.sc,Netherlands AEX Index,2,EUR,EUR,1,cfd leverage
+AEX25.sf,Netherlands AEX Index,2,AEX,EUR,1,cfd leverage
+AEXF27.db,Netherlands 25 - January 2027 Futures Exp - 15/01/2026 18:35,2,AEX,EUR,200,cfd
+AEXZ26.sc,Netherlands 25 - December 2026 Futures EXp - 17/12/2026 23:00,2,AEX,EUR,200,cfd
+AF,Air France-KLM,3,EUR,EUR,100,cfd
+AFG,"American Financial Group, Inc.",2,USD,USD,100,cfd
+AFL,AFLAC Incorporated Common Stock,2,USD,USD,100,cfd
+AFRM,Affirm Holdings Inc,2,USD,USD,100,cfd
+AGCO,AGCO Corporation,2,USD,USD,100,cfd
+AGG,iShares Core U.S. Aggregate Bond ETF,2,USD,USD,100,cfd
+AGNC,Agnc Investment,2,USD,USD,100,cfd
+AI,Air Liquide,2,EUR,EUR,100,cfd
+AIAA,Auckland International Airport,3,AUD,AUD,100,cfd
+AIG,American International Group,2,USD,USD,100,cfd
+AIR,Airbus Group,3,EUR,EUR,100,cfd
+AIR.sf,Airbus Group SE ( 1 lot = 1 share ),2,EUR,EUR,1,cfd
+AIZ,"Assurant, Inc.",2,USD,USD,100,cfd
+AJG,Arthur J. Gallagher & Co.,2,USD,USD,100,cfd
+AKAM,"Akamai Technologies, Inc.",2,USD,USD,100,cfd
+AKBNK,Akbank,2,TRY,TRY,100,cfd
+ALABUS.24_7.sc,24/7 Astera Labs Inc.,2,USD,USD,1,cfd
+ALARK,Alarko Holding A.S,2,TRY,TRY,100,cfd
+ALB,Albemarle Corporation,2,USD,USD,100,cfd
+ALGN,"Align Technology, Inc.",2,USD,USD,100,cfd
+ALGOUSD.m,Algorand,4,USD,USD,1000,cfd
+ALGOUSD.sc,Algorand,4,USD,USD,1000,cfd
+ALGUSD.b,Algorand vs US Dollar,5,ALG,USD,1,forex no leverage
+ALIUSD.b,MyNeighborAlice vs US Dollar,4,ALI,USD,1,forex no leverage
+ALK,"Alaska Air Group, Inc. Common Stock",2,USD,USD,100,cfd
+ALL,Allstate Corporation (The) Common Stock,2,USD,USD,100,cfd
+ALLA,Aristocrat Leisure,2,AUD,AUD,100,cfd
+ALLE,Allegion plc,2,USD,USD,100,cfd
+ALLY,Ally Financial Inc.,2,USD,USD,100,cfd
+ALV,Allianz,3,EUR,EUR,100,cfd
+ALW,Alliance Trust,3,GBP,GBP,100,cfd
+AMAT,"Applied Materials, Inc. - Common Stock",2,USD,USD,100,cfd
+AMC,"AMC Entertainment Holdings, Inc. Class A Common Stock",2,USD,USD,100,cfd
+AMCA,Amcor,2,AUD,AUD,100,cfd
+AMD,"Advanced Micro Devices, Inc. - Common Stock",2,USD,USD,100,cfd
+AMDUS.24_7.sc,24/7 Advanced Micro Devices Inc.,2,USD,USD,1,cfd
+AME,"AMETEK, Inc.",2,USD,USD,100,cfd
+AMG,"Affiliated Managers Group, Inc. Common Stock",2,USD,USD,100,cfd
+AMGN,Amgen Inc. - Common Stock,2,USD,USD,100,cfd
+AMH,American Homes 4 Rent,2,USD,USD,100,cfd
+AMP,"Ameriprise Financial, Inc. Common Stock",2,USD,USD,100,cfd
+AMT,American Tower Corporation (REIT) Common Stock,2,USD,USD,100,cfd
+AMZN,Amazon.com,2,USD,USD,100,cfd
+AMZN.sf,Amazon.com Inc,2,USD,USD,1,cfd
+AMZNUS.24_7.sc,24/7 Amazon.com Inc.,2,USD,USD,1,cfd
+AMZNUS.m,Amazon.com Inc.,2,USD,USD,1,cfd
+ANET,"Arista Networks, Inc.",2,USD,USD,100,cfd
+ANKUSD.b,Ankr vs US Dollar,6,ANK,USD,1,forex no leverage
+ANTHROPIC.24_7.sc,24/7 Anthropic,2,USD,USD,1,cfd
+ANZ,Australia and New Zealand Banking Group,2,AUD,AUD,100,cfd
+AON,Aon plc Class A Ordinary Shares (UK),2,USD,USD,100,cfd
+AOS,A. O. Smith Corporation,2,USD,USD,100,cfd
+APA,APA Group,2,AUD,AUD,100,cfd
+APACHE,,2,USD,USD,100,cfd
+APD,"Air Products and Chemicals, Inc. Common Stock",2,USD,USD,100,cfd
+APEUSD.b,ApeCoin vs US Dollar,4,APE,USD,1,forex no leverage
+APH,Amphenol Corporation Common Stock,2,USD,USD,100,cfd
+APPN,Appian Corporation - Class A Common Stock,2,USD,USD,100,cfd
+APPUS.24_7.sc,24/7 AppLovin Corporation,2,USD,USD,1,cfd
+APTUSD.b,Aptos vs US Dollar,4,APT,USD,1,forex no leverage
+APTUSD.m,Aptos,3,USD,USD,100,cfd
+APTUSD.sc,Aptos,3,USD,USD,100,cfd
+APTV,Aptiv PLC Ordinary Shares,2,USD,USD,100,cfd
+AR,AUD/NZD - NYCC - Sep22,2,USD,USD,100,cfd
+ARBUSD.b,Arbitrum vs US Dollar,5,ARB,USD,1,forex no leverage
+ARBUSD.m,Arbitrum,4,USD,USD,1000,cfd
+ARBUSD.sc,Arbitrum,4,USD,USD,1000,cfd
+ARCLK,Arcelik AS,2,TRY,TRY,100,cfd
+ARKF,ARK Fintech Innovation ETF,2,USD,USD,100,cfd
+ARKG,ARK Genomic Revolution ETF,2,USD,USD,100,cfd
+ARKK,ARK Innovation,2,USD,USD,100,cfd
+ARKQ,ARK Autonomous Technology & Robotics ETF,2,USD,USD,100,cfd
+ARKW,ARK Web x.0 ETF,2,USD,USD,100,cfd
+ARKX,ARK Space Exploration ETF,2,USD,USD,100,cfd
+ARM,Arm Holdings Inc,2,USD,USD,100,cfd
+ARMUS.24_7.sc,24/7 ARM Holdings PLC,2,USD,USD,1,cfd
+ARRD,Arcelormittal SA,3,EUR,EUR,100,cfd
+ARW,"Arrow Electronics, Inc.",2,USD,USD,100,cfd
+ARWUSD.b,Arweave vs US Dollar,3,ARW,USD,1,forex no leverage
+ASELS,Aselsan Elektronik Sanayi ve Ticaret AS,2,TRY,TRY,100,cfd
+ASML,ASML Holding N.V. - ADS represents 1 ordinary share,2,USD,USD,100,cfd
+ASTERUSD.m,ASTER,4,USD,USD,1000,cfd
+ASTERUSD.sc,ASTER,4,USD,USD,1000,cfd
+ASTOR,Astor Enerji AS,2,TRY,TRY,100,cfd
+ASTSUS.24_7.sc,24/7 AST SpaceMobile Inc.,2,USD,USD,1,cfd
+ASX,ASX,3,AUD,AUD,100,cfd
+ASXAUD.b,Australia 200 Index,1,AUD,AUD,10,cfd
+ATMUSD.b,Cosmos VS US Dollar,3,ATM,USD,1,forex no leverage
+ATO,Atmos Energy Corporation,2,USD,USD,100,cfd
+ATOMUSD.m,Atom,3,USD,USD,100,cfd
+ATOMUSD.sc,Atom,3,USD,USD,100,cfd
+ATR,"AptarGroup, Inc.",2,USD,USD,100,cfd
+AUDCAD.b,Australian Dollar vs Canadian Dollar,5,AUD,CAD,100000,forex
+AUDCAD.c,Australian Dollar / Canadian Dollar,5,AUD,CAD,100000,forex
+AUDCAD.cnt,Australian Dollar vs Canadian Dollar - Mini,5,AUD,CAD,1000,forex
+AUDCAD.ht,Australian Dollar vs Canadian Dollar,5,AUD,CAD,100000,forex
+AUDCAD.m,Australian Dollar vs Canadian Dollar,5,AUD,CAD,100000,forex
+AUDCAD.s,Australian Dollar / Canadian Dollar,5,AUD,CAD,100000,forex
+AUDCAD.sc,Australian Dollar vs Canadian Dollar,5,AUD,CAD,100000,forex
+AUDCAD.sf,Australian Dollar vs Canadian Dollar,5,AUD,CAD,100000,forex
+AUDCAD.v,Australian Dollar / Canadian Dollar,5,AUD,CAD,100000,forex
+AUDCHF.b,Australian Dollar vs Swiss Franc,5,AUD,CHF,100000,forex
+AUDCHF.c,Australian Dollar / Swiss Franc,5,AUD,CHF,100000,forex
+AUDCHF.cnt,Australian Dollar vs Swiss Franc - Mini,5,AUD,CHF,1000,forex
+AUDCHF.ht,Australian Dollar vs Swiss Franc,5,AUD,CHF,100000,forex
+AUDCHF.m,Australian Dollar vs Swiss Franc,5,AUD,CHF,100000,forex
+AUDCHF.s,Australian Dollar / Swiss Franc,5,AUD,CHF,100000,forex
+AUDCHF.sc,Australian Dollar vs Swiss Franc,5,AUD,CHF,100000,forex
+AUDCHF.sf,Australian Dollar vs Swiss Franc,5,AUD,CHF,100000,forex
+AUDCHF.v,Australian Dollar / Swiss Franc,5,AUD,CHF,100000,forex
+AUDDKK.b,Australian Dollar vs Danish Krone,5,AUD,DKK,100000,forex
+AUDHUF.b,Australian Dollar vs Hungarian Forint,3,AUD,HUF,100000,forex
+AUDJPY.b,Australian Dollar vs Japanese Yen,3,AUD,JPY,100000,forex
+AUDJPY.c,Australian Dollar / Japanese Yen,3,AUD,JPY,100000,forex
+AUDJPY.cnt,Australian Dollar vs Japanese Yen - Mini,3,AUD,JPY,1000,forex
+AUDJPY.ht,Australian Dollar vs Japanese Yen,3,AUD,JPY,100000,forex
+AUDJPY.m,Australian Dollar vs Japanese Yen,3,AUD,JPY,100000,forex
+AUDJPY.s,Australian Dollar / Japanese Yen,3,AUD,JPY,100000,forex
+AUDJPY.sc,Australian Dollar vs Japanese Yen,3,AUD,JPY,100000,forex
+AUDJPY.sf,Australian Dollar vs Japanese Yen,3,AUD,JPY,100000,forex
+AUDJPY.v,Australian Dollar / Japanese Yen,3,AUD,JPY,100000,forex
+AUDNOK.b,Australian Dollar vs Norwegian Krone,4,AUD,NOK,100000,forex
+AUDNZD.b,Australian Dollar vs New Zealand Dollar,5,AUD,NZD,100000,forex
+AUDNZD.c,Australian Dollar / New Zealand Dollar,5,AUD,NZD,100000,forex
+AUDNZD.cnt,Australian Dollar vs New Zealand Dollar - Mini,5,AUD,NZD,1000,forex
+AUDNZD.ht,Australian Dollar vs New Zealand Dollar,5,AUD,NZD,100000,forex
+AUDNZD.m,Australian Dollar vs New Zealand Dollar,5,AUD,NZD,100000,forex
+AUDNZD.s,Australian Dollar / New Zealand Dollar,5,AUD,NZD,100000,forex
+AUDNZD.sc,Australian Dollar vs New Zealand Dollar,5,AUD,NZD,100000,forex
+AUDNZD.sf,Australian Dollar vs New Zealand Dollar,5,AUD,NZD,100000,forex
+AUDNZD.v,Australian Dollar / New Zealand Dollar,5,AUD,NZD,100000,forex
+AUDSEK.b,Australian Dollar to Swedish Krona,5,AUD,SEK,100000,forex
+AUDSGD.b,Australian Dollar vs Singapore Dollar,5,AUD,SGD,100000,forex
+AUDSGD.c,Australian Dollar / Singaporean Dollar,5,AUD,SGD,100000,forex
+AUDSGD.ht,Australian Dollar vs Singapore Dollar,5,AUD,SGD,100000,forex
+AUDSGD.s,Australian Dollar / Singaporean Dollar,5,AUD,SGD,100000,forex
+AUDSGD.sc,Australian Dollar vs Singapore Dollar,5,AUD,SGD,100000,forex
+AUDSGD.v,Australian Dollar / Singaporean Dollar,5,AUD,SGD,100000,forex
+AUDUSD.b,Australian Dollar vs US Dollar,5,AUD,USD,100000,forex
+AUDUSD.c,Australian Dollar / US Dollar,5,AUD,USD,100000,forex
+AUDUSD.cnt,Australian Dollar vs US Dollar - Mini,5,AUD,USD,1000,forex
+AUDUSD.ht,Australian Dollar vs US Dollar,5,AUD,USD,100000,forex
+AUDUSD.m,Australian Dollar vs US Dollar,5,AUD,USD,100000,forex
+AUDUSD.s,Australian Dollar / US Dollar,5,AUD,USD,100000,forex
+AUDUSD.sc,Australian Dollar vs US Dollar,5,AUD,USD,100000,forex
+AUDUSD.sf,Australian Dollar vs US Dollar,5,AUD,USD,100000,forex
+AUDUSD.v,Australian Dollar / US Dollar,5,AUD,USD,100000,forex
+AUDZAR.b,Australian Dollar African Rand,5,AUD,ZAR,100000,forex
+AUPH,Aurinia Pharmaceuticals Inc,2,USD,USD,100,cfd
+AUSD.sc,Vaulta,4,USD,USD,1000,cfd
+AVAUSD.b,Avalanche vs US Dollar,3,AVA,USD,1,forex no leverage
+AVAXUSD.sc,Avalanche,3,USD,USD,100,cfd
+AVGO,Broadcom Inc. - Common Stock,2,USD,USD,100,cfd
+AVTR,"Avantor, Inc.",2,USD,USD,100,cfd
+AVY,Avery Dennison Corporation,2,USD,USD,100,cfd
+AWK,"American Water Works Company, Inc.",2,USD,USD,100,cfd
+AXB,Axis Bank,2,USD,USD,100,cfd
+AXH27.db,DAX Index March 2027  Futures Exp - 19/03/2027 00:00,2,EUR,EUR,25,cfd
+AXH27.hj,DAX Index March 2027 Futures EXP - 17/03/2027 23:59 PM,2,AXZ,EUR,25,cfd
+AXH27.rk,DAX Index 2027 17-March-2027,2,AXZ,EUR,25,cfd
+AXON,Axon Enterprise,2,USD,USD,100,cfd
+AXP,American Express Company Common Stock,2,USD,USD,100,cfd
+AXP.sf,American Express Company,2,USD,USD,1,cfd
+AXPUS.m,American Express Company,2,USD,USD,1,cfd
+AXSUSD.b,Axie Infinity VS US Dollar,3,AXS,USD,1,forex no leverage
+AXSUSD.sc,Axie Infinity,3,USD,USD,100,cfd
+AXSUSD.sf,Axie Infinity vs Dollar,2,AXS,USD,500,cfd
+AXZ26.m,DAX Index December 2026 Futures EXP - 18/12/2026 23:00,2,AXZ,EUR,25,cfd
+AXZ26.sc,DAX Index December 2026  Futures Exp - 17/12/2026 23:00,2,EUR,EUR,25,cfd
+AXZ26.sf,DAX Index 2026 16-Dec-2026,2,AXZ,EUR,25,cfd
+AZN,AstraZeneca,2,GBP,GBP,100,cfd
+AZO,"AutoZone, Inc.",2,USD,USD,100,cfd
+Alibaba,Alibaba Group Holding,1,HKD,HKD,100,cfd
+B,Barrick Gold Corp,2,USD,USD,100,cfd
+BA,Boeing Company,2,USD,USD,100,cfd
+BA.sf,The Boeing Company,2,USD,USD,1,cfd
+BABA,Alibaba Group Holding Limited,2,USD,USD,100,cfd
+BABA.sf,Alibaba Group Holding Limited,2,USD,USD,1,cfd
+BAC,Bank of America Corporation,2,USD,USD,100,cfd
+BAC.sf,Bank of America Corp,2,USD,USD,1,cfd
+BACUS.m,Bank of America Corporation,2,USD,USD,1,cfd
+BAH,Booz Allen Hamilton Holding Corporation,2,USD,USD,100,cfd
+BALL,Ball Corporation,2,USD,USD,100,cfd
+BAP,Credicorp Ltd.,2,USD,USD,100,cfd
+BARC,Barclays,4,GBP,GBP,100,cfd
+BARUSD.b,Hedera vs US Dollar,5,BAR,USD,1,forex no leverage
+BAS,BASF,3,EUR,EUR,100,cfd
+BATS,British American Tobacco,3,GBP,GBP,100,cfd
+BATUSD.b,Basic Attention Token vs US Dollar,5,BAT,USD,1,forex no leverage
+BAUS.m,Boeing Company,2,USD,USD,1,cfd
+BAX,Baxter International Inc. Common Stock,2,USD,USD,100,cfd
+BAYN,Bayer,3,EUR,EUR,100,cfd
+BB,BlackBerry Limited Common Stock,2,USD,USD,100,cfd
+BBVA,Banco Bilbao Vizcaya Argentaria,4,EUR,EUR,100,cfd
+BBWI,"Bath & Body Works, Inc.",2,USD,USD,100,cfd
+BBY,"Best Buy Co., Inc. Common Stock",2,USD,USD,100,cfd
+BBY.sf,Best Buy Co Inc,2,USD,USD,1,cfd
+BCHAUD.b,Bitcoin Cash vs Australian Dollar,3,BCH,AUD,1,forex no leverage
+BCHBTC.b,Bitcoin Cash vs Bitcoin,8,BCH,BTC,1,forex no leverage
+BCHCAD.b,Bitcoin Cash vs Canadian Dollar,3,BCH,CAD,1,forex no leverage
+BCHETH.b,Bitcoin Cash vs Ethereum,8,BCH,ETH,1,forex no leverage
+BCHEUR.b,Bitcoin Cash vs Euro,3,BCH,EUR,1,forex no leverage
+BCHGBP.b,Bitcoin Cash vs GBP,3,BCH,GBP,1,forex no leverage
+BCHJPY.b,Bitcoin Cash vs JPY,2,BCH,JPY,1,forex no leverage
+BCHLTC.b,Bitcoin Cash vs Litecoin,8,BCH,LTC,1,forex no leverage
+BCHNZD.b,Bitcoin Cash vs New Zealand Dollar,3,BCH,NZD,1,forex no leverage
+BCHUSD.b,Bitcoin Cash vs US Dollar,3,BCH,USD,1,forex no leverage
+BCHUSD.ht,Bitcoin Cash,3,USD,USD,1,cfd
+BCHUSD.m,Bitcoin Cash,2,USD,USD,1,cfd
+BCHUSD.sc,Bitcoin Cash,2,USD,USD,1,cfd
+BCHUSD.sf,Bitcoin Cash vs USD,2,BCH,USD,100,cfd
+BDX,"Becton, Dickinson and Company Common Stock",2,USD,USD,100,cfd
+BEI,Beiersdorf,3,EUR,EUR,100,cfd
+BEN,"Franklin Resources, Inc. Common Stock",2,USD,USD,100,cfd
+BEUS.24_7.sc,24/7 Bloom Energy Corporation,2,USD,USD,1,cfd
+BFB,Brown-Forman Corporation - Class B,2,USD,USD,100,cfd
+BG,Bunge Ltd,2,USD,USD,100,cfd
+BHP,BHP Billiton,2,AUD,AUD,100,cfd
+BHPN,BHP Group Limited American Depositary Shares,2,USD,USD,100,cfd
+BIDU,"Baidu, Inc. - American Depositary Shares, each representing one",2,USD,USD,100,cfd
+BIDU.sf,Baidu,2,USD,USD,1,cfd
+BIIB,Biogen Inc. - Common Stock,2,USD,USD,100,cfd
+BIIB.sf,Biogen Inc,2,USD,USD,1,cfd
+BIIBUS.m,Biogen Idec,2,USD,USD,1,cfd
+BIMAS,BIM Birlesik Magazalar AS,2,TRY,TRY,100,cfd
+BIO,"Bio-Rad Laboratories, Inc. - Class A",2,USD,USD,100,cfd
+BIRK,Birkenstock Holding,2,USD,USD,100,cfd
+BKLN,Invesco Senior Loan ETF,2,USD,USD,100,cfd
+BKNG,Booking Holdings Inc. - Common Stock,2,USD,USD,100,cfd
+BKR,Baker Hughes Company Class A Common Stock,2,USD,USD,100,cfd
+BLK,"BlackRock, Inc. Common Stock",2,USD,USD,100,cfd
+BMW,Bayerische Motoren Werke,3,EUR,EUR,100,cfd
+BMW.sf,BMW AG ( 1 Lot = 1 Share ),2,EUR,EUR,1,cfd
+BMY,Bristol-Myers Squibb Company Common Stock,2,USD,USD,100,cfd
+BN,Danone,2,EUR,EUR,100,cfd
+BN.sf,Danone SA ( 1 lot = 1 share ),2,EUR,EUR,1,cfd
+BNBAUD.b,Binance Coin vs Australian Dollar,3,BNB,AUD,1,forex no leverage
+BNBBCH.b,Binance Coin vs Bitcoin Cash,8,BNB,BCH,1,forex no leverage
+BNBBTC.b,Binance Coin vs Bitcoin,8,BNB,BTC,1,forex no leverage
+BNBCAD.b,Binance Coin vs Canadian Dollar,3,BNB,CAD,1,forex no leverage
+BNBETH.b,Binance Coin vs Ethereum,8,BNB,ETH,1,forex no leverage
+BNBEUR.b,Binance Coin vs Euro,3,BNB,EUR,1,forex no leverage
+BNBGBP.b,Binance Coin vs Great Britain Pound,3,BNB,GBP,1,forex no leverage
+BNBJPY.b,Binance Coin vs Japanese Yen,2,BNB,JPY,1,forex no leverage
+BNBLTC.b,Binance Coin vs Litecoin,8,BNB,LTC,1,forex no leverage
+BNBNZD.b,Binance Coin vs New Zealand Dollar,3,BNB,NZD,1,forex no leverage
+BNBUSD.b,Binance Coin vs US Dollar,3,BNB,USD,1,forex no leverage
+BNBUSD.sc,BNB,2,USD,USD,1,cfd
+BNBUSD.sf,Binance Coin vs Dollar,2,BNB,USD,50,cfd
+BND,Vanguard Total Bond Market ETF,2,USD,USD,100,cfd
+BNP,BNP Paribas,3,EUR,EUR,100,cfd
+BNP.sf,BNP Paribas SA ( 1 Lot = 1 share ),2,EUR,EUR,1,cfd
+BNTX,BioNTech SE,2,USD,USD,100,cfd
+BNTX.sf,BioNTech SE,2,USD,USD,1,cfd
+BNTXUS.m,BioNTech SE,2,USD,USD,1,cfd
+BNY,Bank of New York Mellon Corporation (The) Common Stock,2,USD,USD,100,cfd
+BP,BP p.l.c. Common Stock,2,USD,USD,100,cfd
+BP_03.vg,GBP Mar 2027-10.03.2027,5,USD,USD,1,futures
+BP_12.vg,GBP Dec 2026-09.12.2026,5,USD,USD,1,futures
+BR,"Broadridge Financial Solutions, Inc.",2,USD,USD,100,cfd
+BRF27.sc,Brent January 2027 -  Exp - 27/11/2026  21:30,3,USD,USD,1000,cfd
+BRG27.sc,Brent February 2027 -  Exp - 24/12/2026  20:30,3,USD,USD,1000,cfd
+BRK.B,Berkshire Hathaway Class B,2,USD,USD,100,cfd
+BRKB.sf,Berkshire Hathaway Inc - Class B,2,USD,USD,1,cfd
+BRKBUS.24_7.sc,24/7 Berkshire Hathaway Inc. Class B,2,USD,USD,1,cfd
+BRKBUS.m,Berkshire Hathaway B,2,USD,USD,1,cfd
+BRNUSD.b,Oil - Brent Crude,3,USD,USD,1000,cfd
+BRN_F27.b,UK Crude Oil Future,3,BRN,USD,1000,cfd
+BRN_G27.b,UK Crude Oil Future - EXp 2026/12/28,3,BRN,USD,1000,cfd
+BRN_Z26.b,UK Crude Oil Future,3,BRN,USD,1000,cfd
+BRO,"Brown & Brown, Inc.",2,USD,USD,100,cfd
+BRSAN,Akbank,1,TRY,TRY,100,cfd
+BR_G27.m,Brent Oil February 2027 Future - Exp 29/12/2026 01:00 AM,3,USD,USD,1000,cfd
+BR_H27.hj,Brent Oil March 2027 Future - Exp 26/01/2027  01:00 AM,3,USD,USD,1000,cfd
+BSL,Bluescope Steel,3,AUD,AUD,100,cfd
+BSVUSD.sc,Bitcoin SV,2,USD,USD,10,cfd
+BSX,Boston Scientific Corporation Common Stock,2,USD,USD,100,cfd
+BTCAUD.b,Bitcoin vs Australian Dollar,3,BTC,AUD,1,forex no leverage
+BTCBCH.b,Bitcoin vs Bitcoin Cash,5,BTC,BCH,1,forex no leverage
+BTCCAD.b,Bitcoin vs Canadian Dollar,3,BTC,CAD,1,forex no leverage
+BTCCHF.b,Bitcoin vs Swiss Franc,3,BTC,CHF,1,forex no leverage
+BTCETH.b,Bitcoin vs Ethereum,5,BTC,ETH,1,forex no leverage
+BTCEUR.b,BitCoin vs Euro,3,BTC,EUR,1,forex no leverage
+BTCEUR.sc,Bitcoin vs Euro,2,USD,USD,1,cfd
+BTCGBP.b,BitCoin vs GBP,3,BTC,GBP,1,forex no leverage
+BTCJPY.b,BitCoin vs JPY,0,BTC,JPY,1,forex no leverage
+BTCJPY.sc,Bitcoin vs Japanese Yen,2,USD,USD,1,cfd
+BTCLTC.b,Bitcoin vs Litecoin,5,BTC,LTC,1,forex no leverage
+BTCNZD.b,Bitcoin vs New Zealand Dollar,3,BTC,NZD,1,forex no leverage
+BTCUSD.b,BitCoin vs US Dollar,3,BTC,USD,1,forex no leverage
+BTCUSD.c,Bitcoin / US Dollar,2,USD,USD,1,cfd
+BTCUSD.cnt,Bitcoin vs. USD,2,USD,USD,0.01,cfd
+BTCUSD.ht,Bitcoin,2,USD,USD,1,cfd
+BTCUSD.m,Bitcoin,2,USD,USD,1,cfd
+BTCUSD.s,Bitcoin / US Dollar,2,USD,USD,1,cfd
+BTCUSD.sc,Bitcoin,2,USD,USD,1,cfd
+BTCUSD.sf,Bitcoin vs USD,2,BTC,USD,1,cfd
+BTCUSD.v,Bitcoin / US Dollar,2,USD,USD,1,cfd
+BUD,Anheuser-Busch Inbev SA Sponsored ADR (Belgium),2,USD,USD,100,cfd
+BWA,"BorgWarner, Inc.",2,USD,USD,100,cfd
+BX,"Blackstone, Inc.",2,USD,USD,100,cfd
+BXB,Brambles,2,AUD,AUD,100,cfd
+BXP,"Boston Properties, Inc.",2,USD,USD,100,cfd
+BYD,BYD,2,HKD,HKD,500,cfd
+BYND,Beyond Meat Inc.,2,USD,USD,100,cfd
+BYND.sf,Beyond Meat Inc.,2,USD,USD,1,cfd
+BYNDUS.m,Beyond Meat,2,USD,USD,1,cfd
+C,Citigroup,2,USD,USD,100,cfd
+C3AI,C3 AI - Enterprise AI,2,USD,USD,100,cfd
+CA,Carrefour,3,EUR,EUR,100,cfd
+CAC40.c,France 40 Index,2,EUR,EUR,1,cfd
+CAC40.s,France 40 Index,2,EUR,EUR,1,cfd
+CAC40.sc,France 40 Index,2,EUR,EUR,1,cfd leverage
+CAC40.sf,France 40 index,2,CAC,EUR,1,cfd leverage
+CAC40.v,France 40 Index,2,EUR,EUR,1,cfd
+CADCHF.b,Canadian Dollar vs Swiss Franc,5,CAD,CHF,100000,forex
+CADCHF.c,Canadian Dollar / Swiss Franc,5,CAD,CHF,100000,forex
+CADCHF.cnt,Canadian Dollar vs Swiss Franc - Mini,5,CAD,CHF,1000,forex
+CADCHF.ht,Canadian Dollar vs Swiss Franc,5,CAD,CHF,100000,forex
+CADCHF.m,Canadian Dollar vs Swiss Franc,5,CAD,CHF,100000,forex
+CADCHF.s,Canadian Dollar / Swiss Franc,5,CAD,CHF,100000,forex
+CADCHF.sc,Canadian Dollar vs Swiss Franc,5,CAD,CHF,100000,forex
+CADCHF.sf,Canadian Dollar vs Swiss Franc,5,CAD,CHF,100000,forex
+CADCHF.v,Canadian Dollar / Swiss Franc,5,CAD,CHF,100000,forex
+CADDKK.b,Canadian Dollar vs Danish Krone,5,CAD,DKK,100000,forex
+CADJPY.b,Canadian Dollar vs Japanese Yen,3,CAD,JPY,100000,forex
+CADJPY.c,Canadian Dollar / Japanese Yen,3,CAD,JPY,100000,forex
+CADJPY.cnt,Cad vs Japanese Yen - Mini,3,CAD,JPY,1000,forex
+CADJPY.ht,Canadian Dollar vs Japanese Yen,3,CAD,JPY,100000,forex
+CADJPY.m,Canadian Dollar vs Japanese Yen,3,CAD,JPY,100000,forex
+CADJPY.s,Canadian Dollar / Japanese Yen,3,CAD,JPY,100000,forex
+CADJPY.sc,Canadian Dollar vs Japanese Yen,3,CAD,JPY,100000,forex
+CADJPY.sf,Canadian Dollar vs Japanese Yen,3,CAD,JPY,100000,forex
+CADJPY.v,Canadian Dollar / Japanese Yen,3,CAD,JPY,100000,forex
+CADMXN.b,Canadian Dollar vs Mexican Peso,4,CAD,MXN,100000,forex
+CADNOK.b,Canadian Dollar vs Norwegian Krone,4,CAD,NOK,100000,forex
+CADSEK.b,Canadian Dollar vs Swedish Krona,5,CAD,SEK,100000,forex
+CADSGD.b,Canadian Dollar vs Singapore Dollar,5,CAD,SGD,100000,forex
+CAG,"Conagra Brands, Inc.",2,USD,USD,100,cfd
+CAH,"Cardinal Health, Inc. Common Stock",2,USD,USD,100,cfd
+CAKEUSD.m,PancakeSwap,4,USD,USD,100,cfd
+CAKEUSD.sc,PancakeSwap,4,USD,USD,100,cfd
+CAKUSD.b,Candy Cake vs US Dollar,4,CAK,USD,1,forex no leverage
+CART,Maplebear Inc,2,USD,USD,100,cfd
+CAT,"Caterpillar, Inc. Common Stock",2,USD,USD,100,cfd
+CB,Chubb Ltd,2,USD,USD,100,cfd
+CBA,Commonwealth Bank Of Australia,2,AUD,AUD,100,cfd
+CBK,Commerzbank,4,EUR,EUR,100,cfd
+CBOE,"Cboe Global Markets, Inc.",2,USD,USD,100,cfd
+CBRE,"CBRE Group, Inc. - Class A",2,USD,USD,100,cfd
+CC.H26,Cocoa March 2026 Future Exp - 06.02.2026,1,USD,USD,10,cfd
+CCE,Coca-Cola European Partners plc Ordinary Shares,2,USD,USD,100,cfd
+CCI,Crown Castle International Corp. (REIT) Common Stock,2,USD,USD,100,cfd
+CCK,"Crown Holdings, Inc.",2,USD,USD,100,cfd
+CCL,Carnival Corporation Common Stock,2,USD,USD,100,cfd
+CDNS,"Cadence Design Systems, Inc.",2,USD,USD,100,cfd
+CDW,CDW Corporation,2,USD,USD,100,cfd
+CD_03.vg,CAD Mar 2027-10.03.2027,5,USD,USD,1,futures
+CD_12.vg,CAD Dec 2026-09.12.2026,5,USD,USD,1,futures
+CE,Celanese Corporation,2,USD,USD,100,cfd
+CEOUSD.b,Celo vs US Dollar,5,CEO,USD,1,forex no leverage
+CEVA,CEVA Inc,2,USD,USD,100,cfd
+CF,"CF Industries Holdings, Inc. Common Stock",2,USD,USD,100,cfd
+CFG,"Citizens Financial Group, Inc. Common Stock",2,USD,USD,100,cfd
+CFXUSD.m,Conflux,4,USD,USD,1000,cfd
+CFXUSD.sc,Conflux,4,USD,USD,1000,cfd
+CHD,"Church & Dwight Company, Inc.",2,USD,USD,100,cfd
+CHFDKK.b,Swiss Frank vs Danish Krone,5,CHF,DKK,100000,forex
+CHFHUF.b,Swiss Franc vs Hungarian Forint,3,CHF,HUF,100000,forex
+CHFJPY.b,Swiss Frank vs Japanese Yen,3,CHF,JPY,100000,forex
+CHFJPY.c,Swiss Franc / Japanese Yen,3,CHF,JPY,100000,forex
+CHFJPY.cnt,Swiss Frank vs Japanese Yen - Mini,3,CHF,JPY,1000,forex
+CHFJPY.ht,Swiss Frank vs Japanese Yen,3,CHF,JPY,100000,forex
+CHFJPY.m,Swiss Frank vs Japanese Yen,3,CHF,JPY,100000,forex
+CHFJPY.s,Swiss Franc / Japanese Yen,3,CHF,JPY,100000,forex
+CHFJPY.sc,Swiss Frank vs Japanese Yen,3,CHF,JPY,100000,forex
+CHFJPY.sf,Swiss Franc vs Japanese Yen,3,CHF,JPY,100000,forex
+CHFJPY.v,Swiss Franc / Japanese Yen,3,CHF,JPY,100000,forex
+CHFNOK.b,Swiss Franc vs Norwegian Krone,4,CHF,NOK,100000,forex
+CHFNOK.sc,Swiss Franc vs Norwegian Krone,5,CHF,NOK,100000,forex
+CHFPLN.b,Swiss Franc vs Polish Zloty,5,CHF,PLN,100000,forex
+CHFSEK.b,Swiss Franc to Swedish Krona,5,CHF,SEK,100000,forex
+CHFSGD.b,Swiss Frank vs Singapore Dollar,5,CHF,SGD,100000,forex
+CHFZAR.b,Swiss Frank vs South African Rand,5,CHF,ZAR,100000,forex
+CHFZAR.sc,Swiss Franc vs South African Rand,5,CHF,ZAR,100000,forex
+CHN50USD,FTSE China A50 Index Cash,2,USD,USD,1,cfd
+CHRUSD.b,Chromia vs US Dollar,5,CHR,USD,1,forex no leverage
+CHRW,"CH Robinson Worldwide, Inc.",2,USD,USD,100,cfd
+CHTR,"Charter Communications, Inc. - Class A Common Stock",2,USD,USD,100,cfd
+CHWY,"Chewy, Inc. - Class A",2,USD,USD,100,cfd
+CHZUSD.b,Chiliz vs US Dollar,5,CHZ,USD,1,forex no leverage
+CHZUSD.sc,Chiliz,5,USD,USD,1000,cfd
+CI,Cigna Corporation Common Stock,2,USD,USD,100,cfd
+CIENUS.24_7.sc,24/7 Ciena Corporation,2,USD,USD,1,cfd
+CINF,Cincinnati Financial Corporation,2,USD,USD,100,cfd
+CITIC,CITIC Securities,2,HKD,HKD,500,cfd
+CKHutchison,CK Hutchison Holdings,2,HKD,HKD,500,cfd
+CL,Colgate-Palmolive Company Common Stock,2,USD,USD,100,cfd
+CLDec26.sf,Crude Oil 17- Dec 2026,3,CLZ,USD,1000,cfd
+CLF,"Cleveland-Cliffs, Inc.",2,USD,USD,100,cfd
+CLF27.sc,Crude Oil  January 2026 Future - Exp 18/12/2026 21:30,3,USD,USD,1000,cfd
+CLG27.db,Crude Oil  February 2027 Future - Exp 14/01/2027 00:00,3,USD,USD,1000,cfd
+CLNov26.sf,Crude Oil 16- Nov 2026,3,CLZ,USD,1000,cfd
+CLQ26.s,US OIL Futures,2,USD,USD,1000,cfd
+CLU26.s,US OIL Futures,2,USD,USD,1000,cfd
+CLV26.s,US OIL Futures,2,USD,USD,1000,cfd
+CLX,Clorox Company,2,USD,USD,100,cfd
+CLZ26.sc,Crude Oil  December 2026 Future - Exp 18/11/2026  21:30,3,USD,USD,1000,cfd
+CL_01.vg,Crude Jan 2027 - 15.12.2027,2,USD,USD,1,futures
+CL_02.pr,Crude Feb 2027 - 14.01.2027,2,USD,USD,1,futures
+CL_12.vg,Crude Dec 2026 - 12.11.2026,2,USD,USD,1,futures
+CL_F27.m,Crude January 2027 - 17.12.2026,2,USD,USD,1000,cfd
+CL_G27.hj,Crude Oil February 2027 Future  - Exp 14/01/2027,2,USD,USD,1000,cfd
+CL_Z26.m,Crude Dec 2026 - 18.11.2026,2,USD,USD,1000,cfd
+CLjan27.rk,Crude Oil 15- jan 2027,3,CLZ,USD,1000,cfd
+CMCSA,Comcast Corporation - Class A Common Stock,2,USD,USD,100,cfd
+CME,CME Group Inc. - Class A Common Stock,2,USD,USD,100,cfd
+CMG,"Chipotle Mexican Grill, Inc.",2,USD,USD,100,cfd
+CMI,Cummins Inc. Common Stock,2,USD,USD,100,cfd
+CMS,CMS Energy Corporation Common Stock,2,USD,USD,100,cfd
+CNC,Centene Corporation,2,USD,USD,100,cfd
+CNEUSD.b,C98 vs US Dollar,5,CNE,USD,1,forex no leverage
+CNHJPY.b,Chinese Yuan Renminbi vs Japanese Yen,3,CNH,JPY,100000,forex
+CNO,"CNO Financial Group, Inc.",2,USD,USD,100,cfd
+CNOOC,CNOOC,2,HKD,HKD,1000,cfd
+CNP,"CenterPoint Energy, Inc.",2,USD,USD,100,cfd
+CNXHKD.b,China H Shares,2,CNX,HKD,100,cfd
+COAIUSD.sc,COAIUSD,3,USD,USD,1000,cfd
+COF,Capital One Financial Corporation Common Stock,2,USD,USD,100,cfd
+COH,Cochlear,2,AUD,AUD,100,cfd
+COHRUS.24_7.sc,24/7 Coherent Corp.,2,USD,USD,1,cfd
+COIN,Coinbase Global Inc,2,USD,USD,100,cfd
+COINUS.24_7.sc,24/7 Coinbase Global Inc.,2,USD,USD,1,cfd
+COKE,Coca-Cola Consolidated,2,USD,USD,100,cfd
+COL,Coles Group,2,AUD,AUD,100,cfd
+COLOPL,COLOPL,0,JPY,JPY,1000,cfd
+COMPUSD.sc,Compound,2,USD,USD,10,cfd
+COMUSD.b,Compound vs US Dollar,2,COM,USD,1,forex no leverage
+CON,Continental,3,EUR,EUR,100,cfd
+COO,The Cooper Companies,2,USD,USD,100,cfd
+COP,ConocoPhillips Common Stock,2,USD,USD,100,cfd
+COR,Cencora,2,USD,USD,100,cfd
+COST,Costco Wholesale Corporation - Common Stock,2,USD,USD,100,cfd
+COTUSD.b,COTI vs US Dollar,6,COT,USD,1,forex no leverage
+CPB,Campbell Soup Company,2,USD,USD,100,cfd
+CPNG,"Coupang, Inc.",2,USD,USD,100,cfd
+CPRT,"Copart, Inc.",2,USD,USD,100,cfd
+CPT,Camden Property Trust,2,USD,USD,100,cfd
+CQQQ,Invesco China Technology ETF,2,USD,USD,100,cfd
+CRDOUS.24_7.sc,24/7 Credo Technology Group Holding Ltd,2,USD,USD,1,cfd
+CRL,Charles River Laboratories Intl. Inc,2,USD,USD,100,cfd
+CRM,Salesforce.com Inc Common Stock,2,USD,USD,100,cfd
+CRM.sf,Salesforce.com Inc,2,USD,USD,1,cfd
+CRMUS.m,Salesforce.com Inc.,2,USD,USD,1,cfd
+CRRC,CRRC Corp Ltd,2,HKD,HKD,1000,cfd
+CRVUSD.b,Curve VS US Dollar,4,CRV,USD,1,forex no leverage
+CRVUSD.m,Curve DAO Token,3,USD,USD,1000,cfd
+CRVUSD.sc,Curve DAO Token,3,USD,USD,1000,cfd
+CRWD,"Crowdstrike holdings, INC",2,USD,USD,100,cfd
+CRWDUS.24_7.sc,24/7 CrowdStrike Holdings Inc.,2,USD,USD,1,cfd
+CRWVUS.24_7.sc,24/7 CoreWeave Inc.,2,USD,USD,1,cfd
+CS,AXA,3,EUR,EUR,100,cfd
+CSCO,Cisco Systems,2,USD,USD,100,cfd
+CSCO.sf,Cisco Systems,2,USD,USD,1,cfd
+CSCOUS.m,Cisco Systems Inc.,2,USD,USD,1,cfd
+CSL,CSL,2,AUD,AUD,100,cfd
+CSX,CSX Corporation,2,USD,USD,100,cfd
+CTAS,Charles River Laboratories Intl. Inc,2,USD,USD,100,cfd
+CTSH,Cognizant Technology Solutions Corporation - Class A Common Sto,2,USD,USD,100,cfd
+CTVA,"Corteva, Inc",2,USD,USD,100,cfd
+CUCUSD.b,Copper(Chicago) vs  US Dollar,5,USD,USD,25000,cfd
+CVS,CVS Health Corporation Common Stock,2,USD,USD,100,cfd
+CVS.sf,CVS Health Corp,2,USD,USD,1,cfd index
+CVSUS.m,CVS Health Corp,2,USD,USD,1,cfd
+CVX,Chevron Corporation,2,USD,USD,100,cfd
+CVX.sf,Chevron Corp,2,USD,USD,1,cfd
+CVXUS.m,Chevron Corporation,2,USD,USD,1,cfd
+CWEB,Direxion Daily CSI China Internet Index Bull 2X Shares,2,USD,USD,100,cfd
+CWI,SPDR MSCI ACWI ex-US ETF,2,USD,USD,100,cfd
+CZR,"Caesars Entertainment, Inc",2,USD,USD,100,cfd
+Canon,Canon,1,JPY,JPY,100,cfd
+ChinaMobile,China Mobile,2,HKD,HKD,500,cfd
+ComConstr,China Communications Construction,2,HKD,HKD,1000,cfd
+D,Dominion Energy,2,USD,USD,100,cfd
+D40EUR.c,DAX Index Cash,2,EUR,EUR,10,cfd
+D40EUR.s,DAX Index Cash,2,EUR,EUR,1,cfd
+D40EUR.v,DAX Index Cash,2,EUR,EUR,1,cfd
+DAL,"Delta Air Lines, Inc. Common Stock",2,USD,USD,100,cfd
+DAL.sf,"Delta Air Lines, Inc",2,USD,USD,1,cfd
+DALUS.m,Delta Air Lines Inc,2,USD,USD,1,cfd
+DASHUSD.sc,Dash,2,USD,USD,10,cfd
+DATAUSD.sc,Data Network,4,USD,USD,100,cfd
+DAX40.sc,Germany DAX 40 Index,2,EUR,EUR,1,cfd leverage
+DAX40.sf,German DAX 40 Index,2,DE3,EUR,1,cfd leverage
+DAXEUR.b,Germany 40 Index,2,EUR,EUR,10,cfd
+DAX_H27.bp,Germany 40 Index Future - 2027/03/17,2,EUR,EUR,10,cfd
+DAX_Z26.b,Germany 40 Index Future,2,EUR,EUR,10,cfd
+DB1,Deutsche Boerse,3,EUR,EUR,100,cfd
+DBC,Invesco DB Commodity Index Tracking Fund,2,USD,USD,100,cfd
+DBK,Deutsche Bank,4,EUR,EUR,100,cfd
+DBK.sf,Deutsche Bank AG,2,USD,USD,1,cfd
+DD,DuPont de Nemours,2,USD,USD,100,cfd
+DDOG,"Datadog, Inc",2,USD,USD,100,cfd
+DDS,Dillidars,2,USD,USD,100,cfd
+DE,Deere & Company Common Stock,2,USD,USD,100,cfd
+DELL,Dell Technologies Inc. Class C Common Stock,2,USD,USD,100,cfd
+DEQ,Deutsche EuroShop AG,3,EUR,EUR,100,cfd
+DEXEUSD.m,DeXe,3,USD,USD,100,cfd
+DEXEUSD.sc,DeXe,3,USD,USD,100,cfd
+DG,Dollar General Corporation Common Stock,2,USD,USD,100,cfd
+DGE,Diageo,4,GBP,GBP,100,cfd
+DGX,Quest Diagnostics Incorporated,2,USD,USD,100,cfd
+DHI,"D.R. Horton, Inc",2,USD,USD,100,cfd
+DHL,Deutsche Post,3,EUR,EUR,100,cfd
+DHR,Danaher Corporation Common Stock,2,USD,USD,100,cfd
+DIA,SPDR Dow Jones Industrial Average ETF,2,USD,USD,100,cfd
+DINR_12.vg,DINR 23-12-2026,2,DIN,USD,200,futures
+DIS,Walt Disney Company,2,USD,USD,100,cfd
+DIS.sf,Walt Disney Co,2,USD,USD,1,cfd
+DISUS.m,Walt Disney Company,2,USD,USD,1,cfd
+DJ.Z26,Dow Jones 30 Index Cash,2,USD,USD,5,cfd
+DJ30.sf,Dow Jones 30 Spot Index,2,US3,USD,1,cfd leverage
+DJH27.rk,Dow Jones 2027 17 March 2027,1,DJZ,USD,5,cfd
+DJIUSD.b,US 30 Index,2,USD,USD,10,cfd
+DJI_H27.bp,US 30 Index Future - 2027/03/17,2,USD,USD,10,cfd
+DJI_Z26.b,US 30 Index Future,2,USD,USD,10,cfd
+DJP,iPath Bloomberg Commodity Index Total Return(SM) ETN (DJP),2,USD,USD,100,cfd
+DJZ26.sf,Dow Jones 2026 17 December 2026,1,DJZ,USD,5,cfd
+DKKNOK.b,Danish Krone vs Norwegian Krone,4,DKK,NOK,100000,forex
+DKKSEK.b,Danish Krone vs Swedish Krona,5,DKK,SEK,100000,forex
+DKNGUS.24_7.sc,24/7 DraftKings Inc.,2,USD,USD,1,cfd
+DKS,"Dick's Sporting Goods, Inc.",2,USD,USD,100,cfd
+DLB,"Dolby Laboratories, Inc",2,USD,USD,100,cfd
+DLPN,"Dolphin Entertainment, Inc. - Common Stock",2,USD,USD,100,cfd
+DLR,"Digital Realty Trust, Inc. Common Stock",2,USD,USD,100,cfd
+DLTR,"Dollar Tree, Inc. - Common Stock",2,USD,USD,100,cfd
+DM_03.pr,Dow March 2027- 10.03.2027,0,USD,USD,1,futures
+DM_12.vg,Dow Dec 2026-15.12.2026,0,USD,USD,1,futures
+DOC,"Healthpeak Properties, Inc",2,USD,USD,100,cfd
+DOGEUSD.c,Dogecoin / US Dollar,4,USD,USD,1,cfd
+DOGEUSD.s,Dogecoin / US Dollar,4,USD,USD,1,cfd
+DOGEUSD.sc,Dogecoin,4,USD,USD,1000,cfd
+DOGEUSD.v,Dogecoin / US Dollar,4,USD,USD,1,cfd
+DOGEUSDT.sf,Dogecoin (DOGE) to Tether (USDT) Perpetual,6,DOG,USD,100000,cfd
+DOGUSD.b,Dogecoin vs US Dollar,5,DOG,USD,1,forex no leverage
+DOTUSD.b,Polkadot vs US Dollar,4,DOT,USD,1,forex no leverage
+DOTUSD.c,Polkadot / US Dollar,3,USD,USD,1,cfd
+DOTUSD.ht,Polkadot,3,USD,USD,1,cfd
+DOTUSD.s,Polkadot / US Dollar,3,USD,USD,1,cfd
+DOTUSD.sc,Polkadot,3,USD,USD,1000,cfd
+DOTUSD.sf,Polkadot Cash vs US Dollar,3,DOT,USD,500,cfd
+DOTUSD.v,Polkadot / US Dollar,3,USD,USD,1,cfd
+DOV,Dover Corporation,2,USD,USD,100,cfd
+DOW,Dow Inc,2,USD,USD,100,cfd
+DPAM,Docks des Petroles dAmbes (Non-tradable),0,EUR,EUR,100,cfd
+DPZ,Domino's Pizza Inc Common Stock,2,USD,USD,100,cfd
+DRAMUS.24_7.sc,24/7 Roundhill Memory ETF,2,USD,USD,1,cfd
+DRI,"Darden Restaurants, Inc",2,USD,USD,100,cfd
+DSHUSD.b,DashCoin vs US Dollar,3,DSH,USD,1,forex no leverage
+DSHUSD.sf,Dash vs Dollar,2,DSH,USD,100,cfd
+DTE,Deutsche Telekom,3,EUR,EUR,100,cfd
+DTNRG,DTE Energy Company,2,USD,USD,100,cfd
+DUK,Duke Energy Corporation (Holding Company) Common Stock,2,USD,USD,100,cfd
+DVA,DaVita Inc. Common Stock,2,USD,USD,100,cfd
+DVN,Devon Energy Corporation,2,USD,USD,100,cfd
+DXC,DXC Technology Company Common Stock,2,USD,USD,100,cfd
+DXCM,"DexCom, Inc",2,USD,USD,100,cfd
+DXH27.db,US Dollar Index March 2027 Exp - 12/03/2027 23:00,3,USD,USD,1000,cfd
+DXS,Dexus,2,AUD,AUD,100,cfd
+DXY.m,US Dollar Index,3,DXY,USD,100,cfd leverage
+DXY.sc,US Dollar Index,3,USD,USD,100,cfd leverage
+DXZ26.sc,US Dollar Index December 2026 Exp - 11/12/2026 23:00,3,USD,USD,1000,cfd
+DYDUSD.b,DYDX vs US Dollar,4,DYD,USD,1,forex no leverage
+DYDXUSD.sc,dYdX,3,USD,USD,1000,cfd
+Denox,Denox Environmental & Technology Holdings,2,HKD,HKD,1000,cfd
+EBAY,eBay Inc. - Common Stock,2,USD,USD,100,cfd
+EBS,"Emergent Biosolutions, Inc. Common Stock",2,USD,USD,100,cfd
+ECHO,EchoStar- Class A Common Stock,2,USD,USD,100,cfd
+ECL,Ecolab Inc. Common Stock,2,USD,USD,100,cfd
+EC_03.vg,Euro Mar 2027-10.03.2027,5,USD,USD,1,futures
+EC_12.vg,Euro Dec 2026-09.12.2026,5,USD,USD,1,futures
+ED,"Consolidated Edison, Inc. Common Stock",2,USD,USD,100,cfd
+EDSA,Edesa Biotech Inc,2,USD,USD,100,cfd
+EEM,iShares MSCI Emerging Index Fund,2,USD,USD,100,cfd
+EFA,iShares MSCI EAFE ETF,2,USD,USD,100,cfd
+EFV,Ishares Msci Value Index Fund,2,USD,USD,100,cfd
+EFX,Equifax Inc,2,USD,USD,100,cfd
+EG,"Everest Re Group, Ltd",2,USD,USD,100,cfd
+EGLUSD.b,MultiversX vs US Dollar,3,EGL,USD,1,forex no leverage
+EI,EssilorLuxottica,2,EUR,EUR,100,cfd
+EIDO,iShares MSCI Indonesia ETF,2,USD,USD,100,cfd
+EIX,Edison International,2,USD,USD,100,cfd
+EKGYO,Emlak Konut Gayrimenkul Yatirim Ortakligi AS,2,TRY,TRY,100,cfd
+EL,"Estee Lauder Companies, Inc. (The) Common Stock",2,USD,USD,100,cfd
+ELV,"Elevance Health, Inc",2,USD,USD,100,cfd
+EMB,iShares J.P. Morgan USD Emerging Markets Bond ETF,2,USD,USD,100,cfd
+EMN,Eastman Chemical Company Common Stock,2,USD,USD,100,cfd
+EMR,Emerson Electric Company Common Stock,2,USD,USD,100,cfd
+ENAUSD.m,Ethena,4,USD,USD,1000,cfd
+ENAUSD.sc,Ethena,4,USD,USD,1000,cfd
+ENJUSD.b,Enjin Coin vs US Dollar,5,ENJ,USD,1,forex no leverage
+ENKAI,ENKA Insaat ve Sanayi AS,2,TRY,TRY,100,cfd
+ENPH,"Enphase Energy, Inc. - Common Stock",2,USD,USD,100,cfd
+ENSUSD.m,Ethereum Name Service,3,USD,USD,100,cfd
+ENSUSD.sc,Ethereum Name Service,3,USD,USD,100,cfd
+EOAN,E.On,3,EUR,EUR,100,cfd
+EOG,"EOG Resources, Inc. Common Stock",2,USD,USD,100,cfd
+EPAM,"EPAM Systems, Inc",2,USD,USD,100,cfd
+EPI,EPI (Holdings) Ltd.,3,HKD,HKD,15000,cfd
+EPOL,iShares Trust iShares MSCI Poland ETF,2,USD,USD,100,cfd
+EQH,"Equitable Holdings, Inc",2,USD,USD,100,cfd
+EQIX,"Equinix, Inc. - Common Stock",2,USD,USD,100,cfd
+EREGL,Eregli Demir ve Celik Fabrikalari TAS,2,TRY,TRY,100,cfd
+ERX,Direxion Energy Bull 3X Shares,2,USD,USD,100,cfd
+ES,Eversource Energy (D/B/A) Common Stock,2,USD,USD,100,cfd
+ES.U26.s,SP500,2,USD,USD,50,cfd
+ESH27.db,US S&P 500 March 2027  Futures Exp - 18/03/2027 00:00,2,USD,USD,50,cfd
+ESH27.hj,S&P Index Mini March 2027 futures EXP - 17/03/2027 23:59,2,ESZ,USD,50,cfd
+ESH27.rk,S&P 500 2027 17-March 2027,2,ESZ,USD,50,cfd
+ESP35.c,IBEX 35 Index Cash,2,EUR,EUR,1,cfd
+ESP35.s,IBEX 35 Index Cash,2,EUR,EUR,1,cfd
+ESP35.sc,Spain IBEX 35 Index,2,EUR,EUR,1,cfd leverage
+ESP35.sf,Spain IBEX 35 Index,2,ESP,EUR,1,cfd leverage
+ESP35.v,IBEX 35 Index Cash,2,EUR,EUR,1,cfd
+ESPO,VanEck Vectors Video Gaming and eSports ETF,2,USD,USD,100,cfd
+ESS,"Essex Property Trust, Inc",2,USD,USD,100,cfd
+ESX50.c,STOXX 50 Index Cash,2,EUR,EUR,1,cfd
+ESX50.s,STOXX 50 Index Cash,2,EUR,EUR,1,cfd
+ESX50.sc,Euro Stoxx 50 Index,2,EUR,EUR,1,cfd leverage
+ESX50.sf,Euro Stoxx 50 Index,2,ESX,EUR,1,cfd leverage
+ESX50.v,STOXX 50 Index Cash,2,EUR,EUR,1,cfd
+ESX50H27.db,ESX EU Stocks 50 March 2027  Exp - 19/03/2027 22:00,1,EUR,EUR,10,cfd
+ESX50Z26.sc,ESX EU Stocks 50 December 2026  Exp - 17/12/2026 23:00,1,EUR,EUR,10,cfd
+ESXEUR.b,EURO 50 Index,2,EUR,EUR,10,cfd
+ESZ26.m,S&P Index Mini December 2026 futures EXP - 18/12/2026,2,ESZ,USD,50,cfd
+ESZ26.sc,S&P 500 Index Mini December 2026 Futures Exp - 18/12/2026 00:00,2,USD,USD,50,cfd
+ESZ26.sf,S&P 500 2026 17-December 2026,2,ESZ,USD,50,cfd
+ES_03.pr,SNP March 2027 - 10.03.2027,2,USD,USD,1,futures
+ES_12.vg,SNP Dec 2026-15.12.2026,2,USD,USD,1,futures
+ETCUSD.b,Ethereum Classic vs US Dollar,3,ETC,USD,1,forex no leverage
+ETCUSD.m,Ethereum Classic,3,USD,USD,100,cfd
+ETCUSD.sc,Ethereum Classic,3,USD,USD,100,cfd
+ETHAUD.b,Ethereum vs. Australian Dollar,3,ETH,AUD,1,forex no leverage
+ETHBCH.b,Ethereum vs Bitcoin Cash,8,ETH,BCH,1,forex no leverage
+ETHBTC.b,Ethereum vs Bitcoin,8,ETH,BTC,1,forex no leverage
+ETHCAD.b,Ethereum vs. Canadian Dollar,3,ETH,CAD,1,forex no leverage
+ETHEUR.b,Ethereum vs Euro,3,ETH,EUR,1,forex no leverage
+ETHGBP.b,Ethereum vs GBP,3,ETH,GBP,1,forex no leverage
+ETHJPY.b,Ethereum vs JPY,2,ETH,JPY,1,forex no leverage
+ETHLTC.b,Ethereum vs Litecoin,8,ETH,LTC,1,forex no leverage
+ETHNZD.b,Ethereum vs. New Zealand Dollar,3,ETH,NZD,1,forex no leverage
+ETHUSD.b,Ethereum vs US Dollar,3,ETH,USD,1,forex no leverage
+ETHUSD.c,Etherium / US Dollar,2,USD,USD,1,cfd
+ETHUSD.ht,Ethereum,2,USD,USD,1,cfd
+ETHUSD.m,Ethereum,2,USD,USD,1,cfd
+ETHUSD.s,Etherium / US Dollar,2,USD,USD,1,cfd
+ETHUSD.sc,Ethereum,2,USD,USD,1,cfd
+ETHUSD.sf,Ethereum vs USD,2,ETH,USD,20,cfd
+ETHUSD.v,Etherium / US Dollar,2,USD,USD,1,cfd
+ETN,"Eaton Corporation, PLC Ordinary Shares",2,USD,USD,100,cfd
+ETR,Entergy Corporation,2,USD,USD,100,cfd
+ETSY,"Etsy, Inc",2,USD,USD,100,cfd
+EURAUD.b,Euro vs Australian Dollar,5,EUR,AUD,100000,forex
+EURAUD.c,Euro / Australian Dollar,5,EUR,AUD,100000,forex
+EURAUD.cnt,Euro vs Australian Dollar - Mini,5,EUR,AUD,1000,forex
+EURAUD.ht,Euro vs Australian Dollar,5,EUR,AUD,100000,forex
+EURAUD.s,Euro / Australian Dollar,5,EUR,AUD,100000,forex
+EURAUD.sc,Euro vs Australian Dollar,5,EUR,AUD,100000,forex
+EURAUD.sf,Euro vs Australian Dollar,5,EUR,AUD,100000,forex
+EURAUD.v,Euro / Australian Dollar,5,EUR,AUD,100000,forex
+EURCAD.b,Euro vs Canadian Dollar,5,EUR,CAD,100000,forex
+EURCAD.c,Euro / Canadian Dollar,5,EUR,CAD,100000,forex
+EURCAD.cnt,Euro vs Canadian Dollar - Mini,5,EUR,CAD,1000,forex
+EURCAD.ht,Euro vs Canadian Dollar,5,EUR,CAD,100000,forex
+EURCAD.s,Euro / Canadian Dollar,5,EUR,CAD,100000,forex
+EURCAD.sc,Euro vs Canadian Dollar,5,EUR,CAD,100000,forex
+EURCAD.sf,Euro vs Canadian Dollar,5,EUR,CAD,100000,forex
+EURCAD.v,Euro / Canadian Dollar,5,EUR,CAD,100000,forex
+EURCHF.b,Euro vs Swiss Franc,5,EUR,CHF,100000,forex
+EURCHF.c,Euro / Swiss Franc,5,EUR,CHF,100000,forex
+EURCHF.cnt,Euro vs Swiss Franc - Mini,5,EUR,CHF,1000,forex
+EURCHF.ht,Euro vs Swiss Franc,5,EUR,CHF,100000,forex
+EURCHF.s,Euro / Swiss Franc,5,EUR,CHF,100000,forex
+EURCHF.sc,Euro vs Swiss Franc,5,EUR,CHF,100000,forex
+EURCHF.sf,Euro vs Swiss Franc,5,EUR,CHF,100000,forex
+EURCHF.v,Euro / Swiss Franc,5,EUR,CHF,100000,forex
+EURCNH.b,Euro vs Chinese Yuan Renminbi,4,EUR,CNH,100000,forex
+EURCZK.b,Euro vs Czech Koruna,4,EUR,CZK,100000,forex
+EURCZK.c,Euro / Czech Koruna,4,EUR,CZK,100000,forex no leverage
+EURCZK.s,Euro / Czech Koruna,4,EUR,CZK,100000,forex no leverage
+EURCZK.sc,Euro vs Czech Koruna,4,EUR,CZK,100000,forex
+EURCZK.v,Euro / Czech Koruna,4,EUR,CZK,100000,forex no leverage
+EURDKK.b,Euro vs Danish Krone,5,EUR,DKK,100000,forex
+EURGBP.b,Euro vs Great Britain Pound,5,EUR,GBP,100000,forex
+EURGBP.c,Euro / Great Britain Pound,5,EUR,GBP,100000,forex
+EURGBP.cnt,Euro vs Great Britain Pound  - Mini,5,EUR,GBP,1000,forex
+EURGBP.ht,Euro vs Great Britain Pound,5,EUR,GBP,100000,forex
+EURGBP.s,Euro / Great Britain Pound,5,EUR,GBP,100000,forex
+EURGBP.sc,Euro vs Great Britain Pound,5,EUR,GBP,100000,forex
+EURGBP.sf,Euro vs Great Britain Pound,5,EUR,GBP,100000,forex
+EURGBP.v,Euro / Great Britain Pound,5,EUR,GBP,100000,forex
+EURHKD.b,Euro vs Hong Kong Dollar,5,EUR,HKD,100000,forex
+EURHKD.c,Euro / Hong Kong Dollar,5,EUR,HKD,100000,forex no leverage
+EURHKD.s,Euro / Hong Kong Dollar,5,EUR,HKD,100000,forex no leverage
+EURHKD.sc,Euro vs Hong Kong Dollar,5,EUR,HKD,100000,forex
+EURHKD.v,Euro / Hong Kong Dollar,5,EUR,HKD,100000,forex no leverage
+EURHUF.b,Euro vs Hungarian Forint,3,EUR,HUF,100000,forex
+EURILS.b,Euro vs Israeli Shekel,5,EUR,ILS,100000,forex
+EURJPY.b,Euro vs Japanese Yen,3,EUR,JPY,100000,forex
+EURJPY.c,Euro / Japanese Yen,3,EUR,JPY,100000,forex
+EURJPY.cnt,Euro vs Japanese Yen - Mini,3,EUR,JPY,1000,forex
+EURJPY.ht,Euro vs japanese Yen,3,EUR,JPY,100000,forex
+EURJPY.s,Euro / Japanese Yen,3,EUR,JPY,100000,forex
+EURJPY.sc,Euro vs Japanese Yen,3,EUR,JPY,100000,forex
+EURJPY.sf,Euro vs Japanese Yen,3,EUR,JPY,100000,forex
+EURJPY.v,Euro / Japanese Yen,3,EUR,JPY,100000,forex
+EURMXN.b,Euro vs Mexican Peso,4,EUR,MXN,100000,forex
+EURMXN.c,Euro / Mexican Peso,5,EUR,MXN,100000,forex no leverage
+EURMXN.ht,Euro vs Mexican Peso,5,EUR,MXN,100000,forex
+EURMXN.s,Euro / Mexican Peso,5,EUR,MXN,100000,forex no leverage
+EURMXN.sc,Euro vs Mexican Peso,5,EUR,MXN,100000,forex
+EURMXN.v,Euro / Mexican Peso,5,EUR,MXN,100000,forex no leverage
+EURNOK.b,Euro vs Norway Krone,4,EUR,NOK,100000,forex
+EURNOK.c,Euro / Norwegian Krone,5,EUR,NOK,100000,forex no leverage
+EURNOK.cnt,Euro vs Norwegian Krone - Mini,5,EUR,NOK,1000,forex
+EURNOK.ht,Euro vs Norwegian Krone,5,EUR,NOK,100000,forex
+EURNOK.m,Euro vs Norwegian Krone,5,EUR,NOK,100000,forex
+EURNOK.s,Euro / Norwegian Krone,5,EUR,NOK,100000,forex no leverage
+EURNOK.sc,Euro vs Norwegian Krone,5,EUR,NOK,100000,forex
+EURNOK.v,Euro / Norwegian Krone,5,EUR,NOK,100000,forex no leverage
+EURNZD.b,Euro vs New Zealand Dollar,5,EUR,NZD,100000,forex
+EURNZD.c,Euro / New Zeland Dollar,5,EUR,NZD,100000,forex
+EURNZD.cnt,Euro vs New Zealand Dollar - Mini,5,EUR,NZD,1000,forex
+EURNZD.ht,Euro vs New Zealand Dollar,5,EUR,NZD,100000,forex
+EURNZD.m,Euro vs New Zealand Dollar,5,EUR,NZD,100000,forex
+EURNZD.s,Euro / New Zeland Dollar,5,EUR,NZD,100000,forex
+EURNZD.sc,Euro vs New Zealand Dollar,5,EUR,NZD,100000,forex
+EURNZD.sf,Euro vs New Zealand Dollar,5,EUR,NZD,100000,forex
+EURNZD.v,Euro / New Zeland Dollar,5,EUR,NZD,100000,forex
+EURPLN.b,Euro vs Polish Zloty,5,EUR,PLN,100000,forex
+EURPLN.c,Euro / Polish Zloty,5,EUR,PLN,100000,forex no leverage
+EURPLN.cnt,Euro vs Polish Zloty - Mini,5,EUR,PLN,1000,forex
+EURPLN.s,Euro / Polish Zloty,5,EUR,PLN,100000,forex no leverage
+EURPLN.sc,Euro vs Polish Zloty,5,EUR,PLN,100000,forex
+EURPLN.v,Euro / Polish Zloty,5,EUR,PLN,100000,forex no leverage
+EURSEK.b,Euro vs Swedish Krona,5,EUR,SEK,100000,forex
+EURSEK.c,Euro / Swedish Krone,5,EUR,SEK,100000,forex no leverage
+EURSEK.cnt,Euro vs Swedish Krona - Mini,5,EUR,SEK,1000,forex
+EURSEK.ht,Euro vs Swedish Krona,5,EUR,SEK,100000,forex
+EURSEK.s,Euro / Swedish Krone,5,EUR,SEK,100000,forex no leverage
+EURSEK.sc,Euro vs Swedish Krona,5,EUR,SEK,100000,forex
+EURSEK.v,Euro / Swedish Krone,5,EUR,SEK,100000,forex no leverage
+EURSGD.b,Euro vs Singapore Dollar,5,EUR,SGD,100000,forex
+EURSGD.c,Euro / Singapore Dollar,5,EUR,SGD,100000,forex no leverage
+EURSGD.ht,Euro vs Singapore Dollar,5,EUR,SGD,100000,forex
+EURSGD.s,Euro / Singapore Dollar,5,EUR,SGD,100000,forex no leverage
+EURSGD.sc,Euro vs Singapore Dollar,5,EUR,SGD,100000,forex
+EURSGD.v,Euro / Singapore Dollar,5,EUR,SGD,100000,forex no leverage
+EURTRY.b,Euro vs Turkish Lira,5,EUR,TRY,100000,forex
+EURTRY.c,Euro / Turkish Lira,5,EUR,TRY,100000,forex no leverage
+EURTRY.cnt,Euro vs Turkish Lira - Mini,5,EUR,TRY,1000,forex
+EURTRY.s,Euro / Turkish Lira,5,EUR,TRY,100000,forex no leverage
+EURTRY.sc,Euro vs Turkish Lira,5,EUR,TRY,100000,forex
+EURTRY.v,Euro / Turkish Lira,5,EUR,TRY,100000,forex no leverage
+EURUSD.b,Euro vs US Dollar,5,EUR,USD,100000,forex
+EURUSD.c,Euro / US Dollar,5,EUR,USD,100000,forex
+EURUSD.cnt,Euro vs US Dollar - Mini,5,EUR,USD,1000,forex
+EURUSD.ht,Euro vs US Dollar,5,EUR,USD,100000,forex
+EURUSD.m,Euro vs US Dollar,5,EUR,USD,100000,forex
+EURUSD.s,Euro / US Dollar,5,EUR,USD,100000,forex
+EURUSD.sc,Euro vs US Dollar,5,EUR,USD,100000,forex
+EURUSD.sf,Euro vs US Dollar,5,EUR,USD,100000,forex
+EURUSD.v,Euro / US Dollar,5,EUR,USD,100000,forex
+EURUSD.vg,Euro vs US Dollar,5,EUR,USD,100000,forex
+EURZAR.b,Euro vs South African Rand,5,EUR,ZAR,100000,forex
+EURZAR.c,Euro / South African Rand,5,EUR,ZAR,100000,forex no leverage
+EURZAR.s,Euro / South African Rand,5,EUR,ZAR,100000,forex no leverage
+EURZAR.sc,Euro vs South African Rand,5,EUR,ZAR,100000,forex
+EURZAR.v,Euro / South African Rand,5,EUR,ZAR,100000,forex no leverage
+EW,Edwards Lifesciences Corporation Common Stock,2,USD,USD,100,cfd
+EWA,iShares MSCI Australia Index Fund,2,USD,USD,100,cfd
+EWG,iShares MSCI Germany Index Fund,2,USD,USD,100,cfd
+EWH,iShares MSCI Hong Kong Index Fund,2,USD,USD,100,cfd
+EWI,iShares Inc iShares MSCI Italy ETF,2,USD,USD,100,cfd
+EWJ,iShares MSCI Japan Index Fund,2,USD,USD,100,cfd
+EWM,iShares MSCI Malaysia Index Fund,2,USD,USD,100,cfd
+EWW,iShares Inc iShares MSCI Mexico ETF,2,USD,USD,100,cfd
+EWY,iShares Inc iShares MSCI South Korea ETF,2,USD,USD,100,cfd
+EWZ,iShares Inc iShares MSCI Brazil ETF,2,USD,USD,100,cfd
+EXC,Exelon Corporation - Common Stock,2,USD,USD,100,cfd
+EXE,Expand Energy Corp,2,USD,USD,100,cfd
+EXPD,"Expeditors International of Washington, Inc",2,USD,USD,100,cfd
+EXPE,"Expedia Group, Inc",2,USD,USD,100,cfd
+EXPE.sf,"Expedia Group, Inc",2,USD,USD,1,cfd
+EXPEUS.m,"Expedia Group, Inc.",2,USD,USD,1,cfd
+EXR,Extra Space Storage Inc,2,USD,USD,100,cfd
+EZU,ISHARES MSCI EUROZONE ETF,2,USD,USD,100,cfd
+Emperor,Emperor Entertainment Hotel,2,HKD,HKD,5000,cfd
+F,Ford Motor Company,2,USD,USD,100,cfd
+F.sf,Ford Motor Co,2,USD,USD,1,cfd
+F40EUR.b,France 40 Index,2,EUR,EUR,10,cfd
+FANG,"Diamondback Energy, Inc",2,USD,USD,100,cfd
+FARTUSD.sc,Fartcoin,4,USD,USD,100,cfd
+FAST,Fastenal Company,2,USD,USD,100,cfd
+FBIN,Fortune Brands Innovations,2,USD,USD,100,cfd
+FCE40F27.db,France 40 March 2027 Exp - 15/01/2027 23:00,1,FCE,EUR,10,futures
+FCE40Z26.sc,France 40 December 2026 Exp - 17/12/2026 23:00,1,FCE,EUR,10,futures
+FCX,"Freeport-McMoRan, Inc. Common Stock",2,USD,USD,100,cfd
+FDS,FactSet Research Systems Inc,2,USD,USD,100,cfd
+FDX,FedEx Corporation,2,USD,USD,100,cfd
+FDX.sf,FedEx Corp,2,USD,USD,1,cfd
+FDXUS.m,FedEx Corporation,2,USD,USD,1,cfd
+FE,FirstEnergy Corp,2,USD,USD,100,cfd
+FETUSD.m,Artificial Superintelligence Alliance,4,USD,USD,1000,cfd
+FETUSD.sc,Artificial Superintelligence Alliance,4,USD,USD,1000,cfd
+FEZ,SPDR DJ Euro STOXX 50 Etf,2,USD,USD,100,cfd
+FFIV,"F5, Inc",2,USD,USD,100,cfd
+FHLC,Fidelity MSCI Health Care Index ETF,2,USD,USD,100,cfd
+FILUSD.b,Filecoin vs US Dollar,4,FIL,USD,1,forex no leverage
+FILUSD.m,Filecoin,3,USD,USD,100,cfd
+FILUSD.sc,Filecoin,3,USD,USD,100,cfd
+FIS,"Fidelity National Information Services, Inc. Common Stock",2,USD,USD,100,cfd
+FISV,"Fiserv, Inc. - Common Stock",2,USD,USD,100,cfd
+FITB,Fifth Third Bancorp - Common Stock,2,USD,USD,100,cfd
+FLEXUS.24_7.sc,24/7 Flex Ltd.,2,USD,USD,1,cfd
+FLOWUSD.sc,FLOW,4,USD,USD,1000,cfd
+FLWUSD.b,FLOW vs US Dollar,5,FLW,USD,1,forex no leverage
+FMC,FMC Corporation,2,USD,USD,100,cfd
+FME,Fresenius Medical Care & Co Kgaa,3,EUR,EUR,100,cfd
+FMG,Fortescue Metals Group,2,AUD,AUD,100,cfd
+FNF,"Fidelity National Financial, Inc",2,USD,USD,100,cfd
+FNGD,MicroSectors FANG Index -3X Inverse Leveraged ETNs due January,2,USD,USD,100,cfd
+FNKO,"Funko, Inc. - Class A Common Stock",2,USD,USD,100,cfd
+FOX,Fox Corporation - Class B Common Stock,2,USD,USD,100,cfd
+FOXA,Fox Corporation - Class A Common Stock,2,USD,USD,100,cfd
+FPH,Fisher & Paykel Healthcare,2,AUD,AUD,100,cfd
+FRE,Fresenius Se & Co,3,EUR,EUR,100,cfd
+FRES,Fresnillo,3,GBP,GBP,100,cfd
+FROTO,Ford Otomotiv Sanayi AS,2,TRY,TRY,100,cfd
+FRT,Federal Realty Investment Trust Common Stock,2,USD,USD,100,cfd
+FSK,FS KKR Capital Corp Common Stock,2,USD,USD,100,cfd
+FTNT,"Fortinet, Inc",2,USD,USD,100,cfd
+FTSE100H27.db,UK 100 Mrach 2027  Exp - 19/03/2027 22:00,1,GBP,GBP,10,cfd
+FTSE100Z26.sc,UK 100 December 2026  Exp - 17/12/2026 23:00,1,GBP,GBP,10,cfd
+FTSGBP.b,UK 100 Index,2,GBP,GBP,10,cfd
+FTV,Fortive Corporation Common Stock,2,USD,USD,100,cfd
+FUBO,Fubotv Inc,2,USD,USD,100,cfd
+FUS.m,Ford Motor Company,2,USD,USD,1,cfd
+FXI,iShares China Large-Cap ETF,2,USD,USD,100,cfd
+Fosun,Fosun International,2,HKD,HKD,500,cfd
+GALAUSD.sc,GALA,5,USD,USD,1000,cfd
+GALUSD.b,GALA vs US Dollar,6,GAL,USD,1,forex no leverage
+GAP,The Gap Inc,2,USD,USD,100,cfd
+GARAN,Turkiye Garanti Bankasi,2,TRY,TRY,100,cfd
+GBPAUD.b,Great Britain Pound vs Australian Dollar,5,GBP,AUD,100000,forex
+GBPAUD.c,Great Britain Pound / Australian Dollar,5,GBP,AUD,100000,forex
+GBPAUD.cnt,Great Britain Pound vs Australian Dollar - Mini,5,GBP,AUD,1000,forex
+GBPAUD.ht,Great Britain Pound vs Australian Dollar,5,GBP,AUD,100000,forex
+GBPAUD.m,Great Britain Pound vs Australian Dollar,5,GBP,AUD,100000,forex
+GBPAUD.s,Great Britain Pound / Australian Dollar,5,GBP,AUD,100000,forex
+GBPAUD.sc,Great Britain Pound vs Australian Dollar,5,GBP,AUD,100000,forex
+GBPAUD.sf,Great Britain Pound vs Australian Dollar,5,GBP,AUD,100000,forex
+GBPAUD.v,Great Britain Pound / Australian Dollar,5,GBP,AUD,100000,forex
+GBPCAD.b,Great Britain Pound vs Canadian Dollar,5,GBP,CAD,100000,forex
+GBPCAD.c,Great Britain Pound / Canadian Dollar,5,GBP,CAD,100000,forex
+GBPCAD.cnt,Great Britain Pound vs  Canadian Dollar - Mini,5,GBP,CAD,1000,forex
+GBPCAD.ht,Great Britain Pound vs Canadian Dollar,5,GBP,CAD,100000,forex
+GBPCAD.m,Great Britain Pound vs Canadian Dollar,5,GBP,CAD,100000,forex
+GBPCAD.s,Great Britain Pound / Canadian Dollar,5,GBP,CAD,100000,forex
+GBPCAD.sc,Great Britain Pound vs Canadian Dollar,5,GBP,CAD,100000,forex
+GBPCAD.sf,Great Britain Pound vs Canadian Dollar,5,GBP,CAD,100000,forex
+GBPCAD.v,Great Britain Pound / Canadian Dollar,5,GBP,CAD,100000,forex
+GBPCHF.b,Great Britain Pound vs Swiss Franc,5,GBP,CHF,100000,forex
+GBPCHF.c,Great Britain Pound / Swiss Franc,5,GBP,CHF,100000,forex
+GBPCHF.cnt,Great Britain Pound vs Swiss Franc - Mini,5,GBP,CHF,1000,forex
+GBPCHF.ht,Great Britain Pound vs Swiss Franc,5,GBP,CHF,100000,forex
+GBPCHF.m,Great Britain Pound vs Swiss Franc,5,GBP,CHF,100000,forex
+GBPCHF.s,Great Britain Pound / Swiss Franc,5,GBP,CHF,100000,forex
+GBPCHF.sc,Great Britain Pound vs Swiss Franc,5,GBP,CHF,100000,forex
+GBPCHF.sf,Great Britain Pound vs Swiss Franc,5,GBP,CHF,100000,forex
+GBPCHF.v,Great Britain Pound / Swiss Franc,5,GBP,CHF,100000,forex
+GBPCZK.b,Great Britain Pound vs Czech Koruna,4,GBP,CZK,100000,forex
+GBPCZK.c,Great Britain Pound / Czech Koruna,4,GBP,CZK,100000,forex no leverage
+GBPCZK.s,Great Britain Pound / Czech Koruna,4,GBP,CZK,100000,forex no leverage
+GBPCZK.sc,Great Britan Pound vs Czech Koruna,4,GBP,CZK,100000,forex
+GBPCZK.v,Great Britain Pound / Czech Koruna,4,GBP,CZK,100000,forex no leverage
+GBPDKK.b,Great Britain Pound vs Danish Krona,5,GBP,DKK,100000,forex
+GBPDKK.sc,Great Britan Pound vs Danish Krone,5,GBP,DKK,100000,forex
+GBPHKD.b,Great Britain Pound vs Hong Kong Dollar,5,GBP,HKD,100000,forex
+GBPHUF.b,Great Britain Pound vs Hungarian Forint,3,GBP,HUF,100000,forex
+GBPJPY.b,Great Britain Pound vs Japanese Yen,3,GBP,JPY,100000,forex
+GBPJPY.c,Great Britain Pound / Japanese Yen,3,GBP,JPY,100000,forex
+GBPJPY.cnt,Great Britain Pound vs Japanese Yen  - Mini,3,GBP,JPY,1000,forex
+GBPJPY.ht,Great Britain Pound vs Japanese Yen,3,GBP,JPY,100000,forex
+GBPJPY.s,Great Britain Pound / Japanese Yen,3,GBP,JPY,100000,forex
+GBPJPY.sc,Great Britain Pound vs Japanese Yen,3,GBP,JPY,100000,forex
+GBPJPY.sf,Great Britain Pound vs Japanese Yen,5,GBP,JPY,100000,forex
+GBPJPY.v,Great Britain Pound / Japanese Yen,3,GBP,JPY,100000,forex
+GBPMXN.b,Great Britain Pound vs Mexican Peso,4,GBP,MXN,100000,forex
+GBPMXN.c,Great Britain Pound / Mexican Peso,5,GBP,MXN,100000,forex no leverage
+GBPMXN.s,Great Britain Pound / Mexican Peso,5,GBP,MXN,100000,forex no leverage
+GBPMXN.sc,Great Britan Pound vs Mexican Peso,5,GBP,MXN,100000,forex
+GBPMXN.v,Great Britain Pound / Mexican Peso,5,GBP,MXN,100000,forex no leverage
+GBPNOK.b,Great Britain Pound vs Norway Krone,4,GBP,NOK,100000,forex
+GBPNOK.c,Great Britain Pound / Norwegian Krone,5,GBP,NOK,100000,forex no leverage
+GBPNOK.s,Great Britain Pound / Norwegian Krone,5,GBP,NOK,100000,forex no leverage
+GBPNOK.sc,Great Britain Pound vs Norwegian Krone,5,GBP,NOK,100000,forex
+GBPNOK.v,Great Britain Pound / Norwegian Krone,5,GBP,NOK,100000,forex no leverage
+GBPNZD.b,Great Britain Pound vs New Zealand Dollar,5,GBP,NZD,100000,forex
+GBPNZD.c,Great Britain Pound / New Zeland Dollar,5,GBP,NZD,100000,forex
+GBPNZD.cnt,Great Britain Pound vs New Zealand  - Mini,5,GBP,NZD,1000,forex
+GBPNZD.ht,Great Britain Pound vs New Zealand Dollar,5,GBP,NZD,100000,forex
+GBPNZD.m,Great Britain Pound vs New Zealand Dollar,5,GBP,NZD,100000,forex
+GBPNZD.s,Great Britain Pound / New Zeland Dollar,5,GBP,NZD,100000,forex
+GBPNZD.sc,Great Britain Pound vs New Zealand Dollar,5,GBP,NZD,100000,forex
+GBPNZD.sf,Great Britain Pound vs New Zealand Dollar,5,GBP,NZD,100000,forex
+GBPNZD.v,Great Britain Pound / New Zeland Dollar,5,GBP,NZD,100000,forex
+GBPPLN.b,Great Britain Pound vs Polish Zloty,5,GBP,PLN,100000,forex
+GBPSEK.b,Great Britan Pound vs Swedish Krona,5,GBP,SEK,100000,forex
+GBPSEK.c,Great Britain Pound / Swedish Krone,5,GBP,SEK,100000,forex no leverage
+GBPSEK.s,Great Britain Pound / Swedish Krone,5,GBP,SEK,100000,forex no leverage
+GBPSEK.sc,Great Britan Pound vs Swedish Krona,5,GBP,SEK,100000,forex
+GBPSEK.v,Great Britain Pound / Swedish Krone,5,GBP,SEK,100000,forex no leverage
+GBPSGD.b,Great Britain Pound vs Singapore Dollar,5,GBP,SGD,100000,forex
+GBPSGD.c,British Pound / Singapore Dollar,5,GBP,SGD,100000,forex no leverage
+GBPSGD.ht,Great Britain Pound vs Singapore Dollar,5,GBP,SGD,100000,forex
+GBPSGD.m,Great Britain Pound vs Singapore Dollar,5,GBP,SGD,100000,forex
+GBPSGD.s,British Pound / Singapore Dollar,5,GBP,SGD,100000,forex no leverage
+GBPSGD.sc,Great Britain Pound vs Singapore Dollar,5,GBP,SGD,100000,forex
+GBPSGD.v,British Pound / Singapore Dollar,5,GBP,SGD,100000,forex no leverage
+GBPTRY.b,Great Britain Pound vs Turkish Lira,5,GBP,TRY,100000,forex
+GBPUSD.b,Great Britain Pound vs US Dollar,5,GBP,USD,100000,forex
+GBPUSD.c,Great Britain Pound / US Dollar,5,GBP,USD,100000,forex
+GBPUSD.cnt,Great Britain Pound vs US Dollar - Mini,5,GBP,USD,1000,forex
+GBPUSD.ht,Great Britain Pound vs US Dollar,5,GBP,USD,100000,forex
+GBPUSD.m,Great Britain Pound vs US Dollar,5,GBP,USD,100000,forex
+GBPUSD.s,Great Britain Pound / US Dollar,5,GBP,USD,100000,forex
+GBPUSD.sc,Great Britain Pound vs US Dollar,5,GBP,USD,100000,forex
+GBPUSD.sf,Great Britain Pound vs US Dollar,5,GBP,USD,100000,forex
+GBPUSD.v,Great Britain Pound / US Dollar,5,GBP,USD,100000,forex
+GBPZAR.b,Great Britain Pound vs South African Rand,5,GBP,ZAR,100000,forex
+GBPZAR.c,Great Britain Pound / South African Rand,5,GBP,ZAR,100000,forex no leverage
+GBPZAR.s,Great Britain Pound / South African Rand,5,GBP,ZAR,100000,forex no leverage
+GBPZAR.sc,Great Britain Pound vs South African Rand,5,GBP,ZAR,100000,forex
+GBPZAR.v,Great Britain Pound / South African Rand,5,GBP,ZAR,100000,forex no leverage
+GC100gG27.m,Gold Febrarury 2027 Futures Exp - 27/01/2027 18:30,2,USD,USD,3.21507,cfd
+GC100gZ26.m,Gold December 2026 Futures Exp - 26/11/2026 18:30,2,USD,USD,3.21507,cfd
+GC10gG27.m,Gold Febrarury 2027 Futures Exp - 27/01/2027 18:30,2,USD,USD,0.32151,cfd
+GC10gZ26.m,Gold December 2026 Futures Exp - 26/11/2026 18:30,2,USD,USD,0.32151,cfd
+GC10ozG27.m,Gold Febrarury 2027 Futures Exp - 27/01/2027 18:30,2,USD,USD,10,cfd
+GC10ozZ26.m,Gold December 2026 Futures Exp - 26/11/2026 18:30,2,USD,USD,10,cfd
+GC1gG27.m,Gold Febrarury 2027 Futures Exp - 27/01/2027 18:30,2,USD,USD,0.03215,cfd
+GC1gZ26.m,Gold December 2026 Futures Exp - 26/11/2026 18:30,2,USD,USD,0.03215,cfd
+GC1kgG27.m,Gold Febrarury 2027 Futures Exp - 27/01/2027 18:30,2,USD,USD,32.15075,cfd
+GC1kgZ26.m,Gold December 2026 Futures Exp - 26/11/2026 18:30,2,USD,USD,32.15075,cfd
+GC1ozG27.m,Gold Febrarury 2027 Futures Exp - 27/01/2027 18:30,2,USD,USD,1,cfd
+GC1ozZ26.m,Gold December 2026 Futures Exp - 26/11/2026 18:30,2,USD,USD,1,cfd
+GC20FEB.ht,GOLD 5th Feb,2,USD,USD,100,cfd
+GC27G.sa,Gold Feb 2027,,,,,
+GC27G.sn,Gold Feb 2027,,,,,
+GCF27.sf,Gold Futures 26 JAN 2027,2,GCZ,USD,100,cfd
+GCG27.b,Gold Futures - Exp 26/01/2027,2,GCZ,USD,100,cfd
+GCG27.m,Gold February 2027 Futures - Exp 26/01/2027,2,GCZ,USD,100,cfd
+GCG27.mf,Gold February 2027 Futures - Exp 27/01/2027 2:00 AM,2,GCZ,USD,100,cfd
+GCG27.mr,Gold February 2027 Futures - Exp 26/01/2027,2,GCZ,USD,100,cfd
+GCG27.sc,Gold February 2027 Futures Exp - 27/01/2027 20:30,2,USD,USD,100,cfd
+GCL-Poly,GCL-Poly Energy Holdings,2,HKD,HKD,1000,cfd
+GCZ26.b,Gold December 2026 Futures - Exp 25 Nov 2026,2,GCZ,USD,100,cfd
+GCZ26.m,Gold December 2026 Futures - Exp Nov 2026,2,GCZ,USD,100,cfd
+GCZ26.mf,Gold December 2026 Futures - Exp 25/11/2026 2:00 AM,2,GCZ,USD,100,cfd
+GCZ26.s,Gold Futures,2,USD,USD,100,cfd
+GCZ26.sc,Gold December 2026 Futures Exp - 26/11/2026 18:30,2,USD,USD,100,cfd
+GCZ26.sf,Gold Futures 23 Nov 2026,2,GCZ,USD,100,cfd
+GCZ26_20.m,Gold December 2026 Futures - Exp Nov 2026,2,GCZ,USD,100,cfd
+GC_02.vg,Gold Feb 2027-25.01.2027,2,USD,USD,1,futures
+GC_12.vg,Gold Dec 2026-25.11.2026,2,USD,USD,1,futures
+GD,General Dynamics Corporation Common Stock,2,USD,USD,100,cfd
+GDDY,GoDaddy Inc,2,USD,USD,100,cfd
+GDX,VanEck Vectors Gold Miners ETF,2,USD,USD,100,cfd
+GDXJ,VanEck Vectors Junior Gold Miners ETF,2,USD,USD,100,cfd
+GE,General Electric Inc.,2,USD,USD,100,cfd
+GE.sf,General Electric,2,USD,USD,1,cfd
+GEUS.m,General Electric Company,2,USD,USD,1,cfd
+GGG,Graco Inc,2,USD,USD,100,cfd
+GILD,"Gilead Sciences, Inc. - Common Stock",2,USD,USD,100,cfd
+GIS,"General Mills, Inc. Common Stock",2,USD,USD,100,cfd
+GLD,SPDR Gold Trust,2,USD,USD,100,cfd
+GLE,Societe Generale,3,EUR,EUR,100,cfd
+GLEN,Glencore,4,GBP,GBP,100,cfd
+GLIN,VanEck Vectors India Growth Leaders ETF,2,USD,USD,100,cfd
+GLMUSD.sc,Golem,4,USD,USD,1000,cfd
+GLTR,Aberdeen Standard Physical Precious Metals Basket Shares ETF,2,USD,USD,100,cfd
+GLW,Corning Incorporated Common Stock,2,USD,USD,100,cfd
+GM,General Motors Company Common Stock (NYSE),2,USD,USD,100,cfd
+GM.sf,General Motors,2,USD,USD,1,cfd
+GME,GameStop Corporation Common Stock,2,USD,USD,100,cfd
+GMEUS.24_7.sc,24/7 GameStop Corporation,2,USD,USD,1,cfd
+GMG,Goodman Group,2,AUD,AUD,100,cfd
+GMTUSD.b,STEPN vs US Dollar,6,GMT,USD,1,forex no leverage
+GMUS.m,General Motors Company,2,USD,USD,1,cfd
+GNIFTY26Z.sn,Gift Nifty Dec 2026,,,,,
+GNIFTY26Z.sn1,Gift Nifty Dec 2026,,,,,
+GNIFTYZ.test,Gift Nifty Dec 2026,,,,,
+GNL,Global Net Lease,2,USD,USD,100,cfd
+GNRC,Generac Holdings Inc,2,USD,USD,100,cfd
+GOOG,Alphabet Inc. - Class C Capital Stock,2,USD,USD,100,cfd
+GOOG.sf,Alphabet Inc,2,USD,USD,1,cfd
+GOOGL,Alphabet Class A,2,USD,USD,100,cfd
+GOOGL.sf,Alphabet Class A,2,USD,USD,1,cfd
+GOOGLUS.m,Alphabet Inc,2,USD,USD,1,cfd
+GOOGUS.m,Alphabet Inc. - Class C,2,USD,USD,1,cfd
+GOPRO,"GoPro, Inc. - Class A Common Stock",2,USD,USD,100,cfd
+GOVT,iShares US Treasury Bond ETF,2,USD,USD,100,cfd
+GPC,Genuine Parts Company,2,USD,USD,100,cfd
+GPN,Global Payments Inc. Common Stock,2,USD,USD,100,cfd
+GRAMUSD.m,GRAM,4,USD,USD,1000,cfd
+GRAMUSD.sc,GRAM,4,USD,USD,1000,cfd
+GREE,GREE,0,JPY,JPY,1000,cfd
+GRMN,Garmin Ltd,2,USD,USD,100,cfd
+GRMUSD.b,Gram vs US Dollar,3,GRM,USD,1,forex no leverage
+GRTUSD.b,The Graph vs US Dollar,5,GRT,USD,1,forex no leverage
+GRTUSD.m,The Graph,4,USD,USD,1000,cfd
+GRTUSD.sc,The Graph,4,USD,USD,1000,cfd
+GS,Goldman Sachs Group,2,USD,USD,100,cfd
+GS.sf,The Goldman Sachs Group Inc,2,USD,USD,1,cfd
+GSK,GlaxoSmithKline,4,GBP,GBP,100,cfd
+GSUS.m,"Goldman Sachs Group, Inc.",2,USD,USD,1,cfd
+GT,The Goodyear Tire & Rubber Company - Common Stock,2,USD,USD,100,cfd
+GTLB,GitLab,2,USD,USD,100,cfd
+GUBRF,Gubre Fabrikalari TAS,2,TRY,TRY,100,cfd
+GW.HKEX,Great Wall Motor,2,HKD,HKD,500,cfd
+GWW,"W.W. Grainger, Inc",2,USD,USD,100,cfd
+GXC,SPDR S&P China ETF,2,USD,USD,100,cfd
+GoldRemote.sf,Gold Futures Nov 2026,2,GCZ,USD,100,cfd
+H,Hyatt Hotels Corporation,2,USD,USD,100,cfd
+HAL,Halliburton Company Common Stock,2,USD,USD,100,cfd
+HAS,"Hasbro, Inc",2,USD,USD,100,cfd
+HBAN,Huntington Bancshares Incorporated,2,USD,USD,100,cfd
+HBARUSD.m,Hedera,4,USD,USD,1000,cfd
+HBARUSD.sc,Hedera,4,USD,USD,1000,cfd
+HBARUSD.sf,Hedera Hashgraph (HBAR) to Tehther (USDT) Perpetual,5,HBA,USD,100000,cfd
+HCA,"HCA Healthcare, Inc. Common Stock",2,USD,USD,100,cfd
+HD,Home Depot,2,USD,USD,100,cfd
+HD.sf,Home Depot Inc,2,USD,USD,1,cfd
+HDUS.m,Home Depot Inc.,2,USD,USD,1,cfd
+HEI,Heidelbergcement,3,EUR,EUR,100,cfd
+HEIA,Heineken,3,EUR,EUR,100,cfd
+HEKTS,Hektaş Ticaret Tas,2,TRY,TRY,100,cfd
+HEN,Henkel & Co,3,EUR,EUR,100,cfd
+HGH27.m,Copper March 2027 Futures Exp - 11/02/2027 23:30,4,HGH,USD,25000,cfd
+HGH27.sf,Future Copper 10 Feb 2027,4,HGH,USD,25000,cfd
+HG_03.vg,Copper Mar 2027-25.02.2027,2,USD,USD,1,futures
+HG_12.vg,Copper Dec 2026-27.11.2026,2,USD,USD,1,futures
+HIG,"The Hartford Financial Services Group, Inc",2,USD,USD,100,cfd
+HII,"Huntington Ingalls Industries, Inc",2,USD,USD,100,cfd
+HIMSUS.24_7.sc,24/7 Hims & Hers Health Inc.,2,USD,USD,1,cfd
+HKBankChina,Bank of China,2,HKD,HKD,1000,cfd
+HKDJPY.b,Hong Kong Dollar vs Japanese Yen,3,HKD,JPY,100000,forex
+HK_Ex&Cleari,Hong Kong Exchanges & Clearing,1,HKD,HKD,100,cfd
+HLAG,Hapag-Lloyd,3,EUR,EUR,100,cfd
+HLT,Hilton Worldwide Holdings Inc. Common Stock,2,USD,USD,100,cfd
+HMC,"Honda Motor Company, Ltd. Common Stock",2,USD,USD,100,cfd
+HOG,"Harley-Davidson, Inc. Common Stock",2,USD,USD,100,cfd
+HON,Honeywell International Inc. Common Stock,2,USD,USD,100,cfd
+HOOD,Robinhood Markets,2,USD,USD,100,cfd
+HOODUS.24_7.sc,24/7 Robinhood Markets Inc.,2,USD,USD,1,cfd
+HPE,Hewlett Packard Enterprise Company Common Stock,2,USD,USD,100,cfd
+HPQ,Hewlett-Packard Company,2,USD,USD,100,cfd
+HPQ.sf,HP Inc,2,USD,USD,1,cfd
+HPQUS.m,HP Inc.,2,USD,USD,1,cfd
+HRB,"H&R Block, Inc",2,USD,USD,100,cfd
+HRL,Hormel Foods Corporation,2,USD,USD,100,cfd
+HSBC,HSBC Holdings,2,HKD,HKD,400,cfd
+HSBCN,"HSBC Holdings, plc. Common Stock",2,USD,USD,100,cfd
+HSI50.c,Hang Seng Index Cash,2,HKD,HKD,10,cfd
+HSI50.s,Hang Seng Index Cash,2,HKD,HKD,10,cfd
+HSI50.sc,Hang Seng Index,2,HKD,HKD,1,cfd leverage
+HSI50.v,Hang Seng Index Cash,2,HKD,HKD,10,cfd
+HSIC,"Henry Schein, Inc",2,USD,USD,100,cfd
+HSIHKD.b,Hong Kong 50 Index,1,HKD,HKD,10,cfd
+HSIX26.sc,Hong Kong 50 November 2026 Exp - 27/11/2026  10:00,1,HKD,HKD,1,cfd
+HSIZ26.sc,Hong Kong 50 December 2026 Exp - 29/12/2026  10:00,1,HKD,HKD,1,cfd
+HST,"Host Hotels & Resorts, Inc",2,USD,USD,100,cfd
+HSY,The Hershey Company Common Stock,2,USD,USD,100,cfd
+HUBS,"HubSpot, Inc",2,USD,USD,100,cfd
+HUM,Humana Inc. Common Stock,2,USD,USD,100,cfd
+HUSD.sc,Humanity Protocol,4,USD,USD,1000,cfd
+HWM,Howmet Aerospace Inc,2,USD,USD,100,cfd
+HYG,iShares iBoxx $ High Yield Corporate Bond ETF,2,USD,USD,100,cfd
+HYPEUSD.sc,Hyperliquid,3,USD,USD,100,cfd
+HYPUSD.b,Hyperliquid vs US Dollar,3,HYP,USD,1,forex no leverage
+HangLung,Hang Lung Group,2,HKD,HKD,1000,cfd
+Henderson,Henderson Land,2,HKD,HKD,1000,cfd
+Honda,Honda Motor Company,1,JPY,JPY,100,cfd
+HuataiSec,Huatai Securities Co,2,HKD,HKD,200,cfd
+IAG,Insurance Australia Group,3,AUD,AUD,100,cfd
+IAU,ishares Gold Trust,2,USD,USD,100,cfd
+IBE,Iberdrola,3,EUR,EUR,100,cfd
+IBM,International Business Machines,2,USD,USD,100,cfd
+IBM.sf,International Business Machines Co,2,USD,USD,1,cfd
+IBMUS.m,International Business Machines,2,USD,USD,1,cfd
+IBXEUR.b,Spain 35 Index,2,EUR,EUR,10,cfd
+ICE,Intercontinental Exchange Inc. Common Stock,2,USD,USD,100,cfd
+ICLN,iShares S&P Global Clean Energy Index Fund,2,USD,USD,100,cfd
+ICPUSD.b,Internet Computer vs US Dollar,3,ICP,USD,1,forex no leverage
+ICPUSD.m,Internet Computer,3,USD,USD,100,cfd
+ICPUSD.sc,Internet Computer,3,USD,USD,100,cfd
+IDXX,"IDEXX Laboratories, Inc",2,USD,USD,100,cfd
+IEF,iShares 7-10 Year Treasury Bond ETF,2,USD,USD,100,cfd
+IEMG,iShares Core MSCI Emerging Markets ETF,2,USD,USD,100,cfd
+IEV,iShares Europe ETF,2,USD,USD,100,cfd
+IEX,IDEX Corporation (IEX),2,USD,USD,100,cfd
+IFF,International Flavors & Fragrances Inc,2,USD,USD,100,cfd
+IFX,Infineon Technologies,3,EUR,EUR,100,cfd
+IGSB,iShares Short-Term Corporate Bond ETF,2,USD,USD,100,cfd
+IJR,iShares Core S&P Small-Cap ETF,2,USD,USD,100,cfd
+ILMN,"Illumina, Inc. - Common Stock",2,USD,USD,100,cfd
+ILMN.sf,"Illumina, Inc.",2,USD,USD,1,cfd
+ILMNUS.m,"ILLUMINA, INC",2,USD,USD,1,cfd
+IMXUSD.b,Immutable X vs US Dollar,4,IMX,USD,1,forex no leverage
+IMXUSD.m,IMX,4,USD,USD,1000,cfd
+IMXUSD.sc,IMX,4,USD,USD,1000,cfd
+INCUSD.b,1inch VS US Dollar,5,INC,USD,1,forex no leverage
+INCY,Incyte Corporation (INCY),2,USD,USD,100,cfd
+INDA,Ishares MSCI India ETF,2,USD,USD,100,cfd
+ING,ING Group,2,USD,USD,100,cfd
+INJUSD.sc,Injective,3,USD,USD,100,cfd
+INO,"Inovio Pharmaceuticals, Inc. - Common Stock",2,USD,USD,100,cfd
+INRUSD26Z.sn,Indian Rupee vs US Dollar Dec 2026,,,,,
+INTC,Intel,2,USD,USD,100,cfd
+INTC.sf,Intel Corp,2,USD,USD,1,cfd
+INTCUS.24_7.sc,24/7 Intel Corporation,2,USD,USD,1,cfd
+INTCUS.m,Intel Corporation,2,USD,USD,1,cfd
+INTU,Intuit Inc. - Common Stock,2,USD,USD,100,cfd
+IOSUSD.b,IOST vs US Dollar,7,IOS,USD,1,forex no leverage
+IOTAUSD.sc,IOTA,4,USD,USD,1000,cfd
+IOTUSD.b,IOTA vs US Dollar,5,IOT,USD,1,forex no leverage
+IP,International Paper Company Common Stock,2,USD,USD,100,cfd
+IPGP,IPG Photonics Corporation - Common Stock,2,USD,USD,100,cfd
+IPUSD.m,Story,4,USD,USD,100,cfd
+IPUSD.sc,Story,4,USD,USD,100,cfd
+IQ,"iQIYI, Inc. - American Depositary Shares",2,USD,USD,100,cfd
+IQV,"IQVIA Holdings, Inc. Common Stock",2,USD,USD,100,cfd
+IR,Ingersoll-Rand plc (Ireland),2,USD,USD,100,cfd
+IRENUS.24_7.sc,24/7 IREN Limited,2,USD,USD,1,cfd
+IRM,Iron Mountain Incorporated (IRM),2,USD,USD,100,cfd
+ISCTR,Türkiye İş Bankası,2,TRY,TRY,100,cfd
+ISRG,"Intuitive Surgical, Inc. - Common Stock",2,USD,USD,100,cfd
+IT,"Gartner, Inc",2,USD,USD,100,cfd
+ITUB,Itau Unibanco Banco Holding SA American Depositary Shares (Each,2,USD,USD,100,cfd
+ITW,Illinois Tool Works Inc. Common Stock,2,USD,USD,100,cfd
+ITX,Industria de Diseno Textil,3,EUR,EUR,100,cfd
+IVE,iShares S&P 500 Value ETF,2,USD,USD,100,cfd
+IVV,iShares Core S&P 500 ETF,2,USD,USD,100,cfd
+IVW,iShares S&P 500 Growth ETF,2,USD,USD,100,cfd
+IVZ,Invesco Ltd Common Stock,2,USD,USD,100,cfd
+IWM,iShares Russell 2000,2,USD,USD,100,cfd
+IWO,iShares Russell 2000 Growth ETF,2,USD,USD,100,cfd
+IYH,iShares U.S. Healthcare ETF,2,USD,USD,100,cfd
+IYR,iShares U.S. Real Estate ETF,2,USD,USD,100,cfd
+IZRL,ARK Israel Innovative Technology ETF,2,USD,USD,100,cfd
+Ind&ComBank,Industrial and Commercial Bank of China,2,HKD,HKD,1000,cfd
+J,Jacobs Solutions Inc,2,USD,USD,100,cfd
+JAZZ,Jazz Pharmaceuticals plc - Ordinary Shares,2,USD,USD,100,cfd
+JBHT,"J.B. Hunt Transport Services, Inc. - Common Stock",2,USD,USD,100,cfd
+JBL,Jabil Inc,2,USD,USD,100,cfd
+JCI,Johnson Controls International plc Ordinary Share,2,USD,USD,100,cfd
+JD,"JD.com, Inc. - American Depositary Shares",2,USD,USD,100,cfd
+JDCom,JD Com Inc,1,HKD,HKD,100,cfd
+JDST,Direxion Daily Junior Gold Miners Index Bear 3X Shares,2,USD,USD,100,cfd
+JETS,U.S. Global Jets ETF,2,USD,USD,100,cfd
+JHX,James Hardie Industries,2,AUD,AUD,100,cfd
+JKHY,"Jack Henry & Associates, Inc",2,USD,USD,100,cfd
+JNJ,Johnson & Johnson,2,USD,USD,100,cfd
+JNJ.sf,Johnson & Johnson,2,USD,USD,1,cfd
+JNJUS.m,Johnson & Johnson,2,USD,USD,1,cfd
+JNK,SPDR Bloomberg Barclays High Yield Bond ETF,2,USD,USD,100,cfd
+JP225.sf,Nikkei 225 Index,2,JP2,JPY,100,cfd leverage
+JPM,JPMorgan Chase & Co,2,USD,USD,100,cfd
+JPM.sf,JPMorgan Chase & Co,2,USD,USD,1,cfd
+JPMUS.m,JP Morgan Chase & Co.,2,USD,USD,1,cfd
+JPN225.sc,Nikkei 225 Index,2,JPY,JPY,100,cfd leverage
+JTOUSD.sc,Jito,4,USD,USD,100,cfd
+JUPUSD.m,Jupiter,4,USD,USD,1000,cfd
+JUPUSD.sc,Jupiter,4,USD,USD,1000,cfd
+JY_03.vg,JPY Mar 2027-10.03.2027,5,USD,USD,1,futures
+JY_12.vg,JPY Dec 2026-09.12.2026,5,USD,USD,1,futures
+Jiangxi,Jiangxi Copper,2,HKD,HKD,1000,cfd
+JpnTobacco,Japan Tobacco,0,JPY,JPY,100,cfd
+KAIAUSD.sc,KAIA,4,USD,USD,1000,cfd
+KAVUSD.b,Kava vs US Dollar,5,KAV,USD,1,forex no leverage
+KBR,"KBR, Inc",2,USD,USD,100,cfd
+KC.H26,Coffee Arabica March 2026 Future Exp - 11.02.2026,4,USD,USD,50000,cfd
+KCHOL,Koc Holding AS,2,TRY,TRY,100,cfd
+KDDI,KDDI,1,JPY,JPY,100,cfd
+KDP,Keurig Dr Pepper Inc,2,USD,USD,100,cfd
+KEY,KeyCorp Common Stock,2,USD,USD,100,cfd
+KHC,The Kraft Heinz Company - Common Stock,2,USD,USD,100,cfd
+KIM,Kimco Realty Corporation (KIM),2,USD,USD,100,cfd
+KKR,KKR & Co. Inc,2,USD,USD,100,cfd
+KLAC,KLA-Tencor Corporation - Common Stock,2,USD,USD,100,cfd
+KMB,Kimberly-Clark Corporation Common Stock,2,USD,USD,100,cfd
+KMI,"Kinder Morgan, Inc. Common Stock",2,USD,USD,100,cfd
+KMX,"CarMax, Inc",2,USD,USD,100,cfd
+KNCUSD.b,Kyber vs US Dollar,4,KNC,USD,1,forex no leverage
+KNX,Knight-Swift Transportation Holdings Inc.,2,USD,USD,100,cfd
+KO,Coca-Cola Company,2,USD,USD,100,cfd
+KO.sf,The Coca-Cola Company,2,USD,USD,1,cfd
+KOF.sf,Coca-Cola Femsa SAB de CV,2,USD,USD,1,cfd
+KOFUS.m,Coca-Cola Femsa SAB de CV,2,USD,USD,1,cfd
+KONTR,Kontrolmatik Teknoloji Enerji ve Mu,2,TRY,TRY,100,cfd
+KOUS.m,The Coca-Cola Company,2,USD,USD,1,cfd
+KR,Kroger Company (The) Common Stock,2,USD,USD,100,cfd
+KRDMD,Kardemir Karabuk Demir Celik Sanayi ve Ticaret AS Class D,2,TRY,TRY,100,cfd
+KRE,SPDR S&P Regional Banking ETF,2,USD,USD,100,cfd
+KSMUSD.b,Kusama vs US Dollar,3,KSM,USD,1,forex no leverage
+KSMUSD.sc,Kusama,3,USD,USD,10,cfd
+Keyence,Keyence,0,JPY,JPY,100,cfd
+L,Loews Corporation (L),2,USD,USD,100,cfd
+LAUR,"Laureate Education, Inc. - Class A Common Stock",2,USD,USD,100,cfd
+LCG27.sf,Future Brent Oil 2027 - 25 dec 2026,3,LCZ,USD,1000,cfd
+LCID,"Lucid Group, Inc",2,USD,USD,100,cfd
+LCZ26.sf,Future Brent Oil 2026 - 26 Nov 2026,3,LCZ,USD,1000,cfd
+LDOS,"Leidos Holdings, Inc",2,USD,USD,100,cfd
+LDOUSD.m,Lido DAO,4,USD,USD,100,cfd
+LDOUSD.sc,Lido DAO,4,USD,USD,100,cfd
+LEHN,LEM Holding,2,CHF,CHF,100,cfd
+LEN,Lennar Corporation (LEN),2,USD,USD,100,cfd
+LH,Laboratory Corporation of America Holdings (LH),2,USD,USD,100,cfd
+LHA,Lufthansa,3,EUR,EUR,100,cfd
+LHA.sf,Deutsche AG Lufthansa ( 1  Lot = 1 share ),2,EUR,EUR,1,cfd
+LHX,"L3Harris Technologies, Inc",2,USD,USD,100,cfd
+LI.sf,LI Auto,2,USD,USD,1,cfd
+LIN,Linde plc (LIN),2,USD,USD,100,cfd
+LINKUSD.c,Chainlink / US Dollar,3,USD,USD,1,cfd
+LINKUSD.ht,Chainlink,3,USD,USD,1,cfd
+LINKUSD.m,Chainlink,3,USD,USD,100,cfd
+LINKUSD.s,Chainlink / US Dollar,3,USD,USD,1,cfd
+LINKUSD.sc,Chainlink,3,USD,USD,100,cfd
+LINKUSD.v,Chainlink / US Dollar,3,USD,USD,1,cfd
+LITEUS.24_7.sc,24/7 Lumentum Holdings Inc.,2,USD,USD,1,cfd
+LIUS.m,Li Auto,2,USD,USD,1,cfd
+LKQ,LKQ Corporation (LKQ),2,USD,USD,100,cfd
+LLOY,Lloyds Banking Group,5,GBP,GBP,100,cfd
+LLY,Eli Lilly and Company Common Stock,2,USD,USD,100,cfd
+LMND,Lemonade,2,USD,USD,100,cfd
+LMT,Lockheed Martin Corporation Common Stock,2,USD,USD,100,cfd
+LNC,Lincoln National Corporation (LNC),2,USD,USD,100,cfd
+LNG,"Cheniere Energy, Inc. (LNG)",2,USD,USD,100,cfd
+LNKUSD.b,Chainlink vs US Dollar,5,LNK,USD,1,forex no leverage
+LNT,Alliant Energy Corporation (LNT),2,USD,USD,100,cfd
+LOOP,"Loop Industries, Inc. - Common Stock",2,USD,USD,100,cfd
+LOW,"Lowe's Companies, Inc. Common Stock",2,USD,USD,100,cfd
+LPTUSD.b,Livepeer vs US Dollar,3,LPT,USD,1,forex no leverage
+LQD,iShares iBoxx $ Investment Grade Corporate Bond ETF,2,USD,USD,100,cfd
+LRCX,Lam Research Corporation - Common Stock,2,USD,USD,100,cfd
+LSEG,London Stock Exchange Group,2,GBP,GBP,100,cfd
+LSGX26.sc,Low Sulphur Gasoil- Nov 2026,3,USD,USD,100,cfd
+LSGZ26.sc,Low Sulphur Gasoil- 8/12/2026 18:30,3,USD,USD,100,cfd
+LTCAUD.b,Litecoin vs Australian Dollar,3,LTC,AUD,1,forex no leverage
+LTCBCH.b,Litecoin vs Bitcoin Cash,8,LTC,BCH,1,forex no leverage
+LTCBTC.b,LiteCoin vs BitCoin,8,LTC,BTC,1,forex no leverage
+LTCCAD.b,Litecoin vs Canadian Dollar,3,LTC,CAD,1,forex no leverage
+LTCETH.b,Litecoin vs Ethereum,8,LTC,ETH,1,forex no leverage
+LTCEUR.b,LiteCoin vs Euro,3,LTC,EUR,1,forex no leverage
+LTCGBP.b,LiteCoin vs GBP,3,LTC,GBP,1,forex no leverage
+LTCJPY.b,LiteCoin vs JPY,2,LTC,JPY,1,forex no leverage
+LTCNZD.b,Litecoin vs New Zealand Dollar,3,LTC,NZD,1,forex no leverage
+LTCUSD.b,LiteCoin vs US Dollar,5,LTC,USD,1,forex no leverage
+LTCUSD.c,Litecoin / US Dollar,2,USD,USD,1,cfd
+LTCUSD.ht,Litecoin,2,USD,USD,1,cfd
+LTCUSD.m,Litecoin,2,USD,USD,10,cfd
+LTCUSD.s,Litecoin / US Dollar,2,USD,USD,1,cfd
+LTCUSD.sc,Litecoin,2,USD,USD,10,cfd
+LTCUSD.sf,Litecoin vs USD,2,LTC,USD,100,cfd
+LTCUSD.v,Litecoin / US Dollar,2,USD,USD,1,cfd
+LTOD,Larsen & Toburo,2,USD,USD,100,cfd
+LULU,Lululemon Athletica Inc,2,USD,USD,100,cfd
+LUV,Southwest Airlines Company Common Stock,2,USD,USD,100,cfd
+LVS,Las Vegas Sands Corp,2,USD,USD,100,cfd
+LYB,LyondellBasell Industries NV Ordinary Shares Class A (Netherlan,2,USD,USD,100,cfd
+LYFT.sf,Lyft Inc,2,USD,USD,1,cfd
+LYFTUS.m,LYFT Inc,2,USD,USD,1,cfd
+LYV,"Live Nation Entertainment, Inc",2,USD,USD,100,cfd
+Leeport,Leeport (Holdings) Ltd.,2,HKD,HKD,4000,cfd
+Lenovo,Lenovo Group,2,HKD,HKD,2000,cfd
+Linekong,Linekong Interactive Group Co,2,HKD,HKD,500,cfd
+LuenThai,Luen Thai Holdings,3,HKD,HKD,1000,cfd
+MA,Mastercard,2,USD,USD,100,cfd
+MA.sf,Mastercard Incorporated,2,USD,USD,1,cfd
+MAA,"Mid-America Apartment Communities, Inc",2,USD,USD,100,cfd
+MANAUSD.m,Decentraland,4,USD,USD,1000,cfd
+MANAUSD.sc,Decentraland,4,USD,USD,1000,cfd
+MANUSD.b,Decentraland vs US Dollar,5,MAN,USD,1,forex no leverage
+MAP,Mapfre,4,EUR,EUR,100,cfd
+MAR,Marriott International,2,USD,USD,100,cfd
+MAS,Masco Corporation (MAS),2,USD,USD,100,cfd
+MAT,"Mattel, Inc. - Common Stock",2,USD,USD,100,cfd
+MAUS.m,Mastercard Incorporated,2,USD,USD,1,cfd
+MBG,Mercedes-Benz Group AG,2,EUR,EUR,100,cfd
+MBLY,Mobileye Global Inc,2,USD,USD,100,cfd
+MC,LVMH Moet Hennessy Louis Vuitton,2,EUR,EUR,100,cfd
+MCD,McDonald`s,2,USD,USD,100,cfd
+MCD.sf,McDonald`s Corporation,2,USD,USD,1,cfd
+MCDUS.m,McDonald's Corporation,2,USD,USD,1,cfd
+MCHI,iShares MSCI China ETF,2,USD,USD,100,cfd
+MCHP,Microchip Technology Incorporated - Common Stock,2,USD,USD,100,cfd
+MCK,McKesson Corporation Common Stock,2,USD,USD,100,cfd
+MCO,Moody's Corporation Common Stock,2,USD,USD,100,cfd
+MDB,"MongoDB, Inc. - Class A Common Stock",2,USD,USD,100,cfd
+MDLZ,"Mondelez International, Inc. - Class A Common Stock",2,USD,USD,100,cfd
+MDT,Medtronic plc. Ordinary Shares,2,USD,USD,100,cfd
+MDY,SPDR MidCap Trust Series I,2,USD,USD,100,cfd
+MELANIAUSD.sc,Official Melania Meme,4,USD,USD,1000,cfd
+MELI,Mobileye Global Inc,2,USD,USD,100,cfd
+MET,"MetLife, Inc. Common Stock",2,USD,USD,100,cfd
+META,"Meta Platforms, Inc.",2,USD,USD,100,cfd
+META.sf,"Meta Platforms, Inc.",2,USD,USD,1,cfd
+METAUS.m,Meta Platforms Inc.,2,USD,USD,1,cfd
+MGM,MGM Resorts International Common Stock,2,USD,USD,100,cfd
+MGR,Mirvac Group,3,AUD,AUD,100,cfd
+MHK,"Mohawk Industries, Inc",2,USD,USD,100,cfd
+MI,NFT Limited (Non-tradable),2,USD,USD,100,cfd
+MKC,"McCormick & Company, Incorporated (MKC)",2,USD,USD,100,cfd
+MKL,Markel Corporation (MKL),2,USD,USD,100,cfd
+MKS,Marks and Spencer Group,4,GBP,GBP,100,cfd
+MKTX,MarketAxess Holdings Inc,2,USD,USD,100,cfd
+MLEDR,Eaux de Royan SA (Non-tradable),1,EUR,EUR,100,cfd
+MLM,"Martin Marietta Materials, Inc",2,USD,USD,100,cfd
+MLNUSD.b,Melania coin vs US Dollar,5,MLN,USD,1,forex no leverage
+MMM,3M Company,2,USD,USD,100,cfd
+MMM.sf,3M Co,2,USD,USD,1,cfd
+MMMUS.m,3M Company,2,USD,USD,1,cfd
+MNST,Monster Beverage Corporation - Common Stock,2,USD,USD,100,cfd
+MOH,Molina Healthcare Inc Common Stock,2,USD,USD,100,cfd
+MOMO.sf,Momo Inc,2,USD,USD,1,cfd
+MOMOUS.m,Hello Group Inc,2,USD,USD,1,cfd
+MORPHOUSD.sc,MORPHO,4,USD,USD,1000,cfd
+MOS,The Mosaic Company (MOS),2,USD,USD,100,cfd
+MPC,Marathon Petroleum Corporation Common Stock,2,USD,USD,100,cfd
+MPWR,"Monolithic Power Systems, Inc",2,USD,USD,100,cfd
+MQG,Macquarie Group,2,AUD,AUD,100,cfd
+MRK,Merck & Company,2,USD,USD,100,cfd
+MRK.sf,Merck & Co Inc,2,USD,USD,1,cfd
+MRKA,Merck & Co,4,EUR,EUR,100,cfd
+MRKUS.m,"Merck & Company, Inc.",2,USD,USD,1,cfd
+MRNA,"Moderna, Inc. - Common Stock",2,USD,USD,100,cfd
+MRNA.sf,"Moderna, Inc",2,USD,USD,1,cfd
+MRNAUS.m,Moderna Pharmaceuticals,2,USD,USD,1,cfd
+MRSH,"Marsh & McLennan Companies, Inc. Common Stock",2,USD,USD,100,cfd
+MRVL,Marvell Technology Group Ltd. - Common Stock,2,USD,USD,100,cfd
+MS,Morgan Stanley Common Stock,2,USD,USD,100,cfd
+MSCI,MSCI Inc,2,USD,USD,100,cfd
+MSFT,Microsoft Corporation,2,USD,USD,100,cfd
+MSFT.sf,Microsoft Corporation,2,USD,USD,1,cfd
+MSFTUS.m,Microsoft Corporation,2,USD,USD,1,cfd
+MSI,"Motorola Solutions, Inc. Common Stock",2,USD,USD,100,cfd
+MSTR,Microstrategy,2,USD,USD,100,cfd
+MT,ArcelorMittal,3,EUR,EUR,100,cfd
+MTB,M&T Bank Corporation Common Stock,2,USD,USD,100,cfd
+MTCH,"Match Group, Inc",2,USD,USD,100,cfd
+MTD,Mettler-Toledo International Inc,2,USD,USD,100,cfd
+MTN,Arcelor Mittal NY Registry Shares NEW,2,USD,USD,100,cfd
+MTS,ArcelorMittal,3,EUR,EUR,100,cfd
+MU,"Micron Technology, Inc. - Common Stock",2,USD,USD,100,cfd
+MUSD.m,MemeCore,4,USD,USD,1000,cfd
+MUSD.sc,MemeCore,4,USD,USD,1000,cfd
+MUV2,Muenchener Rueckversicherungs Gesellschaft In Muenchen,3,EUR,EUR,100,cfd
+MXNJPY.b,Mexican Peso vs Japanese Yen,3,MXN,JPY,100000,forex
+MXNJPY.sc,Mexican Peso vs Japanese Yen,3,MXN,JPY,100000,forex
+MYXUSD.sc,MYX Finance,4,USD,USD,1000,cfd
+Makita,Makita,0,JPY,JPY,100,cfd
+MitsubisUFJ,Mitsubishi UFJ Financial Group,1,JPY,JPY,100,cfd
+Mitsui,Mitsui & Co,1,JPY,JPY,100,cfd
+Mizuho,Mizuho Financial Group,1,JPY,JPY,100,cfd
+NAB,National Australia Bank,2,AUD,AUD,100,cfd
+NAS.Z26,NASDAQ min,2,USD,USD,20,cfd
+NAS100.sc,Nasdaq-100 Index,2,USD,USD,1,cfd leverage
+NASUSD,NASDAQ 100 Index Cash,2,USD,USD,1,cfd
+NASUSD.c,NASDAQ,2,USD,USD,10,cfd
+NASUSD.s,NASDAQ,2,USD,USD,1,cfd
+NASUSD.v,NASDAQ,2,USD,USD,1,cfd
+NBISUS.24_7.sc,24/7 Nebius Group N.V.,2,USD,USD,1,cfd
+NBIX,"Neurocrine Biosciences, Inc. - Common Stock",2,USD,USD,100,cfd
+NCLH,Norwegian Cruise Line Holdings Ltd. (NCLH),2,USD,USD,100,cfd
+ND100.sf,Nasdaq-100 Spot Index,2,US1,USD,1,cfd leverage
+NDAQ,NASDAQ OMX Group,2,USD,USD,100,cfd
+NDSN,Nordson Corporation (NDSN),2,USD,USD,100,cfd
+NDXUSD.b,US 100 Index,2,USD,USD,10,cfd
+NDX_H27.bp,US 100 Index Future - 2027/03/17,2,USD,USD,10,cfd
+NDX_Z26.b,US 100 Index Future,2,USD,USD,10,cfd
+NEARUSD.m,NEAR Protocol,3,USD,USD,100,cfd
+NEARUSD.sc,NEAR Protocol,3,USD,USD,100,cfd
+NEC,Nine Entertainment Co Holdings,3,AUD,AUD,100,cfd
+NEE,"NextEra Energy, Inc. Common Stock",2,USD,USD,100,cfd
+NEM,Newmont Mining Corporation,2,NEM,USD,100,cfd
+NEM_AU,Newmont Corporation,2,NEM,USD,100,cfd
+NEOUSD.b,Neo vs US Dollar,3,NEO,USD,1,forex no leverage
+NERUSD.b,NEAR Protocol vs US Dollar,3,NER,USD,1,forex no leverage
+NESN,Nestle,2,CHF,CHF,100,cfd
+NET,CloudFlare - Class A,2,USD,USD,100,cfd
+NFLX,Netflix,2,USD,USD,100,cfd
+NFLX.sf,Netflix,2,USD,USD,1,cfd
+NFLXUS.24_7.sc,24/7 Netflix Inc.,2,USD,USD,1,cfd
+NFLXUS.m,Netflix Inc.,2,USD,USD,1,cfd
+NGAS_01.vg,NG Jan 2026-20.12.2026,3,USD,USD,1,futures
+NGAS_12.vg,NG Dec 2026-26.11.2026,3,USD,USD,1,futures
+NGCUSD.b,Natural Gas vs  US Dollar,4,USD,USD,10000,cfd
+NGDec26.sf,Natural Gas Dec Futures Exp,3,NGZ,USD,10000,cfd
+NGZ26.sf,Natural Gas Nov Futures Exp - 18/11/2026,3,NGZ,USD,10000,cfd
+NG_F27.m,Natural Gas Jan 2027 - 27.12.2026,3,USD,USD,10000,cfd
+NG_G27.hj,Natural Gas February 2027 Future - Exp 26/01/2027 23:59 PM,3,USD,USD,10000,cfd
+NG_Z26.m,Natural Gas Dec 2026 - 21.11.2026,3,USD,USD,10000,cfd
+NI,NiSource Inc. (NI),2,USD,USD,100,cfd
+NIKJPY.b,Japan 225 Index,0,JPY,JPY,100,cfd
+NIO,Nio Ltd,2,USD,USD,100,cfd
+NIY225H27.db,Japan 225 March 2027  Future Exp - 12/03/2027 00:00,1,JPY,JPY,500,cfd
+NIY225Z26.sc,Nikkei 225 Index 2026 December Future Exp - 09/12/2026,1,JPY,JPY,500,cfd
+NKE,Nike,2,USD,USD,100,cfd
+NKE.sf,Nike Inc,2,USD,USD,1,cfd
+NKEUS.m,Nike Inc.,2,USD,USD,1,cfd
+NLY,"Annaly Capital Management, Inc",2,USD,USD,100,cfd
+NOC,Northrop Grumman Corporation Common Stock,2,USD,USD,100,cfd
+NOK,Nokia Corporation Sponsored American Depositary Shares,2,USD,USD,100,cfd
+NOKJPY.b,Norwegian Krone vs Japanese Yen,3,NOK,JPY,100000,forex
+NOKSEK.b,Norway Krone vs Swedish Krona,5,NOK,SEK,100000,forex
+NOKSEK.sc,Norwegian Krone vs Swedish Krona,5,NOK,SEK,100000,forex
+NOVN,Novartis,2,CHF,CHF,100,cfd
+NOW,"ServiceNow, Inc",2,USD,USD,100,cfd
+NQ.U26.s,NASDAQ min,2,USD,USD,20,cfd
+NQH27.db,Nasdaq 100 Index March 2027 Futures Exp-18/03/2027 00:00,2,USD,USD,20,cfd
+NQH27.hj,Nasdaq 100 Index Mini March 2027 Futures EXP - 17/03/2027 23:59,2,NQZ,USD,20,cfd
+NQH27.rk,Nasdaq 100 2027 17 March 2027,2,NQZ,USD,20,cfd
+NQZ26.m,Nasdaq 100 Index Mini December 2026 Futures EXP - 18/12/2026,2,NQZ,USD,20,cfd
+NQZ26.sc,Nasdaq 100 Index Mini December2026 Futures Exp-18/12/2026 00:00,2,USD,USD,20,cfd
+NQZ26.sf,Nasdaq 100 2026 17-December 2026,2,NQZ,USD,20,cfd
+NQ_03.pr,Nasdaq March 2027 - 10.03.2027,2,USD,USD,1,futures
+NQ_12.vg,Nasdaq Dec 2026- 15.12.2026,2,USD,USD,1,futures
+NRG,"NRG Energy, Inc",2,USD,USD,100,cfd
+NSC,Norfolk Southern Corporation Common Stock,2,USD,USD,100,cfd
+NST,Northern Star Resources,2,AUD,AUD,100,cfd
+NTAP,"NetApp, Inc",2,USD,USD,100,cfd
+NTRS,Northern Trust Corporation - Common Stock,2,USD,USD,100,cfd
+NUE,Nucor Corporation Common Stock,2,USD,USD,100,cfd
+NVAX,"Novavax, Inc. - Common Stock",2,USD,USD,100,cfd
+NVDA,NVIDIA,2,USD,USD,100,cfd
+NVDA.sf,NVIDIA Corporation,2,USD,USD,1,cfd
+NVDAUS.m,Nvidia Corporation,2,USD,USD,1,cfd
+NWG,Natwest Group Ord,4,GBP,GBP,100,cfd
+NWL,Newell Brands Inc,2,USD,USD,100,cfd
+NWS,News Corporation (NWS),2,USD,USD,100,cfd
+NWSA,News Corporation (NWSA),2,USD,USD,100,cfd
+NXPI,NXP Semiconductors N.V. - Common Stock,2,USD,USD,100,cfd
+NZDCAD.b,New Zealand Dollar vs Canadian Dollar,5,NZD,CAD,100000,forex
+NZDCAD.c,New Zealand Dollar / Canadian Dollar,5,NZD,CAD,100000,forex
+NZDCAD.cnt,New Zealand vs  Canadian Dollar - Mini,5,NZD,CAD,1000,forex
+NZDCAD.ht,New Zealand Dollar vs Canadian Dollar,5,NZD,CAD,100000,forex
+NZDCAD.m,New Zealand Dollar vs Canadian Dollar,5,NZD,CAD,100000,forex
+NZDCAD.s,New Zealand Dollar / Canadian Dollar,5,NZD,CAD,100000,forex
+NZDCAD.sc,New Zealand Dollar vs Canadian Dollar,5,NZD,CAD,100000,forex
+NZDCAD.sf,New Zealand Dollar vs Canadian Dollar,5,NZD,CAD,100000,forex
+NZDCAD.v,New Zealand Dollar / Canadian Dollar,5,NZD,CAD,100000,forex
+NZDCHF.b,New Zealand Dollar vs Swiss Franc,5,NZD,CHF,100000,forex
+NZDCHF.c,New Zealand Dollar / Swiss Franc,5,NZD,CHF,100000,forex
+NZDCHF.cnt,New Zealand  vs Swiss Franc - Mini,5,NZD,CHF,1000,forex
+NZDCHF.ht,New Zealand Dollar vs Swiss Franc,5,NZD,CHF,100000,forex
+NZDCHF.m,New Zealand Dollar vs Swiss Franc,5,NZD,CHF,100000,forex
+NZDCHF.s,New Zealand Dollar / Swiss Franc,5,NZD,CHF,100000,forex
+NZDCHF.sc,New Zealand Dollar vs Swiss Franc,5,NZD,CHF,100000,forex
+NZDCHF.sf,New Zealand Dollar vs Swiss Franc,5,NZD,CHF,100000,forex
+NZDCHF.v,New Zealand Dollar / Swiss Franc,5,NZD,CHF,100000,forex
+NZDDKK.b,New Zealand Dollar vs Danish Krone,5,NZD,DKK,100000,forex
+NZDHUF.b,New Zealand Dollar vs Hungarian Forint,3,NZD,HUF,100000,forex
+NZDJPY.b,New Zealand Dollar vs Japanese Yen,3,NZD,JPY,100000,forex
+NZDJPY.c,New Zealand Dollar / Japanese Jen,3,NZD,JPY,100000,forex
+NZDJPY.cnt,New Zealand Dollar vs Japanese Yen - Mini,3,NZD,JPY,1000,forex
+NZDJPY.ht,New Zealand Dollar vs Japanese Yen,3,NZD,JPY,100000,forex
+NZDJPY.m,New Zealand Dollar vs Japanese Yen,3,NZD,JPY,100000,forex
+NZDJPY.s,New Zealand Dollar / Japanese Jen,3,NZD,JPY,100000,forex
+NZDJPY.sc,New Zealand Dollar vs Japanese Yen,3,NZD,JPY,100000,forex
+NZDJPY.sf,New Zealand Dollar vs Japanese Yen,3,NZD,JPY,100000,forex
+NZDJPY.v,New Zealand Dollar / Japanese Jen,3,NZD,JPY,100000,forex
+NZDNOK.b,New Zealand Dollar vs Norway Krone,4,NZD,NOK,100000,forex
+NZDSEK.b,New Zealand Dollars vs Swedish Krona,5,NZD,SEK,100000,forex
+NZDSGD.b,New Zealand Dollar vs Singapore Dollar,5,NZD,SGD,100000,forex
+NZDUSD.b,New Zealand Dollar vs US Dollar,5,NZD,USD,100000,forex
+NZDUSD.c,New Zealand Dollar / US Dollar,5,NZD,USD,100000,forex
+NZDUSD.cnt,New Zealand Dollar vs US Dollar - Mini,5,NZD,USD,1000,forex
+NZDUSD.ht,New Zealand Dollar vs US Dollar,5,NZD,USD,100000,forex
+NZDUSD.m,New Zealand Dollar vs US Dollar,5,NZD,USD,100000,forex
+NZDUSD.s,New Zealand Dollar / US Dollar,5,NZD,USD,100000,forex
+NZDUSD.sc,New Zealand Dollar vs US Dollar,5,NZD,USD,100000,forex
+NZDUSD.sf,New Zealand Dollar vs US Dollar,5,NZD,USD,100000,forex
+NZDUSD.v,New Zealand Dollar / US Dollar,5,NZD,USD,100000,forex
+NZ_03.vg,NZD Mar 2027-10.03.2027,5,USD,USD,1,futures
+NZ_12.vg,NZD Dec 2026-09.12.2026,5,USD,USD,1,futures
+NirakuGC,"Niraku GC Holdings, Inc.",3,HKD,HKD,2000,cfd
+Nissan,Nissan Motor Co,1,JPY,JPY,100,cfd
+O,Realty Income Corporation (O),2,USD,USD,100,cfd
+OC,Owens Corning (OC),2,USD,USD,100,cfd
+OCI,Netherlands share OCI N.V.,2,EUR,EUR,100,cfd
+ODAS,ODAS Elektrik Uretim Sanayi Ticaret AS,2,TRY,TRY,100,cfd
+ODFL,"Old Dominion Freight Line, Inc. - Common Stock",2,USD,USD,100,cfd
+OGE,OGE Energy Corp. (OGE),2,USD,USD,100,cfd
+OHI,"Omega Healthcare Investors, Inc. (OHI)",2,USD,USD,100,cfd
+OKE,"ONEOK, Inc. Common Stock",2,USD,USD,100,cfd
+OMC,Omnicom Group Inc. (OMC),2,USD,USD,100,cfd
+ON,ON Semiconductor Corporation - Common Stock,2,USD,USD,100,cfd
+ONDOUSD.m,ONDO,4,USD,USD,1000,cfd
+ONDOUSD.sc,ONDO,4,USD,USD,1000,cfd
+ONEUSD.sc,Harmony,5,USD,USD,1000,cfd
+ONTUSD.b,Ontology vs US Dollar,5,ONT,USD,1,forex no leverage
+OPENAI.24_7.sc,24/7 OpenAI Group,2,USD,USD,1,cfd
+OPUSD.m,Optimism,4,USD,USD,1000,cfd
+OPUSD.sc,Optimism,4,USD,USD,1000,cfd
+OR,L`Oreal,2,EUR,EUR,100,cfd
+ORA,Orange,3,EUR,EUR,100,cfd
+ORCL,Oracle Corporatio,2,USD,USD,100,cfd
+ORI,Old Republic International Corporation (ORI),2,USD,USD,100,cfd
+ORLY,"O'Reilly Automotive, Inc. - Common Stock",2,USD,USD,100,cfd
+OXY,Occidental Petroleum Corporation Common Stock,2,USD,USD,100,cfd
+OYAKC,Oyak Cimento Fabrikalari AS,2,TRY,TRY,100,cfd
+Oilfield,China Oilfield Services,2,HKD,HKD,2000,cfd
+OneMedia,One Media Group Ltd.,2,HKD,HKD,2000,cfd
+Overseas,China Overseas Land & Investment,2,HKD,HKD,500,cfd
+PAH27.sc,Palladium March 2027 - Exp.  19/02/2027,2,USD,USD,100,cfd
+PAH3,Porsche Automobil Holding SE,3,EUR,EUR,100,cfd
+PANW,"Palo Alto Networks, Inc",2,USD,USD,100,cfd
+PANWUS.24_7.sc,24/7 Palo Alto Networks Inc.,2,USD,USD,1,cfd
+PARKSON,PARKSON Retail Group Ltd,2,HKD,HKD,500,cfd
+PATH,UiPath,2,USD,USD,100,cfd
+PAYC,"Paycom Software, Inc",2,USD,USD,100,cfd
+PAYX,"Paychex, Inc. - Common Stock",2,USD,USD,100,cfd
+PAZ26.sc,Palladium December 2026 - Exp.  25/11/2026,2,USD,USD,100,cfd
+PBD,Invesco Global Clean Energy ETF,2,USD,USD,100,cfd
+PCAR,PACCAR Inc. - Common Stock,2,USD,USD,100,cfd
+PCG,Pacific Gas & Electric Co. Common Stock,2,USD,USD,100,cfd
+PEG,Public Service Enterprise Group Incorporated Common Stock,2,USD,USD,100,cfd
+PENDLEUSD.m,Pendle,4,USD,USD,100,cfd
+PENDLEUSD.sc,Pendle,4,USD,USD,100,cfd
+PENGUUSD.m,Pudgy Penguins,5,USD,USD,1000,cfd
+PENGUUSD.sc,Pudgy Penguins,5,USD,USD,1000,cfd
+PENN,"PENN Entertainment, Inc",2,USD,USD,100,cfd
+PEP,Pepsico,2,USD,USD,100,cfd
+PEP.sf,Pepsico Inc.,2,USD,USD,1,cfd
+PEPUS.m,"PepsiCo, Inc.",2,USD,USD,1,cfd
+PEPUSD.b,ConstitutionDAO vs US Dollar,6,PEP,USD,1,forex no leverage
+PETKM,Petkim Petrokimya Holding AS,2,TRY,TRY,100,cfd
+PFE,"Pfizer, Inc. Common Stock",2,USD,USD,100,cfd
+PFE.sf,"Pfizer, Inc",2,USD,USD,1,cfd
+PFEUS.m,"Pfizer, Inc.",2,USD,USD,1,cfd
+PFF,iShares Preferred and Income Securities ETF,2,USD,USD,100,cfd
+PFG,"Principal Financial Group, Inc",2,USD,USD,100,cfd
+PFGC,Performance Food Group Company (PFGC),2,USD,USD,100,cfd
+PG,Procter & Gamble Company,2,USD,USD,100,cfd
+PG.sf,Procter & Gamble Company,2,USD,USD,1,cfd
+PGR,Progressive Corporation (The) Common Stock,2,USD,USD,100,cfd
+PGSUS,Pegasus Hava Tasimaciligi AS,2,TRY,TRY,100,cfd
+PGUS.m,Procter & Gamble Compnay,3,USD,USD,1,cfd
+PGX,Invesco Preferred ETF,2,USD,USD,100,cfd
+PH,Parker-Hannifin Corporation Common Stock,2,USD,USD,100,cfd
+PHM,"PulteGroup, Inc.",2,USD,USD,100,cfd
+PICC,PICC Property and Casualty,2,HKD,HKD,2000,cfd
+PINS,"Pinterest, Inc",2,USD,USD,100,cfd
+PKG,Packaging Corporation of America (PKG),2,USD,USD,100,cfd
+PKX,POSCO Common Stock,2,USD,USD,100,cfd
+PLAY,"Dave & Buster's Entertainment, Inc. - Common Stock",2,USD,USD,100,cfd
+PLBY,PLBY Group Inc.,2,USD,USD,100,cfd
+PLD,"Prologis, Inc. Common Stock",2,USD,USD,100,cfd
+PLF27.sc,Platinum January 2027 -  Exp - 29/12/2026 00:00,2,USD,USD,100,cfd
+PLTR,Palantir Technologies,2,USD,USD,100,cfd
+PLTR.sf,Palantir Technologies Inc,2,USD,USD,1,cfd
+PLTRUS.24_7.sc,24/7 Palantir Technologies Inc.,2,USD,USD,1,cfd
+PLTRUS.m,Palantir Technologies Inc.,2,USD,USD,1,cfd
+PLUG.sf,Plug Power Inc,2,USD,USD,1,cfd
+PLUGUS.m,Plug Power Inc.,2,USD,USD,1,cfd
+PM,Philip Morris International Inc Common Stock,2,USD,USD,100,cfd
+PNC,"PNC Financial Services Group, Inc. (The) Common Stock",2,USD,USD,100,cfd
+PNR,Pentair plc (PNR),2,USD,USD,100,cfd
+PNW,Pinnacle West Capital Corporation (PNW),2,USD,USD,100,cfd
+POLUSD.m,Pol,4,USD,USD,1000,cfd
+POLUSD.sc,Pol,4,USD,USD,1000,cfd
+POOL,Pool Corporation (POOL),2,USD,USD,100,cfd
+PPC,Pilgrim's Pride Corporation - Common Stock,2,USD,USD,100,cfd
+PPG,"PPG Industries, Inc. Common Stock",2,USD,USD,100,cfd
+PPL,PPL Corporation Common Stock,2,USD,USD,100,cfd
+PRU,"Prudential Financial, Inc. Common Stock",2,USD,USD,100,cfd
+PRUA,Prudential,3,GBP,GBP,100,cfd
+PSA,Public Storage Common Stock,2,USD,USD,100,cfd
+PSLV,Sprott Physical Silver Trust ETV,2,USD,USD,100,cfd
+PSQ,ProShares Short QQQ,2,USD,USD,100,cfd
+PSX,Phillips 66 Common Stock,2,USD,USD,100,cfd
+PTC,PTC Inc. (PTC),2,USD,USD,100,cfd
+PTEC,PTEC.LSE,2,GBP,GBP,100,cfd
+PUMPUSD.m,Pump.fun,6,USD,USD,100000,cfd
+PUMPUSD.sc,Pump.fun,6,USD,USD,100000,cfd
+PVH,PVH Corp. (PVH),2,USD,USD,100,cfd
+PWR,"Quanta Services, Inc. (PWR)",2,USD,USD,100,cfd
+PYPL,"PayPal Holdings, Inc. - Common Stock",2,USD,USD,100,cfd
+PYPL.sf,"PayPal Holdings, Inc",2,USD,USD,1,cfd
+PYPLUS.m,Paypal holdings,2,USD,USD,1,cfd
+PYTHUSD.m,Pyth Network,4,USD,USD,1000,cfd
+PYTHUSD.sc,Pyth Network,4,USD,USD,1000,cfd
+PacificIG,China Pacific Insurance Group,2,HKD,HKD,200,cfd
+PineTech,Pine Technology Holdings Ltd.,3,HKD,HKD,2000,cfd
+Prada,Prada,2,HKD,HKD,100,cfd
+QBE,Qbe Insurance Group,2,AUD,AUD,100,cfd
+QCOM,QUALCOMM Incorporated - Common Stock,2,USD,USD,100,cfd
+QCOM.sf,QUALCOMM Inc,2,USD,USD,1,cfd
+QCOMUS.m,Qualcomm Inc.,2,USD,USD,1,cfd
+QID,ProShares UltraShort QQQ,2,USD,USD,100,cfd
+QNTUSD.m,Quant,2,USD,USD,1,cfd
+QNTUSD.sc,Quant,2,USD,USD,1,cfd
+QQQ,Invesco QQQ,2,USD,USD,100,cfd
+QQQUS.24_7.sc,"24/7 Invesco QQQ Trust, Series 1",2,USD,USD,1,cfd
+QTEC,First Trust NASDAQ-100- Technology Index Fund,2,USD,USD,100,cfd
+QTMUSD.b,Qtum vs US Dollar,4,QTM,USD,1,forex no leverage
+R&F,Guangzhou R&F Properties-H,2,HKD,HKD,400,cfd
+RACE,Ferrari N.V. Common Shares,2,USD,USD,100,cfd
+RAYUSD.m,Raydium,4,USD,USD,100,cfd
+RAYUSD.sc,Raydium,4,USD,USD,100,cfd
+RBLX,Roblox Corporation (RBLX),2,USD,USD,100,cfd
+RCL,Royal Caribbean Cruises Ltd. Common Stock,2,USD,USD,100,cfd
+REA,REA Group,2,AUD,AUD,100,cfd
+REG,Regency Centers Corporation,2,USD,USD,100,cfd
+REGN,"Regeneron Pharmaceuticals, Inc. - Common Stock",2,USD,USD,100,cfd
+REH,Reece,2,AUD,AUD,100,cfd
+RENDERUSD.m,Render,3,USD,USD,100,cfd
+RENDERUSD.sc,Render,3,USD,USD,100,cfd
+REP,Repsol,3,EUR,EUR,100,cfd
+RF,Regions Financial Corporation Common Stock,2,USD,USD,100,cfd
+RHC,Ramsay Health Care,3,AUD,AUD,100,cfd
+RHI,Robert Half International Inc,2,USD,USD,100,cfd
+RHM,Rheinmetall,3,EUR,EUR,100,cfd
+RIGD,Reliance Industries,2,USD,USD,100,cfd
+RIO,Rio Tinto,4,GBP,GBP,100,cfd
+RIOA,Rio Tinto,2,AUD,AUD,100,cfd
+RION,Rio Tinto Plc Common Stock,2,USD,USD,100,cfd
+RIVN,"Rivian Automotive, Inc",2,USD,USD,100,cfd
+RIVNUS.24_7.sc,24/7 Rivian Automotive Inc.,2,USD,USD,1,cfd
+RJF,"Raymond James Financial, Inc",2,USD,USD,100,cfd
+RKLBUS.24_7.sc,24/7 Rocket Lab Corporation,2,USD,USD,1,cfd
+RKT,"Rocket Companies, Inc",2,USD,USD,100,cfd
+RL,Ralph Lauren Corporation,2,USD,USD,100,cfd
+RMD,Resmed,2,AUD,AUD,100,cfd
+RNR,RenaissanceRe Holdings Ltd,2,USD,USD,100,cfd
+ROK,"Rockwell Automation, Inc. Common Stock",2,USD,USD,100,cfd
+ROKU,Roku Inc,2,USD,USD,100,cfd
+ROP,"Roper Technologies, Inc. Common Stock",2,USD,USD,100,cfd
+ROST,"Ross Stores, Inc. - Common Stock",2,USD,USD,100,cfd
+RRC,Range Resources Corporation Common Stock,2,USD,USD,100,cfd
+RS,Reliance Steel & Aluminum Co,2,USD,USD,100,cfd
+RSG,"Republic Services, Inc. Common Stock",2,USD,USD,100,cfd
+RSLUSD.b,US 2000 (Rusel) Index,2,USD,USD,10,cfd
+RSL_H27.bp,US 2000 Index Future - 2027/03/17,2,USD,USD,10,cfd
+RSL_Z26.b,US 2000 Index Future,2,USD,USD,10,cfd
+RSMD,ResMed Inc,2,USD,USD,100,cfd
+RSRUSD.b,Reserve Rights vs US Dollar,6,RSR,USD,1,forex no leverage
+RTX,Raytheon Technologies Corporation,2,USD,USD,100,cfd
+RTYH27.db,US Small Cap 2000 March 2026  Exp - 19/03/2027 23:00,2,USD,USD,10,cfd
+RTYZ26.sc,US Small Cap 2000 December 2026  Exp - 17/12/2026 00:00,2,USD,USD,10,cfd
+RVNUSD.b,Ravencoin vs US Dollar,6,RVN,USD,1,forex no leverage
+RWE,Rwe,3,EUR,EUR,100,cfd
+RlwyCnst,China Railway Construction Corporation,2,HKD,HKD,500,cfd
+Rykadan,Rykadan Capital,3,HKD,HKD,1000,cfd
+S&P500.sf,S&P 500 Spot Index,2,US5,USD,1,cfd leverage
+S30SGD.b,Singapore 30,2,S30,SGD,1000,cfd
+S32,South32,3,AUD,AUD,100,cfd
+SAHOL,Haci Omer Sabanci Holding AS,2,TRY,TRY,100,cfd
+SAMS,Samse (Non-tradable),1,EUR,EUR,100,cfd
+SAN,Banco Santander,4,EUR,EUR,100,cfd
+SAN.sf,Banco Santander SA (ADRs),2,USD,USD,1,cfd
+SANDUSD.m,The Sandbox,4,USD,USD,1000,cfd
+SANDUSD.sc,The Sandbox,4,USD,USD,1000,cfd
+SANUSD.b,The Sandbox VS US Dollar,5,SAN,USD,1,forex no leverage
+SAP,SAP,3,EUR,EUR,100,cfd
+SASA,SASA Polyester,2,TRY,TRY,100,cfd
+SBAC,SBA Communications Corporation,2,USD,USD,100,cfd
+SBGI,"Sinclair Broadcast Group, Inc. - Class A Common Stock",2,USD,USD,100,cfd
+SBID,State Bank Of India,2,USD,USD,100,cfd
+SBUX,Starbucks Corporation - Common Stock,2,USD,USD,100,cfd
+SBUX.sf,Starbucks Corporation,2,USD,USD,1,cfd
+SCG,Scentre,3,AUD,AUD,100,cfd
+SCHD,Schwab US Dividend equity,2,USD,USD,100,cfd
+SCHN,Schindler Holding AG,1,CHF,CHF,100,cfd
+SCHW,Charles Schwab Corporation (The) Common Stock,2,USD,USD,100,cfd
+SCMN,Swisscom,1,CHF,CHF,100,cfd
+SCO,ProShares UltraShort Bloomberg Crude Oil,2,USD,USD,100,cfd
+SDF,K&S,3,EUR,EUR,100,cfd
+SDOW,UltraPro Short Dow30,2,USD,USD,100,cfd
+SDS,ProShares UltraShort S&P500,2,USD,USD,100,cfd
+SDY,SPDR S&P Dividend ETF,2,USD,USD,100,cfd
+SE,Sea Limited (SE),2,USD,USD,100,cfd
+SEDG,"SolarEdge Technologies, Inc. - Common Stock",2,USD,USD,100,cfd
+SEIUSD.m,Sei,4,USD,USD,1000,cfd
+SEIUSD.sc,Sei,4,USD,USD,1000,cfd
+SEK,Seek,2,AUD,AUD,100,cfd
+SEKJPY.b,Swedish Krona vs Japanese Yen,3,SEK,JPY,100000,forex
+SF_03.vg,Swiss Mar 2027-10.03.2027,5,USD,USD,1,futures
+SF_12.vg,Swiss Dec  2026-09.12.2026,5,USD,USD,1,futures
+SGDHKD.b,Singapore Dollar vs Hong Kong Dollar,5,SGD,HKD,100000,forex
+SGDJPY.b,Singapore Dollar vs Japanese Yen,3,SGD,JPY,100000,forex
+SGDJPY.c,Singaporean Dollar / Japanese Jen,3,SGD,JPY,100000,forex
+SGDJPY.s,Singaporean Dollar / Japanese Jen,3,SGD,JPY,100000,forex
+SGDJPY.sc,Singapore Dollar vs Japanise Yen,3,SGD,JPY,100000,forex
+SGDJPY.v,Singaporean Dollar / Japanese Jen,3,SGD,JPY,100000,forex
+SGP,Stockland,3,AUD,AUD,100,cfd
+SGRX,Bit Origin Ltd,2,USD,USD,100,cfd
+SH,ProShares Short S&P500,2,USD,USD,100,cfd
+SHBUSD.b,SHIBA INU vs US Dollar,8,SHB,USD,1,forex no leverage
+SHEL,Shell PLC,3,GBP,GBP,100,cfd
+SHEL_EU,Shell PLC (LSE),2,EUR,EUR,100,cfd
+SHEL_NY,Royal Dutch Shell,2,USD,USD,100,cfd
+SHK,SHK Ppt,1,HKD,HKD,1000,cfd
+SHL,Sonic Healthcare,2,AUD,AUD,100,cfd
+SHOP,Shopify Inc. Class A Subordinate Voting Shares,2,USD,USD,100,cfd
+SHW,Sherwin-Williams Company (The) Common Stock,2,USD,USD,100,cfd
+SI27H.sa,Silver Mar 2027,,,,,
+SI27H.sn,Silver Mar 2027,,,,,
+SIE,Siemens,3,EUR,EUR,100,cfd
+SIE.sf,"SIE, Siemens AG ( 1 Lot = 1 Share )",2,EUR,EUR,1,cfd
+SIF27.sf,Futures Silver 23 FEB 2027,3,SIZ,USD,5000,cfd
+SIGA,"SIGA Technologies, Inc. (SIGA)",2,USD,USD,100,cfd
+SIH27.b,Silver Futures EXP - 23/02/2027,3,SIZ,USD,5000,cfd
+SIH27.m,Silver March 2027 Futures EXP - 22/02/2027 20:00,3,SIZ,USD,5000,cfd
+SIH27.mf,Silver March 2027 Futures EXP - 24/02/2027 2:00AM,3,SIZ,USD,5000,cfd
+SIH27.sc,Silver March 2027 Future Exp - 24/02/2027,3,USD,USD,5000,cfd
+SISE,Turkiye Sise ve Cam Fabrikalari AS,2,TRY,TRY,100,cfd
+SIU26.s,Silver Futures,3,USD,USD,5000,cfd
+SIZ26.b,Silver December 2026 Futures EXP - 25/11/2026 20:00,3,SIZ,USD,5000,cfd
+SIZ26.m,Silver December 2026 Futures EXP - 26/11/2026 20:00,3,SIZ,USD,5000,cfd
+SIZ26.mf,Silver December 2026 Futures EXP - 26/11/2026 2:00AM,3,SIZ,USD,5000,cfd
+SIZ26.sc,Silver December 2026 Future Exp - 26/11/2026,3,USD,USD,5000,cfd
+SIZ26.sf,Futures Silver 23 NOV 2026,3,SIZ,USD,5000,cfd
+SI_03.vg,Silver Mar 2027-25.02.2027,3,USD,USD,1,futures
+SI_12.vg,Silver Dec 2026-27.11.2026,3,USD,USD,1,futures
+SJM,The J. M. Smucker Company,2,USD,USD,100,cfd
+SJNK,SPDR Bloomberg Barclays Short Term High Yield Bond ETF,2,USD,USD,100,cfd
+SKLUSD.b,Skale network vs US Dollar,6,SKL,USD,1,forex no leverage
+SKYD,Paramount Skydance,2,USD,USD,100,cfd
+SLB,Schlumberger N.V. Common Stock,2,USD,USD,100,cfd
+SLHN,Swiss Life Holding AG,1,CHF,CHF,100,cfd
+SLV,iShares Silver Trust,2,USD,USD,100,cfd
+SLYG,Spdr Dj Wilshire Small Cap Growth Etf,2,USD,USD,100,cfd
+SLYV,Spdr Dj Wilshire Small Cap Value Etf,2,USD,USD,100,cfd
+SMCI,"Super Micro Computer, Inc.",2,USD,USD,100,cfd
+SMH,VanEck Vectors Semiconductor ETF,2,USD,USD,100,cfd
+SMI20.sc,Switzerland 20 Index,2,CHF,CHF,1,cfd leverage
+SMI20.sf,Swirerland 20 Index,2,SMI,CHF,1,cfd leverage
+SMOG,VanEck Vectors Low Carbon Energy ETF,2,USD,USD,100,cfd
+SNA,Snap-on Incorporated,2,USD,USD,100,cfd
+SNAP,Snap-on Incorporated,2,USD,USD,100,cfd
+SNAP.sf,Snap-on Incorporated,2,USD,USD,1,cfd
+SNAPUS.m,Snap Inc,2,USD,USD,1,cfd
+SNDKUS.24_7.sc,24/7 Sandisk Corporation,2,USD,USD,1,cfd
+SNOW,Snowflake Inc,2,USD,USD,100,cfd
+SNOWUS.24_7.sc,24/7 Snowflake Inc.,2,USD,USD,1,cfd
+SNPS,"Synopsys, Inc",2,USD,USD,100,cfd
+SNXUSD.b,Synthetix vs US Dollar,4,SNX,USD,1,forex no leverage
+SNXUSD.sc,Synthetix,3,USD,USD,1000,cfd
+SNY,Sanofi,2,EUR,EUR,100,cfd
+SNYN,Sanofi,2,USD,USD,100,cfd
+SO,Southern Company (The) Common Stock,2,USD,USD,100,cfd
+SOFIUS.24_7.sc,24/7 SoFi Technologies Inc,2,USD,USD,1,cfd
+SOLUSD.b,Solana vs US Dollar,2,SOL,USD,1,forex no leverage
+SOLUSD.c,Solana / US Dollar,2,USD,USD,1,cfd
+SOLUSD.s,Solana / US Dollar,2,USD,USD,1,cfd
+SOLUSD.sc,Solana,2,USD,USD,1,cfd
+SOLUSD.sf,Solana vs USD,2,SOL,USD,100,cfd
+SOLUSD.v,Solana / US Dollar,2,USD,USD,1,cfd
+SONYN,Sony Group Corp,2,USD,USD,100,cfd
+SOXL,Direxion Daily Semiconductor Bull 3x Shares,2,USD,USD,100,cfd
+SOXQ,"Align Technology, Inc.",2,USD,USD,100,cfd
+SOXS,Direxion Daily Semiconductor Bear 3x Shares,2,USD,USD,100,cfd
+SOXX,iShares PHLX SOX Semiconductor Sector Index Fund,2,USD,USD,100,cfd
+SP500.Z26,SP500,2,USD,USD,50,cfd
+SP500.sc,S&P 500 Index,2,USD,USD,1,cfd leverage
+SPCE,Virgin Galactic Holdings Inc,2,USD,USD,100,cfd
+SPCX,Space Exploration Technologies Corp.,2,USD,USD,100,cfd
+SPCX.sf,Spacex,2,USD,USD,1,cfd
+SPCXUS.24_7.sc,24/7 Space Exploration Technologies Corp,2,USD,USD,1,cfd
+SPCXUS.m,Space Exploration Technologies Corp,2,USD,USD,1,cfd
+SPG,"Simon Property Group, Inc. Common Stock",2,USD,USD,100,cfd
+SPGI,S&P Global Inc. Common Stock,2,USD,USD,100,cfd
+SPIB,SPDR Portfolio Intermediate Term Corporate Bond ETF,2,USD,USD,100,cfd
+SPLV,Invesco S&P 500 Low Volatility ETF,2,USD,USD,100,cfd
+SPOT,Spotify Technology SA,2,USD,USD,100,cfd
+SPXL,Direxion Daily S&P 500 Bull 3X Shares,2,USD,USD,100,cfd
+SPXS,Direxion Daily S&P 500 Bear 3X,2,USD,USD,100,cfd
+SPXU,ProShares UltraPro Short S&P500,2,USD,USD,100,cfd
+SPXUSD,S&P 500 Index Cash,2,USD,USD,1,cfd
+SPXUSD.c,SP500,2,USD,USD,10,cfd
+SPXUSD.m,SPX6900,4,USD,USD,100,cfd
+SPXUSD.s,SP500,2,USD,USD,10,cfd
+SPXUSD.sc,SPX6900,4,USD,USD,100,cfd
+SPXUSD.v,SP500,2,USD,USD,10,cfd
+SPX_H27.bp,US 500 Index Future - 2027/03/17,2,USD,USD,10,cfd
+SPX_Z26.b,US 500 Index Future,2,USD,USD,10,cfd
+SPY,Spdr S&P 500,2,USD,USD,100,cfd
+SPYG,SPDR Series Trust SPDR Portfolio S&P 500 Growth ETF,2,USD,USD,100,cfd
+SPYV,SPDR Portfolio S&P 500 Value ETF,2,USD,USD,100,cfd
+SQQQ,ProShares UltraPro Short QQQ,2,USD,USD,100,cfd
+SQQQ.sf,ProShares UltraPro Short QQQ,2,USD,USD,1,cfd
+SRE,Sempra Energy Common Stock,2,USD,USD,100,cfd
+SRFM,Surf Air Mobility Inc,2,USD,USD,100,cfd
+SRTY,ProShares UltraPro Short Russell2000,2,USD,USD,100,cfd
+STAN,Standart Chartered,3,GBP,GBP,100,cfd
+STLA,Stellantis N.V.,2,USD,USD,100,cfd
+STLD,"Steel Dynamics, Inc. - Common Stock",2,USD,USD,100,cfd
+STM,STMicroelectronics N.V. Common Stock,2,USD,USD,100,cfd
+STO,Santos,2,AUD,AUD,100,cfd
+STRKUSD.m,Starknet,4,USD,USD,1000,cfd
+STRKUSD.sc,Starknet,4,USD,USD,1000,cfd
+STT,State Street Corporation Common Stock,2,USD,USD,100,cfd
+STX,Seagate Technology Holdings plc,2,USD,USD,100,cfd
+STXUSD.m,Stacks,4,USD,USD,1000,cfd
+STXUSD.sc,Stacks,4,USD,USD,1000,cfd
+SUIUSD.b,SUI vs US Dollar,4,SUI,USD,1,forex no leverage
+SUIUSD.m,Sui,4,USD,USD,100,cfd
+SUIUSD.sc,Sui,4,USD,USD,100,cfd
+SUN,Suncorp Group Ltd,3,AUD,AUD,100,cfd
+SUSD.sc,Sonic,4,USD,USD,1000,cfd
+SUSUSD.b,Sushi VS US Dollar,4,SUS,USD,1,forex no leverage
+SVXY,ProShares Short VIX Short-Term Futures ETF,2,USD,USD,100,cfd
+SWGroup,Shandong Weigao Group Medical Polymer,2,HKD,HKD,4000,cfd
+SWIM,Latham Group Inc,2,USD,USD,100,cfd
+SWK,"Stanley Black & Decker, Inc. Common Stock",2,USD,USD,100,cfd
+SWKS,"Skyworks Solutions, Inc. - Common Stock",2,USD,USD,100,cfd
+SYF,Synchrony Financial Common Stock,2,USD,USD,100,cfd
+SYK,Stryker Corporation Common Stock,2,USD,USD,100,cfd
+SYRUPUSD.m,Maple Finance,4,USD,USD,1000,cfd
+SYRUPUSD.sc,Maple Finance,4,USD,USD,1000,cfd
+SYY,Sysco Corporation Common Stock,2,USD,USD,100,cfd
+Seven&I,Seven & i Holdings Co,0,JPY,JPY,100,cfd
+ShMerch,China Merchants Bank,2,HKD,HKD,500,cfd
+ShenhuaEnrg,China Shenhua Energy,2,HKD,HKD,500,cfd
+Softbank,Softbank,0,JPY,JPY,100,cfd
+Sony,Sony,0,JPY,JPY,100,cfd
+Sumitomo,Sumitomo Mitsui Financial,0,JPY,JPY,100,cfd
+T,AT&T,2,USD,USD,100,cfd
+T.sf,AT&T Corp,2,USD,USD,1,cfd
+TAH,Tabcorp Holdings,2,AUD,AUD,100,cfd
+TAN,Invesco Solar ETF,2,USD,USD,100,cfd
+TAOUSD.m,Bittensor,2,USD,USD,1,cfd
+TAOUSD.sc,Bittensor,2,USD,USD,1,cfd
+TAP,Molson Coors Beverage Company,2,USD,USD,100,cfd
+TBT,ProShares UltraShort Lehman 20 Year Treasury,2,USD,USD,100,cfd
+TCELL,Turkcell İletişim Hizmetleri,2,TRY,TRY,100,cfd
+TCL,Transurban Group,2,AUD,AUD,100,cfd
+TDG,TransDigm Group Incorporated,2,USD,USD,100,cfd
+TDY,Teledyne Technologies Incorporated,2,USD,USD,100,cfd
+TECH,Bio-Techne Corporation,2,USD,USD,100,cfd
+TEF,Telefonica,4,EUR,EUR,100,cfd
+TEL,TE Connectivity Ltd. New Switzerland Registered Shares,2,USD,USD,100,cfd
+TER,"Teradyne, Inc",2,USD,USD,100,cfd
+TESCO,Tesco,4,GBP,GBP,100,cfd
+TETUSD.b,Theta vs US Dollar,4,TET,USD,1,forex no leverage
+TEVA,Teva Pharmaceutical Industries Limited American Depositary Shar,2,USD,USD,100,cfd
+TFC,Truist Financial Corporation,2,USD,USD,100,cfd
+TFII,TFI International Inc. Common Shares,2,USD,USD,100,cfd
+TFX,Teleflex Incorporated,2,USD,USD,100,cfd
+TGT,Target Corporation Common Stock,2,USD,USD,100,cfd
+TGT.sf,Target Corp,2,USD,USD,1,cfd index
+TGTUS.m,Target Corporation,2,USD,USD,1,cfd
+THC,Tenet Healthcare Corporation Common Stock,2,USD,USD,100,cfd
+THETAUSD.m,Theta Network,4,USD,USD,1000,cfd
+THETAUSD.sc,Theta Network,4,USD,USD,1000,cfd
+THYAO,Turkish Airlines,2,TRY,TRY,100,cfd
+TIAUSD.m,Celestia,4,USD,USD,100,cfd
+TIAUSD.sc,Celestia,4,USD,USD,100,cfd
+TJX,"TJX Companies, Inc. (The) Common Stock",2,USD,USD,100,cfd
+TKA,Thyssenkrupp,3,EUR,EUR,100,cfd
+TLH,iShares 10-20 Year Treasury Bond ETF,2,USD,USD,100,cfd
+TLS,Telstra Corporation,2,AUD,AUD,100,cfd
+TLT,iShares 20+ Year Treasury Bond ETF,2,USD,USD,100,cfd
+TM,Toyota Motor Corporation ADR,2,USD,USD,100,cfd
+TMO,Thermo Fisher Scientific Inc Common Stock,2,USD,USD,100,cfd
+TMUS,"T-Mobile US, Inc",2,USD,USD,100,cfd
+TNA,Direxion Small Cap Bull 3X Shares,2,USD,USD,100,cfd
+TOASO,Tofas Turk Otomobil Fabrikasi,2,TRY,TRY,100,cfd
+TOELF,Tokyo Electron Ltd,0,JPY,JPY,1000,cfd
+TPG,TPG Telecom,3,AUD,AUD,100000,cfd
+TPR,"Tapestry, Inc",2,USD,USD,100,cfd
+TQQQ,ProShares UltraPro QQQ,2,USD,USD,100,cfd
+TRALT,Koza Altin Isletmeleri AS,2,TRY,TRY,100,cfd
+TRIP,"TripAdvisor, Inc. - Common Stock",2,USD,USD,100,cfd
+TRMB,Trimble Inc,2,USD,USD,100,cfd
+TROW,"T. Rowe Price Group, Inc. - Common Stock",2,USD,USD,100,cfd
+TRUMPUSD.m,Official Trump,3,USD,USD,100,cfd
+TRUMPUSD.sc,Official Trump,3,USD,USD,100,cfd
+TRUUSD.b,Trump coin vs US Dollar,3,TRU,USD,1,forex no leverage
+TRV,"The Travelers Companies, Inc. Common Stock",2,USD,USD,100,cfd
+TRXUSD.b,Tron vs US Dollar,5,TRX,USD,1,forex no leverage
+TRXUSD.m,TRON,4,USD,USD,1000,cfd
+TRXUSD.sc,TRON,4,USD,USD,1000,cfd
+TRYJPY.b,New Turkish Lira vs Japanese Yen,3,TRY,JPY,100000,forex
+TSCO,Tractor Supply Company,2,USD,USD,100,cfd
+TSI,Top Spring International Holdings Ltd.,2,HKD,HKD,500,cfd
+TSLA,Tesla Inc,2,USD,USD,100,cfd
+TSLA.sf,Tesla Motor Inc,2,USD,USD,1,cfd
+TSLAUS.24_7.sc,24/7 Tesla Inc.,2,USD,USD,1,cfd
+TSLAUS.m,Tesla Inc.,2,USD,USD,1,cfd
+TSM,Taiwan Semiconductor Manufacturing Company Ltd.,2,USD,USD,100,cfd
+TSN,"Tyson Foods, Inc. Common Stock",2,USD,USD,100,cfd
+TTC,The Toro Company,2,USD,USD,100,cfd
+TTD,"The Trade Desk, Inc.",2,USD,USD,100,cfd
+TTE,Total,3,EUR,EUR,100,cfd
+TTE.sf,Total Energies SE,2,EUR,EUR,1,cfd
+TTEN,Total S.A.,2,USD,USD,100,cfd
+TTWO,"Take-Two Interactive Software, Inc. - Common Stock",2,USD,USD,100,cfd
+TTWOUS.24_7.sc,24/7 Take-Two Interactive Software Inc.,2,USD,USD,1,cfd
+TUPRS,Tupras Turkiye Petrol Rafineri,2,TRY,TRY,100,cfd
+TUS.m,AT&T Inc.,2,USD,USD,1,cfd
+TV,Grupo Televisa S.A.B.,2,USD,USD,100,cfd
+TWLO,Twilio Inc,2,USD,USD,100,cfd
+TWTUSD.m,Trust Wallet Token,4,USD,USD,1000,cfd
+TWTUSD.sc,Trust Wallet Token,4,USD,USD,1000,cfd
+TXN,Texas Instruments Incorporated - Common Stock,2,USD,USD,100,cfd
+TXT,Textron Inc,2,USD,USD,100,cfd
+TYL,"Tyler Technologies, Inc",2,USD,USD,100,cfd
+TZA,Direxion Small Cap Bear 3X Shares,2,USD,USD,100,cfd
+TanChong,Tan Chong International,2,HKD,HKD,3000,cfd
+Tencent,Tencent Holdings,1,HKD,HKD,100,cfd
+Toyota,Toyota Motor Corp,0,JPY,JPY,100,cfd
+U,Unity Software Inc,2,USD,USD,100,cfd
+U30USD,Dow Jones 30 Index Cash,2,USD,USD,1,cfd
+U30USD.c,Dow Jones 30 Index Cash,2,USD,USD,1,cfd
+U30USD.s,Dow Jones 30 Index Cash,2,USD,USD,1,cfd
+U30USD.v,Dow Jones 30 Index Cash,2,USD,USD,1,cfd
+UAL,United Continental Holdings,2,USD,USD,100,cfd
+UBER,"Uber Technologies, Inc",2,USD,USD,100,cfd
+UBER.sf,"Uber Technologies, Inc",2,USD,USD,1,cfd
+UBERUS.24_7.sc,24/7 Uber Technologies Inc.,2,USD,USD,1,cfd
+UBERUS.m,Uber Technologies Inc.,2,USD,USD,1,cfd
+UBSG,UBS Group,3,CHF,CHF,100,cfd
+UCG,UniCredit,3,EUR,EUR,100,cfd
+UDR,"UDR, Inc",2,USD,USD,100,cfd
+UHS,"Universal Health Services, Inc",2,USD,USD,100,cfd
+UI,Ubiquiti Inc,2,USD,USD,100,cfd
+UK100.sc,FTSE 100 Index,2,GBP,GBP,1,cfd leverage
+UK100.sf,FTSE 100 Index,2,UK1,GBP,1,cfd leverage
+UKOIL.24_7.sc,24/7 Brent Oil,3,USD,USD,1000,cfd
+UKOIL.sc,Spot Brent Oil,3,USD,USD,1000,cfd
+UKOIL.sf,Brent Cash,3,UKO,USD,1000,cfd
+UKOUSD,Brent Crude Oil Spot,3,USD,USD,1000,cfd
+UKOUSD.c,Brent Crude Oil Spot,3,USD,USD,1000,cfd
+UKOUSD.ecn,Brent Crude Oil Spot,3,USD,USD,1000,cfd
+UKOUSD.s,Brent Crude Oil Spot,3,USD,USD,1000,cfd
+UKOUSD.v,Brent Crude Oil Spot,3,USD,USD,1000,cfd
+ULTA,"Ulta Beauty, Inc",2,USD,USD,100,cfd
+ULVR,Unilever,4,GBP,GBP,100,cfd
+UMC,United Microelectronics Corporation (NEW) Common Stock,2,USD,USD,100,cfd
+UNA,Unilever,3,EUR,EUR,100,cfd
+UNG,United States Natural Gas Fund LP,2,USD,USD,100,cfd
+UNH,UnitedHealth Group,2,USD,USD,100,cfd
+UNIUSD.b,Uniswap vs US Dollar,4,UNI,USD,1,forex no leverage
+UNIUSD.m,Uniswap,3,USD,USD,100,cfd
+UNIUSD.sc,Uniswap,3,USD,USD,100,cfd
+UNIUSD.sf,Uniswap vs Dollar,3,UNI,USD,500,cfd
+UNM,Unum Group,2,USD,USD,100,cfd
+UNP,Union Pacific Corporation Common Stock,2,USD,USD,100,cfd
+UPROA,ProShares UltraPro S&P 500,2,USD,USD,100,cfd
+UPS,"United Parcel Service, Inc. Common Stock",2,USD,USD,100,cfd
+UPST,Upstart Holdings,2,USD,USD,100,cfd
+URI,"United Rentals, Inc",2,USD,USD,100,cfd
+US2000.c,Russell 2000 Index,2,USD,USD,10,cfd
+US2000.s,Russell 2000 Index,2,USD,USD,10,cfd
+US2000.sc,Russell 2000 Index,2,USD,USD,1,cfd leverage
+US2000.v,Russell 2000 Index,2,USD,USD,10,cfd
+USB,U.S. Bancorp Common Stock,2,USD,USD,100,cfd
+USDAED.sc,US Dollar vs United Arab Emirates Dirhams,4,USD,AED,100000,forex
+USDBRL.b,US Dollar vs Brazilian Real,5,USD,BRL,100000,forex
+USDCAD.b,US Dollar vs Canadian Dollar,5,USD,CAD,100000,forex
+USDCAD.c,US Dollar / Canadian Dollar,5,USD,CAD,100000,forex
+USDCAD.cnt,US Dollar vs Canadian Dollar - Mini,5,USD,CAD,1000,forex
+USDCAD.ht,US Dollar vs Canadian Dollar,5,USD,CAD,100000,forex
+USDCAD.m,US Dollar vs Canadian Dollar,5,USD,CAD,100000,forex
+USDCAD.s,US Dollar / Canadian Dollar,5,USD,CAD,100000,forex
+USDCAD.sc,US Dollar vs Canadian Dollar,5,USD,CAD,100000,forex
+USDCAD.sf,US Dollar vs Canadian Dollar,5,USD,CAD,100000,forex
+USDCAD.v,US Dollar / Canadian Dollar,5,USD,CAD,100000,forex
+USDCHF.b,US Dollar vs Swiss Franc,5,USD,CHF,100000,forex
+USDCHF.c,US Dollar / Swiss Franc,5,USD,CHF,100000,forex
+USDCHF.cnt,US Dollar vs Swiss Franc  - Mini,5,USD,CHF,1000,forex
+USDCHF.ht,US Dollar vs Swiss Franc,5,USD,CHF,100000,forex
+USDCHF.m,US Dollar vs Swiss Franc,5,USD,CHF,100000,forex
+USDCHF.s,US Dollar / Swiss Franc,5,USD,CHF,100000,forex
+USDCHF.sc,US Dollar vs Swiss Franc,5,USD,CHF,100000,forex
+USDCHF.sf,US Dollar vs Swiss Franc,5,USD,CHF,100000,forex
+USDCHF.v,US Dollar / Swiss Franc,5,USD,CHF,100000,forex
+USDCLP.b,US Dollar vs Chile Peso,2,USD,CLP,100000,forex
+USDCNH.b,US Dollar vs Chinese Yuan Renminbi,4,USD,CNH,100000,forex
+USDCNH.c,US Dollar / Chinese Renminbi,5,USD,CNH,100000,forex no leverage
+USDCNH.cnt,US Dollar vs Chinese yuan - Mini,5,USD,CNH,1000,forex
+USDCNH.ht,US Dollar vs Chinese Yuan,5,USD,CNH,100000,forex
+USDCNH.s,US Dollar / Chinese Renminbi,5,USD,CNH,100000,forex no leverage
+USDCNH.sc,US Dollar vs Chinese Yuan,5,USD,CNH,100000,forex
+USDCNH.v,US Dollar / Chinese Renminbi,5,USD,CNH,100000,forex no leverage
+USDCNT,US Dollar vs US CENT,5,USD,CNT,100000,forex
+USDCOP.b,US Dollar vs Colombian Peso,2,USD,COP,100000,forex
+USDCUSD.m,USD Circle vs USD,4,USD,USD,100000,cfd
+USDCUSD.sc,USD Circle vs USD,4,USD,USD,100000,cfd
+USDCZK.b,US Dollar vs Czech Koruna,4,USD,CZK,100000,forex
+USDCZK.c,US Dollar / Czech Koruna,4,USD,CZK,100000,forex no leverage
+USDCZK.s,US Dollar / Czech Koruna,4,USD,CZK,100000,forex no leverage
+USDCZK.sc,United States Dollar vs Czech Koruna,4,USD,CZK,100000,forex
+USDCZK.v,US Dollar / Czech Koruna,4,USD,CZK,100000,forex no leverage
+USDDKK.b,US Dollar vs Danish Krone,5,USD,DKK,100000,forex
+USDHKD.b,US Dollar vs Hong Kong Dollar,5,USD,HKD,100000,forex
+USDHKD.c,US Dollar / Hong Kong Dollar,5,USD,HKD,100000,forex no leverage
+USDHKD.ht,US Dollar vs Hong Kong Dollar,5,USD,HKD,100000,forex
+USDHKD.m,US Dollar vs Hong Kong Dollar,5,USD,HKD,100000,forex
+USDHKD.s,US Dollar / Hong Kong Dollar,5,USD,HKD,100000,forex no leverage
+USDHKD.sc,US Dollar vs Hong Kong Dollar,5,USD,HKD,100000,forex
+USDHKD.v,US Dollar / Hong Kong Dollar,5,USD,HKD,100000,forex no leverage
+USDHUF.b,US Dollar vs Hungarian Forint,3,USD,HUF,100000,forex
+USDHUF.c,US Dollar / Hungarian Forint,3,USD,HUF,100000,forex no leverage
+USDHUF.s,US Dollar / Hungarian Forint,3,USD,HUF,100000,forex no leverage
+USDHUF.sc,United States Dollar vs Hungarian Forint,3,USD,HUF,100000,forex
+USDHUF.v,US Dollar / Hungarian Forint,3,USD,HUF,100000,forex no leverage
+USDIDR.b,US Dollar vs Indonesian Rupiah,1,USD,IDR,100000,forex
+USDILS.b,US Dollar vs Israeli Shekel,5,USD,ILS,100000,forex
+USDILS.sc,US Dollar vs Israeli Shekel,5,USD,ILS,100000,forex
+USDINR,US Dollar vs INR,2,USD,INR,100000,forex
+USDINR.b,US Dollar vs Indian Rupee,3,USD,INR,100000,forex
+USDINR.sc,US Dollar vs Indian Rupee,3,USD,INR,100000,forex
+USDJPY.b,US Dollar vs Japanese Yen,3,USD,JPY,100000,forex
+USDJPY.c,US Dollar / Japanese Yen,3,USD,JPY,100000,forex
+USDJPY.cnt,US Dollar vs Japanese Yen  - Mini,3,USD,JPY,1000,forex
+USDJPY.ht,US Dollar vs Japanese Yen,3,USD,JPY,100000,forex
+USDJPY.m,US Dollar vs Japanese Yen,3,USD,JPY,100000,forex
+USDJPY.s,US Dollar / Japanese Yen,3,USD,JPY,100000,forex
+USDJPY.sc,US Dollar vs Japanese Yen,3,USD,JPY,100000,forex
+USDJPY.sf,US Dollar vs Japanese Yen,3,USD,JPY,100000,forex
+USDJPY.v,US Dollar / Japanese Yen,3,USD,JPY,100000,forex
+USDKRW.b,US Dollar vs South Korean won,2,USD,KRW,100000,forex
+USDMXN.b,US Dollar vs Mexican Peso,4,USD,MXN,100000,forex
+USDMXN.c,US Dollar / Mexican Peso,5,USD,MXN,100000,forex no leverage
+USDMXN.cnt,US Dollar vs Mexican Peso - Mini,3,USD,MXN,1000,forex
+USDMXN.ht,US Dollar Vs Mexican Peso,5,USD,MXN,100000,forex
+USDMXN.m,US Dollar Vs Mexican Peso,5,USD,MXN,100000,forex
+USDMXN.s,US Dollar / Mexican Peso,5,USD,MXN,100000,forex no leverage
+USDMXN.sc,US Dollar Vs Mexican Peso,5,USD,MXN,100000,forex
+USDMXN.v,US Dollar / Mexican Peso,5,USD,MXN,100000,forex no leverage
+USDNGN.sc,Us Dollar VS Nigerian Naira,5,USD,NGN,100000,forex
+USDNOK.b,US Dollar vs Norway Krone,4,USD,NOK,100000,forex
+USDNOK.c,US Dollar / Norwegian Krone,5,USD,NOK,100000,forex no leverage
+USDNOK.cnt,US DOLLAR vs Norwegian Krone  - Mini,5,USD,NOK,100000,forex
+USDNOK.ht,US Dollar VS Norwegian Krone,5,USD,NOK,100000,forex
+USDNOK.s,US Dollar / Norwegian Krone,5,USD,NOK,100000,forex no leverage
+USDNOK.sc,US Dollar VS Norwegian Krone,5,USD,NOK,100000,forex
+USDNOK.v,US Dollar / Norwegian Krone,5,USD,NOK,100000,forex no leverage
+USDPLN.b,US Dollar vs Polish Zloty,5,USD,PLN,100000,forex
+USDPLN.c,US Dollar / Polish Zloty,5,USD,PLN,100000,forex no leverage
+USDPLN.s,US Dollar / Polish Zloty,5,USD,PLN,100000,forex no leverage
+USDPLN.sc,United States Dollar vs Polish Zloty,5,USD,PLN,100000,forex
+USDPLN.v,US Dollar / Polish Zloty,5,USD,PLN,100000,forex no leverage
+USDSEK.b,US Dollar vs Swedish Krona,5,USD,SEK,100000,forex
+USDSEK.c,US Dollar / Swedish Krone,5,USD,SEK,100000,forex no leverage
+USDSEK.cnt,US Dollar vs Swedish Krona  - Mini,5,USD,SEK,100000,forex
+USDSEK.ht,US Dollar VS Swedish Krona,5,USD,SEK,100000,forex
+USDSEK.s,US Dollar / Swedish Krone,5,USD,SEK,100000,forex no leverage
+USDSEK.sc,US Dollar VS Swedish Krona,5,USD,SEK,100000,forex
+USDSEK.v,US Dollar / Swedish Krone,5,USD,SEK,100000,forex no leverage
+USDSGD.b,US Dollar vs Singapore Dollar,5,USD,SGD,100000,forex
+USDSGD.c,US Dollar / Singapore Dollar,5,USD,SGD,100000,forex no leverage
+USDSGD.ht,US Dollar vs Singapore Dollar,5,USD,SGD,100000,forex
+USDSGD.s,US Dollar / Singapore Dollar,5,USD,SGD,100000,forex no leverage
+USDSGD.sc,US Dollar vs Singapore Dollar,5,USD,SGD,100000,forex
+USDSGD.v,US Dollar / Singapore Dollar,5,USD,SGD,100000,forex no leverage
+USDTHB.b,US Dollar vs Thai Baht,4,USD,THB,100000,forex
+USDTHB.sc,US Dollar vs Thai Baht,3,USD,THB,100000,forex
+USDTRY.b,US Dollar vs Turkish Lira,5,USD,TRY,100000,forex
+USDTRY.c,US Dollar / Turkish Lira,5,USD,TRY,100000,forex no leverage
+USDTRY.s,US Dollar / Turkish Lira,5,USD,TRY,100000,forex no leverage
+USDTRY.sc,US Dollar vs Turkish Lira,5,USD,TRY,100000,forex
+USDTRY.v,US Dollar / Turkish Lira,5,USD,TRY,100000,forex no leverage
+USDTUSD.m,USD Tether vs USD,4,USD,USD,100000,cfd
+USDTUSD.sc,USD Tether vs USD,4,USD,USD,100000,cfd
+USDTWD.b,US Dollar vs Taiwan Dollar,3,USD,TWD,100000,forex
+USDZAR.b,US Dollar vs South Africa Rand,5,USD,ZAR,100000,forex
+USDZAR.c,US Dollar / South African Rand,5,USD,ZAR,100000,forex no leverage
+USDZAR.cnt,US Dollar vs South African Rand  - Mini,3,USD,ZAR,100000,forex
+USDZAR.ht,US Dollar vs South African Rand,5,USD,ZAR,100000,forex
+USDZAR.m,US Dollar vs South African Rand,5,USD,ZAR,100000,forex
+USDZAR.s,US Dollar / South African Rand,5,USD,ZAR,100000,forex no leverage
+USDZAR.sc,US Dollar vs South African Rand,5,USD,ZAR,100000,forex
+USDZAR.v,US Dollar / South African Rand,5,USD,ZAR,100000,forex no leverage
+USMV,iShares MSCI USA Min Vol Factor ETF,2,USD,USD,100,cfd
+USO,United States Oil Fund,2,USD,USD,100,cfd
+USOIL.24_7.sc,24/7 Crude Oil,3,USD,USD,1000,cfd
+USOIL.V26,US OIL Futures,2,USD,USD,1000,cfd
+USOIL.sc,Spot Crude Oil,3,USD,USD,1000,cfd
+USOUSD,WTI Crude Oil Spot,3,USD,USD,1000,cfd
+USOUSD.c,WTI Crude Oil Spot,3,USD,USD,1000,cfd
+USOUSD.ecn,WTI Crude Oil Spot,3,USD,USD,1000,cfd
+USOUSD.s,WTI Crude Oil Spot,3,USD,USD,1000,cfd
+USOUSD.v,WTI Crude Oil Spot,3,USD,USD,1000,cfd
+USOil.cnt,Crude Oil,3,USD,USD,10,cfd
+UVXY,ProShares Ultra VIX Short-Term Futures ETF,2,USD,USD,100,cfd
+UnitedEnergy,United Energy Group,3,HKD,HKD,2000,cfd
+V,Visa,2,USD,USD,100,cfd
+VCIT,Vanguard Intermediate-Term Corporate Bond ETF,2,USD,USD,100,cfd
+VEA,Vanguard FTSE DM,2,USD,USD,100,cfd
+VECUSD.b,VeChain vs US Dollar,6,VEC,USD,1,forex no leverage
+VETUSD.m,Vechain,5,USD,USD,1000,cfd
+VETUSD.sc,Vechain,5,USD,USD,1000,cfd
+VFC,V.F. Corporation Common Stock,2,USD,USD,100,cfd
+VFS,VinFast Auto,2,USD,USD,100,cfd
+VIRTUALUSD.m,Virtuals Protocol,4,USD,USD,100,cfd
+VIRTUALUSD.sc,Virtuals Protocol,4,USD,USD,100,cfd
+VISA.sf,Visa Inc,2,USD,USD,1,cfd
+VIXF27.sc,CBOE Volatility Index January 2027 Exp - 20/01/2027 15:00,3,USD,USD,1000,cfd
+VIXX26.sc,CBOE Volatility Index November 2026 Exp - 18/11/2026  15:00,3,USD,USD,1000,cfd
+VIXY,ProShares VIX Short-Term Futures ETF,2,USD,USD,100,cfd
+VIXZ26.sc,CBOE Volatility Index December 2026 Exp - 15/12/2026 23:15,3,USD,USD,1000,cfd
+VLO,Valero Energy Corporation Common Stock,2,USD,USD,100,cfd
+VMC,Vulcan Materials Company,2,USD,USD,100,cfd
+VNO,Vornado Realty Trust Common Stock,2,USD,USD,100,cfd
+VNQ,Vanguard Real Estate ETF,2,USD,USD,100,cfd
+VOD,Vodafone Group,4,GBP,GBP,100,cfd
+VODN,Vodafone Group Plc,2,USD,USD,100,cfd
+VOO,Vanguard S&P500,2,USD,USD,100,cfd
+VOOG,Vanguard S&P 500 Growth ETF,2,USD,USD,100,cfd
+VOW.sf,"VOW, Volkswagen ( 1 Lot = 1 Share )",2,EUR,EUR,1,cfd
+VOW3,Volkswagen,3,EUR,EUR,100,cfd
+VRSK,"Verisk Analytics, Inc",2,USD,USD,100,cfd
+VRSN,"VeriSign, Inc",2,USD,USD,100,cfd
+VRTX,Vertex Pharmaceuticals Incorporated - Common Stock,2,USD,USD,100,cfd
+VTI,Vanguard Total Stock Market ETF,2,USD,USD,100,cfd
+VTR,"Ventas, Inc",2,USD,USD,100,cfd
+VTWO,Vanguard Russell 2000 ETF,2,USD,USD,100,cfd
+VUS.m,Visa Inc.,2,USD,USD,1,cfd
+VWO,Vanguard FTSE Emerging Markets ETF,2,USD,USD,100,cfd
+VXX,iPath Series B S&P 500 VIX Short-Term Futures ETN,2,USD,USD,100,cfd
+VZ,Verizon Communications,2,USD,USD,100,cfd
+VZ.sf,Verizon Communications Inc,2,USD,USD,1,cfd index
+VZUS.m,Verizon Communications Inc.,2,USD,USD,1,cfd
+WAT,Waters Corporation,2,USD,USD,100,cfd
+WB,Weibo Corporation - American Depositary Share,2,USD,USD,100,cfd
+WBC,Westpac Banking Corporation,2,AUD,AUD,100,cfd
+WCC,"WESCO International, Inc",2,USD,USD,100,cfd
+WCH,German share Wacker Chemie,2,EUR,EUR,100,cfd
+WDAY,"Workday, Inc",2,USD,USD,100,cfd
+WDC,Western Digital Corporation - Common Stock,2,USD,USD,100,cfd
+WDS,WOODSIDE ENERGY GROUP LTD,2,WDS,USD,100,cfd
+WEC,"WEC Energy Group, Inc",2,USD,USD,100,cfd
+WELL,Welltower Inc. Common Stock,2,USD,USD,100,cfd
+WES,Wesfarmers Ltd,2,AUD,AUD,100,cfd
+WFC,Wells Fargo & Compan,2,USD,USD,100,cfd
+WHR,Whirlpool Corporation,2,USD,USD,100,cfd
+WIFUSD.m,dogwifhat,4,USD,USD,100,cfd
+WIFUSD.sc,dogwifhat,4,USD,USD,100,cfd
+WKHS,"Workhorse Group, Inc",2,USD,USD,100,cfd
+WLDUSD.m,Worldcoin,4,USD,USD,100,cfd
+WLDUSD.sc,Worldcoin,4,USD,USD,100,cfd
+WLFIUSD.m,World Liberty Financial,4,USD,USD,1000,cfd
+WLFIUSD.sc,World Liberty Financial,4,USD,USD,1000,cfd
+WLK,Westlake Corporation,2,USD,USD,100,cfd
+WM,"Waste Management, Inc. Common Stock",2,USD,USD,100,cfd
+WMB,"Williams Companies, Inc. (The) Common Stock",2,USD,USD,100,cfd
+WMS,"Advanced Drainage Systems, Inc",2,USD,USD,100,cfd
+WMT,Wal-Mart Stores,2,USD,USD,100,cfd
+WMT.sf,WalMart Stores Inc,2,USD,USD,1,cfd
+WMTUS.m,Walmart Inc.,2,USD,USD,1,cfd
+WOOUSD.b,WOO Network vs US Dollar,5,WOO,USD,1,forex no leverage
+WOSG,The Watches of Switzerland Group,2,EUR,EUR,100,cfd
+WOW,Woolworths Group Ltd,2,AUD,AUD,100,cfd
+WPC,W. P. Carey Inc,2,USD,USD,100,cfd
+WRB,W. R. Berkley Corporation,2,USD,USD,100,cfd
+WS30.sc,Dow Jones Index,2,USD,USD,1,cfd leverage
+WSM,"Williams-Sonoma, Inc",2,USD,USD,100,cfd
+WST,"West Pharmaceutical Services, Inc",2,USD,USD,100,cfd
+WTC,Wise Tech Global,2,AUD,AUD,100,cfd
+WTIUSD.b,Oil - US Crude,3,WTI,USD,1000,cfd
+WTI_F26.b,US Crude Oil Future Exp - 2026/12/16,3,WTI,USD,1000,cfd
+WTI_G27.bp,US Crude Oil Future Exp - 2027/01/15,3,WTI,USD,1000,cfd
+WTI_Z26.b,US Crude Oil Future,3,WTI,USD,1000,cfd
+WTW,Willis Towers Watson Public Limited Company,2,USD,USD,100,cfd
+WU,Western Union Company (The) Common Stock,2,USD,USD,100,cfd
+WY,Weyerhaeuser Company Common Stock,2,USD,USD,100,cfd
+WYNN,"Wynn Resorts, Limited",2,USD,USD,100,cfd
+WYNN.sf,"Wynn Resorts, Ltd",2,USD,USD,1,cfd
+WYNNUS.m,Wynn Resorts Ltd,2,USD,USD,1,cfd
+Weichai,Weichai Power,2,HKD,HKD,1000,cfd
+Wharf,Wharf Holdings,2,HKD,HKD,1000,cfd
+XAG-Arb.b,Spot Silver vs US Dollar,3,XAG,USD,5000,cfd
+XAG-Arb.m,Spot Silver vs US Dollar,3,XAG,USD,5000,cfd
+XAG.Z26,Silver Futures,3,USD,USD,5000,cfd
+XAGAUD.b,Silver vs Australian Dollar / Spot,4,AUD,AUD,5000,cfd
+XAGCHF.b,Silver vs Swiss Franc,4,CHF,CHF,5000,cfd
+XAGEUR.b,Silver vs Euro,4,EUR,EUR,5000,cfd
+XAGGBP.b,Silver vs Great Britain Pound,4,GBP,GBP,5000,cfd
+XAGH27_Arb.m,Spot Silver vs US Dollar,3,XAG,USD,5000,cfd
+XAGUSD.24_7.sc,XAG Markets 24-7,3,USD,USD,5000,cfd
+XAGUSD.b,Spot Silver vs US Dollar,3,XAG,USD,5000,cfd
+XAGUSD.c,Silver Ounce / US Dollar,3,USD,USD,5000,cfd
+XAGUSD.cnt,Silver  vs US Dollar- Mini,3,USD,USD,50,cfd
+XAGUSD.ht,Silver vs US Dollar,3,XAG,USD,5000,cfd
+XAGUSD.m,Spot Silver vs US Dollar,3,XAG,USD,5000,cfd
+XAGUSD.s,Silver Ounce / US Dollar,3,USD,USD,5000,cfd
+XAGUSD.sc,Spot Silver vs US Dollar,3,XAG,USD,5000,forex
+XAGUSD.sf,Silver Spot,3,XAG,USD,5000,forex
+XAGUSD.v,Silver Ounce / US Dollar,3,USD,USD,5000,cfd
+XAGUSD.x,Silver Ounce / US Dollar,3,USD,USD,5000,cfd
+XAU-Arb.b,Gold  vs US Dollar,2,XAU,USD,100,cfd
+XAU-Arb.m,Gold  vs US Dollar,2,XAU,USD,100,cfd
+XAU.Z26,Gold Futures,2,USD,USD,100,cfd
+XAUAUD.b,Gold vs Australian Dollar / Spot,2,AUD,AUD,100,cfd
+XAUCHF.b,Gold vs Swiss Franc,2,CHF,CHF,100,cfd
+XAUEUR.b,Gold vs Euro / Spot,2,EUR,EUR,100,cfd
+XAUEUR.sf,Gold vs Euro,2,XAU,EUR,100,forex
+XAUG27_Arb.m,Gold  vs US Dollar,2,XAU,USD,100,cfd
+XAUGBP.b,Gold vs Great Britain Pound,2,GBP,GBP,100,cfd
+XAUUSD.24_7.sc,XAU Markets 24-7,2,USD,USD,100,cfd
+XAUUSD.b,Gold  vs US Dollar,2,XAU,USD,100,cfd
+XAUUSD.c,Gold Ounce / US Dollar,2,USD,USD,100,cfd
+XAUUSD.cnt,Gold vs US Dollar- Mini,2,USD,USD,1,cfd
+XAUUSD.ht,Gold vs US Dollar / Spot,2,XAU,USD,100,cfd
+XAUUSD.m,Gold  vs US Dollar,2,XAU,USD,100,cfd
+XAUUSD.ma,Gold  vs US Dollar,2,XAU,USD,100,cfd
+XAUUSD.ma2,Gold  vs US Dollar,2,XAU,USD,100,cfd
+XAUUSD.mc,Gold  vs US Dollar,2,XAU,USD,100,cfd
+XAUUSD.me,Gold  vs US Dollar,2,XAU,USD,100,cfd
+XAUUSD.mr,Gold  vs US Dollar,2,XAU,USD,100,cfd
+XAUUSD.s,Gold Ounce / US Dollar,2,USD,USD,100,cfd
+XAUUSD.sc,Spot Gold vs US Dollar,2,XAU,USD,100,forex
+XAUUSD.sf,Gold Spot,2,XAU,USD,100,forex
+XAUUSD.v,Gold Ounce / US Dollar,2,USD,USD,100,cfd
+XAUUSD.x,Gold Ounce / US Dollar,2,USD,USD,100,cfd
+XAUUSD20.m,Gold  vs US Dollar,2,XAU,USD,100,cfd
+XAUUSD_100g.m,Spot Gold vs US Dollar,2,XAU,USD,3.21507,forex
+XAUUSD_10g.m,Spot Gold vs US Dollar,2,XAU,USD,0.32151,forex
+XAUUSD_10oz.m,Spot Gold vs US Dollar,2,XAU,USD,10,forex
+XAUUSD_1g.m,Spot Gold vs US Dollar,2,XAU,USD,0.03215,forex
+XAUUSD_1kg.m,Spot Gold vs US Dollar,2,XAU,USD,32.15075,forex
+XAUUSD_1oz.m,Spot Gold vs US Dollar,2,XAU,USD,1,forex
+XBI,SPDR Series Trust SPDR S&P Biotech ETF,2,USD,USD,100,cfd
+XEL,Xcel Energy Inc. - Common Stock,2,USD,USD,100,cfd
+XINUSD.b,China 50 Index (USD),2,USD,USD,10,cfd
+XLB,Materials Select Sector SPDR,2,USD,USD,100,cfd
+XLC,Communication Services Select Sector SPDR Fund,2,USD,USD,100,cfd
+XLE,SPDR Select Sector Fund - Energy Select Sector,2,USD,USD,100,cfd
+XLF,SPDR Select Sector Fund - Financial,2,USD,USD,100,cfd
+XLI,SPDR Select Sector Fund - Industrial,2,USD,USD,100,cfd
+XLK,SPDR Select Sector Fund - Technology,2,USD,USD,100,cfd
+XLMUSD.b,Lumen vs US Dollar,5,XLM,USD,1,forex no leverage
+XLMUSD.ht,Stellar,5,USD,USD,1,cfd
+XLMUSD.m,Stellar,5,USD,USD,1000,cfd
+XLMUSD.sc,Stellar,5,USD,USD,1000,cfd
+XLMUSD.sf,Stellar vs USD,5,XLM,USD,5000,cfd
+XLP,SPDR Select Sector Fund - Consumer Staples,2,USD,USD,100,cfd
+XLRE,Real Estate Select Sector SPDR Fund,2,USD,USD,100,cfd
+XLU,SPDR Select Sector Fund - Utilities,2,USD,USD,100,cfd
+XLV,SPDR Select Sector Fund - Health Care,2,USD,USD,100,cfd
+XLY,SPDR Select Sector Fund - Consumer Discretionary,2,USD,USD,100,cfd
+XME,SPDR S&P Metals & Mining ETF,2,USD,USD,100,cfd
+XMRUSD.b,Monero vs US Dollar,3,XMR,USD,1,forex no leverage
+XMRUSD.m,Monero,2,USD,USD,10,cfd
+XMRUSD.sc,Monero,2,USD,USD,10,cfd
+XMRUSD.sf,Monero (XMR) to Tether (USDT) Perpetual,2,XMR,USD,100,cfd
+XNGUSD,Natural Gas Spot,3,USD,USD,10000,cfd
+XNGUSD.ecn,Natural Gas Spot,3,USD,USD,10000,cfd
+XNGUSD.sc,Spot Natural Gas,3,USD,USD,10000,cfd
+XNGUSD.sf,Natural Gas Spot,3,XNG,USD,10000,forex
+XOM,Exxon Mobil Corporation,2,USD,USD,100,cfd
+XOM.sf,Exxon Mobil Co,2,USD,USD,1,cfd
+XOMUS.m,Exxon Mobil Corporation,2,USD,USD,1,cfd
+XOP,SPDR S&P Oil & Gas Explor & Product,2,USD,USD,100,cfd
+XPDUSD,Palladium Ounce / US Dollar,2,USD,USD,100,cfd
+XPDUSD.ecn,Palladium Ounce / US Dollar,2,USD,USD,100,cfd
+XPDUSD.sc,Spot Palladium vs US Dollar,2,XPD,USD,100,forex
+XPEV,Xpeng,2,USD,USD,100,cfd
+XPLUSD.sc,Plasma,4,USD,USD,1000,cfd
+XPO,"XPO Logistics, Inc.",2,USD,USD,100,cfd
+XPTUSD,Platinum Ounce / US Dollar,2,USD,USD,100,cfd
+XPTUSD.ecn,Platinum Ounce / US Dollar,2,USD,USD,100,cfd
+XPTUSD.sc,Spot Platinum vs US Dollar,2,XPT,USD,100,forex
+XRAY,DENTSPLY SIRONA Inc,2,USD,USD,100,cfd
+XRO,Xero,2,AUD,AUD,100,cfd
+XRPEUR.b,Ripple vs Euro,6,XRP,EUR,1,forex no leverage
+XRPUSD.b,Ripple vs US Dollar,5,XRP,USD,1,forex no leverage
+XRPUSD.c,Ripple / US Dollar,4,USD,USD,1,cfd
+XRPUSD.s,Ripple / US Dollar,4,USD,USD,1,cfd
+XRPUSD.sc,Ripple,5,USD,USD,1000,cfd
+XRPUSD.sf,Ripple vs USD,4,XRP,USD,10000,cfd
+XRPUSD.v,Ripple / US Dollar,4,USD,USD,1,cfd
+XRT,SPDR S&P Retail ETF,2,USD,USD,100,cfd
+XRX,Xerox Corporation Common Stock,2,USD,USD,100,cfd
+XSD,SPDR S&P Semiconductor ETF,2,USD,USD,100,cfd
+XTIUSD.sf,U.S. Crude Oil Spot,3,XTI,USD,1000,forex
+XTZUSD.b,Tezos VS US Dollar,4,XTZ,USD,1,forex no leverage
+XTZUSD.m,Tezos,3,USD,USD,1000,cfd
+XTZUSD.sc,Tezos,3,USD,USD,1000,cfd
+XYL,Xylem Inc,2,USD,USD,100,cfd
+XYZ,"Block, Inc",2,USD,USD,100,cfd
+Xiaomi,Xiaomi,2,HKD,HKD,200,cfd
+YFIUSD.b,Yearn Finance vs US Dollar,0,YFI,USD,1,forex no leverage
+YFIUSD.sc,Yearn.Finance,2,USD,USD,1,cfd
+YKBNK,Yapi ve Kredi Bankasi AS,2,TRY,TRY,100,cfd
+YM.U26.s,Dow Jones 30 Index Cash,2,USD,USD,5,cfd
+YMH27.db,Dow Jones Index March 2027 Futures Exp - 18/03/2027 00:00,1,USD,USD,5,cfd
+YMH27.hj,Dow Jones Index Mini March 2027 futures EXP - 17/03/2027 23:59,1,YMZ,USD,5,cfd
+YMZ26.m,Dow Jones Index Mini December 2026 futures EXP - 18/12/2026,1,YMZ,USD,5,cfd
+YMZ26.sc,Dow Jones Index Mini December 2026 Futures Exp - 18/12/2026,1,USD,USD,5,cfd
+YPF,YPF SA,2,USD,USD,100,cfd
+YUM,"Yum! Brands, Inc.",2,USD,USD,100,cfd
+YUMC,"Yum China Holdings, Inc",2,USD,USD,100,cfd
+Yip,Yip's Chemical,2,HKD,HKD,2000,cfd
+ZARJPY.b,South Africa Rand vs Japanese Yen,3,ZAR,JPY,100000,forex
+ZBH,"Zimmer Biomet Holdings, Inc. Common Stock",2,USD,USD,100,cfd
+ZBRA,Zebra Technologies Corporation,2,USD,USD,100,cfd
+ZECUSD.b,Zcash vs US Dollar,3,ZEC,USD,1,forex no leverage
+ZECUSD.m,ZCash,2,USD,USD,10,cfd
+ZECUSD.sc,ZCash,2,USD,USD,10,cfd
+ZENUSD.b,Horizen vs US Dollar,3,ZEN,USD,1,forex no leverage
+ZILUSD.b,Zilliqa vs US Dollar,6,ZIL,USD,1,forex no leverage
+ZION,"Zions Bancorporation, National Association",2,USD,USD,100,cfd
+ZM,Zoom Video Communications,2,USD,USD,100,cfd
+ZMUS.24_7.sc,24/7 Zoom Communications Inc.,2,USD,USD,1,cfd
+ZMUS.m,Zoom Communications Inc,2,USD,USD,1,cfd
+ZOOM.sf,Zoom Video Communications Inc,2,USD,USD,1,cfd
+ZPharma,Zhongzhi Pharmaceutical Holdings,2,HKD,HKD,1000,cfd
+ZRXUSD.b,0x vs US Dollar,4,ZRX,USD,1,forex no leverage
+ZTS,Zoetis Inc. Class A Common Stock,2,USD,USD,100,cfd
+ZURN,Zurich Insurance Group,1,CHF,CHF,100,cfd

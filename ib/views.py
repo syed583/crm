@@ -17,7 +17,8 @@ from core.models import Setting
 from core.parsing import safe_int
 from mt5.instruments import CATEGORIES
 
-from .models import IBCommission, IBPlan, IBPlanRate, IBProfile, IBSpreadOption
+from .models import IBCommission, IBPlan, IBPlanRate, IBProfile, IBSpreadOption, plan_rate
+from .rules import guarded, per_lot_split, plan_markup, FAMILY_SAMPLES, has_markup_columns
 from .services import (retry_failed_payout, accept_invitation, assign_client, categories, invitation_for, invite_sub_ib, reissue_invitation, reverse_commission, set_parent, subtree_over_cap,
                        max_depth, add_proofs, apply_for_ib, approve_ib, attribute_referral, pay_out, reject_ib, request_payout, run_commissions, set_spread,
                        apply_spread_to_accounts, ib_target_group, placed_message, markup_cap, create_ib_group, change_ib_markup)
@@ -85,13 +86,25 @@ def spread_message(r: dict, option) -> str:
     parts.append("New live accounts your clients open will use it too.")
     return " ".join(parts)
 
-PlanFormSet = forms.modelformset_factory(IBPlan, fields=["name", "description", "per_lot", "deposit_percent", "cpa_amount", "cpa_min_deposit",
+class PlanForm(forms.ModelForm):
+    """A plan row. The markup box may be left out of a form (older pages, scripts): then the plan keeps the markup it has."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["markup_per_lot"].required = False
+
+    def clean_markup_per_lot(self):
+        value = self.cleaned_data.get("markup_per_lot")
+        return value if value is not None else (self.instance.markup_per_lot if self.instance.pk else Decimal("0"))
+
+
+PlanFormSet = forms.modelformset_factory(IBPlan, form=PlanForm, fields=["name", "description", "per_lot", "markup_per_lot", "deposit_percent", "cpa_amount", "cpa_min_deposit",
                                                           "min_payout", "auto_payout", "active"], extra=1, can_delete=True,
                                          widgets={"description": forms.TextInput(attrs={"size": 26})},
                                          labels={"per_lot": "USD per lot", "deposit_percent": "Share of deposits %", "cpa_amount": "Per funded client (CPA), USD",
                                                  "cpa_min_deposit": "CPA minimum deposit",
                                                  "min_payout": "Minimum payout", "auto_payout": "Pay automatically"})
-RateFormSet = forms.modelformset_factory(IBPlanRate, fields=["plan", "symbol_mask", "per_lot"], extra=2, can_delete=True,
+RateFormSet = forms.modelformset_factory(IBPlanRate, fields=["plan", "symbol_mask", "per_lot", "markup_per_lot"], extra=2, can_delete=True,
                                          widgets={"symbol_mask": forms.TextInput(attrs={"size": 10})})
 
 
@@ -511,6 +524,7 @@ def ib_detail(request, pk):
     return render(request, "ib/staff_detail.html", {
         "find_by": FIND_BY, "target_group": ib_target_group(ib), "markup_rows": _markup_rows(ib),
         "suggested_group": "real\\IB\\" + ib.code, "templates": _template_groups() if not (ib.parent_id and ib.parent.mt5_group_id) else [],
+        "split_rows": [dict(per_lot_split(ib, FAMILY_SAMPLES[key]), family=label) for key, label in CATEGORIES if key in FAMILY_SAMPLES and ib.plan_id],
         "ib": ib, "link": referral_link(request, ib), "plans": IBPlan.objects.filter(active=True, owner_ib__isnull=True), "accounts": ib.client.accounts.filter(kind="live"),
         "children": ib.children.select_related("client__user", "plan"), "chain": list(reversed(ib.chain_up())), "available": ib.available_total(),
         "movable_to": [x for x in IBProfile.objects.filter(status="active").select_related("client__user") if x.pk != ib.pk and ib.pk not in {n.pk for n in x.chain_up()}],
@@ -547,8 +561,13 @@ def spreads_settings(request):
             o.name = (request.POST.get("name") or o.name)[:60]
             o.usd_per_lot = money(request.POST.get("usd_per_lot"))
             o.active = request.POST.get("active") == "on"
-            o.save(update_fields=["name", "usd_per_lot", "active"])
-            messages.success(request, f"{o.name} saved.")
+            try:
+                with guarded():
+                    o.save(update_fields=["name", "usd_per_lot", "active"])
+            except AccountRuleError as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(request, f"{o.name} saved.")
             return redirect("ib_spreads")
         if action == "add":
             points = safe_int(request.POST.get("markup_points"), 0, 0)
@@ -606,15 +625,21 @@ def plans_settings(request):
     if request.method == "POST":
         fs = PlanFormSet(request.POST, queryset=IBPlan.objects.filter(owner_ib__isnull=True), prefix="plans")
         if fs.is_valid() and rates_fs.is_valid():
-            fs.save()
-            rates_fs.save()
-            messages.success(request, "IB plans saved.")
-            for plan in IBPlan.objects.filter(owner_ib__isnull=True):
-                over = subtree_over_cap(plan)
-                if over:
-                    messages.warning(request, f"After this change, some sub-IBs earn more per lot than the IB above them ({', '.join(over)}). Their extra is not paid; lower their rates.")
-            return redirect("ib_plans")
-        messages.error(request, "Some rows could not be saved. Check the highlighted fields.")
+            try:
+                with guarded():                      # a save that puts a sub-IB above its parent, or the rebates above the markup, is refused
+                    fs.save()
+                    rates_fs.save()
+            except AccountRuleError as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(request, "IB plans saved.")
+                for plan in IBPlan.objects.filter(owner_ib__isnull=True):
+                    over = subtree_over_cap(plan)
+                    if over:
+                        messages.warning(request, f"Still not right from before this change: these sub-IBs earn more per lot than the IB above them ({', '.join(over)}). Their extra is not paid; lower their rates.")
+                return redirect("ib_plans")
+        else:
+            messages.error(request, "Some rows could not be saved. Check the highlighted fields.")
     else:
         fs = PlanFormSet(queryset=IBPlan.objects.filter(owner_ib__isnull=True), prefix="plans")
     return render(request, "ib/plans.html", {"formset": fs, "rates": rates_fs, "title": "IB commission plans",
@@ -639,33 +664,50 @@ def rebates(request):
         if name and not IBPlan.objects.filter(name__iexact=name).exists():
             IBPlan.objects.create(name=name, per_lot=money(request.POST.get("new_rate")) or Decimal("0"))
         bad = 0
-        for plan in IBPlan.objects.filter(owner_ib__isnull=True):
-            if f"other_{plan.pk}" not in request.POST:
-                continue
-            other = money(request.POST.get(f"other_{plan.pk}") or "0")
-            if other is None:
-                bad += 1
-            else:
-                plan.per_lot = other
-                plan.save(update_fields=["per_lot"])
-            for key, _ in families:
-                text = request.POST.get(f"{key}_{plan.pk}", "").strip()
-                mine = IBPlanRate.objects.filter(plan=plan, symbol_mask="@" + key)
-                if not text:
-                    mine.delete()                       # empty = use "Everything else"
-                elif money(text) is None:
-                    bad += 1
-                elif mine.exists():
-                    mine.update(per_lot=money(text))
-                else:
-                    IBPlanRate.objects.create(plan=plan, symbol_mask="@" + key, per_lot=money(text))
+        try:
+            with guarded():                             # a rate above the parent's, or rebates above the company's markup, are refused: nothing is saved
+                for plan in IBPlan.objects.filter(owner_ib__isnull=True):
+                    if f"other_{plan.pk}" not in request.POST:
+                        continue
+                    other = money(request.POST.get(f"other_{plan.pk}") or "0")
+                    if other is None:
+                        bad += 1
+                    else:
+                        plan.per_lot = other
+                        fields = ["per_lot"]
+                        if f"markup_{plan.pk}" in request.POST:
+                            markup = money(request.POST.get(f"markup_{plan.pk}") or "0")
+                            if markup is None:
+                                bad += 1
+                            else:
+                                plan.markup_per_lot = markup
+                                fields.append("markup_per_lot")
+                        plan.save(update_fields=fields)
+                    for key, _ in families:
+                        text = request.POST.get(f"{key}_{plan.pk}", "").strip()
+                        mine = IBPlanRate.objects.filter(plan=plan, symbol_mask="@" + key)
+                        if not text:
+                            mine.delete()                       # empty = use "Everything else"
+                        elif money(text) is None:
+                            bad += 1
+                        elif mine.exists():
+                            mine.update(per_lot=money(text))
+                        else:
+                            IBPlanRate.objects.create(plan=plan, symbol_mask="@" + key, per_lot=money(text))
+        except AccountRuleError as exc:
+            messages.error(request, str(exc))
+            return redirect("ib_rebates")
         log("settings_changed", actor=request.user, request=request, detail="IB rebate rates")
         messages.error(request, f"{bad} value(s) were not numbers and were left as they were.") if bad else messages.success(request, "Rebate rates saved.")
         return redirect("ib_rebates")
     rows = []
     for plan in IBPlan.objects.filter(active=True).prefetch_related("rates"):
         by = {r.symbol_mask: r.per_lot for r in plan.rates.all()}
-        rows.append({"plan": plan, "cells": [(key, by.get("@" + key)) for key, _ in families],
+        keeps = []
+        for key, _ in families:                           # staff only: what the company keeps per lot once the rebate is paid (before any spread earning)
+            m = plan_markup(plan, FAMILY_SAMPLES.get(key, "EURUSD")) if has_markup_columns() else 0
+            keeps.append(m - plan_rate(plan, FAMILY_SAMPLES.get(key, "EURUSD")) if m else None)
+        rows.append({"plan": plan, "keeps": list(zip([k for k, _ in families], keeps)), "cells": [(key, by.get("@" + key)) for key, _ in families],
                      "symbols": [r for r in plan.rates.all() if not r.symbol_mask.startswith("@")],
                      "partners": IBProfile.objects.filter(plan=plan, status="active").count()})
     return render(request, "ib/rebates.html", {"rows": rows, "families": families})

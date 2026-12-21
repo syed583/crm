@@ -26,6 +26,7 @@
 
     <div class="plan-step"><span class="plan-no">2</span><div class="plan-body"><h3>When clients trade</h3>
       <label class="plan-inline">The partner earns {{ f.per_lot }} <span>USD for every 1 lot traded</span></label>{{ f.per_lot.errors }}
+      <label class="plan-inline">The company's markup on that lot {{ f.markup_per_lot }} <span>USD (staff only; 0 = not set). Rebates plus the spread earning may not be above it.</span></label>{{ f.markup_per_lot.errors }}
       <p class="plan-example muted small" data-example>Example: a client trades 2 lots, so the partner earns <b data-out>0.00</b> USD.</p>
       <p class="muted small">A different rate for gold, indices or crypto is set on the <a href="{% url 'ib_rebates' %}">Rates by instrument</a> page.</p></div></div>
 
@@ -48,8 +49,8 @@
     <summary><strong>Advanced: a special rate for certain symbols</strong> <span class="muted small">(most plans do not need this)</span></summary>
     {{ rates.management_form }}
     <p class="muted small" style="margin:10px 0">Use a star for "anything": <code>XAU*</code> is all gold, <code>EUR*</code> all euro pairs, <code>*JPY</code> all yen pairs. The special rate replaces the plan's normal rate for those symbols. For the usual groups (forex, gold, indices, crypto) the <a href="{% url 'ib_rebates' %}">Rates by instrument</a> page is easier.</p>
-    <table class="plain"><thead><tr><th>Plan</th><th>Symbols</th><th>USD per lot</th><th>Remove</th></tr></thead>
-    {% for f in rates %}<tr>{{ f.id }}<td>{{ f.plan }}{{ f.plan.errors }}</td><td>{{ f.symbol_mask }}{{ f.symbol_mask.errors }}</td><td>{{ f.per_lot }}{{ f.per_lot.errors }}</td><td class="c">{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td></tr>{% endfor %}
+    <table class="plain"><thead><tr><th>Plan</th><th>Symbols</th><th>USD per lot</th><th>Company markup / lot</th><th>Remove</th></tr></thead>
+    {% for f in rates %}<tr>{{ f.id }}<td>{{ f.plan }}{{ f.plan.errors }}</td><td>{{ f.symbol_mask }}{{ f.symbol_mask.errors }}</td><td>{{ f.per_lot }}{{ f.per_lot.errors }}</td><td>{{ f.markup_per_lot }}{{ f.markup_per_lot.errors }}</td><td class="c">{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td></tr>{% endfor %}
     </table>
   </details>
   <button class="primary" style="margin-top:12px">Save plans</button>

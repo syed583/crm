@@ -31,6 +31,8 @@ class IBPlan(models.Model):
     cpa_min_deposit = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0"), help_text="Total completed deposits a referred client needs before the CPA is paid")
     min_payout = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"), help_text="Automatic payout waits until pending commission reaches this amount")
     auto_payout = models.BooleanField(default=True, help_text="Pay commissions into the IB's MT5 account automatically when the commission job runs")
+    markup_per_lot = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"),
+                                         help_text="USD the company earns per standard lot from the spread markup. The rebates paid up one chain (plus spread earnings) may not exceed it; 0 = not set, not checked")
     active = models.BooleanField(default=True)
     owner_ib = models.ForeignKey("IBProfile", null=True, blank=True, on_delete=models.CASCADE, related_name="own_plans",
                                  help_text="Set for the rates a parent IB gave one sub-IB; empty for plans the Owner sets")
@@ -48,6 +50,8 @@ class IBPlanRate(models.Model):
     plan = models.ForeignKey(IBPlan, on_delete=models.CASCADE, related_name="rates")
     symbol_mask = models.CharField(max_length=32, help_text="Exact symbol or a mask ending in * (XAU*, EUR*, *JPY)")
     per_lot = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"))
+    markup_per_lot = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True,
+                                         help_text="The company's markup in USD per lot for these symbols; empty = the plan's own figure")
 
     class Meta:
         ordering = ["plan", "symbol_mask"]
@@ -319,3 +323,25 @@ class IBProof(models.Model):
     @property
     def is_pdf(self) -> bool:
         return self.file.name.lower().endswith(".pdf")
+
+
+class ContractSize(models.Model):
+    """One MT5 symbol exactly as the account's group names it (XAUUSD.c is 100 ounces, XAUUSD.cnt is 1: never use the base name).
+
+    Loaded from the broker's symbol list (ib/data/contract_sizes.csv). A symbol with no contract size has it empty: nothing is
+    calculated for it until a value is provided.
+    """
+    symbol = models.CharField(max_length=40, unique=True)
+    description = models.CharField(max_length=120, blank=True)
+    digits = models.PositiveSmallIntegerField(null=True, blank=True, help_text="Price digits; one point is 10 to the power of minus this")
+    base_currency = models.CharField(max_length=8, blank=True)
+    profit_currency = models.CharField(max_length=8, blank=True, help_text="The currency the profit is paid in")
+    contract_size = models.DecimalField(max_digits=18, decimal_places=5, null=True, blank=True)
+    kind = models.CharField(max_length=20, blank=True)
+    source = models.CharField(max_length=120, blank=True)
+
+    class Meta:
+        ordering = ["symbol"]
+
+    def __str__(self) -> str:
+        return f"{self.symbol}: {self.contract_size if self.contract_size is not None else 'no contract size'}"

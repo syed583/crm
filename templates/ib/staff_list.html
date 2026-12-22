@@ -3,7 +3,7 @@
 {% block content %}
 {% include "staff/_listkit.html" %}
 <div class="page-head"><div><h1>IB partners</h1><p class="muted">Partners earn from the trades their clients close and from their deposits. The CRM works this out by itself every few minutes. <a href="{% url 'ib_guide' %}">How the IB pages work</a></p></div>
-<div><a class="btn primary" href="{% url 'staff_ib_payouts' %}">Payouts</a><a class="btn" href="{% url 'staff_ib_tree' %}">Network</a>{% if is_owner %}<a class="btn" href="{% url 'ib_network' %}">Limits</a><a class="btn primary" href="{% url 'ib_symbol_groups' %}">Symbol groups</a><a class="btn primary" href="{% url 'ib_plans' %}">Rebate rules</a>{% endif %}
+<div><a class="btn primary" href="{% url 'staff_ib_payouts' %}">Payouts</a><a class="btn" href="{% url 'staff_ib_tree' %}">Network</a>{% if is_owner %}<a class="btn" href="{% url 'ib_network' %}">Limits</a><a class="btn primary" href="{% url 'ib_symbol_groups' %}">Symbol groups</a><a class="btn primary" href="{% url 'ib_plans' %}">Rebate rules</a><a class="btn primary" href="{% url 'auto_accounts' %}">Account types</a>{% endif %}
 <form method="post" class="inline-form" data-confirm="Work out partner commissions from the latest closed trades now?">{% csrf_token %}<input type="hidden" name="action" value="run"><label class="small">look back <input type="text" name="days" value="2" size="2" title="days of trading history to check"> days</label> <label class="small"><input type="checkbox" name="payout" checked> and pay partners on automatic payout</label> <button class="primary">Work out commissions now</button></form></div></div>
 {% ib_howto "staff_ibs" %}
 <div class="card" style="margin-bottom:12px"><h2>Where partners work</h2><p class="small">Partners use the normal client portal: one login, and a <strong>Partner (IB)</strong> link in the menu. Anyone who is a client can apply there.<br>Sign up link for new people: <code>{{ request.scheme }}://{{ request.get_host }}{% url 'register' %}</code> (a partner's own link adds <code>?ref=CODE</code>).</p></div>
@@ -57,7 +57,7 @@
     <td>{% if r.ib.plan %}<b>{{ r.ib.plan.name }}</b>{% else %}<span class="muted">-</span>{% endif %}</td>
     <td class="small">{{ r.referrals }} client{{ r.referrals|pluralize }}<span class="cl-small" style="display:block">Pending {{ r.pending|floatformat:2 }} &middot; Paid {{ r.paid|floatformat:2 }}</span></td>
     <td>{{ r.ib.created_at|utc|date:"j M Y" }}<span class="cl-small" style="display:block">{{ r.ib.created_at|utc|date:"H:i" }} UTC</span></td>
-    <td class="small" data-actions="{{ r.ib.code }}"><div class="cl-act"><a href="{% url 'staff_ib_detail' r.ib.pk %}" title="Open this partner">&#128065;</a><a href="#" class="cl-btn" style="padding:6px 10px;font-size:12.5px;display:inline-flex;gap:6px;align-items:center;white-space:nowrap" title="Parent IB, rebate rule, active account types, MT5 group, sales" data-assign data-ib="{{ r.ib.pk }}" data-code="{{ r.ib.code }}" data-name="{{ r.ib.client.full_name|default:r.ib.code }}" data-email="{{ r.ib.client.user.email }}" data-parent="{{ r.ib.parent_id|default:'' }}" data-chain="{{ r.parent_chain }}" data-rule="{{ r.ib.plan.name|default:'' }}" data-plan="{{ r.ib.plan_id|default:'' }}" data-types="{{ r.types }}" data-group="{{ r.ib.mt5_group_id|default:'' }}" data-group-name="{{ r.ib.mt5_group.name|default:'' }}" data-manager="{{ r.ib.client.owner_id|default:'' }}" data-manager-name="{% if r.ib.client.owner %}{{ r.ib.client.owner.get_full_name|default:r.ib.client.owner.username }}{% endif %}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1"/><path d="M19 8v6M16 11h6"/></svg> Assign</a></div>{% if r.ib.status == 'active' %}
+    <td class="small" data-actions="{{ r.ib.code }}"><div class="cl-act"><a href="{% url 'staff_ib_detail' r.ib.pk %}" title="Open this partner">&#128065;</a><a href="#" class="cl-btn" title="Parent IB, rebate rule, active account types, MT5 group, sales" data-assign data-ib="{{ r.ib.pk }}" data-code="{{ r.ib.code }}" data-name="{{ r.ib.client.full_name|default:r.ib.code }}" data-email="{{ r.ib.client.user.email }}" data-parent="{{ r.ib.parent_id|default:'' }}" data-chain="{{ r.parent_chain }}" data-rule="{{ r.ib.plan.name|default:'' }}" data-plan="{{ r.ib.plan_id|default:'' }}" data-types="{{ r.types }}" data-group="{{ r.ib.mt5_group_id|default:'' }}" data-group-name="{{ r.ib.mt5_group.name|default:'' }}" data-manager="{{ r.ib.client.owner_id|default:'' }}" data-manager-name="{% if r.ib.client.owner %}{{ r.ib.client.owner.get_full_name|default:r.ib.client.owner.username }}{% endif %}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1"/><path d="M19 8v6M16 11h6"/></svg> Assign</a></div>{% if r.ib.status == 'active' %}
     <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="quick_toggle_invite"><input type="hidden" name="ib" value="{{ r.ib.pk }}"><button class="small-btn" title="Whether this partner may invite sub-IBs">Invites: {% if r.ib.can_invite %}on{% else %}off{% endif %}</button></form>
     <form method="post" class="inline-form" data-confirm="Suspend {{ r.ib.code }}? Their link stops linking new clients.">{% csrf_token %}<input type="hidden" name="action" value="quick_suspend"><input type="hidden" name="ib" value="{{ r.ib.pk }}"><button class="small-btn">Suspend</button></form>
     {% elif r.ib.status == 'pending' %}<span class="muted">see above</span>
@@ -128,15 +128,18 @@
         <label>Sales / account manager<select name="manager" id="as-mgr"><option value="">None</option>{% for u in managers %}<option value="{{ u.pk }}">{{ u.get_full_name|default:u.username }}</option>{% endfor %}</select></label>
         <footer style="padding:10px 0 0"><button type="button" class="cl-btn" data-close>Cancel</button><button class="cl-btn blue">Save</button></footer></form>{% endif %}
       <form method="post" id="as-group-form" data-pane="group" hidden>{% csrf_token %}<input type="hidden" name="action" value="set_group"><input type="hidden" name="next" value="{{ request.get_full_path }}">
-        <label>MT5 group for this IB's clients<select name="group" id="as-grp"><option value="">None: clients keep the normal groups</option>{% for pk, name in group_choices %}<option value="{{ pk }}">{{ name }}</option>{% endfor %}</select></label>
+        <label>MT5 group for this IB's clients<input type="search" id="as-gsearch" placeholder="Search a live MT5 group" autocomplete="off"></label>
+        <div class="cl-picker" id="as-grplist" style="display:block;margin-top:8px;max-height:30vh">
+          <label data-s="" style="padding:6px 4px"><input type="radio" name="group" value=""> <b>None</b> <span class="cl-small">clients keep the normal groups</span></label>
+          {% for pk, name in group_choices %}<label data-s="{{ name|lower }}" style="padding:6px 4px"><input type="radio" name="group" value="{{ pk }}"> {{ name }}</label>{% endfor %}</div>
         <p class="help">Pick the live MT5 group made for this IB on the MT5 server. One group serves one IB. This only links it in the CRM; the CRM does not create groups on MT5.</p>
         <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="move" style="width:auto"> Also move the live accounts of this IB's clients into it now</label>
         <footer style="padding:10px 0 0"><button type="button" class="cl-btn" data-close>Cancel</button><button class="cl-btn blue">Save</button></footer></form>
       <form method="post" id="as-types-form" data-pane="types" hidden>{% csrf_token %}<input type="hidden" name="action" value="save_ib"><input type="hidden" name="types_form" value="1"><input type="hidden" name="next" value="{{ request.get_full_path }}">
         <input type="hidden" name="parent" id="as-types-parent">
-        <label>Account types this IB's clients can open</label>
-        <div class="cl-picker" id="as-types" style="margin-top:8px">{% for pk, label in type_choices %}<label><input type="checkbox" name="account_types" value="{{ pk }}"> {{ label }}</label>{% empty %}<p class="help">No live account type is open for new accounts yet.</p>{% endfor %}</div>
-        <p class="help">Nothing ticked = all the normal account types.</p>
+        <label>Account types this IB's clients can open<input type="search" id="as-tsearch" placeholder="Search an account type" autocomplete="off"></label>
+        <div class="cl-picker" id="as-types" style="margin-top:8px">{% for pk, label in type_choices %}<label data-s="{{ label|lower }}" style="padding:6px 4px"><input type="checkbox" name="account_types" value="{{ pk }}"> {{ label }}</label>{% empty %}<p class="help">No live account type is open for new accounts yet.</p>{% endfor %}</div>
+        <p class="help">Nothing ticked = all the normal account types. The types themselves are made and edited in one place: <a href="{% url 'auto_accounts' %}"><b>Account types</b></a> (Auto Accounts).</p>
         <footer style="padding:10px 0 0"><button type="button" class="cl-btn" data-close>Cancel</button><button class="cl-btn blue">Save</button></footer></form>
     </div>
   </div>
@@ -160,9 +163,11 @@
     document.getElementById('as-rule').textContent = d.rule || '-';
     document.getElementById('as-manager').textContent = d.managerName || 'Nobody';
     document.getElementById('as-group').textContent = d.groupName || 'None yet';
-    var gs = document.getElementById('as-grp'); gs.querySelectorAll('option[data-own]').forEach(function (o) { o.remove(); });
-    if (d.group) { var o = document.createElement('option'); o.value = d.group; o.textContent = d.groupName; o.dataset.own = '1'; gs.appendChild(o); }
-    gs.value = d.group || '';
+    var gl = document.getElementById('as-grplist'); gl.querySelectorAll('label[data-own]').forEach(function (o) { o.remove(); });
+    if (d.group) { var o = document.createElement('label'); o.dataset.own = '1'; o.dataset.s = d.groupName.toLowerCase(); o.style.padding = '6px 4px'; o.innerHTML = '<input type="radio" name="group"> '; o.querySelector('input').value = d.group; o.appendChild(document.createTextNode(d.groupName + ' (now)')); gl.insertBefore(o, gl.children[1]); }
+    gl.querySelectorAll('input').forEach(function (r) { r.checked = r.value === (d.group || ''); });
+    document.getElementById('as-gsearch').value = ''; document.getElementById('as-tsearch').value = '';
+    dlg.querySelectorAll('#as-grplist label, #as-types label').forEach(function (l) { l.hidden = false; });
     forms.forEach(function (f) { f.action = url; });
     list.querySelectorAll('label').forEach(function (l) { l.hidden = l.dataset.ib === d.ib; var r = l.querySelector('input'); r.checked = r.value === (d.parent || '0'); });
     search.value = '';
@@ -177,6 +182,11 @@
   list.addEventListener('change', function (e) { var r = e.target; if (r.name === 'parent') document.getElementById('as-rulebox').hidden = r.value !== '0'; });
   search.addEventListener('input', function () { var t = search.value.trim().toLowerCase(); list.querySelectorAll('label').forEach(function (l) { l.hidden = (t && l.dataset.s.indexOf(t) < 0) || l.dataset.ib === dlg.dataset.self; }); });
   search.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+  [['as-gsearch', '#as-grplist label'], ['as-tsearch', '#as-types label']].forEach(function (pair) {
+    var box = document.getElementById(pair[0]);
+    box.addEventListener('input', function () { var t = box.value.trim().toLowerCase(); dlg.querySelectorAll(pair[1]).forEach(function (l) { l.hidden = !!t && (l.dataset.s || '').indexOf(t) < 0; }); });
+    box.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+  });
 })();
 </script>
 {% endblock %}

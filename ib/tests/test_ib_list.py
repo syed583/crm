@@ -281,3 +281,28 @@ class AssignDrawerTests(TestCase):
         self.post(a, action="set_group", group="")
         a.refresh_from_db()
         self.assertIsNone(a.mt5_group_id)
+
+    def test_the_owner_makes_a_symbol_group_and_a_rebate_rule_from_the_ib_list(self):
+        from ib.models import ContractSize, SymbolGroup
+        ContractSize.objects.create(symbol="XAUUSD", contract_size=100)
+        page = self.client.get(reverse("staff_ibs"))
+        for text in ("+ Symbol group", "+ Rebate rule", 'id="add-group"', 'id="add-rule"', f'action="{reverse("ib_symbol_groups")}"', f'action="{reverse("ib_plans")}"'):
+            self.assertContains(page, text)
+        data = self.client.get(reverse("ib_symbol_list")).json()
+        self.assertEqual(data["symbols"], ["XAUUSD"])
+        r = self.client.post(reverse("ib_symbol_groups"), {"name": "Gold", "symbols": ["XAUUSD"]}, follow=True)
+        g = SymbolGroup.objects.get(name="Gold")
+        self.assertEqual(g.members.count(), 1)
+        self.assertContains(r, "Gold")
+        r = self.client.post(reverse("ib_plans"), {"name": "Pro", "groups": [g.pk]}, follow=True)
+        self.assertTrue(IBPlan.objects.get(name="Pro").lines.filter(group=g).exists())
+        self.assertContains(self.client.get(reverse("staff_ibs")), "Gold")                    # the new group is in the rule popup now
+
+    def test_a_non_owner_sees_no_such_buttons_and_gets_no_symbol_list(self):
+        from django.contrib.auth.models import Group
+        finance = get_user_model().objects.create_user("fin", password="p" * 12, is_staff=True)
+        finance.groups.add(Group.objects.get_or_create(name="Finance")[0])
+        self.client.force_login(finance)
+        page = self.client.get(reverse("staff_ibs"))
+        self.assertNotContains(page, "+ Symbol group")
+        self.assertNotEqual(self.client.get(reverse("ib_symbol_list")).status_code, 200)

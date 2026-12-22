@@ -1,0 +1,48 @@
+{% comment %}Two popups for the IB list: make a rebate rule and make a symbol group without leaving the page. They post to the same pages that own these things.{% endcomment %}
+<dialog class="cl-modal" id="add-rule">
+  <form method="post" action="{% url 'ib_plans' %}">{% csrf_token %}
+    <header><div><h2>Add Rebate Rule</h2><p>Name the rule and pick the symbol groups it pays. You set each group's company markup on the rule page, then give the rule to IBs.</p></div><button type="button" class="x" data-close title="Close">&times;</button></header>
+    <div class="body">
+      <label class="wide">Rule Name<input type="text" name="name" maxlength="60" placeholder="e.g. Standard IB" required></label>
+      <div class="wide"><label>Add from symbol group</label>
+        {% if rp_groups %}<div class="cl-picker" style="margin-top:6px">{% for g in rp_groups %}<label {% if not g.n %}title="No symbols in this group yet"{% endif %}><input type="checkbox" name="groups" value="{{ g.pk }}" {% if not g.n %}disabled{% endif %}> {{ g.name }} <span class="cl-small">{{ g.n }} symbol{{ g.n|pluralize }}</span></label>{% endfor %}</div>
+        {% else %}<p class="muted">No symbol group yet. Press + Symbol group first.</p>{% endif %}</div>
+    </div>
+    <footer><button type="button" class="cl-btn" data-close>Cancel</button><button class="cl-btn blue">Save</button></footer>
+  </form>
+</dialog>
+<dialog class="cl-modal cl-slide" id="add-group" style="width:min(640px,96vw)">
+  <form method="post" action="{% url 'ib_symbol_groups' %}" style="display:flex;flex-direction:column;height:100vh">{% csrf_token %}
+    <header><div><h2>Add Symbol Group</h2><p>Name the group and tick its symbols. You type the rebate of each symbol on the next page.</p></div><button type="button" class="x" data-close title="Close">&times;</button></header>
+    <div class="body" style="flex:1;overflow:auto;align-content:start;grid-template-columns:1fr">
+      <label>Group Name<input type="text" name="name" maxlength="60" placeholder="e.g. Gold or Majors" required></label>
+      <div><label>Symbols<input type="search" id="sg-search" placeholder="Search symbols" autocomplete="off"></label>
+        <div class="cl-small" id="sg-count" style="text-align:right;margin-top:4px">No items selected</div>
+        <div class="cl-picker" id="sg-list" style="margin-top:4px;max-height:48vh;overflow:auto"><p class="muted" id="sg-wait">Open to load the symbol list.</p></div></div>
+    </div>
+    <footer><button type="button" class="cl-btn" data-close>Cancel</button><button class="cl-btn blue">Save</button></footer>
+  </form>
+</dialog>
+<style>#add-group footer, #add-rule footer { position:sticky; bottom:0; background:#fff }</style>
+<script>
+(function () {
+  document.querySelectorAll('#add-rule [data-close], #add-group [data-close]').forEach(function (b) { b.addEventListener('click', function () { b.closest('dialog').close(); }); });
+  var loaded = false, list = document.getElementById('sg-list'), count = document.getElementById('sg-count'), search = document.getElementById('sg-search');
+  function tally() { var n = list.querySelectorAll('input:checked').length; count.textContent = n ? n + ' item' + (n > 1 ? 's' : '') + ' selected' : 'No items selected'; }
+  function load() {
+    if (loaded) return; loaded = true;
+    fetch("{% url 'ib_symbol_list' %}", { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
+      list.innerHTML = '';
+      if (!d.symbols.length) { list.innerHTML = '<p class="muted">No symbol list yet. Open Symbol groups and press Load the symbol list.</p>'; return; }
+      var frag = document.createDocumentFragment();
+      d.symbols.forEach(function (s) { var l = document.createElement('label'); l.dataset.s = s.toLowerCase(); var c = document.createElement('input'); c.type = 'checkbox'; c.name = 'symbols'; c.value = s; l.appendChild(c); l.appendChild(document.createTextNode(' ' + s)); frag.appendChild(l); });
+      list.appendChild(frag);
+    }).catch(function () { loaded = false; list.innerHTML = '<p class="bad">The symbol list could not be loaded. Close and open again.</p>'; });
+  }
+  document.querySelectorAll('[data-open="add-rule"], [data-open="add-group"]').forEach(function (b) { b.addEventListener('click', function () {
+    var d = document.getElementById(b.dataset.open); if (!d.open) d.showModal(); if (b.dataset.open === 'add-group') load(); }); });
+  list.addEventListener('change', tally);
+  search.addEventListener('input', function () { var t = search.value.trim().toLowerCase(); list.querySelectorAll('label').forEach(function (l) { l.hidden = !!t && l.dataset.s.indexOf(t) < 0; }); });
+  search.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+})();
+</script>

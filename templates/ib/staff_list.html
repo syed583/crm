@@ -32,6 +32,8 @@
   <div class="grow">
     <a class="cl-btn" href="?{% if query %}{{ query }}&{% endif %}export=1" title="Download the list below as a spreadsheet file">&#11015; Download</a>
     <a class="cl-btn" href="{% url 'staff_ibs' %}">&#8635; Reset</a>
+    {% if is_owner %}<button type="button" class="cl-btn" data-open="add-group">+ Symbol group</button>
+    <button type="button" class="cl-btn" data-open="add-rule">+ Rebate rule</button>{% endif %}
     <button type="button" class="cl-btn" data-open="add-acc">+ Account type</button>
     <button type="button" class="cl-btn dark" data-add-ib>+ Add</button>
   </div>
@@ -192,5 +194,5 @@
   });
 })();
 </script>
-{% include "portal/_add_account_type.html" %}
+{% include "portal/_add_account_type.html" %}{% if is_owner %}{% include "ib/_add_rule_group.html" %}{% endif %}
 {% endblock %}

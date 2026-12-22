@@ -483,6 +483,7 @@ def _ib_list_page(request, add_form=None):
     from core.ipcountry import code_of_country, flag
     from clients.views_staff import _managers
     from portal.auto_accounts import add_context
+    from .rule_views import popup_context
     from core.models import has_role
     can_manager = has_role(request.user, "Owner", "Admin")
     base = IBProfile.objects.select_related("client__user", "client__owner", "plan", "payout_account", "parent__client__user")
@@ -557,7 +558,7 @@ def _ib_list_page(request, add_form=None):
                     for i in IBProfile.objects.filter(status=IBProfile.Status.ACTIVE).select_related("client__user", "plan").order_by("code")],
         "group_choices": [(g.pk, g.name) for g in MT5Group.objects.filter(present_in_last_import=True, mapping__kind="live", ib_owner__isnull=True).order_by("name")],
         "type_choices": [(m.pk, f"{m.product.name if m.product_id else 'Account'} ({m.group.short_name})") for m in openable_mappings("live")],
-        "managers": _managers() if can_manager else [], "can_manager": can_manager, **add_context(),
+        "managers": _managers() if can_manager else [], "can_manager": can_manager, **add_context(), **popup_context(),
     })
 
 

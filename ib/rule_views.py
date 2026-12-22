@@ -7,6 +7,7 @@ from decimal import Decimal
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import models
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
@@ -33,6 +34,17 @@ def _load_symbol_list(request) -> None:
 
 def _page_number(request) -> int:
     return safe_int(request.GET.get("page") or request.POST.get("page"), 1, 1)
+
+
+def popup_context():
+    """The symbol groups for the Add Rebate Rule popup of the IB list."""
+    return {"rp_groups": list(SymbolGroup.objects.annotate(n=models.Count("members", distinct=True)).order_by("name"))}
+
+
+@role_required("Owner")
+def symbol_list_json(request):
+    """Every symbol the company has a contract size for, for the Add Symbol Group popup (loaded when it is opened)."""
+    return JsonResponse({"symbols": list(ContractSize.objects.order_by("symbol").values_list("symbol", flat=True))})
 
 
 @role_required("Owner")

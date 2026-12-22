@@ -23,6 +23,7 @@ urlpatterns = [
     path("settings/ib-plans/", rule_views.rules_list, name="ib_plans"),
     path("settings/ib-plans/<int:pk>/", rule_views.rule_detail, name="ib_rule"),
     path("settings/ib-symbol-groups/", rule_views.symbol_groups, name="ib_symbol_groups"),
+    path("settings/ib-symbol-groups/symbols.json", rule_views.symbol_list_json, name="ib_symbol_list"),
     path("settings/ib-symbol-groups/<int:pk>/", rule_views.symbol_group, name="ib_symbol_group"),
     path("settings/ib-rebates/", RedirectView.as_view(pattern_name="ib_plans", permanent=False), name="ib_rebates"),
     path("settings/ib-spreads/", views.spreads_settings, name="ib_spreads"),

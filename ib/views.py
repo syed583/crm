@@ -18,6 +18,8 @@ from core.models import Setting
 from core.parsing import safe_int
 from mt5.instruments import CATEGORIES
 
+from mt5.models import MT5Group
+
 from .models import IBCommission, IBPlan, IBProfile, IBSpreadOption
 from .rules import guarded
 from .services import (retry_failed_payout, accept_invitation, assign_client, categories, invitation_for, invite_sub_ib, reissue_invitation, reverse_commission, set_parent,
@@ -552,6 +554,7 @@ def _ib_list_page(request, add_form=None):
         "add_form": add_form or AddIBForm(), "open_add": add_form is not None, "dials": DIAL_BY_COUNTRY,
         "all_ibs": [{"pk": i.pk, "code": i.code, "name": i.client.full_name or i.code, "rule": i.plan.name if i.plan_id else ""}
                     for i in IBProfile.objects.filter(status=IBProfile.Status.ACTIVE).select_related("client__user", "plan").order_by("code")],
+        "group_choices": [(g.pk, g.name) for g in MT5Group.objects.filter(present_in_last_import=True, mapping__kind="live", ib_owner__isnull=True).order_by("name")],
         "type_choices": [(m.pk, f"{m.product.name if m.product_id else 'Account'} ({m.group.short_name})") for m in openable_mappings("live")],
         "managers": _managers() if can_manager else [], "can_manager": can_manager,
     })
@@ -616,6 +619,28 @@ def _ib_assign(request, pk):
                     log("ib_account_types_changed", actor=request.user, client=ib.client, request=request, detail=f"{ib.code}: {chosen.count() or 'all'} type(s)")
                     said.append("account types")
             messages.success(request, f"{ib.code}: " + (", ".join(said) + " saved." if said else "nothing changed."))
+        elif action == "set_group":
+            from mt5.models import GroupMapping
+            group_id = safe_int(request.POST.get("group"), 0)
+            group = None
+            if group_id:
+                group = MT5Group.objects.filter(pk=group_id, present_in_last_import=True, mapping__kind="live").first()
+                if group is None:
+                    raise AccountRuleError("Choose a live MT5 group from the list.")
+                other = IBProfile.objects.filter(mt5_group=group).exclude(pk=ib.pk).first()
+                if other is not None:
+                    raise AccountRuleError(f"{group.name} already belongs to IB {other.code}. One group serves one IB.")
+            before = ib.mt5_group
+            ib.mt5_group = group
+            ib.save(update_fields=["mt5_group"])
+            log("ib_group_linked", actor=request.user, client=ib.client, request=request, detail=f"{ib.code}: {before.name if before else 'none'} -> {group.name if group else 'none'}")
+            text = f"{ib.code}: group {group.name}." if group else f"{ib.code}: group removed."
+            if group and request.POST.get("move") == "on":
+                from .services import place_accounts, placed_message
+                text += " " + placed_message(place_accounts(ib, actor=request.user, request=request))
+            elif group:
+                text += " Clients added from now on go into it. Tick the box next time to move the existing ones too."
+            messages.success(request, text)
         elif action == "set_manager":
             from clients.views_staff import _managers
             if not has_role(request.user, "Owner", "Admin"):

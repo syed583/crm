@@ -259,3 +259,25 @@ class AssignDrawerTests(TestCase):
         self.assertIsNone(top.parent_id)
         self.client.logout()
         self.assertEqual(self.client.post(reverse("staff_ib_assign", args=[top.pk]), {"action": "save_ib", "parent": other.pk}).status_code, 302)
+
+    def test_the_group_tab_links_a_live_group_to_the_ib_and_one_group_serves_one_ib(self):
+        from mt5.models import GroupMapping, MT5Group
+        a, b = self.ib("aaa"), self.ib("bbb")
+        g = MT5Group.objects.create(name="real\\IB\\A1", currency="USD", present_in_last_import=True)
+        GroupMapping.objects.create(group=g, kind="live", book="B")
+        demo = MT5Group.objects.create(name="demo\\X", currency="USD", present_in_last_import=True)
+        GroupMapping.objects.create(group=demo, kind="demo", book="B")
+        page = self.client.get(reverse("staff_ibs"))
+        self.assertContains(page, "real\\IB\\A1")
+        self.assertNotContains(page, "demo\\X")                                                    # only live groups are offered
+        self.assertContains(page, "MT5 group")
+        r = self.post(a, action="set_group", group=g.pk)
+        a.refresh_from_db()
+        self.assertEqual(a.mt5_group_id, g.pk)
+        self.assertContains(r, "group real\\IB\\A1")
+        self.assertTrue(AuditLog.objects.filter(action="ib_group_linked").exists())
+        self.assertContains(self.post(b, action="set_group", group=g.pk), "already belongs to IB")
+        self.assertContains(self.post(a, action="set_group", group=demo.pk), "Choose a live MT5 group")
+        self.post(a, action="set_group", group="")
+        a.refresh_from_db()
+        self.assertIsNone(a.mt5_group_id)

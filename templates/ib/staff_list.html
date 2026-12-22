@@ -32,6 +32,7 @@
   <div class="grow">
     <a class="cl-btn" href="?{% if query %}{{ query }}&{% endif %}export=1" title="Download the list below as a spreadsheet file">&#11015; Download</a>
     <a class="cl-btn" href="{% url 'staff_ibs' %}">&#8635; Reset</a>
+    <button type="button" class="cl-btn dark" data-add-ib>+ Add</button>
   </div>
 </form>
 <div class="cl-card"><div class="table-wrap"><table class="cl">
@@ -67,4 +68,40 @@
 </table></div>
 {% include "staff/_pager.html" %}
 </div>
+
+<dialog class="cl-modal" id="add-ib" {% if open_add %}data-open="1"{% endif %}>
+  <form method="post" action="{% url 'staff_ibs' %}">{% csrf_token %}<input type="hidden" name="action" value="add_ib">
+    <header><div><h2>Add IB</h2><p>Create an IB.</p></div><button type="button" class="x" data-close title="Close">&times;</button></header>
+    <div class="body">
+      {% if add_form.non_field_errors %}<div class="wide err">{{ add_form.non_field_errors }}</div>{% endif %}
+      <label>{{ add_form.first_name.label }}{{ add_form.first_name }}{% for e in add_form.first_name.errors %}<div class="err">{{ e }}</div>{% endfor %}</label>
+      <label>{{ add_form.last_name.label }}{{ add_form.last_name }}{% for e in add_form.last_name.errors %}<div class="err">{{ e }}</div>{% endfor %}</label>
+      <label>{{ add_form.email.label }}{{ add_form.email }}{% for e in add_form.email.errors %}<div class="err">{{ e }}</div>{% endfor %}</label>
+      <label>{{ add_form.phone.label }}{{ add_form.phone }}{% for e in add_form.phone.errors %}<div class="err">{{ e }}</div>{% endfor %}</label>
+      <label>{{ add_form.country.label }}{{ add_form.country }}{% for e in add_form.country.errors %}<div class="err">{{ e }}</div>{% endfor %}</label>
+      <label>{{ add_form.ib_type.label }}{{ add_form.ib_type }}</label>
+      <label>{{ add_form.status.label }}{{ add_form.status }}</label>
+      <label>{{ add_form.plan.label }}{{ add_form.plan }}{% for e in add_form.plan.errors %}<div class="err">{{ e }}</div>{% endfor %}<div class="help">Needed for an active top partner.</div></label>
+      <label class="wide">{{ add_form.parent.label }}{{ add_form.parent }}<div class="help">{{ add_form.parent.help_text }}</div>{% for e in add_form.parent.errors %}<div class="err">{{ e }}</div>{% endfor %}</label>
+      <label class="wide">{{ add_form.notes.label }}{{ add_form.notes }}{% for e in add_form.notes.errors %}<div class="err">{{ e }}</div>{% endfor %}</label>
+    </div>
+    <footer><button type="button" class="cl-btn" data-close>Cancel</button><button class="cl-btn blue">Save</button></footer>
+  </form>
+</dialog>
+{{ dials|json_script:"dial-codes" }}
+<script>
+(function () {
+  var dlg = document.getElementById('add-ib'); if (!dlg) return;
+  function open() { if (!dlg.open) dlg.showModal(); }
+  document.querySelectorAll('[data-add-ib]').forEach(function (b) { b.addEventListener('click', open); });
+  dlg.querySelectorAll('[data-close]').forEach(function (b) { b.addEventListener('click', function () { dlg.close(); }); });
+  if (dlg.dataset.open) open();
+  var dials = JSON.parse(document.getElementById('dial-codes').textContent || '{}');
+  var country = dlg.querySelector('[name=country]'), phone = dlg.querySelector('[name=phone]');
+  country.addEventListener('change', function () { var d = dials[country.value]; if (d && (!phone.value.trim() || /^\+\d{1,4}\s?$/.test(phone.value.trim()))) phone.value = d + ' '; });
+  var status = dlg.querySelector('[name=status]'), plan = dlg.querySelector('[name=plan]'), parent = dlg.querySelector('[name=parent]');
+  function sync() { plan.disabled = !!parent.value; plan.required = status.value === 'active' && !parent.value; }
+  status.addEventListener('change', sync); parent.addEventListener('change', sync); sync();
+})();
+</script>
 {% endblock %}

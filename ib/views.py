@@ -430,6 +430,14 @@ def ib_list(request):
             r = run_commissions(days=safe_int(request.POST.get("days"), 2, 1), payout=request.POST.get("payout") == "on", actor=request.user)
             messages.success(request, f"Scanned {r['accounts']} account(s), {r['deals']} closed deal(s), {r['commissions']} new commission(s). "
                              + (" Payouts: " + "; ".join(f"{c}: {m}" for c, m in r["payouts"]) if r["payouts"] else "") + (f" Error: {r['error']}" if r["error"] else ""))
+        if action == "add_ib":
+            from .staff_forms import AddIBForm
+            form = AddIBForm(request.POST)
+            if form.is_valid():
+                ib = _create_ib(request, form.cleaned_data)
+                messages.success(request, f"IB {ib.code} created for {ib.client.full_name}. They set their own password with Forgot password on the sign-in page.")
+                return redirect("staff_ib_detail", pk=ib.pk)
+            return _ib_list_page(request, add_form=form)
         return redirect("staff_ibs")
     return _ib_list_page(request)
 
@@ -444,8 +452,31 @@ def _ib_row(ib):
             "blocked": bool(ib.parent_id and ib.parent.status != IBProfile.Status.ACTIVE)}
 
 
-def _ib_list_page(request):
+def _create_ib(request, d):
+    """A person, their client record and the IB profile, made together by staff. Nothing is sent: the person sets a password themselves."""
+    import secrets
+    from django.contrib.auth import get_user_model
+    from django.db import transaction
+    from clients.models import Client
+    with transaction.atomic():
+        user = get_user_model().objects.create_user(username=d["email"], email=d["email"], password=secrets.token_urlsafe(32),
+                                                    first_name=d["first_name"], last_name=d["last_name"])
+        client = Client.objects.create(user=user, phone=d["phone"], country=d["country"], entity_type=d["ib_type"], onboarded_by=request.user)
+        ib = IBProfile.objects.create(client=client, code=IBProfile.new_code(), status=IBProfile.Status.PENDING, parent=d.get("parent"),
+                                      plan=None if d.get("parent") else d.get("plan"), notes=d.get("notes", ""))
+        log("ib_created_by_staff", actor=request.user, client=client, request=request, detail=f"{ib.code} {d['status']}")
+        if d["status"] == "active":
+            approve_ib(ib, plan=ib.plan, payout_account=None, actor=request.user, request=request)
+        elif d["status"] == "suspended":
+            ib.status = IBProfile.Status.SUSPENDED
+            ib.save(update_fields=["status"])
+    return ib
+
+
+def _ib_list_page(request, add_form=None):
     from django.core.paginator import Paginator
+    from core.countries import DIAL_BY_COUNTRY
+    from .staff_forms import AddIBForm
     from django.db.models import Q
     from core.ipcountry import code_of_country, flag
     base = IBProfile.objects.select_related("client__user", "plan", "payout_account", "parent__client__user")
@@ -509,6 +540,7 @@ def _ib_list_page(request):
         "query": keep.urlencode(), "query_sort": keep_sort.urlencode(), "statuses": IBProfile.Status.choices,
         "f": {"q": q, "status": g.get("status", ""), "level": g.get("level", ""), "rule": g.get("rule", ""), "date_from": g.get("date_from", ""), "date_to": g.get("date_to", "")},
         "filtered": any(g.get(k) for k in ("q", "status", "level", "rule", "date_from", "date_to")),
+        "add_form": add_form or AddIBForm(), "open_add": add_form is not None, "dials": DIAL_BY_COUNTRY,
     })
 
 

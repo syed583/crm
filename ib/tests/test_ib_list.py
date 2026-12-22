@@ -97,3 +97,64 @@ class IBListTests(TestCase):
         plain = Client.objects.create(user=get_user_model().objects.create_user("plain", password="p" * 12), country="India")
         self.client.force_login(plain.user)
         self.assertNotEqual(self.client.get(reverse("staff_ibs"), {"export": "1"}).status_code, 200)
+
+
+@override_settings(CRM_MT5_FAKE="1")
+class AddIBTests(TestCase):
+    def setUp(self):
+        self.owner = make_owner(get_user_model().objects.create_user("boss", password="s" * 12, is_staff=True))
+        self.client.force_login(self.owner)
+        self.rule = IBPlan.objects.create(name="Standard", per_lot=Decimal("0"), auto_payout=False)
+
+    def add(self, **over):
+        data = {"action": "add_ib", "first_name": "Nora", "last_name": "Hale", "email": "Nora@X.io", "phone": "+971 500000000", "country": "India",
+                "ib_type": "individual", "status": "active", "plan": self.rule.pk, "notes": "met at expo"}
+        data.update(over)
+        return self.client.post(reverse("staff_ibs"), data)
+
+    def test_the_page_has_an_add_button_and_the_popup_with_the_fields_of_the_old_crm(self):
+        page = self.client.get(reverse("staff_ibs"))
+        for text in ('data-add-ib', 'id="add-ib"', "First Name", "Last Name", "IB Type", "Individual", "Corporate", "Notes", "Create an IB."):
+            self.assertContains(page, text)
+
+    def test_staff_make_an_active_ib_in_one_step_with_a_client_record_and_a_rule(self):
+        r = self.add()
+        ib = IBProfile.objects.get()
+        self.assertRedirects(r, reverse("staff_ib_detail", args=[ib.pk]))
+        self.assertEqual((ib.status, ib.plan_id, ib.notes, ib.approved_by_id, ib.parent_id), ("active", self.rule.pk, "met at expo", self.owner.pk, None))
+        c = ib.client
+        self.assertEqual((c.user.email, c.user.username, c.phone, c.country, c.entity_type, c.onboarded_by_id), ("nora@x.io", "nora@x.io", "+971 500000000", "India", "individual", self.owner.pk))
+        self.assertFalse(c.user.has_usable_password() and c.user.check_password(""))
+        self.assertTrue(AuditLog.objects.filter(action="ib_created_by_staff", actor=self.owner).exists())
+
+    def test_corporate_pending_and_suspended_and_a_sub_ib_under_a_parent(self):
+        self.add(email="corp@x.io", ib_type="company", status="pending", plan="")
+        self.assertEqual(IBProfile.objects.get(client__user__email="corp@x.io").client.entity_type, "company")
+        self.assertEqual(IBProfile.objects.get(client__user__email="corp@x.io").status, "pending")
+        self.add(email="sus@x.io", status="suspended", plan="")
+        self.assertEqual(IBProfile.objects.get(client__user__email="sus@x.io").status, "suspended")
+        top = IBProfile.objects.get(client__user__email="corp@x.io")
+        top.status = "active"
+        top.plan = self.rule
+        top.save()
+        self.add(email="kid@x.io", parent=top.pk, plan="")
+        kid = IBProfile.objects.get(client__user__email="kid@x.io")
+        self.assertEqual((kid.parent_id, kid.status, kid.plan_id), (top.pk, "active", None))          # a sub-IB keeps the rates its parent gave
+
+    def test_bad_input_is_shown_in_the_popup_and_nothing_is_made(self):
+        self.add()
+        before = (IBProfile.objects.count(), get_user_model().objects.count())
+        r = self.add()                                                                              # the same email again
+        self.assertContains(r, "Someone with this email already exists")
+        self.assertContains(r, 'data-open="1"')
+        r = self.add(email="b@x.io", plan="")
+        self.assertContains(r, "Choose a rebate rule")
+        r = self.add(email="c@x.io", first_name="")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual((IBProfile.objects.count(), get_user_model().objects.count()), before)
+
+    def test_only_money_staff_can_add(self):
+        plain = Client.objects.create(user=get_user_model().objects.create_user("plain", password="p" * 12), country="India")
+        self.client.force_login(plain.user)
+        self.add(email="z@x.io")
+        self.assertFalse(IBProfile.objects.exists())

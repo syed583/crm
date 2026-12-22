@@ -29,4 +29,18 @@ table.cl tr:hover td { background:#f8fafc; }
 .cl-pager a, .cl-pager span, .cl-pager strong { min-width:36px; height:36px; display:grid; place-items:center; border:1px solid #e2e8f0; border-radius:9px; text-decoration:none; color:inherit; background:#fff; padding:0 6px; }
 .cl-pager strong { background:#2563eb; color:#fff; border-color:#2563eb; } .cl-pager span { border:0; background:none; } .cl-pager .off { opacity:.35; }
 .cl-small { font-size:11.5px; color:#94a3b8; }
+dialog.cl-modal { border:0; border-radius:18px; padding:0; width:min(760px, 94vw); box-shadow:0 30px 80px rgba(15,23,42,.35); }
+dialog.cl-modal::backdrop { background:rgba(15,23,42,.45); }
+.cl-modal form { display:block; }
+.cl-modal header { display:flex; justify-content:space-between; align-items:flex-start; padding:22px 26px 14px; border-bottom:1px solid #eef2f7; }
+.cl-modal header h2 { margin:0 0 4px; font-size:20px; } .cl-modal header p { margin:0; color:#64748b; font-size:13px; }
+.cl-modal .x { width:38px; height:38px; border:1px solid #e2e8f0; border-radius:10px; background:#fff; font-size:20px; cursor:pointer; line-height:1; }
+.cl-modal .body { padding:18px 26px; display:grid; grid-template-columns:1fr 1fr; gap:14px 18px; }
+.cl-modal .body .wide { grid-column:1 / -1; }
+.cl-modal label { display:block; font-weight:600; font-size:13px; }
+.cl-modal input, .cl-modal select, .cl-modal textarea { width:100%; margin-top:6px; padding:11px 14px; border:1px solid #e2e8f0; border-radius:12px; font-size:14px; font-weight:400; box-sizing:border-box; }
+.cl-modal .err { color:#b91c1c; font-size:12px; font-weight:500; margin-top:4px; } .cl-modal .help { color:#64748b; font-size:12px; font-weight:400; margin-top:4px; }
+.cl-modal footer { display:flex; justify-content:flex-end; gap:10px; padding:14px 26px 22px; border-top:1px solid #eef2f7; }
+.cl-modal .ss { display:block; width:100%; min-width:0; margin-top:6px; } .cl-modal .ss .ss-input { margin-top:0; }
+.cl-btn.blue { background:#0f62d6; color:#fff; border-color:#0f62d6; }
 </style>

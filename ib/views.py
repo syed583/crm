@@ -431,12 +431,102 @@ def ib_list(request):
             messages.success(request, f"Scanned {r['accounts']} account(s), {r['deals']} closed deal(s), {r['commissions']} new commission(s). "
                              + (" Payouts: " + "; ".join(f"{c}: {m}" for c, m in r["payouts"]) if r["payouts"] else "") + (f" Error: {r['error']}" if r["error"] else ""))
         return redirect("staff_ibs")
-    ibs = IBProfile.objects.select_related("client__user", "plan", "payout_account").order_by("status", "-created_at")
-    rows = [{"ib": ib, "referrals": ib.referrals.count(), "pending": ib.pending_total(), "paid": ib.paid_total(), "depth": ib.depth,
-             "blocked": bool(ib.parent_id and ib.parent.status != IBProfile.Status.ACTIVE)} for ib in ibs]
+    return _ib_list_page(request)
+
+
+IB_PAGE_SIZES = (15, 25, 50, 100)
+IB_SORTS = {"name": ("client__user__first_name", "client__user__last_name"), "country": ("client__country",), "status": ("status",), "registered": ("created_at",),
+            "code": ("code",)}
+
+
+def _ib_row(ib):
+    return {"ib": ib, "referrals": ib.referrals.count(), "pending": ib.pending_total(), "paid": ib.paid_total(), "depth": ib.depth,
+            "blocked": bool(ib.parent_id and ib.parent.status != IBProfile.Status.ACTIVE)}
+
+
+def _ib_list_page(request):
+    from django.core.paginator import Paginator
+    from django.db.models import Q
+    from core.ipcountry import code_of_country, flag
+    base = IBProfile.objects.select_related("client__user", "plan", "payout_account", "parent__client__user")
+    qs = base
+    g = request.GET
+    q = (g.get("q") or "").strip()[:80]
+    if q:
+        digits = "".join(ch for ch in q if ch.isdigit())
+        cond = (Q(code__icontains=q) | Q(client__user__first_name__icontains=q) | Q(client__user__last_name__icontains=q)
+                | Q(client__user__email__icontains=q) | Q(client__user__username__icontains=q))
+        if len(digits) >= 5:
+            cond |= Q(client__phone__contains=digits)
+        qs = qs.filter(cond)
+    if g.get("status") in IBProfile.Status.values:
+        qs = qs.filter(status=g["status"])
+    if g.get("level") == "top":
+        qs = qs.filter(parent__isnull=True)
+    elif g.get("level") == "sub":
+        qs = qs.filter(parent__isnull=False)
+    if g.get("rule"):
+        qs = qs.filter(plan_id=safe_int(g["rule"], 0))
+    if g.get("date_from") or g.get("date_to"):
+        from datetime import date
+        for key, lookup in (("date_from", "created_at__date__gte"), ("date_to", "created_at__date__lte")):
+            try:
+                qs = qs.filter(**{lookup: date.fromisoformat(g.get(key) or "")})
+            except ValueError:
+                pass
+    sort = g.get("sort") if g.get("sort") in IB_SORTS else "registered"
+    descending = g.get("dir", "desc" if sort == "registered" else "asc") == "desc"
+    qs = qs.order_by(*[("-" if descending else "") + f for f in IB_SORTS[sort]], "-pk")
+    if g.get("export") == "1":
+        return _export_ibs(request, qs)
+    per = safe_int(g.get("per"), 15)
+    per = per if per in IB_PAGE_SIZES else 15
+    page = Paginator(qs, per).get_page(g.get("page"))
+    rows = [_ib_row(ib) for ib in page.object_list]
+    for r in rows:
+        ib = r["ib"]
+        r["flag"] = flag(code_of_country(ib.client.country))
+        r["up"] = None
+        if ib.parent_id:
+            root = ib.chain_up()[-1]
+            r["up"] = (r["depth"] - 1, ib.parent.client.full_name or ib.parent.code, ib.parent.code,
+                       (1, root.client.full_name or root.code) if root.pk not in (ib.pk, ib.parent_id) else None)
+    waiting = [_ib_row(ib) for ib in base.filter(status=IBProfile.Status.PENDING).order_by("-created_at")]
     plans = list(IBPlan.objects.filter(active=True, owner_ib__isnull=True).order_by("name"))
-    return render(request, "ib/staff_list.html", {"rows": rows, "plans": plans, "waiting": [r for r in rows if r["ib"].status == IBProfile.Status.PENDING],
-                                                  "only_plan": plans[0] if len(plans) == 1 else None})
+    nums = sorted({1, 2, page.paginator.num_pages, page.number - 1, page.number, page.number + 1} & set(range(1, page.paginator.num_pages + 1)))
+    pages = []
+    for n in nums:
+        if pages and n - pages[-1] > 1:
+            pages.append(None)
+        pages.append(n)
+    keep, keep_sort = g.copy(), g.copy()
+    keep.pop("page", None)
+    for k in ("page", "sort", "dir"):
+        keep_sort.pop(k, None)
+    return render(request, "ib/staff_list.html", {
+        "rows": rows, "plans": plans, "waiting": waiting, "only_plan": plans[0] if len(plans) == 1 else None,
+        "page": page, "pages": pages, "total": page.paginator.count, "per": per, "sizes": IB_PAGE_SIZES, "sort": sort, "descending": descending,
+        "query": keep.urlencode(), "query_sort": keep_sort.urlencode(), "statuses": IBProfile.Status.choices,
+        "f": {"q": q, "status": g.get("status", ""), "level": g.get("level", ""), "rule": g.get("rule", ""), "date_from": g.get("date_from", ""), "date_to": g.get("date_to", "")},
+        "filtered": any(g.get(k) for k in ("q", "status", "level", "rule", "date_from", "date_to")),
+    })
+
+
+def _export_ibs(request, qs):
+    """The filtered IB list as a spreadsheet file; who downloaded it goes to the audit log."""
+    import csv
+    from datetime import timezone as dt_tz
+    from django.http import HttpResponse
+    log("ibs_exported", actor=request.user, request=request, detail=f"IB list downloaded: {qs.count()} row(s)")
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="ibs-{timezone.now():%Y%m%d-%H%M}.csv"'
+    w = csv.writer(response)
+    w.writerow(["IB code", "Name", "Email", "Phone", "Country", "Status", "Level", "Parent IB code", "Rebate rule", "Clients", "Pending", "Paid", "Registered (UTC)"])
+    for ib in qs.iterator(chunk_size=300):
+        w.writerow([ib.code, ib.client.full_name, ib.client.email, ib.client.phone, ib.client.country, ib.get_status_display(), ib.depth,
+                    ib.parent.code if ib.parent_id else "", ib.plan.name if ib.plan_id else "", ib.referrals.count(),
+                    f"{ib.pending_total():.2f}", f"{ib.paid_total():.2f}", ib.created_at.astimezone(dt_tz.utc).strftime("%Y-%m-%d %H:%M")])
+    return response
 
 
 @money_role_required

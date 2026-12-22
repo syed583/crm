@@ -1,0 +1,6 @@
+{% if page.paginator.num_pages > 1 %}
+<div class="cl-pager">
+  {% if page.has_previous %}<a href="?{% if query %}{{ query }}&{% endif %}page=1" title="First">&laquo;</a><a href="?{% if query %}{{ query }}&{% endif %}page={{ page.previous_page_number }}" title="Previous">&lsaquo;</a>{% else %}<a class="off">&laquo;</a><a class="off">&lsaquo;</a>{% endif %}
+  {% for n in pages %}{% if n is None %}<span>&hellip;</span>{% elif n == page.number %}<strong>{{ n }}</strong>{% else %}<a href="?{% if query %}{{ query }}&{% endif %}page={{ n }}">{{ n }}</a>{% endif %}{% endfor %}
+  {% if page.has_next %}<a href="?{% if query %}{{ query }}&{% endif %}page={{ page.next_page_number }}" title="Next">&rsaquo;</a><a href="?{% if query %}{{ query }}&{% endif %}page={{ page.paginator.num_pages }}" title="Last">&raquo;</a>{% else %}<a class="off">&rsaquo;</a><a class="off">&raquo;</a>{% endif %}
+</div>{% endif %}

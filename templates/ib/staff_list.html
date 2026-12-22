@@ -1,6 +1,7 @@
-{% extends "base.html" %}{% load ib_howto %}
+{% extends "base.html" %}{% load ib_howto tz %}
 {% block title %}IB partners{% endblock %}
 {% block content %}
+{% include "staff/_listkit.html" %}
 <div class="page-head"><div><h1>IB partners</h1><p class="muted">Partners earn from the trades their clients close and from their deposits. The CRM works this out by itself every few minutes. <a href="{% url 'ib_guide' %}">How the IB pages work</a></p></div>
 <div><a class="btn primary" href="{% url 'staff_ib_payouts' %}">Payouts</a><a class="btn" href="{% url 'staff_ib_tree' %}">Network</a>{% if is_owner %}<a class="btn" href="{% url 'ib_network' %}">Limits</a><a class="btn primary" href="{% url 'ib_symbol_groups' %}">Symbol groups</a><a class="btn primary" href="{% url 'ib_plans' %}">Rebate rules</a>{% endif %}
 <form method="post" class="inline-form" data-confirm="Work out partner commissions from the latest closed trades now?">{% csrf_token %}<input type="hidden" name="action" value="run"><label class="small">look back <input type="text" name="days" value="2" size="2" title="days of trading history to check"> days</label> <label class="small"><input type="checkbox" name="payout" checked> and pay partners on automatic payout</label> <button class="primary">Work out commissions now</button></form></div></div>
@@ -17,13 +18,53 @@
       {% else %}<form method="post" class="inline-form" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">{% csrf_token %}<input type="hidden" name="action" value="quick_activate"><input type="hidden" name="ib" value="{{ r.ib.pk }}">
         {% if not r.ib.parent %}<select name="plan" required title="The rates this partner earns"><option value=""{% if not only_plan %} selected{% endif %}>-- choose a rebate rule --</option>{% for p in plans %}<option value="{{ p.pk }}"{% if only_plan.pk == p.pk or r.ib.plan_id == p.pk %} selected{% endif %}>{{ p.name }}</option>{% endfor %}</select>{% endif %}<label class="small"><input type="checkbox" name="can_invite" checked> may invite sub-IBs</label><button class="btn primary small-btn">Activate</button></form>{% endif %}</td>
     <td><form method="post" class="inline-form" style="display:flex;gap:6px">{% csrf_token %}<input type="hidden" name="action" value="quick_reject"><input type="hidden" name="ib" value="{{ r.ib.pk }}"><input name="reason" size="18" placeholder="reason (the applicant sees it)" maxlength="255"><button class="small-btn">Turn down</button></form></td></tr>{% endfor %}</table></div></div>{% endif %}
-<div class="table-wrap"><table class="grid"><thead><tr><th>Code</th><th>Client</th><th>Level</th><th>Status</th><th>Application</th><th>Rebate rule</th><th>Payout account</th><th class="r">Referrals</th><th class="r">Pending</th><th class="r">Paid</th><th>Requested</th><th>Quick actions</th></tr></thead>
-{% for r in rows %}<tr><td><a href="{% url 'staff_ib_detail' r.ib.pk %}">{{ r.ib.code }}</a></td><td><a href="{% url 'staff_client_detail' r.ib.client.pk %}">{{ r.ib.client }}</a></td><td>{{ r.depth }}{% if r.ib.parent %} <span class="muted small">under {{ r.ib.parent.code }}</span>{% endif %}</td><td><span class="tag {% if r.ib.status == 'active' %}ok-tag{% elif r.ib.status == 'pending' %}warn{% else %}bad{% endif %}">{{ r.ib.get_status_display }}</span></td><td class="small">{% if r.ib.ib_since or r.ib.trading_years or r.ib.monthly_lots %}{{ r.ib.trading_years }} yr{{ r.ib.trading_years|pluralize }} trading<br>IB since {% if r.ib.ib_since %}{{ r.ib.ib_since|date:"M Y" }}{% else %}-{% endif %}<br>{{ r.ib.monthly_lots|floatformat:"-2" }} lots / month{% else %}<span class="muted">-</span>{% endif %}</td><td>{{ r.ib.plan.name|default:"-" }}</td><td>{{ r.ib.payout_account.login|default:"-" }}</td><td class="r">{{ r.referrals }}</td><td class="r">{{ r.pending|floatformat:2 }}</td><td class="r">{{ r.paid|floatformat:2 }}</td><td>{% if r.ib.payout_requested_at %}<span class="tag warn">payout</span>{% endif %}</td>
-  <td class="small" data-actions="{{ r.ib.code }}">{% if r.ib.status == 'active' %}
+<form method="get" class="cl-per" style="justify-content:flex-end">Rows per page
+  {% for k, v in request.GET.items %}{% if k != 'per' and k != 'page' %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+  <select name="per" onchange="this.form.submit()">{% for n in sizes %}<option value="{{ n }}" {% if n == per %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></form>
+<form method="get" class="cl-filters">
+  <input type="text" name="q" value="{{ f.q }}" placeholder="Search name, email, phone or IB code">
+  <select name="status"><option value="">All Status</option>{% for v, l in statuses %}<option value="{{ v }}" {% if f.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+  <select name="level"><option value="">All Levels</option><option value="top" {% if f.level == 'top' %}selected{% endif %}>Top partners</option><option value="sub" {% if f.level == 'sub' %}selected{% endif %}>Sub-IBs</option></select>
+  <select name="rule"><option value="">All Rebate rules</option>{% for p in plans %}<option value="{{ p.pk }}" {% if f.rule == p.pk|stringformat:"d" %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select>
+  <label class="cl-small">From <input type="date" name="date_from" value="{{ f.date_from }}"></label> <label class="cl-small">to <input type="date" name="date_to" value="{{ f.date_to }}"></label>
+  <input type="hidden" name="per" value="{{ per }}">
+  <button class="cl-btn">Search</button>
+  <div class="grow">
+    <a class="cl-btn" href="?{% if query %}{{ query }}&{% endif %}export=1" title="Download the list below as a spreadsheet file">&#11015; Download</a>
+    <a class="cl-btn" href="{% url 'staff_ibs' %}">&#8635; Reset</a>
+  </div>
+</form>
+<div class="cl-card"><div class="table-wrap"><table class="cl">
+  <thead><tr>
+    <th><a href="?{% if query_sort %}{{ query_sort }}&{% endif %}sort=name&dir={% if sort == 'name' and not descending %}desc{% else %}asc{% endif %}">IB &amp; Contact Info {% if sort == 'name' %}{% if descending %}&#9660;{% else %}&#9650;{% endif %}{% else %}&#8645;{% endif %}</a></th>
+    <th style="text-align:center"><a href="?{% if query_sort %}{{ query_sort }}&{% endif %}sort=country&dir={% if sort == 'country' and not descending %}desc{% else %}asc{% endif %}">Country {% if sort == 'country' %}{% if descending %}&#9660;{% else %}&#9650;{% endif %}{% else %}&#8645;{% endif %}</a></th>
+    <th><a href="?{% if query_sort %}{{ query_sort }}&{% endif %}sort=code&dir={% if sort == 'code' and not descending %}desc{% else %}asc{% endif %}">IB Code {% if sort == 'code' %}{% if descending %}&#9660;{% else %}&#9650;{% endif %}{% else %}&#8645;{% endif %}</a></th>
+    <th>Level</th>
+    <th><a href="?{% if query_sort %}{{ query_sort }}&{% endif %}sort=status&dir={% if sort == 'status' and not descending %}desc{% else %}asc{% endif %}">Status {% if sort == 'status' %}{% if descending %}&#9660;{% else %}&#9650;{% endif %}{% else %}&#8645;{% endif %}</a></th>
+    <th>Parent IB / Master Partner</th><th>Rebate Rule</th><th>Clients &amp; money</th>
+    <th><a href="?{% if query_sort %}{{ query_sort }}&{% endif %}sort=registered&dir={% if sort == 'registered' and descending %}asc{% else %}desc{% endif %}">Registered On {% if sort == 'registered' %}{% if descending %}&#9660;{% else %}&#9650;{% endif %}{% else %}&#8645;{% endif %}</a></th>
+    <th>Actions</th></tr></thead>
+  {% for r in rows %}
+  <tr>
+    <td><div class="cl-who"><div class="cl-av">{{ r.ib.client.full_name|default:r.ib.client.user.username|slice:":2"|upper }}</div>
+      <div><b><a href="{% url 'staff_ib_detail' r.ib.pk %}">{{ r.ib.client.full_name|default:r.ib.client.user.username }}</a></b><span>{{ r.ib.client.email }}</span><span>{{ r.ib.client.phone|default:"-" }}</span></div></div></td>
+    <td class="cl-country">{% if r.ib.client.country %}{% if r.flag %}<i class="flag">{{ r.flag }}</i>{% endif %}{{ r.ib.client.country }}{% else %}-{% endif %}</td>
+    <td><a href="{% url 'staff_ib_detail' r.ib.pk %}"><span class="cl-login">{{ r.ib.code }}</span></a></td>
+    <td>{% if r.ib.parent %}Sub-IB <span class="cl-small">L{{ r.depth }}</span>{% else %}Top partner{% endif %}</td>
+    <td><span class="cl-pill {{ r.ib.status }}">{{ r.ib.get_status_display }}</span>{% if r.ib.payout_requested_at %}<span class="tag warn">payout</span>{% endif %}</td>
+    <td class="cl-ib">{% if r.up %}{% if r.up.3 %}<small>L{{ r.up.3.0 }} &middot; {{ r.up.3.1 }}</small>{% endif %}<b>L{{ r.up.0 }} &middot; {{ r.up.1 }}</b><small>{{ r.up.2 }}</small>{% else %}<span class="cl-direct">Direct (No parent)</span>{% endif %}</td>
+    <td>{% if r.ib.plan %}<b>{{ r.ib.plan.name }}</b>{% else %}<span class="muted">-</span>{% endif %}</td>
+    <td class="small">{{ r.referrals }} client{{ r.referrals|pluralize }}<span class="cl-small" style="display:block">Pending {{ r.pending|floatformat:2 }} &middot; Paid {{ r.paid|floatformat:2 }}</span></td>
+    <td>{{ r.ib.created_at|utc|date:"j M Y" }}<span class="cl-small" style="display:block">{{ r.ib.created_at|utc|date:"H:i" }} UTC</span></td>
+    <td class="small" data-actions="{{ r.ib.code }}"><div class="cl-act"><a href="{% url 'staff_ib_detail' r.ib.pk %}" title="Open this partner">&#128065;</a></div>{% if r.ib.status == 'active' %}
     <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="quick_toggle_invite"><input type="hidden" name="ib" value="{{ r.ib.pk }}"><button class="small-btn" title="Whether this partner may invite sub-IBs">Invites: {% if r.ib.can_invite %}on{% else %}off{% endif %}</button></form>
     <form method="post" class="inline-form" data-confirm="Suspend {{ r.ib.code }}? Their link stops linking new clients.">{% csrf_token %}<input type="hidden" name="action" value="quick_suspend"><input type="hidden" name="ib" value="{{ r.ib.pk }}"><button class="small-btn">Suspend</button></form>
     {% elif r.ib.status == 'pending' %}<span class="muted">see above</span>
     {% elif r.blocked %}<span class="muted">activate {{ r.ib.parent.code }} first</span>
-    {% else %}<form method="post" class="inline-form" style="display:flex;gap:4px;flex-wrap:wrap">{% csrf_token %}<input type="hidden" name="action" value="quick_activate"><input type="hidden" name="ib" value="{{ r.ib.pk }}">{% if not r.ib.parent %}<select name="plan" required title="The rates this partner earns"><option value=""{% if not only_plan %} selected{% endif %}>-- choose a rebate rule --</option>{% for p in plans %}<option value="{{ p.pk }}"{% if only_plan.pk == p.pk or r.ib.plan_id == p.pk %} selected{% endif %}>{{ p.name }}</option>{% endfor %}</select>{% endif %}<input type="hidden" name="can_invite" value="{% if r.ib.can_invite %}on{% endif %}"><button class="small-btn">Activate again</button></form>{% endif %}</td></tr>
-{% empty %}<tr><td colspan="12" class="empty-row">No partners yet. They apply through the partner link above.</td></tr>{% endfor %}</table></div>
+    {% else %}<form method="post" class="inline-form" style="display:flex;gap:4px;flex-wrap:wrap">{% csrf_token %}<input type="hidden" name="action" value="quick_activate"><input type="hidden" name="ib" value="{{ r.ib.pk }}">{% if not r.ib.parent %}<select name="plan" required title="The rates this partner earns"><option value=""{% if not only_plan %} selected{% endif %}>-- choose a rebate rule --</option>{% for p in plans %}<option value="{{ p.pk }}"{% if only_plan.pk == p.pk or r.ib.plan_id == p.pk %} selected{% endif %}>{{ p.name }}</option>{% endfor %}</select>{% endif %}<input type="hidden" name="can_invite" value="{% if r.ib.can_invite %}on{% endif %}"><button class="small-btn">Activate again</button></form>{% endif %}</td>
+  </tr>
+  {% empty %}<tr><td colspan="10" class="empty-row">{% if filtered %}No partner matches these filters. <a href="{% url 'staff_ibs' %}">Reset</a>{% else %}No partners yet. They apply through the partner link above.{% endif %}</td></tr>{% endfor %}
+</table></div>
+{% include "staff/_pager.html" %}
+</div>
 {% endblock %}

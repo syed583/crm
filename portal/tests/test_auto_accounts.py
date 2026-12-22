@@ -72,3 +72,27 @@ class AutoAccountsTests(TestCase):
         self.client.post(reverse("auto_accounts"), {"action": "toggle", "mapping": self.m1.pk})
         self.m1.refresh_from_db()
         self.assertTrue(self.m1.open_for_new_accounts)
+
+    def test_add_can_make_the_new_product_and_the_account_type_in_one_go(self):
+        r = self.client.post(reverse("auto_accounts"), {"action": "add", "mapping": self.free.pk, "product": "new", "new_name": "5 x Pro", "new_description": "Bigger",
+                                                        "new_spread": "RAW", "new_min_deposit": "250", "new_features": "Tick one\nTick two", "kind": "live", "enabled": "on"}, follow=True)
+        p = ProductTier.objects.get(name="5 x Pro")
+        self.assertEqual((p.spread_label, int(p.min_deposit), p.feature_list), ("RAW", 250, ["Tick one", "Tick two"]))
+        self.free.refresh_from_db()
+        self.assertEqual((self.free.product_id, self.free.kind, self.free.open_for_new_accounts), (p.pk, "live", True))
+        self.assertContains(r, "5 x Pro")
+        self.assertTrue(AuditLog.objects.filter(action="product_created").exists())
+
+    def test_a_new_product_needs_a_name_and_cannot_repeat_one(self):
+        before = ProductTier.objects.count()
+        self.assertContains(self.client.post(reverse("auto_accounts"), {"action": "add", "mapping": self.free.pk, "product": "new", "new_name": " ", "kind": "live"}, follow=True), "Write the name")
+        self.assertContains(self.client.post(reverse("auto_accounts"), {"action": "add", "mapping": self.free.pk, "product": "new", "new_name": "raw spread", "kind": "live"}, follow=True), "already exists")
+        self.assertEqual(ProductTier.objects.count(), before)
+        self.free.refresh_from_db()
+        self.assertIsNone(self.free.product_id)
+
+    def test_the_ib_list_has_the_add_account_type_popup_that_posts_to_the_same_place(self):
+        page = self.client.get(reverse("staff_ibs"))
+        for text in ("+ Account type", 'id="add-acc"', "+ A new product", "real\\SC\\FREE"):
+            self.assertContains(page, text)
+        self.assertContains(page, f'action="{reverse("auto_accounts")}"')

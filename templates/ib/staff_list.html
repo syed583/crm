@@ -32,6 +32,7 @@
   <div class="grow">
     <a class="cl-btn" href="?{% if query %}{{ query }}&{% endif %}export=1" title="Download the list below as a spreadsheet file">&#11015; Download</a>
     <a class="cl-btn" href="{% url 'staff_ibs' %}">&#8635; Reset</a>
+    <button type="button" class="cl-btn" data-open="add-acc">+ Account type</button>
     <button type="button" class="cl-btn dark" data-add-ib>+ Add</button>
   </div>
 </form>
@@ -58,8 +59,10 @@
     <td class="small">{{ r.referrals }} client{{ r.referrals|pluralize }}<span class="cl-small" style="display:block">Pending {{ r.pending|floatformat:2 }} &middot; Paid {{ r.paid|floatformat:2 }}</span></td>
     <td>{{ r.ib.created_at|utc|date:"j M Y" }}<span class="cl-small" style="display:block">{{ r.ib.created_at|utc|date:"H:i" }} UTC</span></td>
     <td class="small" data-actions="{{ r.ib.code }}"><div class="cl-act"><a href="{% url 'staff_ib_detail' r.ib.pk %}" title="Open this partner">&#128065;</a><a href="#" class="cl-btn" title="Parent IB, rebate rule, active account types, MT5 group, sales" data-assign data-ib="{{ r.ib.pk }}" data-code="{{ r.ib.code }}" data-name="{{ r.ib.client.full_name|default:r.ib.code }}" data-email="{{ r.ib.client.user.email }}" data-parent="{{ r.ib.parent_id|default:'' }}" data-chain="{{ r.parent_chain }}" data-rule="{{ r.ib.plan.name|default:'' }}" data-plan="{{ r.ib.plan_id|default:'' }}" data-types="{{ r.types }}" data-group="{{ r.ib.mt5_group_id|default:'' }}" data-group-name="{{ r.ib.mt5_group.name|default:'' }}" data-manager="{{ r.ib.client.owner_id|default:'' }}" data-manager-name="{% if r.ib.client.owner %}{{ r.ib.client.owner.get_full_name|default:r.ib.client.owner.username }}{% endif %}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1"/><path d="M19 8v6M16 11h6"/></svg> Assign</a></div>{% if r.ib.status == 'active' %}
+<div class="cl-act2">
     <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="quick_toggle_invite"><input type="hidden" name="ib" value="{{ r.ib.pk }}"><button class="small-btn" title="Whether this partner may invite sub-IBs">Invites: {% if r.ib.can_invite %}on{% else %}off{% endif %}</button></form>
     <form method="post" class="inline-form" data-confirm="Suspend {{ r.ib.code }}? Their link stops linking new clients.">{% csrf_token %}<input type="hidden" name="action" value="quick_suspend"><input type="hidden" name="ib" value="{{ r.ib.pk }}"><button class="small-btn">Suspend</button></form>
+</div>
     {% elif r.ib.status == 'pending' %}<span class="muted">see above</span>
     {% elif r.blocked %}<span class="muted">activate {{ r.ib.parent.code }} first</span>
     {% else %}<form method="post" class="inline-form" style="display:flex;gap:4px;flex-wrap:wrap">{% csrf_token %}<input type="hidden" name="action" value="quick_activate"><input type="hidden" name="ib" value="{{ r.ib.pk }}">{% if not r.ib.parent %}<select name="plan" required title="The rates this partner earns"><option value=""{% if not only_plan %} selected{% endif %}>-- choose a rebate rule --</option>{% for p in plans %}<option value="{{ p.pk }}"{% if only_plan.pk == p.pk or r.ib.plan_id == p.pk %} selected{% endif %}>{{ p.name }}</option>{% endfor %}</select>{% endif %}<input type="hidden" name="can_invite" value="{% if r.ib.can_invite %}on{% endif %}"><button class="small-btn">Activate again</button></form>{% endif %}</td>
@@ -144,7 +147,7 @@
     </div>
   </div>
 </dialog>
-<style>#assign-dlg .body form footer { position:sticky; bottom:-1px; background:#fff; padding:12px 0 !important; border-top:1px solid #eef2f7; margin-top:10px; z-index:2 } .cl-tabs a { padding:10px 2px; text-decoration:none; color:#64748b; font-weight:600; border-bottom:2px solid transparent; } .cl-tabs a.on { color:#0f62d6; border-color:#0f62d6; }</style>
+<style>.cl-act2 { display:flex; flex-direction:column; gap:6px; margin-top:6px } .cl-act2 form { margin:0 } .cl-act2 .small-btn { width:100%; padding:6px 10px; font-size:12.5px; border:1px solid #e2e8f0; border-radius:9px; background:#fff; cursor:pointer } td[data-actions] { min-width:140px } table.cl th, table.cl td { padding-left:7px; padding-right:7px } td[data-actions] .cl-act { flex-wrap:nowrap } .cl-act a.cl-btn { padding:6px 9px } #assign-dlg .body form footer { position:sticky; bottom:-1px; background:#fff; padding:12px 0 !important; border-top:1px solid #eef2f7; margin-top:10px; z-index:2 } .cl-tabs a { padding:10px 2px; text-decoration:none; color:#64748b; font-weight:600; border-bottom:2px solid transparent; } .cl-tabs a.on { color:#0f62d6; border-color:#0f62d6; }</style>
 <script>
 (function () {
   var dlg = document.getElementById('assign-dlg'); if (!dlg) return;
@@ -189,4 +192,5 @@
   });
 })();
 </script>
+{% include "portal/_add_account_type.html" %}
 {% endblock %}

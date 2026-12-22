@@ -47,18 +47,7 @@
 </div>{% empty %}<div class="card" style="grid-column:1/-1"><p class="muted">{% if filtered %}No account type matches. <a href="{% url 'auto_accounts' %}">Reset</a>{% else %}No account type yet. Press + Add and pick an MT5 group, a product and live or demo.{% endif %}</p></div>{% endfor %}
 </div>
 
-<dialog class="cl-modal" id="add-acc">
-  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="add"><input type="hidden" name="next" value="{{ request.get_full_path }}">
-    <header><div><h2>Add Account Type</h2><p>Pick an MT5 group that is not an account type yet, and the product it sells as.</p></div><button type="button" class="x" data-close title="Close">&times;</button></header>
-    <div class="body">
-      <label class="wide">MT5 group<select name="mapping" required><option value="">-- choose a group --</option>{% for m in free_groups %}<option value="{{ m.pk }}">{{ m.group.name }}</option>{% endfor %}</select></label>
-      <label>Product<select name="product" required><option value="">-- choose --</option>{% for p in products %}<option value="{{ p.pk }}">{{ p.name }}</option>{% endfor %}</select></label>
-      <label>Live or demo<select name="kind"><option value="live">Live</option><option value="demo">Demo</option></select></label>
-      <label class="wide" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="enabled" style="width:auto"> Open for new accounts now</label>
-    </div>
-    <footer><button type="button" class="cl-btn" data-close>Cancel</button><button class="cl-btn blue">Save</button></footer>
-  </form>
-</dialog>
+{% include "portal/_add_account_type.html" %}
 
 <dialog class="cl-modal cl-slide" id="edit-acc" style="width:min(560px,96vw)">
   <form method="post" style="display:flex;flex-direction:column;height:100vh">{% csrf_token %}<input type="hidden" name="action" value="save"><input type="hidden" name="mapping" id="ea-id"><input type="hidden" name="next" value="{{ request.get_full_path }}">

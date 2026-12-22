@@ -3,7 +3,7 @@
 Nothing new is stored here. A card is a Group mapping row: the product gives the name, spread and ticks, the mapping says live or demo,
 the leverage and whether new accounts may be opened. "Assigned IBs" are the IBs that were given this type on the IB page."""
 from django.contrib import messages
-from django.db.models import Q
+from django.db.models import Max, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
@@ -13,6 +13,12 @@ from core.decorators import money_role_required
 from core.parsing import safe_int, safe_next
 from ib.models import IBProfile
 from mt5.models import MAX_LEVERAGE, GroupMapping, LeverageOption, MT5Group, ProductTier
+
+
+def add_context():
+    """What the Add Account Type popup needs, for every page that shows it."""
+    return {"at_products": ProductTier.objects.filter(active=True),
+            "at_free_groups": GroupMapping.objects.filter(Q(product__isnull=True) | ~Q(kind__in=("live", "demo")), group__present_in_last_import=True).select_related("group").order_by("group__name")}
 
 
 def _cards(request):
@@ -51,7 +57,7 @@ def auto_accounts(request):
     return render(request, "portal/auto_accounts.html", {
         "cards": cards, "q": q, "state": request.GET.get("state", ""), "kind": request.GET.get("kind", ""),
         "filtered": any(request.GET.get(k) for k in ("q", "state", "kind")),
-        "products": ProductTier.objects.filter(active=True), "leverages": LeverageOption.objects.filter(active=True, value__lte=MAX_LEVERAGE),
+        **add_context(), "products": ProductTier.objects.filter(active=True), "leverages": LeverageOption.objects.filter(active=True, value__lte=MAX_LEVERAGE),
         "free_groups": GroupMapping.objects.filter(Q(product__isnull=True) | ~Q(kind__in=("live", "demo")), group__present_in_last_import=True).select_related("group").order_by("group__name"),
         "all_ibs": [{"pk": i.pk, "code": i.code, "name": i.client.full_name or i.code}
                     for i in IBProfile.objects.filter(status=IBProfile.Status.ACTIVE).select_related("client__user").order_by("code")],
@@ -65,7 +71,23 @@ def _post(request):
     action = request.POST.get("action")
     if action == "add":
         m = GroupMapping.objects.filter(pk=safe_int(request.POST.get("mapping"), 0)).select_related("group").first()
-        product = ProductTier.objects.filter(pk=safe_int(request.POST.get("product"), 0), active=True).first()
+        if request.POST.get("product") == "new":
+            name = (request.POST.get("new_name") or "").strip()[:60]
+            if not name:
+                messages.error(request, "Write the name of the new product.")
+                return redirect(back)
+            if ProductTier.objects.filter(name__iexact=name).exists():
+                messages.error(request, f"A product called {name} already exists. Pick it from the list.")
+                return redirect(back)
+            if m is None or request.POST.get("kind") not in ("live", "demo"):
+                messages.error(request, "Choose the MT5 group and live or demo.")
+                return redirect(back)
+            product = ProductTier.objects.create(name=name, description=(request.POST.get("new_description") or "").strip()[:200], spread_label=(request.POST.get("new_spread") or "").strip()[:40],
+                                                 min_deposit=max(safe_int(request.POST.get("new_min_deposit"), 0), 0), features=(request.POST.get("new_features") or "").strip(),
+                                                 sort_order=(ProductTier.objects.aggregate(top=Max("sort_order"))["top"] or 0) + 1)
+            log("product_created", actor=request.user, request=request, detail=f"{product.name} (from the Add Account Type popup)")
+        else:
+            product = ProductTier.objects.filter(pk=safe_int(request.POST.get("product"), 0), active=True).first()
         if m is None or product is None or request.POST.get("kind") not in ("live", "demo"):
             messages.error(request, "Choose the MT5 group, the product and live or demo.")
             return redirect(back)

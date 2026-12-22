@@ -1,0 +1,30 @@
+<dialog class="cl-modal" id="add-acc">
+  <form method="post" action="{% url 'auto_accounts' %}">{% csrf_token %}<input type="hidden" name="action" value="add"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <header><div><h2>Add Account Type</h2><p>The product clients see (name, spread, ticks) and the MT5 group their accounts open in.</p></div><button type="button" class="x" data-close title="Close">&times;</button></header>
+    <div class="body">
+      <label class="wide">Product<select name="product" id="aat-product" required><option value="">-- choose --</option>{% for p in at_products %}<option value="{{ p.pk }}">{{ p.name }}</option>{% endfor %}<option value="new">+ A new product (write it below)</option></select></label>
+      <div class="wide" id="aat-new" hidden style="display:grid;gap:12px">
+        <label>Name<input type="text" name="new_name" maxlength="60" placeholder="e.g. 10 x Account"></label>
+        <label>Short text<input type="text" name="new_description" maxlength="200" placeholder="e.g. For traders who want a simple way to trade bigger"></label>
+        <label>Spread shown on the card<input type="text" name="new_spread" maxlength="40" placeholder="e.g. RAW SPREAD"></label>
+        <label>Minimum first deposit<input type="number" name="new_min_deposit" min="0" value="0"></label>
+        <label>Ticks on the card, one line each<textarea name="new_features" rows="4" placeholder="Trade your own account&#10;Up to $2M notional exposure&#10;25:1 leverage"></textarea></label>
+      </div>
+      <label class="wide">MT5 group<select name="mapping" required><option value="">-- choose a group --</option>{% for m in at_free_groups %}<option value="{{ m.pk }}">{{ m.group.name }}</option>{% endfor %}</select></label>
+      <label>Live or demo<select name="kind"><option value="live">Live</option><option value="demo">Demo</option></select></label>
+      <label class="wide" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="enabled" style="width:auto"> Open for new accounts now</label>
+      <p class="help wide">Make the group on the MT5 server first; the CRM does not create groups on MT5. Who may use this type is set per IB under Assign &rarr; Active accounts.</p>
+    </div>
+    <footer><button type="button" class="cl-btn" data-close>Cancel</button><button class="cl-btn blue">Save</button></footer>
+  </form>
+</dialog>
+<style>#aat-new[hidden] { display:none !important }</style>
+<script>
+(function () {
+  var sel = document.getElementById('aat-product'), box = document.getElementById('aat-new'); if (!sel) return;
+  function sync() { var on = sel.value === 'new'; box.hidden = !on; box.querySelector('[name=new_name]').required = on; }
+  sel.addEventListener('change', sync); sync();
+  document.querySelectorAll('#add-acc [data-close]').forEach(function (b) { b.addEventListener('click', function () { document.getElementById('add-acc').close(); }); });
+  document.querySelectorAll('[data-open="add-acc"]').forEach(function (b) { b.addEventListener('click', function () { var d = document.getElementById('add-acc'); if (!d.open) d.showModal(); }); });
+})();
+</script>

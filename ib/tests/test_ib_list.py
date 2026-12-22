@@ -269,7 +269,7 @@ class AssignDrawerTests(TestCase):
         GroupMapping.objects.create(group=demo, kind="demo", book="B")
         page = self.client.get(reverse("staff_ibs"))
         self.assertContains(page, "real\\IB\\A1")
-        self.assertNotContains(page, "demo\\X")                                                    # only live groups are offered
+        self.assertNotIn("demo\\X", [n for _, n in page.context["group_choices"]])                                                    # only live groups are offered
         self.assertContains(page, "MT5 group")
         r = self.post(a, action="set_group", group=g.pk)
         a.refresh_from_db()

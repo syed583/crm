@@ -14,7 +14,7 @@ from clients.models import Client
 from clients.services import AccountRuleError, open_account
 from clients.tests import make_owner
 from ib import rebate_rules as rr
-from ib.models import ContractSize, IBCommission, IBPlan, IBPlanRate, IBProfile, RebateLine, SymbolGroup, plan_rate
+from ib.models import ContractSize, IBCommission, IBPlan, IBPlanRate, IBProfile, RebateLine, SymbolGroup, SymbolGroupMember, plan_rate
 from ib.services import approve_ib, apply_for_ib, attribute_referral, run_commissions
 from mt5.importer import import_groups
 from mt5.manager_service import _FAKE_ACCOUNTS, DealInfo
@@ -101,6 +101,22 @@ class RuleTests(RuleBase):
         self.assertIn("Mine", [g.name for g in self.client.get(reverse("ib_symbol_groups"), {"q": "xauusd.cnt"}).context["groups"]])
         self.assertEqual([g.name for g in self.client.get(reverse("ib_symbol_groups"), {"q": "mine"}).context["groups"]], ["Mine"])
         self.assertEqual(self.client.get(reverse("ib_symbol_groups"), {"q": "zzzz"}).context["groups"], [])
+
+    def test_the_group_list_has_a_delete_button_that_works_only_for_a_group_no_rule_uses(self):
+        free = SymbolGroup.objects.create(name="Free one")
+        used = SymbolGroup.objects.create(name="Used one")
+        SymbolGroupMember.objects.create(group=used, symbol="XAUUSD.c")
+        rr.add_line(IBPlan.objects.create(name="Some rule", per_lot=Decimal("0")), used, mode="custom", per_lot=Decimal("0"))
+        page = self.client.get(reverse("ib_symbol_groups"))
+        self.assertContains(page, 'title="Delete this group"')                                   # for the free group
+        self.assertContains(page, "so it cannot be deleted")                                     # for the group a rule uses
+        r = self.client.post(reverse("ib_symbol_groups"), {"action": "delete", "group": used.pk}, follow=True)
+        self.assertTrue(SymbolGroup.objects.filter(pk=used.pk).exists())
+        self.assertContains(r, "is used by a rebate rule")
+        r = self.client.post(reverse("ib_symbol_groups"), {"action": "delete", "group": free.pk}, follow=True)
+        self.assertFalse(SymbolGroup.objects.filter(pk=free.pk).exists())
+        self.assertContains(r, "Group Free one deleted.")
+        self.assertContains(self.client.post(reverse("ib_symbol_groups"), {"action": "delete", "group": free.pk}, follow=True), "already gone")
 
     def test_add_rule_popup_makes_the_rule_with_the_picked_groups_and_the_list_filters(self):
         second = SymbolGroup.objects.create(name="Majors")

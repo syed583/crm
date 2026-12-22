@@ -53,6 +53,18 @@ def symbol_groups(request):
         if request.POST.get("action") == "load_symbols":
             _load_symbol_list(request)
             return redirect("ib_symbol_groups")
+        if request.POST.get("action") == "delete":
+            doomed = SymbolGroup.objects.filter(pk=safe_int(request.POST.get("group"), 0)).first()
+            if doomed is None:
+                messages.error(request, "That group is already gone.")
+            elif doomed.lines.exists():
+                messages.error(request, f"{doomed.name} is used by a rebate rule. Take it out of the rules first.")
+            else:
+                name = doomed.name
+                doomed.delete()
+                log("settings_changed", actor=request.user, request=request, detail=f"IB symbol group {name} deleted")
+                messages.success(request, f"Group {name} deleted.")
+            return redirect("ib_symbol_groups")
         try:
             group = rr.create_group(request.POST.get("name", ""))
             chosen = rr.add_symbols(group, request.POST.getlist("symbols")) if request.POST.getlist("symbols") else 0

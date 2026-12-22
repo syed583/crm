@@ -25,6 +25,17 @@
   <a href="#onboarding" data-tab="onboarding">Onboarding</a><a href="#rebate" data-tab="rebate">Rebate</a><a href="#network" data-tab="network">Network</a><a href="#clients" data-tab="clients">Clients</a><a href="#money" data-tab="money">Commissions</a><a href="#accounts" data-tab="accounts">Trading accounts</a><a href="#transactions" data-tab="transactions">Deposits &amp; withdrawals</a><a href="#wallet" data-tab="wallet">Wallet</a><a href="#address" data-tab="address">Address</a>
 </div>
 <section data-pane="onboarding">
+<div class="card ibguide"><h2 style="margin-top:0">Set this IB up, step by step</h2>
+  <p class="muted small">Steps 1 and 2 are made once and shared by all IBs. Steps 3 to 6 are done here, for this IB.</p>
+  <ol>
+    <li class="{% if guide.groups %}done{% endif %}"><div><b>Symbol groups</b> <span class="muted">Put symbols in groups and type the rebate of each symbol, USD per lot.</span><br><span class="small">{% if guide.groups %}{{ guide.groups }} group{{ guide.groups|pluralize }} with symbols.{% else %}None yet.{% endif %}</span></div><a class="btn" href="{% url 'ib_symbol_groups' %}">Open symbol groups</a></li>
+    <li class="{% if guide.rules %}done{% endif %}"><div><b>Rebate rule</b> <span class="muted">A rule picks the symbol groups it pays and the company markup of each.</span><br><span class="small">{% if guide.rules %}{{ guide.rules }} rule{{ guide.rules|pluralize }} ready.{% else %}No rule with a group yet.{% endif %}</span></div><a class="btn" href="{% url 'ib_plans' %}">Open rebate rules</a></li>
+    <li class="{% if guide.has_rule %}done{% endif %}"><div><b>Give the rule to this IB</b> <span class="muted">The IB and all its clients earn by this rule.</span><br><span class="small">{% if ib.plan %}Now on: {{ ib.plan.name }}.{% elif ib.parent %}Takes the rates of {{ ib.parent.code }}, the IB above.{% else %}Not chosen yet.{% endif %}</span></div><a class="btn" href="#rebate" data-goto="rebate">Choose the rule</a></li>
+    <li class="{% if guide.types %}done{% endif %}"><div><b>Account types</b> <span class="muted">Which account types this IB's clients can open.</span><br><span class="small">{% if guide.types %}{{ guide.types }} type{{ guide.types|pluralize }} chosen.{% else %}All the normal types (nothing chosen).{% endif %}</span></div><a class="btn" href="#rebate" data-goto="rebate">Choose types</a></li>
+    <li class="{% if ib.mt5_group %}done{% endif %}"><div><b>MT5 group of this IB's clients</b> <span class="muted">Their live accounts are moved into it when a client is added.</span><br><span class="small">{% if ib.mt5_group %}On record: <code>{{ ib.mt5_group.name }}</code>.{% elif target_group %}Clients go into <code>{{ target_group.name }}</code>.{% else %}Not set. Your team makes the group on the MT5 server.{% endif %}</span></div><a class="btn" href="#network" data-goto="network">Network and group</a></li>
+    <li class="{% if guide.clients %}done{% endif %}"><div><b>Clients</b> <span class="muted">Clients join with this IB's link, or you add them.</span><br><span class="small">{{ guide.clients }} client{{ guide.clients|pluralize }}.</span></div><a class="btn" href="#clients" data-goto="clients">Add a client</a></li>
+  </ol></div>
+<style>.ibguide ol { list-style:none; counter-reset:g; margin:0; padding:0 } .ibguide li { counter-increment:g; display:flex; gap:12px; align-items:center; justify-content:space-between; padding:11px 0; border-top:1px solid #eef2f7 } .ibguide li:before { content:counter(g); flex:0 0 28px; height:28px; border-radius:50%; background:#fef3c7; color:#b45309; display:grid; place-items:center; font-weight:700 } .ibguide li.done:before { content:"\2713"; background:#dcfce7; color:#16a34a } .ibguide li > div { flex:1 }</style>
 <div class="ibsteps">
   <div class="done"><b>Step 1</b>Application received<br><span class="muted">{{ ib.created_at|date:"j M Y" }}</span></div>
   <div class="{% if ib.proofs.all or ib.status != 'pending' %}done{% else %}todo{% endif %}"><b>Step 2</b>Proof from the applicant<br><span class="muted">{% if ib.proofs.all %}{{ ib.proofs.all|length }} file{{ ib.proofs.all|length|pluralize }}{% else %}no files uploaded{% endif %}</span></div>
@@ -133,6 +144,7 @@
   function show(name) { if (!document.querySelector('[data-pane="' + name + '"]')) name = 'onboarding';
     tabs.forEach(function (a) { a.classList.toggle('on', a.dataset.tab === name); });
     panes.forEach(function (p) { p.hidden = p.dataset.pane !== name; }); }
+  document.querySelectorAll('[data-goto]').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); history.replaceState(null, '', '#' + a.dataset.goto); show(a.dataset.goto); window.scrollTo(0, 0); }); });
   tabs.forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); history.replaceState(null, '', '#' + a.dataset.tab); show(a.dataset.tab); }); });
   show((location.hash || '#onboarding').slice(1));
   window.addEventListener('hashchange', function () { show((location.hash || '#onboarding').slice(1)); });

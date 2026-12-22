@@ -635,6 +635,16 @@ def _ib_assign(request, pk):
     return redirect(back)
 
 
+def _setup_guide(ib):
+    """The numbered setup steps shown at the top of an IB's page: what is done, what is not, and where to do it."""
+    from .models import SymbolGroup
+    n_groups = SymbolGroup.objects.filter(members__isnull=False).distinct().count()
+    n_rules = IBPlan.objects.filter(owner_ib__isnull=True, lines__isnull=False).distinct().count()
+    types = ib.account_types.count()
+    return {"groups": n_groups, "rules": n_rules, "types": types, "clients": ib.referrals.count(),
+            "has_rule": bool(ib.plan_id or ib.parent_id)}
+
+
 @money_role_required
 def ib_detail(request, pk):
     ib = get_object_or_404(IBProfile.objects.select_related("client__user", "plan"), pk=pk)
@@ -709,6 +719,7 @@ def ib_detail(request, pk):
         "movable_to": [x for x in IBProfile.objects.filter(status="active").select_related("client__user") if x.pk != ib.pk and ib.pk not in {n.pk for n in x.chain_up()}],
         "referrals": ib.referrals.select_related("user"), "commissions": ib.commissions.select_related("source_client__user")[:200],
         "payouts": ib.payouts.all()[:50], "pending": ib.pending_total(), "paid": ib.paid_total(),
+        "guide": _setup_guide(ib),
         "own_accounts": ib.client.accounts.select_related("group", "product")[:50], "own_tx": ib.client.transactions.select_related("account")[:100],
         "wallet_balance": getattr(getattr(ib.client, "wallet", None), "balance", 0) if hasattr(ib.client, "wallet") else 0,
         "wallet_entries": ib.client.wallet_entries.all()[:50], "company": getattr(ib.client, "company", None) if hasattr(ib.client, "company") else None,

@@ -45,3 +45,10 @@ class IBDetailTabsTests(TestCase):
         sub = IBProfile.objects.create(client=Client.objects.create(user=user, country="India"), code=IBProfile.new_code(), status="active", parent=self.ib)
         page = self.client.get(reverse("staff_ib_detail", args=[sub.pk]))
         self.assertContains(page, f"from {self.ib.code}")
+
+    def test_the_setup_guide_lists_the_steps_and_what_is_done(self):
+        from ib.models import SymbolGroup
+        page = self.client.get(reverse("staff_ib_detail", args=[self.ib.pk]))
+        for text in ("Set this IB up, step by step", "Symbol groups", "Rebate rule", "Give the rule to this IB", "Account types", "MT5 group of this IB", "Clients", "None yet.", "Now on: Standard."):
+            self.assertContains(page, text)
+        self.assertEqual(page.context["guide"]["groups"], 0)

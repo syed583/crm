@@ -353,6 +353,22 @@ class IBInvitation(models.Model):
         return self.status == self.Status.OPEN and self.expires_at > timezone.now()
 
 
+class IBTypeRate(models.Model):
+    """USD per lot this IB earns (as the total of their level) on the accounts of one account type, in place of the rule's symbol rates for those
+    accounts. The company sets it for a top IB; a parent IB sets it for a sub-IB and keeps the difference. Never above the IB above."""
+    ib = models.ForeignKey(IBProfile, on_delete=models.CASCADE, related_name="type_rates")
+    mapping = models.ForeignKey("mt5.GroupMapping", on_delete=models.CASCADE, related_name="+")
+    per_lot = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"))
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["ib", "mapping"], name="ib_type_rate_once")]
+
+    def __str__(self) -> str:
+        return f"{self.ib.code} / {self.mapping_id}: {self.per_lot} per lot"
+
+
 class IBPayout(models.Model):
     ib = models.ForeignKey(IBProfile, on_delete=models.PROTECT, related_name="payouts")
     amount = models.DecimalField(max_digits=14, decimal_places=2)

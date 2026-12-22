@@ -35,7 +35,7 @@
   </div>
   <span class="hchip period">{% if since or until %}Period: <b>{{ since|date:"j M Y"|default:"start" }} to {{ until|date:"j M Y"|default:"today" }}</b>{% else %}Period: <b>All time</b>{% endif %}</span></div>
   {% if ib.status == 'active' %}<div class="ib-hero-link share-box">
-    <b>Your link to share</b>
+    <b>Link 1: for clients</b>
     <input type="text" id="reflink" value="{{ link }}" readonly onclick="this.select()" aria-label="Your referral link">
     <div class="share-row">
       <button type="button" class="btn primary" id="copybtn">Copy link</button>
@@ -45,8 +45,17 @@
       <a class="btn" href="{{ link }}" target="_blank" rel="noopener">Open</a>
       <button type="button" class="btn" id="sharebtn" hidden>Share...</button>
     </div>
-    <span class="muted small" id="copystate">Anyone who opens this link and registers is linked to you automatically. They enter nothing.</span>
+    <span class="muted small" id="copystate">Anyone who opens this link and registers is linked to you automatically as your client. They enter nothing.</span>
   </div>
+  {% if ib_link %}<div class="ib-hero-link share-box" id="iblinkbox">
+    <b>Link 2: for IBs who work under you</b>
+    <input type="text" id="iblink" value="{{ ib_link }}" readonly onclick="this.select()" aria-label="Your IB link">
+    <div class="share-row"><button type="button" class="btn primary" id="ibcopy">Copy IB link</button>
+      <a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text={{ ib_link|urlencode }}">WhatsApp</a>
+      <a class="btn" target="_blank" rel="noopener" href="https://t.me/share/url?url={{ ib_link|urlencode }}">Telegram</a></div>
+    <span class="muted small">A person who signs up with this link asks to become your sub-IB. You approve or turn them down below, then give them their rates on each account type.</span>
+  </div>
+  <script>(function(){ var b=document.getElementById('ibcopy'), i=document.getElementById('iblink'); if(!b) return; b.addEventListener('click', function(){ i.focus(); i.select(); var ok=false; try{ ok=document.execCommand('copy'); }catch(e){} b.textContent = ok ? 'Copied' : 'Press Ctrl+C'; setTimeout(function(){ b.textContent='Copy IB link'; }, 2500); }); })();</script>{% endif %}
   <script>
   (function(){
     var box = document.getElementById('reflink'), btn = document.getElementById('copybtn'), note = document.getElementById('copystate'), share = document.getElementById('sharebtn');
@@ -117,6 +126,34 @@
   </details>{% endfor %}
   <script>document.querySelectorAll('.spread input').forEach(function(r){ r.addEventListener('change', function(){ document.querySelectorAll('.spread').forEach(function(l){ l.classList.toggle('selected', l.contains(r)); }); }); });</script>
   {% else %}<p class="empty">Spread choices are not available yet.</p>{% endif %}</div>{% endif %}
+{% if ib.status == 'active' %}
+<div class="card" style="margin-top:12px" id="sub-requests"><h2>Requests to join under you</h2>
+  {% if sub_requests %}<div class="table-wrap"><table class="plain small"><thead><tr><th>Person</th><th>Country</th><th>Asked on</th><th></th></tr></thead>
+  {% for r in sub_requests %}<tr><td>{{ r.client.user.first_name }} {{ r.client.user.last_name }} <span class="muted">{{ r.code }}</span></td><td>{{ r.client.country }}</td><td class="muted">{{ r.created_at|date:"j M Y H:i" }}</td>
+    <td><form method="post" class="inline-form" style="display:inline">{% csrf_token %}<input type="hidden" name="action" value="approve_sub"><input type="hidden" name="sub" value="{{ r.pk }}"><button class="primary">Approve</button></form>
+      <form method="post" class="inline-form" style="display:inline" data-confirm="Turn this person down?">{% csrf_token %}<input type="hidden" name="action" value="reject_sub"><input type="hidden" name="sub" value="{{ r.pk }}"><button>Reject</button></form></td></tr>{% endfor %}</table></div>
+  {% else %}<p class="muted">No one is waiting. People who sign up with your IB link appear here.</p>{% endif %}
+</div>
+<div class="card" style="margin-top:12px" id="type-table"><h2>Account types: what you earn and what you give down</h2>
+  <p class="muted small">For each account type you have, press Edit and type how much per lot each of your sub-IBs gets. You keep the rest. A sub-IB can never get more than you earn. Leave a box empty to give nothing on that type.</p>
+  {% if type_table %}<div class="table-wrap"><table class="plain small"><thead><tr><th>Account type</th><th class="r">You earn (USD per lot)</th><th>What your sub-IBs get, and what you keep</th><th></th></tr></thead>
+  {% for t in type_table %}<tr><td><strong>{{ t.name }}</strong></td>
+    <td class="r">{% if t.earn is not None %}{{ t.earn }}{% else %}<span class="muted" title="Set per symbol by the company">up to {{ t.cap }}</span>{% endif %}</td>
+    <td>{% for s in t.subs %}<div>{{ s.ib.client.user.first_name }} <span class="muted">{{ s.ib.code }}</span>: {% if s.given is not None %}gets <b>{{ s.given }}</b>, you keep <b>{{ s.keep }}</b>{% else %}<span class="muted">nothing yet</span>{% endif %}</div>{% empty %}<span class="muted">No sub-IB yet</span>{% endfor %}</td>
+    <td>{% if t.subs %}<button type="button" class="btn small-btn" data-edit-type="type-{{ t.mapping.pk }}">Edit</button>{% endif %}</td></tr>{% endfor %}</table></div>
+  {% for t in type_table %}{% if t.subs %}<dialog id="type-{{ t.mapping.pk }}" style="max-width:520px;width:94vw;border:1px solid #e2e8f0;border-radius:14px;padding:18px">
+    <form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="give_down"><input type="hidden" name="mapping" value="{{ t.mapping.pk }}">
+      <h3 style="margin:0">{{ t.name }}: give down</h3>
+      <p class="muted small">You earn {% if t.earn is not None %}<b>{{ t.earn }}</b>{% else %}up to <b>{{ t.cap }}</b>{% endif %} USD per lot on this type. Type what each sub-IB gets; you keep the rest.</p>
+      {% for s in t.subs %}<label>{{ s.ib.client.user.first_name }} {{ s.ib.client.user.last_name }} <span class="muted small">{{ s.ib.code }}</span>
+        <input type="text" name="sub_{{ s.ib.pk }}" inputmode="decimal" value="{% if s.given is not None %}{{ s.given }}{% endif %}" placeholder="up to {{ t.cap }}"></label>{% endfor %}
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" data-close-type>Cancel</button><button class="primary">Save</button></div>
+    </form></dialog>{% endif %}{% endfor %}
+  <script>(function(){ document.querySelectorAll('[data-edit-type]').forEach(function(b){ b.addEventListener('click', function(){ var d=document.getElementById(b.dataset.editType); if(d && !d.open) d.showModal(); }); });
+    document.querySelectorAll('[data-close-type]').forEach(function(b){ b.addEventListener('click', function(){ b.closest('dialog').close(); }); }); })();</script>
+  {% else %}<p class="muted">The company has not given you account types yet.</p>{% endif %}
+</div>
+{% endif %}
 <div class="card" style="margin-top:12px"><h2>Your sub-IBs</h2>
   {% if new_invite %}<div class="msg"><strong>Invitation for {{ new_invite.name }}.</strong> Send them this link now. It works for 14 days and is shown only once on this page; if you lose it, press "New link" under Waiting invitations.<div class="copy-row"><input type="text" id="invite-link" value="{{ new_invite.link }}" readonly onclick="this.select()"> <button type="button" class="btn primary" id="invite-copy" onclick="var b=this,i=document.getElementById('invite-link');i.select();(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(function(){b.textContent='Copied'},function(){try{document.execCommand('copy');b.textContent='Copied'}catch(e){b.textContent='Press Ctrl+C'}})">Copy link</button></div></div>{% endif %}
   {% if ib.parent %}<p class="muted small">You are a sub-IB under <strong>{{ ib.parent.code }}</strong>. Your rates were given by them and cannot be changed by you.</p>{% endif %}

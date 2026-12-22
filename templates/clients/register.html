@@ -13,9 +13,10 @@
   <div class="card auth-card">
     <h2>Your details</h2>
     <p class="lead">Use your real name as on your ID; it is needed for verification.</p>
-    {% if partner %}<div class="msg success"><strong>You are joining through your partner{% if partner.client.user.first_name %} {{ partner.client.user.first_name }}{% endif %}.</strong> Your account is linked to them automatically. There is nothing to enter.</div>
+    {% if ib_parent %}<div class="msg success"><strong>You are joining as a partner (IB) under {{ ib_parent.client.user.first_name|default:"your partner" }}.</strong> After you sign up, they approve you. Until then you can use your account as a client.</div>
+    {% elif partner %}<div class="msg success"><strong>You are joining through your partner{% if partner.client.user.first_name %} {{ partner.client.user.first_name }}{% endif %}.</strong> Your account is linked to them automatically. There is nothing to enter.</div>
     {% elif ref_invalid %}<div class="msg">This partner link is not active, so you will register without a partner. Ask your partner for their current link.</div>{% endif %}
-    <form method="post" class="stack">{% csrf_token %}{% if ref %}<input type="hidden" name="ref" value="{{ ref }}">{% endif %}
+    <form method="post" class="stack">{% csrf_token %}{% if ref %}<input type="hidden" name="ref" value="{{ ref }}">{% endif %}{% if ib_parent %}<input type="hidden" name="ibref" value="{{ ib_parent.code }}">{% endif %}
       {% if form.non_field_errors %}<div class="msg error">{{ form.non_field_errors }}</div>{% endif %}
       <div class="two"><label>First name {{ form.first_name }}{{ form.first_name.errors }}</label><label>Last name {{ form.last_name }}{{ form.last_name.errors }}</label></div>
       <label>Email (this will be your login) {{ form.email }}{{ form.email.errors }}</label>

@@ -51,6 +51,14 @@ def register(request):
     ref_invalid = bool(ref and partner is None)             # a link to a partner who is not active (yet), or a wrong code
     if partner and request.method == "GET" and request.session.get("ref") != partner.code:
         request.session["ref"] = partner.code
+    # The IB link (/i/CODE/ or ?ibref=CODE): the person signs up as a sub-IB of that partner and waits for the partner's decision.
+    ib_typed = (request.GET.get("ibref") or request.POST.get("ibref") or "").strip().upper()[:16]
+    ib_code = ib_typed or (request.session.get("ibref") or "")
+    ib_parent = IBProfile.objects.filter(code=ib_code, status=IBProfile.Status.ACTIVE, can_invite=True).select_related("client__user").first() if ib_code else None
+    if ib_parent and request.method == "GET" and request.session.get("ibref") != ib_parent.code:
+        request.session["ibref"] = ib_parent.code
+    if ib_parent:
+        partner, ref, ref_invalid = None, "", False                 # an IB link and a client link do not mix: this person is joining as an IB
     form = RegisterForm(request.POST or None)
     if request.method == "POST" and too_many_signups(request):
         messages.error(request, "Too many tries from your connection. Please wait 15 minutes.")
@@ -69,6 +77,14 @@ def register(request):
                 logging.getLogger("crm.referral").warning("Referral %s could not be attached to client %s (%s: %s)", partner.code, user.client.pk,
                                                          type(exc).__name__, str(exc)[:200])
         request.session.pop("ref", None)
+        if ib_parent:
+            try:
+                from ib.services import apply_under
+                apply_under(user.client, ib_parent, request=request)
+                request.session["joined_ib_under"] = ib_parent.code
+            except Exception as exc:                        # signing up must never fail because of the IB link
+                logging.getLogger("crm.referral").warning("IB link %s could not be used for client %s (%s: %s)", ib_parent.code, user.client.pk, type(exc).__name__, str(exc)[:200])
+            request.session.pop("ibref", None)
         try:  # the client also appears in the sales pipeline
             from sales.services import create_lead
             c = user.client
@@ -93,7 +109,7 @@ def register(request):
             return redirect("client_account_created", pk=account.pk)
         messages.success(request, "Welcome. Next step: complete KYC, or open a demo account right away.")
         return redirect("client_home")
-    return render(request, "clients/register.html", {"form": form, "ref": partner.code if partner else "", "partner": partner, "ref_invalid": ref_invalid})
+    return render(request, "clients/register.html", {"form": form, "ref": partner.code if partner else "", "partner": partner, "ref_invalid": ref_invalid, "ib_parent": ib_parent})
 
 
 @client_required

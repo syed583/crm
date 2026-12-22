@@ -20,11 +20,12 @@ from mt5.instruments import CATEGORIES
 
 from mt5.models import MT5Group
 
-from .models import IBCommission, IBPlan, IBProfile, IBSpreadOption
+from .models import IBCommission, IBPlan, IBProfile, IBSpreadOption, IBTypeRate
 from .rules import guarded
 from .services import (retry_failed_payout, accept_invitation, assign_client, categories, invitation_for, invite_sub_ib, reissue_invitation, reverse_commission, set_parent,
                        max_depth, add_proofs, apply_for_ib, approve_ib, attribute_referral, pay_out, reject_ib, request_payout, run_commissions, set_spread,
-                       apply_spread_to_accounts, ib_target_group, placed_message, markup_cap, create_ib_group, change_ib_markup)
+                       apply_spread_to_accounts, ib_target_group, placed_message, markup_cap, create_ib_group, change_ib_markup,
+                       parent_decide, my_account_types, type_rate, type_cap, set_type_rates, parse_type_rates, parse_type_rate, apply_under)
 
 
 def _markups_from(post) -> dict:
@@ -103,6 +104,19 @@ def referral_link(request, ib) -> str:
 def invite_link(request, token: str) -> str:
     """The link a parent IB sends to a person they invite as a sub-IB: the same public address as the partner's own link."""
     return f"{_public_base(request)}{reverse('partner_invite', args=[token])}"
+
+
+def ib_link(request, ib) -> str:
+    """The second link of an IB who may have sub-IBs: https://<public address>/i/<CODE>/."""
+    return f"{_public_base(request)}/i/{ib.code}/"
+
+
+def ib_join_redirect(request, code):
+    """The IB link: open the sign-up page marked as 'join as a sub-IB of this partner'."""
+    if request.user.is_authenticated:
+        messages.info(request, "This link is for new people. You are logged in, so it cannot make you a sub-IB. Open it in a private window or log out first.")
+        return redirect("post_login")
+    return redirect(reverse("register") + "?ibref=" + (code or "").strip().upper()[:16])
 
 
 def referral_redirect(request, code):
@@ -250,11 +264,38 @@ def partner(request):
         ib.save(update_fields=["payout_account"])
         messages.success(request, f"Commissions will be paid into {acc.login}.")
         return redirect("partner_home")
+    if request.method == "POST" and ib is not None and request.POST.get("action") in ("approve_sub", "reject_sub"):
+        child = IBProfile.objects.filter(pk=safe_int(request.POST.get("sub"), 0), parent=ib).first()
+        try:
+            if child is None:
+                raise AccountRuleError("This is not one of your sub-IBs.")
+            approve = request.POST.get("action") == "approve_sub"
+            parent_decide(ib, child, approve=approve, reason=request.POST.get("reason", ""), actor=request.user, request=request)
+        except AccountRuleError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, "Approved. Now give them their rates on the account types below." if approve else "Turned down.")
+        return redirect("partner_home")
+    if request.method == "POST" and ib is not None and request.POST.get("action") == "give_down":
+        mapping_id = safe_int(request.POST.get("mapping"), 0)
+        try:
+            if ib.status != "active" or mapping_id not in [m.pk for m in my_account_types(ib)]:
+                raise AccountRuleError("You can only give down the account types you have.")
+            subs = list(ib.children.filter(status="active"))
+            for child in subs:                                  # one box per sub-IB: blank = nothing on this type
+                set_type_rates(child, {mapping_id: parse_type_rate(request.POST.get(f"sub_{child.pk}"))}, actor=request.user, parent=ib, request=request)
+        except AccountRuleError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, "Saved. You keep the difference on every lot they trade.")
+        return redirect("partner_home")
     ctx = {"client": client, "ib": ib}
     if ib:
         since, until = _day(request.GET.get("from")), _day(request.GET.get("to"))
         ctx.update({"dash": _dashboard(ib, since, until), "since": since, "until": until,
-            "link": referral_link(request, ib),
+            "link": referral_link(request, ib), "ib_link": ib_link(request, ib) if ib.can_invite and ib.status == "active" else "",
+            "sub_requests": ib.children.filter(status="pending").select_related("client__user").order_by("created_at"),
+            "type_table": _type_table(ib) if ib.status == "active" else [],
             "share_text": f"Open your trading account with {Setting.get('company_name')}: {referral_link(request, ib)}",
             "new_invite": request.session.pop("new_invite", None), "invitations": ib.invitations.filter(status="open")[:30],
             "can_invite": ib.status == "active" and ib.can_invite and ib.depth < max_depth(), "depth": ib.depth, "max_depth": max_depth(),
@@ -326,6 +367,19 @@ def _dashboard(ib, since, until):
         "sub_bars": _bars([("Sign up", subs.count()), ("Waiting for approval", subs.filter(status=Status.PENDING).count()),
                            ("Active", subs.filter(status=Status.ACTIVE).count()), ("Rejected or suspended", subs.filter(status__in=(Status.REJECTED, Status.SUSPENDED)).count())]),
     }
+
+
+def _type_table(ib):
+    """For the partner page: each account type the IB has, what they earn on it, and what each direct sub-IB is given (so what the IB keeps)."""
+    subs = list(ib.children.filter(status="active").select_related("client__user").order_by("code"))
+    given = {(r.ib_id, r.mapping_id): r.per_lot for r in IBTypeRate.objects.filter(ib__in=subs)}
+    rows = []
+    for m in my_account_types(ib):
+        earn = type_rate(ib, m.pk)
+        cap = type_cap(ib, m.pk)
+        rows.append({"mapping": m, "name": (m.product.name if m.product else m.group.name), "earn": earn, "cap": cap,
+                     "subs": [{"ib": s, "given": given.get((s.pk, m.pk)), "keep": (cap - given[(s.pk, m.pk)]) if (s.pk, m.pk) in given else None} for s in subs]})
+    return rows
 
 
 def _network(ib):
@@ -532,8 +586,12 @@ def _ib_list_page(request, add_form=None):
     types_of = {}
     for ib_id, type_id in IBProfile.account_types.through.objects.filter(ibprofile_id__in=[r["ib"].pk for r in rows]).values_list("ibprofile_id", "groupmapping_id"):
         types_of.setdefault(ib_id, []).append(str(type_id))
+    rates_of = {}
+    for ib_id, type_id, per_lot in IBTypeRate.objects.filter(ib_id__in=[r["ib"].pk for r in rows]).values_list("ib_id", "mapping_id", "per_lot"):
+        rates_of.setdefault(ib_id, []).append(f"{type_id}:{per_lot}")
     for r in rows:
         r["types"] = ",".join(types_of.get(r["ib"].pk, []))
+        r["trates"] = ",".join(rates_of.get(r["ib"].pk, []))
         r["parent_chain"] = " › ".join(n.client.full_name or n.code for n in reversed(r["ib"].chain_up()))
     waiting = [_ib_row(ib) for ib in base.filter(status=IBProfile.Status.PENDING).order_by("-created_at")]
     plans = list(IBPlan.objects.filter(active=True, owner_ib__isnull=True).order_by("name"))
@@ -620,6 +678,13 @@ def _ib_assign(request, pk):
                     ib.account_types.set(chosen)
                     log("ib_account_types_changed", actor=request.user, client=ib.client, request=request, detail=f"{ib.code}: {chosen.count() or 'all'} type(s)")
                     said.append("account types")
+                ticked = set(chosen.values_list("pk", flat=True))
+                every = [m.pk for m in openable_mappings("live")]
+                rates = {mid: (parse_type_rate(request.POST.get(f"trate_{mid}")) if mid in ticked else None) for mid in every}
+                have = {r.mapping_id: r.per_lot for r in ib.type_rates.all()}
+                if any(have.get(mid) != value for mid, value in rates.items() if (mid in have) or value is not None):
+                    set_type_rates(ib, rates, actor=request.user, parent=ib.parent if ib.parent_id else None, request=request)
+                    said.append("rates per account type")
             messages.success(request, f"{ib.code}: " + (", ".join(said) + " saved." if said else "nothing changed."))
         elif action == "set_group":
             from mt5.models import GroupMapping

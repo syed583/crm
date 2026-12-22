@@ -17,7 +17,7 @@ from mt5.instruments import rebate_lots, standard_sizes
 from mt5.manager_service import ManagerServiceError, get_manager_service
 
 from .rules import check_move, guarded
-from .models import (IBAssignment, IBCommission, IBInvitation, IBParentLink, IBPayout, IBPlan, IBPlanRate, IBProfile, IBProof, IBSpreadOption,
+from .models import (IBAssignment, IBCommission, IBInvitation, IBParentLink, IBPayout, IBPlan, IBPlanRate, IBProfile, IBProof, IBSpreadOption, IBTypeRate,
                      plan_rate)
 
 MAX_PROOFS = 8
@@ -356,11 +356,28 @@ def chain_at(ib: IBProfile, when) -> list[IBProfile]:
     return out
 
 
-def differential_credits(chain: list[IBProfile], symbol: str, lots: Decimal) -> list[tuple[IBProfile, Decimal, int]]:
+def type_rate(ib: IBProfile, mapping_id: int | None) -> Decimal | None:
+    """The USD per lot this IB earns on accounts of one account type, or None when no figure was set for that type (the rule's symbol rates apply)."""
+    if mapping_id is None:
+        return None
+    row = next((r for r in ib.type_rates.all() if r.mapping_id == mapping_id), None)
+    return row.per_lot if row else None
+
+
+def account_type_of(acc: TradingAccount) -> int | None:
+    """The account type (group mapping id) of an account, from its MT5 group."""
+    from mt5.models import GroupMapping
+    return GroupMapping.objects.filter(group_id=acc.group_id).values_list("pk", flat=True).first() if acc.group_id else None
+
+
+def differential_credits(chain: list[IBProfile], symbol: str, lots: Decimal, mapping_id: int | None = None) -> list[tuple[IBProfile, Decimal, int]]:
     """Who earns what on `lots` of a symbol, as (IB, USD, level). The IB nearest the client earns their own full rate;
     each IB above earns the difference between their rate and the rate of the IB below. Rates are first capped from
     the top down, so the credits can never add up to more than the top IB's rate."""
-    rates = [plan_rate(ib.plan, symbol) for ib in chain]
+    rates = []
+    for ib in chain:
+        own = type_rate(ib, mapping_id)
+        rates.append(own if own is not None else plan_rate(ib.plan, symbol))      # a figure set for the account type beats the rule's symbol rate
     for i in range(len(rates) - 2, -1, -1):
         rates[i] = min(rates[i], rates[i + 1])
     out = []
@@ -372,10 +389,10 @@ def differential_credits(chain: list[IBProfile], symbol: str, lots: Decimal) -> 
     return out
 
 
-def _credit_deal(acc: TradingAccount, d, ib: IBProfile, lots: Decimal, when) -> int:
+def _credit_deal(acc: TradingAccount, d, ib: IBProfile, lots: Decimal, when, mapping_id: int | None = None) -> int:
     """Record every credit for one closed deal, once. Returns how many were new."""
     made, first = 0, None
-    for owner, amount, level in differential_credits(chain_at(ib, when), d.symbol, lots):
+    for owner, amount, level in differential_credits(chain_at(ib, when), d.symbol, lots, mapping_id):
         ref = f"deal:{d.ticket}" if level == 1 else f"deal:{d.ticket}:D:{owner.pk}"
         if IBCommission.objects.filter(reference=ref).exists():
             continue
@@ -401,6 +418,7 @@ def scan_lot_commissions(days: int = 2) -> dict:
             standard = standard_sizes(contracts)
             for acc in TradingAccount.objects.filter(client__in=clients, kind=TradingAccount.Kind.LIVE, backend=svc.backend).select_related("client"):
                 out["accounts"] += 1
+                mapping_id = account_type_of(acc)
                 for d in svc.deals(acc.login, frm, now + 86400):
                     if d.action not in (0, 1) or d.entry not in (1, 2, 3) or d.volume_lots <= 0:
                         continue
@@ -411,7 +429,7 @@ def scan_lot_commissions(days: int = 2) -> dict:
                     out["deals"] += 1
                     _record_spread(ib, acc, d, spreads, out)
                     lots = Decimal(str(round(rebate_lots(d.symbol, d.volume_lots, contracts.get(d.symbol), standard), 4)))
-                    out["commissions"] += _credit_deal(acc, d, ib, lots, when)
+                    out["commissions"] += _credit_deal(acc, d, ib, lots, when, mapping_id)
     except ManagerServiceError as exc:
         out["error"] = str(exc)
     return out
@@ -625,6 +643,98 @@ def accept_invitation(inv: IBInvitation, client: Client) -> IBProfile:
         inv.save(update_fields=["status", "accepted_by"])
     log("ib_invitation_accepted", actor=client.user, client=client, detail=f"{ib.code} under {parent.code}")
     return ib
+
+
+# ---------------------------------------------------------------- IB link, approval by the IB above, give-down per account type
+
+def apply_under(client: Client, parent: IBProfile, *, request=None) -> IBProfile:
+    """A person who signed up with an IB's own IB link becomes a sub-IB waiting for that IB's decision."""
+    if parent.status != IBProfile.Status.ACTIVE or not parent.can_invite:
+        raise AccountRuleError("This IB link is not active.")
+    if IBProfile.objects.filter(client=client).exists():
+        raise AccountRuleError("You already have a partner application.")
+    check_parent(None, parent)
+    with db_tx.atomic():
+        ib = IBProfile.objects.create(client=client, code=IBProfile.new_code(), parent=parent, notes=f"Joined with the IB link of {parent.code}")
+        IBParentLink.objects.create(ib=ib, parent=parent, effective_from=timezone.now())
+    log("ib_applied_under", actor=client.user, client=client, request=request, detail=f"{ib.code} under {parent.code}")
+    return ib
+
+
+def parent_decide(parent: IBProfile, child: IBProfile, *, approve: bool, reason: str = "", actor, request=None) -> IBProfile:
+    """The IB above a waiting sub-IB approves or turns them down. Approving gives them a rule with nothing on it: they earn only on the account types
+    the IB above gives them rates for."""
+    if child.parent_id != parent.pk:
+        raise AccountRuleError("This is not one of your sub-IBs.")
+    if parent.status != IBProfile.Status.ACTIVE:
+        raise AccountRuleError("Your partner account is not active.")
+    if child.status != IBProfile.Status.PENDING:
+        raise AccountRuleError("This request is already decided.")
+    if not approve:
+        return reject_ib(child, reason=reason, actor=actor, request=request)
+    with db_tx.atomic():
+        if child.plan_id is None:
+            child.plan = make_private_plan(child, {"base": Decimal("0")})
+            child.save(update_fields=["plan"])
+        approve_ib(child, plan=None, payout_account=None, actor=actor, request=request)
+    log("ib_approved_by_parent", actor=actor, client=child.client, request=request, detail=f"{child.code} approved by {parent.code}")
+    return child
+
+
+def my_account_types(ib: IBProfile):
+    """The account types this IB may give down: the ones the company ticked for them; none ticked = every live type that is open for new accounts."""
+    from clients.models import openable_mappings
+    chosen = ib.account_types.select_related("group", "product").order_by("product__sort_order", "group__name")
+    return list(chosen) if chosen.exists() else list(openable_mappings("live"))
+
+
+def type_cap(ib: IBProfile, mapping_id: int) -> Decimal:
+    """The most this IB can give a sub-IB on an account type: their own figure for it, or, when they have none, the lowest of their rule's symbol rates."""
+    own = type_rate(ib, mapping_id)
+    if own is not None:
+        return own
+    return min((plan_rate(ib.plan, s) for s in _sample_symbols()), default=Decimal("0"))
+
+
+def set_type_rates(ib: IBProfile, rates: dict[int, Decimal | None], *, actor, parent: IBProfile | None = None, request=None) -> int:
+    """Keep USD per lot per account type for `ib` (None = remove). With `parent`, each figure is checked against what the parent earns on that type."""
+    allowed = {m.pk for m in my_account_types(parent)} if parent is not None else None
+    changed = 0
+    with db_tx.atomic():
+        for mapping_id, value in rates.items():
+            if allowed is not None and mapping_id not in allowed:
+                raise AccountRuleError("You can only give down the account types you have.")
+            if value is None:
+                changed += ib.type_rates.filter(mapping_id=mapping_id).delete()[0]
+                continue
+            if not value.is_finite() or value < 0 or value > Decimal("100000"):
+                raise AccountRuleError("A rate is between 0 and 100000 USD per lot.")
+            if parent is not None and value > type_cap(parent, mapping_id):
+                raise AccountRuleError(f"You earn {type_cap(parent, mapping_id)} USD per lot on this type, so a sub-IB cannot get {value}. Give them the same or less and keep the rest.")
+            row, made = IBTypeRate.objects.update_or_create(ib=ib, mapping_id=mapping_id, defaults={"per_lot": value, "updated_by": actor})
+            changed += 1
+    if parent is not None:
+        given = list(ib.type_rates.values_list("mapping_id", flat=True))
+        if given:
+            ib.account_types.set(given)                   # the sub-IB's clients can open the types they were given a rate for
+    log("ib_type_rates_set", actor=actor, client=ib.client, request=request, detail=f"{ib.code}: {changed} change(s)" + (f" by {parent.code}" if parent else ""))
+    return changed
+
+
+def parse_type_rate(raw) -> Decimal | None:
+    """One box: blank = no figure (remove it), otherwise USD per lot."""
+    text = (raw or "").strip()
+    if not text:
+        return None
+    try:
+        return Decimal(text).quantize(Decimal("0.01"))
+    except (InvalidOperation, ValueError):
+        raise AccountRuleError(f"{text!r} is not an amount.")
+
+
+def parse_type_rates(post, prefix: str, mapping_ids) -> dict[int, Decimal | None]:
+    """Boxes named <prefix><mapping id>."""
+    return {mid: parse_type_rate(post.get(f"{prefix}{mid}")) for mid in mapping_ids}
 
 
 # ---------------------------------------------------------------- corrections

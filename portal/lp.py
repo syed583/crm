@@ -19,6 +19,18 @@ def _date(text, default):
         return default
 
 
+def client_net_equity():
+    """Equity less credit of the clients' live MT5 accounts (USD), from the figures the CRM kept at each account's last sync with MT5."""
+    from django.db.models import Max, Min, Sum
+    from clients.models import TradingAccount
+    live = TradingAccount.objects.filter(kind="live", status="active")
+    usd = live.filter(currency="USD", last_equity__isnull=False)
+    sums = usd.aggregate(equity=Sum("last_equity"), credit=Sum("last_credit"), oldest=Min("last_synced_at"), newest=Max("last_synced_at"))
+    equity, credit = round(sums["equity"] or 0.0, 2), round(sums["credit"] or 0.0, 2)
+    return {"equity": equity, "credit": credit, "net": round(equity - credit, 2), "accounts": usd.count(), "never_synced": live.filter(last_equity__isnull=True).count(),
+            "other_currency": live.exclude(currency="USD").count(), "oldest": sums["oldest"], "newest": sums["newest"]}
+
+
 @money_role_required
 def lp_eod(request):
     today = timezone.localdate()
@@ -35,7 +47,7 @@ def lp_eod(request):
     res = coverage_eod.period_figures(start, end, refresh=get.get("refresh") == "1", ask_collector=True)
     quick = [("Today", today, today), ("Last 7 days", today - timedelta(days=6), today), ("This month", today.replace(day=1), today),
              ("Since 1 Sep", date(today.year if today.month >= 9 else today.year - 1, 9, 1), today)]
-    return render(request, "portal/lp_eod.html", {"res": res, "day": end, "start": start, "end": end, "today": today, "range_error": error, "quick": quick})
+    return render(request, "portal/lp_eod.html", {"res": res, "day": end, "start": start, "end": end, "today": today, "range_error": error, "quick": quick, "clients": client_net_equity()})
 
 
 def _range(get, today):

@@ -118,13 +118,13 @@ def _row(r: dict, day: date, today_server: date | None) -> dict:
            "read_at": r["read_at"], "excluded": r.get("excluded", 0.0), "opening_set": r.get("opening_set")}
     shift = row["excluded"] or 0.0                                  # money set aside in .env (COVERAGE_n_OPENING) is out of the equity too
     if today_server is not None and day >= today_server:
-        row.update(eod="live", equity=round(r["equity"] - shift, 2), floating=r["floating"], positions_count=r["positions"]["count"], positions_lots=r["positions"]["lots"], eod_at=r["read_at"])
+        row.update(eod="live", equity=round(r["equity"] - shift, 2), credit=r.get("credit"), floating=r["floating"], positions_count=r["positions"]["count"], positions_lots=r["positions"]["lots"], eod_at=r["read_at"])
     else:
         snap = snapshot_for(r["login"], day, offset)
         if snap:
-            row.update(eod="saved", equity=round(snap["equity"] - shift, 2), floating=snap["floating"], positions_count=snap["positions"]["count"], positions_lots=snap["positions"]["lots"], eod_at=snap["taken_at"])
+            row.update(eod="saved", equity=round(snap["equity"] - shift, 2), credit=snap.get("credit"), floating=snap["floating"], positions_count=snap["positions"]["count"], positions_lots=snap["positions"]["lots"], eod_at=snap["taken_at"])
         else:
-            row.update(eod="none", equity=None, floating=None, positions_count=None, positions_lots=None, eod_at=None)
+            row.update(eod="none", equity=None, credit=None, floating=None, positions_count=None, positions_lots=None, eod_at=None)
     row["flags"] = flags(row)
     return row
 
@@ -224,6 +224,8 @@ def period_figures(start: date, end: date, api=None, environ=None, refresh: bool
             continue
         r = ({"ok": False, "error": "the collector has been asked to read it"} if alive
              else coverage.read(acct, start, end, api=api, path=coverage.terminal_path(environ)))
+        if not r["ok"] and not alive and not ask_collector:
+            _write(store() / "errors" / _folder(start, end) / f"{acct['login']}.json", {"error": str(r["error"])[:300], "at": time_module.time()})   # the collector tried and failed: the page says why
         if not r["ok"]:
             if ask_collector and not asked:
                 ask(start, end)
@@ -231,8 +233,9 @@ def period_figures(start: date, end: date, api=None, environ=None, refresh: bool
             if cached and cached.get("version") == 1:            # MT5 cannot be started from here (the web service): show what the collector saved, and say so
                 rows.append({**cached, "stale": True, "stale_error": r["error"], "stale_at": datetime.fromtimestamp(cached.get("read_at", 0), tz=timezone.utc)})
             else:
+                tried = _read_json(store() / "errors" / _folder(start, end) / f"{acct['login']}.json") if alive else None
                 rows.append({"n": acct["n"], "name": acct["name"], "login": acct["login"], "server": acct["server"], "ok": False, "error": r["error"], "flags": [],
-                             "asked": ask_collector})
+                             "asked": ask_collector, "tried": ({"error": tried["error"], "at": datetime.fromtimestamp(tried["at"], tz=timezone.utc)} if tried and "at" in tried else None)})
             continue
         offset = r["server_utc_offset"]
         today_server = (now + timedelta(hours=offset or 0)).date()
@@ -271,6 +274,11 @@ def totals(rows: list[dict]) -> dict:
         known = [r[k] for r in ok if r[k] is not None]
         t[k] = round(sum(known), 2) if known else None
         t[k + "_missing"] = len(ok) - len(known)
+    known = [r for r in ok if r.get("equity") is not None and r.get("credit") is not None]
+    t["credit"] = round(sum(r["credit"] for r in known), 2) if known else None
+    t["net_equity"] = round(sum(r["equity"] - r["credit"] for r in known), 2) if known else None      # equity less the credit given: what the LPs really hold
+    t["net_equity_accounts"], t["net_equity_missing"] = len(known), len(ok) - len(known)
+    t["equity_known"] = round(sum(r["equity"] for r in known), 2) if known else None
     t["flagged"] = sum(1 for r in rows if r.get("flags"))
     return t
 

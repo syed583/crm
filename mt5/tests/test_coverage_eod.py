@@ -266,6 +266,45 @@ class EOD(TestCase):
         self.client.force_login(sales)
         self.assertNotEqual(self.client.get(reverse("lp_eod")).status_code, 200)
 
+    def test_net_equity_is_equity_less_credit_of_the_accounts_with_a_reading(self):
+        end = coverage_eod.day_end_utc(DAY, 3)
+        folder = Path(self.tmp.name) / "snap" / "5001"
+        folder.mkdir(parents=True)
+        (folder / "a.json").write_text(json.dumps({"taken_at": (end - timedelta(minutes=5)).timestamp(), "balance": 1.0, "equity": 100.0, "floating": 0.0, "credit": 30.0,
+                                                   "currency": "USD", "positions": {"count": 0, "lots": 0.0}, "server_utc_offset": 3}), encoding="utf-8")
+        res = self.figures()
+        row = [r for r in res["rows"] if r["ok"]][0]
+        self.assertEqual((row["equity"], row["credit"]), (100.0, 30.0))
+        self.assertEqual((res["totals"]["net_equity"], res["totals"]["credit"], res["totals"]["equity_known"]), (70.0, 30.0, 100.0))
+        none = coverage_eod.totals([{**row, "credit": None}])
+        self.assertIsNone(none["net_equity"])                                       # no credit reading: no guess
+        self.assertEqual(none["net_equity_missing"], 1)
+
+    def test_when_the_collector_tried_and_failed_the_page_says_why_without_a_password(self):
+        self.mark_collector_running()
+        coverage_eod.period_figures(date(2026, 9, 1), date(2026, 12, 16), api=TwoTerminals(), environ=ENV, now=self.now, ask_collector=True)
+        coverage_eod.process_requests(api=TwoTerminals(), environ=ENV, now=self.now)              # the collector: the second account refuses its login
+        res = coverage_eod.period_figures(date(2026, 9, 1), date(2026, 12, 16), api=TwoTerminals(), environ=ENV, now=self.now, ask_collector=True)
+        bad = [r for r in res["rows"] if not r["ok"]][0]
+        self.assertTrue(bad["tried"] and "Login refused" in bad["tried"]["error"])
+        self.assertNotIn("otherSecret9", json.dumps(bad, default=str))
+
+    def test_the_page_shows_the_two_net_equity_boxes(self):
+        from clients.models import Client, TradingAccount
+        from mt5.models import MT5Group
+        user = make_owner(get_user_model().objects.create_user("boss", password="b" * 12, is_staff=True))
+        self.client.force_login(user)
+        group = MT5Group.objects.create(name="real\\x\\A")
+        for n, (eq, cr) in enumerate(((1000.0, 100.0), (500.0, 0.0))):
+            u = get_user_model().objects.create_user(f"c{n}", password="p" * 12, email=f"c{n}@x.io")
+            c = Client.objects.create(user=u, country="India")
+            TradingAccount.objects.create(client=c, login=7000 + n, kind="live", status="active", group=group, leverage=100, last_equity=eq, last_credit=cr)
+        with mock.patch.dict("os.environ", ENV, clear=False), mock.patch("mt5.coverage.read", side_effect=lambda a, s, e, api=None, path="": _read(a, s, e)):
+            page = self.client.get(reverse("lp_eod"), {"day": "2026-12-15"})
+        for text in ("LP net equity", "Client net equity", "client equity", "1,400.00", "Equity 1,500.00", "credit 100.00", "2 live accounts"):
+            self.assertContains(page, text)
+        self.assertEqual(page.context["clients"]["net"], 1400.0)
+
 
 _real_read = coverage.read
 

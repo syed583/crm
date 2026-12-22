@@ -19,6 +19,14 @@
   {% if not res.rows and not res.problems %}<div class="msg" style="margin-top:8px">No coverage accounts are set in .env yet (COVERAGE_1_NAME, _SERVER, _LOGIN, _INVESTOR_PASSWORD).</div>{% endif %}
 </div>
 
+<div class="tiles" id="net-equity" style="margin:12px 0">
+  <div class="tile"><div class="num {% if res.totals.net_equity is not None and res.totals.net_equity < 0 %}bad{% endif %}">{% if res.totals.net_equity is None %}&ndash;{% else %}{{ res.totals.net_equity|floatformat:2|intcomma }}{% endif %}</div>
+    <div class="lbl"><strong>LP net equity</strong> (USD) = LP equity &minus; credit</div>
+    <div class="small muted">{% if res.totals.net_equity is None %}Not known yet: no reading of the LP accounts is kept for the end of these days.{% else %}Equity {{ res.totals.equity_known|floatformat:2|intcomma }} &minus; credit {{ res.totals.credit|floatformat:2|intcomma }}, {{ res.totals.net_equity_accounts }} account{{ res.totals.net_equity_accounts|pluralize }}{% if res.totals.net_equity_missing %}; {{ res.totals.net_equity_missing }} not counted (no reading){% endif %}{% endif %}</div></div>
+  <div class="tile"><div class="num {% if clients.net < 0 %}bad{% endif %}">{{ clients.net|floatformat:2|intcomma }}</div>
+    <div class="lbl"><strong>Client net equity</strong> (USD) = client equity &minus; credit</div>
+    <div class="small muted">Equity {{ clients.equity|floatformat:2|intcomma }} &minus; credit {{ clients.credit|floatformat:2|intcomma }}, {{ clients.accounts }} live account{{ clients.accounts|pluralize }}{% if clients.newest %}, last synced {{ clients.newest|date:"j M H:i" }} UTC (oldest {{ clients.oldest|date:"j M H:i" }}){% endif %}{% if clients.never_synced %}; {{ clients.never_synced }} never synced{% endif %}{% if clients.other_currency %}; {{ clients.other_currency }} in another currency left out{% endif %}. It is the figure kept at each account's last sync, not a live reading.</div></div>
+</div>
 {% if res.rows %}
 <div class="card">
   <div class="table-wrap"><table class="grid" id="lp-eod">
@@ -41,7 +49,7 @@
         <td class="small">{% for f in r.flags %}<span class="bad">{{ f }}</span>{% if not forloop.last %}<br>{% endif %}{% endfor %}</td>
       </tr>
       {% else %}
-      <tr><td><strong>{{ r.name }}</strong><br><span class="small muted">login {{ r.login }}</span></td><td class="small">{{ r.server }}</td><td colspan="15"><strong class="bad">NOT READ</strong> &middot; {% if r.asked and res.collector_alive %}the collector has been asked to read these days. It looks every few minutes: refresh this page in a minute or two.{% else %}<span title="{{ r.error }}">{{ r.error|truncatechars:160 }}</span>{% endif %}</td></tr>
+      <tr><td><strong>{{ r.name }}</strong><br><span class="small muted">login {{ r.login }}</span></td><td class="small">{{ r.server }}</td><td colspan="15"><strong class="bad">NOT READ</strong> &middot; {% if r.asked and res.collector_alive %}the collector has been asked to read these days. It looks every few minutes: refresh this page in a minute or two.{% if r.tried %}<br><span class="small bad">The last try, {{ r.tried.at|date:"j M H:i" }} UTC, failed: {{ r.tried.error }}</span>{% endif %}{% else %}<span title="{{ r.error }}">{{ r.error|truncatechars:160 }}</span>{% endif %}</td></tr>
       {% endif %}
     {% endfor %}
     </tbody>

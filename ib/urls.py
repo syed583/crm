@@ -17,6 +17,7 @@ urlpatterns = [
     path("ib/guide/", views.ib_guide, name="ib_guide"),
     path("ib/payouts/", views.ib_payouts, name="staff_ib_payouts"),
     path("ib/<int:pk>/", views.ib_detail, name="staff_ib_detail"),
+    path("ib/<int:pk>/assign/", views.ib_assign, name="staff_ib_assign"),
     path("ib/proof/<int:pk>/", views.proof_file, name="staff_ib_proof"),
     path("settings/ib-network/", views.ib_network_settings, name="ib_network"),
     path("settings/ib-plans/", rule_views.rules_list, name="ib_plans"),

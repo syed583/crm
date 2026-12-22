@@ -479,7 +479,10 @@ def _ib_list_page(request, add_form=None):
     from .staff_forms import AddIBForm
     from django.db.models import Q
     from core.ipcountry import code_of_country, flag
-    base = IBProfile.objects.select_related("client__user", "plan", "payout_account", "parent__client__user")
+    from clients.views_staff import _managers
+    from core.models import has_role
+    can_manager = has_role(request.user, "Owner", "Admin")
+    base = IBProfile.objects.select_related("client__user", "client__owner", "plan", "payout_account", "parent__client__user")
     qs = base
     g = request.GET
     q = (g.get("q") or "").strip()[:80]
@@ -522,6 +525,12 @@ def _ib_list_page(request, add_form=None):
             root = ib.chain_up()[-1]
             r["up"] = (r["depth"] - 1, ib.parent.client.full_name or ib.parent.code, ib.parent.code,
                        (1, root.client.full_name or root.code) if root.pk not in (ib.pk, ib.parent_id) else None)
+    types_of = {}
+    for ib_id, type_id in IBProfile.account_types.through.objects.filter(ibprofile_id__in=[r["ib"].pk for r in rows]).values_list("ibprofile_id", "groupmapping_id"):
+        types_of.setdefault(ib_id, []).append(str(type_id))
+    for r in rows:
+        r["types"] = ",".join(types_of.get(r["ib"].pk, []))
+        r["parent_chain"] = " › ".join(n.client.full_name or n.code for n in reversed(r["ib"].chain_up()))
     waiting = [_ib_row(ib) for ib in base.filter(status=IBProfile.Status.PENDING).order_by("-created_at")]
     plans = list(IBPlan.objects.filter(active=True, owner_ib__isnull=True).order_by("name"))
     nums = sorted({1, 2, page.paginator.num_pages, page.number - 1, page.number, page.number + 1} & set(range(1, page.paginator.num_pages + 1)))
@@ -541,6 +550,10 @@ def _ib_list_page(request, add_form=None):
         "f": {"q": q, "status": g.get("status", ""), "level": g.get("level", ""), "rule": g.get("rule", ""), "date_from": g.get("date_from", ""), "date_to": g.get("date_to", "")},
         "filtered": any(g.get(k) for k in ("q", "status", "level", "rule", "date_from", "date_to")),
         "add_form": add_form or AddIBForm(), "open_add": add_form is not None, "dials": DIAL_BY_COUNTRY,
+        "all_ibs": [{"pk": i.pk, "code": i.code, "name": i.client.full_name or i.code, "rule": i.plan.name if i.plan_id else ""}
+                    for i in IBProfile.objects.filter(status=IBProfile.Status.ACTIVE).select_related("client__user", "plan").order_by("code")],
+        "type_choices": [(m.pk, f"{m.product.name if m.product_id else 'Account'} ({m.group.short_name})") for m in openable_mappings("live")],
+        "managers": _managers() if can_manager else [], "can_manager": can_manager,
     })
 
 
@@ -559,6 +572,67 @@ def _export_ibs(request, qs):
                     ib.parent.code if ib.parent_id else "", ib.plan.name if ib.plan_id else "", ib.referrals.count(),
                     f"{ib.pending_total():.2f}", f"{ib.paid_total():.2f}", ib.created_at.astimezone(dt_tz.utc).strftime("%Y-%m-%d %H:%M")])
     return response
+
+
+@money_role_required
+def ib_assign(request, pk):
+    """The "Assign IB / Sales" drawer of the IB list: parent IB, rebate rule, account types and account manager of one IB."""
+    from django.views.decorators.http import require_POST
+    return require_POST(_ib_assign)(request, pk)
+
+
+def _ib_assign(request, pk):
+    from core.models import has_role
+    from core.parsing import safe_next
+    ib = get_object_or_404(IBProfile.objects.select_related("client__user", "plan", "parent"), pk=pk)
+    back = safe_next(request, reverse("staff_ibs"))
+    action = request.POST.get("action")
+    try:
+        if action == "save_ib":
+            said = []
+            parent_id = safe_int(request.POST.get("parent"), 0)
+            if parent_id != (ib.parent_id or 0):
+                parent = IBProfile.objects.filter(pk=parent_id).first() if parent_id else None
+                if parent_id and parent is None:
+                    raise AccountRuleError("Choose an IB from the list.")
+                set_parent(ib, parent, actor=request.user, effective_from=_when_from(request.POST.get("effective")), request=request)
+                ib.refresh_from_db()
+                said.append(f"under {parent.code}" if parent else "now a top IB")
+            if not ib.parent_id and request.POST.get("plan"):
+                plan = IBPlan.objects.filter(pk=safe_int(request.POST.get("plan"), 0), active=True, owner_ib__isnull=True).first()
+                if plan is None:
+                    raise AccountRuleError("Choose a rebate rule from the list.")
+                if plan.pk != ib.plan_id:
+                    before = ib.plan
+                    ib.plan = plan
+                    with guarded():
+                        ib.save(update_fields=["plan"])
+                    log("ib_rule_changed", actor=request.user, client=ib.client, request=request, detail=f"{ib.code} {before or 'none'} -> {plan}")
+                    said.append(f"rebate rule {plan.name}")
+            if request.POST.get("types_form"):
+                chosen = openable_mappings("live").filter(pk__in=[safe_int(v, 0) for v in request.POST.getlist("account_types")])
+                if set(chosen.values_list("pk", flat=True)) != set(ib.account_types.values_list("pk", flat=True)):
+                    ib.account_types.set(chosen)
+                    log("ib_account_types_changed", actor=request.user, client=ib.client, request=request, detail=f"{ib.code}: {chosen.count() or 'all'} type(s)")
+                    said.append("account types")
+            messages.success(request, f"{ib.code}: " + (", ".join(said) + " saved." if said else "nothing changed."))
+        elif action == "set_manager":
+            from clients.views_staff import _managers
+            if not has_role(request.user, "Owner", "Admin"):
+                raise AccountRuleError("Only a Super admin or an Admin can change the account manager.")
+            manager = next((u for u in _managers() if str(u.pk) == request.POST.get("manager")), None)
+            if request.POST.get("manager") and manager is None:
+                raise AccountRuleError("Choose a team member.")
+            client, before = ib.client, ib.client.owner
+            client.owner = manager
+            client.save(update_fields=["owner"])
+            log("client_manager_changed", actor=request.user, client=client, request=request, detail=f"{before or 'nobody'} -> {manager or 'nobody'}")
+            messages.success(request, f"{ib.code}: account manager " + (manager.get_full_name() or manager.username if manager else "removed") + ".")
+        else:
+            raise AccountRuleError("Nothing to do.")
+    except AccountRuleError as exc:
+        messages.error(request, str(exc))
+    return redirect(back)
 
 
 @money_role_required

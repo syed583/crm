@@ -158,3 +158,104 @@ class AddIBTests(TestCase):
         self.client.force_login(plain.user)
         self.add(email="z@x.io")
         self.assertFalse(IBProfile.objects.exists())
+
+
+@override_settings(CRM_MT5_FAKE="1")
+class AssignDrawerTests(TestCase):
+    """The "Assign IB / Sales" drawer on the IB list: parent, rebate rule, account types and manager are set from the IB page only."""
+
+    def setUp(self):
+        self.owner = make_owner(get_user_model().objects.create_user("boss", password="s" * 12, is_staff=True, first_name="Boss"))
+        self.client.force_login(self.owner)
+        self.rule = IBPlan.objects.create(name="Standard", per_lot=Decimal("0"), auto_payout=False)
+        self.other = IBPlan.objects.create(name="Gold plan", per_lot=Decimal("0"), auto_payout=False)
+
+    def ib(self, name, parent=None, status="active"):
+        user = get_user_model().objects.create_user(name, password="p" * 12, first_name=name.title(), last_name="P", email=f"{name}@x.io")
+        c = Client.objects.create(user=user, country="India", kyc_status="approved")
+        return IBProfile.objects.create(client=c, code=IBProfile.new_code(), status=status, plan=None if parent else self.rule, parent=parent, can_invite=True)
+
+    def mapping(self, name):
+        from mt5.models import GroupMapping, MT5Group
+        return GroupMapping.objects.create(group=MT5Group.objects.create(name=name, currency="USD", present_in_last_import=True), kind="live", book="B", open_for_new_accounts=True)
+
+    def post(self, ib, **data):
+        return self.client.post(reverse("staff_ib_assign", args=[ib.pk]), data, follow=True)
+
+    def test_the_list_has_the_drawer_button_and_the_drawer_and_the_client_page_has_none(self):
+        top = self.ib("topib")
+        self.ib("waiting", status="pending")
+        page = self.client.get(reverse("staff_ibs"))
+        for text in ("Assign IB / Sales", "data-assign", "Currently patched", top.code, "Rebate rule", "Search an IB by name or code", "Sales / account manager"):
+            self.assertContains(page, text)
+        self.assertNotContains(page, 'data-s="waiting')                                    # only an active IB can be the parent
+        self.assertNotContains(self.client.get(reverse("staff_clients")), "Assign IB / Sales")
+
+    def test_save_moves_the_ib_under_another_ib_and_back_to_the_top_and_keeps_the_page(self):
+        a, b = self.ib("aaa"), self.ib("bbb")
+        r = self.post(b, action="save_ib", parent=a.pk, next=reverse("staff_ibs") + "?per=25")
+        b.refresh_from_db()
+        self.assertEqual(b.parent_id, a.pk)
+        self.assertEqual(r.redirect_chain[-1][0], reverse("staff_ibs") + "?per=25")
+        self.assertContains(r, f"under {a.code}")
+        self.assertTrue(AuditLog.objects.filter(action="ib_moved").exists())
+        self.post(b, action="save_ib", parent="0")
+        b.refresh_from_db()
+        self.assertIsNone(b.parent_id)
+        self.assertContains(self.post(a, action="save_ib", parent=a.pk), "cannot be placed under itself")
+        self.post(b, action="save_ib", parent=a.pk)
+        self.assertContains(self.post(a, action="save_ib", parent=b.pk), "cannot be placed under itself")     # a loop is refused
+        self.assertContains(self.post(a, action="save_ib", parent="99999"), "Choose an IB")
+
+    def test_save_changes_the_rule_of_a_top_ib_only_and_logs_it(self):
+        top = self.ib("topib")
+        sub = self.ib("subib", parent=top)
+        r = self.post(top, action="save_ib", parent="0", plan=self.other.pk)
+        top.refresh_from_db()
+        self.assertEqual(top.plan_id, self.other.pk)
+        self.assertContains(r, "rebate rule Gold plan")
+        self.assertTrue(AuditLog.objects.filter(action="ib_rule_changed").exists())
+        self.post(sub, action="save_ib", parent=top.pk, plan=self.rule.pk)                          # a sub-IB takes its parent's rates
+        sub.refresh_from_db()
+        self.assertIsNone(sub.plan_id)
+        self.assertContains(self.post(top, action="save_ib", parent="0", plan="99999"), "Choose a rebate rule")
+        self.assertContains(self.post(top, action="save_ib", parent="0"), "nothing changed")
+
+    def test_save_sets_the_account_types_and_none_means_all(self):
+        top, m1, m2 = self.ib("topib"), self.mapping("real\\a"), self.mapping("real\\b")
+        self.post(top, action="save_ib", types_form="1", parent="0", account_types=[m1.pk, m2.pk])
+        self.assertEqual(set(top.account_types.values_list("pk", flat=True)), {m1.pk, m2.pk})
+        self.post(top, action="save_ib", types_form="1", parent="0", account_types=[m2.pk])
+        self.assertEqual(list(top.account_types.values_list("pk", flat=True)), [m2.pk])
+        self.post(top, action="save_ib", types_form="1", parent="0")
+        self.assertEqual(top.account_types.count(), 0)
+        page = self.client.get(reverse("staff_ibs"))
+        self.assertEqual(len(page.context["type_choices"]), 2)
+        self.assertContains(page, f'name="account_types" value="{m1.pk}"')
+
+    def test_the_manager_tab_sets_and_clears_the_account_manager_of_the_ib(self):
+        from django.contrib.auth.models import Group
+        top = self.ib("topib")
+        sales = get_user_model().objects.create_user("sally", password="p" * 12, is_staff=True, first_name="Sally")
+        sales.groups.add(Group.objects.get_or_create(name="Sales")[0])
+        r = self.post(top, action="set_manager", manager=sales.pk)
+        top.client.refresh_from_db()
+        self.assertEqual(top.client.owner_id, sales.pk)
+        self.assertContains(r, "account manager Sally")
+        self.post(top, action="set_manager", manager="")
+        top.client.refresh_from_db()
+        self.assertIsNone(top.client.owner_id)
+        self.assertContains(self.post(top, action="set_manager", manager="99999"), "Choose a team member")
+
+    def test_other_roles_and_get_are_refused(self):
+        from django.contrib.auth.models import Group
+        top, other = self.ib("topib"), self.ib("other")
+        self.assertEqual(self.client.get(reverse("staff_ib_assign", args=[top.pk])).status_code, 405)
+        sales = get_user_model().objects.create_user("sales1", password="p" * 12, is_staff=True)
+        sales.groups.add(Group.objects.get_or_create(name="Sales")[0])
+        self.client.force_login(sales)
+        self.client.post(reverse("staff_ib_assign", args=[top.pk]), {"action": "save_ib", "parent": other.pk})
+        top.refresh_from_db()
+        self.assertIsNone(top.parent_id)
+        self.client.logout()
+        self.assertEqual(self.client.post(reverse("staff_ib_assign", args=[top.pk]), {"action": "save_ib", "parent": other.pk}).status_code, 302)

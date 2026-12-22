@@ -6,7 +6,7 @@
 <div class="cl-crumb">IB &rsaquo; <b>Symbol groups</b></div>
 <div class="cl-head"><div><h1>Symbol Groups</h1>
 <p class="muted">Step 1. Make a group of symbols, for example "Gold" or "Majors", and type the rebate of each symbol in it. Step 2: a <a href="{% url 'ib_plans' %}">rebate rule</a> picks the groups. Step 3: the rule is given to an IB.</p></div>
-<div><a class="cl-btn" href="{% url 'ib_plans' %}">2. Rebate rules</a> <a class="cl-btn" href="{% url 'staff_ibs' %}">IB partners</a></div></div>
+<div><a class="cl-btn" href="javascript:history.length>1?history.back():location.assign('{% url 'staff_ibs' %}')">&larr; Back</a> <a class="cl-btn" href="{% url 'ib_plans' %}">2. Rebate rules</a> <a class="cl-btn" href="{% url 'staff_ibs' %}">IB partners</a></div></div>
 <form method="get" class="cl-filters">
   <input type="text" name="q" value="{{ q }}" placeholder="Search a group name or a symbol">
   <button class="cl-btn">Search</button>
@@ -18,7 +18,7 @@
     <td><b><a href="{% url 'ib_symbol_group' g.pk %}">{{ g.name }}</a></b><span class="cl-small" style="display:block">{{ g.n }} symbol{{ g.n|pluralize }}</span></td>
     <td class="cl-sym">{% for s in g.preview %}{{ s }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="muted">no symbol yet</span>{% endfor %}{% if g.more %} <span class="cl-small">+{{ g.more }} more</span>{% endif %}</td>
     <td style="text-align:right">{{ g.rated }}</td><td style="text-align:right">{{ g.rules }}</td>
-    <td><div class="cl-act"><a class="ico" href="{% url 'ib_symbol_group' g.pk %}" title="Open this group">&#128065;</a><a class="ico" href="{% url 'ib_symbol_group' g.pk %}" title="Edit its symbols and rebates">&#9998;&#xFE0E;</a></div></td>
+    <td><div class="cl-act"><a class="ico" href="{% url 'ib_symbol_group' g.pk %}" title="Open this group"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></a><a class="ico" href="{% url 'ib_symbol_group' g.pk %}" title="Edit its symbols and rebates"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></a></div></td>
   </tr>{% empty %}<tr><td colspan="5" class="empty-row">{% if q %}No group matches. <a href="{% url 'ib_symbol_groups' %}">Reset</a>{% else %}No group yet. Press + Add to make the first one.{% endif %}</td></tr>{% endfor %}
 </table></div></div>
 

@@ -6,7 +6,7 @@
 <div class="cl-crumb">IB &rsaquo; <b>Rebate rules</b></div>
 <div class="cl-head"><div><h1>Rebate Rules</h1>
 <p class="muted">Step 2. A rule picks symbol groups: each symbol pays the rebate you typed in its group, and a symbol in no group of the rule pays nothing. Step 3: give the rule to IBs from the rule page or the IB's page, and it applies to that IB and its clients at once.</p></div>
-<div><a class="cl-btn" href="{% url 'ib_symbol_groups' %}">1. Symbol groups</a> <a class="cl-btn" href="{% url 'staff_ibs' %}">IB partners</a></div></div>
+<div><a class="cl-btn" href="javascript:history.length>1?history.back():location.assign('{% url 'staff_ibs' %}')">&larr; Back</a> <a class="cl-btn" href="{% url 'ib_symbol_groups' %}">1. Symbol groups</a> <a class="cl-btn" href="{% url 'staff_ibs' %}">IB partners</a></div></div>
 {% if not groups %}<div class="card" style="margin-bottom:12px"><p>You have no symbol group yet. <a href="{% url 'ib_symbol_groups' %}"><b>Make a group of symbols first</b></a>, then come back here.</p></div>{% endif %}
 <form method="get" class="cl-filters">
   <input type="text" name="q" value="{{ q }}" placeholder="Search a rule or a symbol group">
@@ -21,7 +21,7 @@
     <td><div class="cl-chips">{% for l in r.lines_list %}<span class="cl-chip">{{ l.group.name }} <small>{{ l.n }}</small></span>{% empty %}<span class="muted">no group yet</span>{% endfor %}</div></td>
     <td>{% if r.spread %}{% if r.spread.lo == r.spread.hi %}{{ r.spread.hi }}{% else %}{{ r.spread.lo }} to {{ r.spread.hi }}{% endif %}{% else %}<span class="muted">-</span>{% endif %}{% if r.per_lot %}<span class="cl-small" style="display:block">older fallback {{ r.per_lot }}</span>{% endif %}</td>
     <td>{% for i in r.ib_list %}<a href="{% url 'staff_ib_detail' i.pk %}"><strong>{{ i.code }}</strong></a> <span class="muted small">{{ i.client }}</span>{% if not forloop.last %}<br>{% endif %}{% empty %}<span class="muted">none</span>{% endfor %}</td>
-    <td><div class="cl-act"><a class="ico" href="{% url 'ib_rule' r.pk %}" title="Open this rule">&#128065;</a><a class="ico" href="{% url 'ib_rule' r.pk %}" title="Edit this rule">&#9998;&#xFE0E;</a><a class="cl-btn" style="padding:6px 10px;font-size:12.5px" href="{% url 'ib_rule' r.pk %}#give">Give to IBs</a></div></td>
+    <td><div class="cl-act"><a class="ico" href="{% url 'ib_rule' r.pk %}" title="Open this rule"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></a><a class="ico" href="{% url 'ib_rule' r.pk %}" title="Edit this rule"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></a><a class="cl-btn" style="padding:6px 10px;font-size:12.5px" href="{% url 'ib_rule' r.pk %}#give">Give to IBs</a></div></td>
   </tr>{% empty %}<tr><td colspan="5" class="empty-row">{% if q or state %}No rule matches. <a href="{% url 'ib_plans' %}">Reset</a>{% else %}No rule yet. Press + Add to make the first one.{% endif %}</td></tr>{% endfor %}
 </table></div></div>
 {% if custom %}<div class="card" style="margin-top:12px"><h2>IBs on a custom copy</h2>

@@ -4,7 +4,7 @@
 {% include "staff/_listkit.html" %}
 <div class="cl-crumb">Settings &rsaquo; <b>Auto Accounts</b></div>
 <div class="cl-head"><div><h1>Auto Accounts</h1>
-<p class="muted">The account types a client can open. Each card is an MT5 group mapped to a product. Switch a card off to stop new accounts in it. The text, spread and ticks of a product are written on <a href="{% url 'product_settings' %}">Products</a>; the groups on <a href="{% url 'group_mapping' %}">Group mapping</a>.</p></div></div>
+<p class="muted">The account types a client can open. Each card is an MT5 group mapped to a product. Switch a card off to stop new accounts in it. The text, spread and ticks of a product are written on <a href="{% url 'product_settings' %}">Products</a>; the groups on <a href="{% url 'group_mapping' %}">Group mapping</a>.</p></div><div><a class="cl-btn" href="javascript:history.length>1?history.back():location.assign('{% url 'group_mapping' %}')">&larr; Back</a></div></div>
 <form method="get" class="cl-filters">
   <input type="text" name="q" value="{{ q }}" placeholder="Search an account type or group">
   <select name="state"><option value="">All Status</option><option value="on" {% if state == 'on' %}selected{% endif %}>Enabled</option><option value="off" {% if state == 'off' %}selected{% endif %}>Disabled</option></select>
@@ -42,7 +42,7 @@
   <div class="aa-foot">
     <form method="post">{% csrf_token %}<input type="hidden" name="action" value="toggle"><input type="hidden" name="mapping" value="{{ m.pk }}"><input type="hidden" name="next" value="{{ request.get_full_path }}">
       <button class="aa-sw {% if m.open_for_new_accounts %}on{% endif %}" title="New accounts may be opened in this group"><i></i> {% if m.open_for_new_accounts %}Enabled{% else %}Disabled{% endif %}</button></form>
-    <button type="button" class="cl-btn" data-edit="{{ m.pk }}" data-product="{{ m.product_id }}" data-leverage="{{ m.default_leverage_id|default:'' }}" data-book="{{ m.book }}" data-on="{% if m.open_for_new_accounts %}1{% endif %}" data-ibs="{{ m.ib_ids|join:',' }}" data-title="{{ m.product.name }} · {{ m.group.name }}">&#9998;&#xFE0E; Edit</button>
+    <button type="button" class="cl-btn" data-edit="{{ m.pk }}" data-product="{{ m.product_id }}" data-leverage="{{ m.default_leverage_id|default:'' }}" data-book="{{ m.book }}" data-on="{% if m.open_for_new_accounts %}1{% endif %}" data-ibs="{{ m.ib_ids|join:',' }}" data-title="{{ m.product.name }} · {{ m.group.name }}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg> Edit</button>
   </div>
 </div>{% empty %}<div class="card" style="grid-column:1/-1"><p class="muted">{% if filtered %}No account type matches. <a href="{% url 'auto_accounts' %}">Reset</a>{% else %}No account type yet. Press + Add and pick an MT5 group, a product and live or demo.{% endif %}</p></div>{% endfor %}
 </div>

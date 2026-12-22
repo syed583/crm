@@ -239,11 +239,12 @@ class LivePnlMappingTests(SymbolsByGroupTests):
         self.assertNotContains(r, "run_ib_commissions")
         from decimal import Decimal
         from ib.models import IBPlan
-        self.client.post(reverse("ib_plans"), {"name": "Gold", "per_lot": "8"})
+        self.client.post(reverse("ib_plans"), {"name": "Gold"})
         plan = IBPlan.objects.get()
+        self.assertEqual(plan.per_lot, Decimal("0"))                                  # a new rule has no rebate of its own
         self.assertContains(self.client.get(reverse("ib_plans")), "Gold")
-        self.client.post(reverse("ib_rule", args=[plan.pk]), {"action": "save", "name": "Gold", "per_lot": "9.5", "active": "on"})
-        self.assertEqual(IBPlan.objects.get().per_lot, Decimal("9.50"))
+        self.client.post(reverse("ib_rule", args=[plan.pk]), {"action": "save", "name": "Gold 2", "active": "on"})
+        self.assertEqual(IBPlan.objects.get().name, "Gold 2")
 
 
 class SearchableDropdownTests(TestCase):

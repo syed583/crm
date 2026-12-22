@@ -84,7 +84,8 @@ def compile_plan(plan: IBPlan) -> int:
                 chosen[member.symbol.upper()] = (line, member.symbol, custom[member.symbol.upper()])
     # a hand-made exact row from the older system would clash with a rule row for the same symbol: the rule wins
     IBPlanRate.objects.filter(plan=plan, line__isnull=True, symbol_mask__in=[v[1] for v in chosen.values()]).delete()
-    IBPlanRate.objects.bulk_create([IBPlanRate(plan=plan, symbol_mask=symbol, per_lot=rate, line=line) for line, symbol, rate in chosen.values()])
+    IBPlanRate.objects.bulk_create([IBPlanRate(plan=plan, symbol_mask=symbol, per_lot=rate, line=line, markup_per_lot=line.markup_per_lot or None)
+                                    for line, symbol, rate in chosen.values()])      # the group's markup travels with each symbol row, so the checks run per group
     return len(chosen)
 
 
@@ -99,7 +100,7 @@ def save_rule(plan: IBPlan) -> None:
         compile_plan(plan)
 
 
-def add_line(plan: IBPlan, group: SymbolGroup, *, mode: str, per_lot: Decimal) -> RebateLine:
+def add_line(plan: IBPlan, group: SymbolGroup, *, mode: str, per_lot: Decimal, markup: Decimal | None = None) -> RebateLine:
     if mode not in RebateLine.Mode.values:
         raise AccountRuleError("Choose Same rebate for all, or Custom rate per symbol.")
     if plan.lines.filter(group=group).exists():
@@ -107,18 +108,40 @@ def add_line(plan: IBPlan, group: SymbolGroup, *, mode: str, per_lot: Decimal) -
     if not group.members.exists():
         raise AccountRuleError("That symbol group has no symbols yet. Add symbols to it first.")
     with transaction.atomic():
-        line = RebateLine.objects.create(plan=plan, group=group, mode=mode, per_lot=per_lot, position=plan.lines.count())
+        line = RebateLine.objects.create(plan=plan, group=group, mode=mode, per_lot=per_lot, position=plan.lines.count(), markup_per_lot=markup)
         save_rule(plan)
     return line
 
 
-def change_line(line: RebateLine, *, mode: str, per_lot: Decimal) -> None:
+def change_line(line: RebateLine, *, mode: str | None = None, per_lot: Decimal | None = None, markup=...) -> None:
+    """Change a line. Anything left out stays as it is; markup=None clears the group's markup."""
+    mode = mode or line.mode
     if mode not in RebateLine.Mode.values:
         raise AccountRuleError("Choose Same rebate for all, or Custom rate per symbol.")
     with transaction.atomic():
-        line.mode, line.per_lot = mode, per_lot
-        line.save(update_fields=["mode", "per_lot"])
+        line.mode = mode
+        if per_lot is not None:
+            line.per_lot = per_lot
+        if markup is not ...:
+            line.markup_per_lot = markup
+        line.save(update_fields=["mode", "per_lot", "markup_per_lot"])
         save_rule(line.plan)
+
+
+def overlapping_symbols(plan: IBPlan) -> dict[str, list[str]]:
+    """Symbols that sit in two or more groups of one rule: {symbol: [group names]}. The later group wins, so the owner should know."""
+    seen: dict[str, list[str]] = {}
+    for line in plan.lines.select_related("group").prefetch_related("group__members"):
+        for member in line.group.members.all():
+            seen.setdefault(member.symbol, []).append(line.group.name)
+    return {s: names for s, names in seen.items() if len(names) > 1}
+
+
+def delete_rule(plan: IBPlan) -> None:
+    """Delete a rule. Refused while any IB is on it (the IB would be left with no rebate)."""
+    if plan.ibprofile_set.exists():
+        raise AccountRuleError("IBs are still on this rule. Give them another rule first, then delete this one.")
+    plan.delete()
 
 
 def delete_line(line: RebateLine) -> None:
@@ -126,20 +149,6 @@ def delete_line(line: RebateLine) -> None:
     with transaction.atomic():
         line.delete()                                    # its compiled rows go with it
         save_rule(plan)
-
-
-def set_symbol_rates(line: RebateLine, rates: dict[str, Decimal | None]) -> None:
-    """Set the rate of single symbols of a Custom line; None (an empty box) removes it so the rule's base rate applies."""
-    members = set(line.group.members.values_list("symbol", flat=True))
-    with transaction.atomic():
-        for symbol, rate in rates.items():
-            if symbol not in members:
-                continue
-            if rate is None:
-                RebateLineRate.objects.filter(line=line, symbol=symbol).delete()
-            else:
-                RebateLineRate.objects.update_or_create(line=line, symbol=symbol, defaults={"per_lot": rate})
-        save_rule(line.plan)
 
 
 @transaction.atomic

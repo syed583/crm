@@ -124,14 +124,6 @@ class RuleTests(RuleBase):
         self.assertEqual(plan_rate(self.rule, "EURUSD.c"), D("4.00"))
         self.assertEqual(plan_rate(self.rule, "XAUUSD.b"), D("4.00"))             # a similar name that is not in the group: the exact symbol decides
 
-    def test_custom_rate_per_symbol_and_a_symbol_without_a_rate_uses_the_base(self):
-        line = rr.add_line(self.rule, self.gold, mode="custom", per_lot=D("0"))
-        r = self.client.post(reverse("ib_rule_line", args=[self.rule.pk, line.pk]), {"rate|XAUUSD.c": "10", "old|XAUUSD.c": "", "rate|XAUUSD.cnt": "7", "old|XAUUSD.cnt": ""}, follow=True)
-        self.assertContains(r, "2 symbol rate(s) saved")
-        self.assertEqual((plan_rate(self.rule, "XAUUSD.c"), plan_rate(self.rule, "XAUUSD.cnt"), plan_rate(self.rule, "XAUUSD.m")), (D("10.00"), D("7.00"), D("4.00")))
-        self.client.post(reverse("ib_rule_line", args=[self.rule.pk, line.pk]), {"rate|XAUUSD.c": "", "old|XAUUSD.c": "10.00"}, follow=True)      # emptied: removed
-        self.assertEqual(plan_rate(self.rule, "XAUUSD.c"), D("4.00"))
-
     def test_changing_the_group_updates_every_rule_that_uses_it(self):
         rr.add_line(self.rule, self.gold, mode="same", per_lot=D("9"))
         rr.add_symbols(self.gold, ["XAUUSD.b"])
@@ -139,19 +131,100 @@ class RuleTests(RuleBase):
         rr.remove_symbols(self.gold, ["XAUUSD.m"])
         self.assertEqual(plan_rate(self.rule, "XAUUSD.m"), D("4.00"))
 
-    def test_a_line_can_change_or_be_removed_and_the_rates_follow(self):
-        line = rr.add_line(self.rule, self.gold, mode="same", per_lot=D("9"))
-        self.client.post(reverse("ib_rule", args=[self.rule.pk]), {"action": "change_line", "line": line.pk, "mode": "same", "per_lot": "6"}, follow=True)
-        self.assertEqual(plan_rate(self.rule, "XAUUSD.c"), D("6.00"))
-        self.client.post(reverse("ib_rule", args=[self.rule.pk]), {"action": "delete_line", "line": line.pk}, follow=True)
-        self.assertEqual(plan_rate(self.rule, "XAUUSD.c"), D("4.00"))
-        self.assertFalse(IBPlanRate.objects.filter(plan=self.rule).exists())
+    def group_rates(self, group, **rates):
+        """Type the rebates on a group page (the symbols are ticked)."""
+        data = {"action": "save_page"}
+        for symbol, value in rates.items():
+            symbol = symbol.replace("_", ".")
+            data.update({f"in|{symbol}": "on", f"s|{symbol}": "0|", f"rate|{symbol}": str(value)})
+        return self.client.post(reverse("ib_symbol_group", args=[group.pk]), data, follow=True)
 
-    def test_a_rate_above_the_company_markup_is_refused_and_nothing_is_saved(self):
-        with self.assertRaises(AccountRuleError):
-            rr.add_line(self.rule, self.gold, mode="same", per_lot=D("13"))            # the markup is 12
-        self.assertFalse(RebateLine.objects.exists())
-        self.assertEqual(plan_rate(self.rule, "XAUUSD.c"), D("4.00"))
+    def test_each_symbol_gets_the_rebate_typed_in_its_group_and_a_symbol_without_one_gets_nothing(self):
+        rule = IBPlan.objects.create(name="Clean", per_lot=D("0"), auto_payout=False)           # a new rule has no fallback
+        g = SymbolGroup.objects.create(name="Mine")
+        self.group_rates(g, XAUUSD_c="10", XAUUSD_cnt="7")
+        self.client.post(reverse("ib_rule", args=[rule.pk]), {"action": "add_line", "group": g.pk}, follow=True)
+        self.assertEqual((plan_rate(rule, "XAUUSD.c"), plan_rate(rule, "XAUUSD.cnt")), (D("10.00"), D("7.00")))
+        self.assertEqual((plan_rate(rule, "XAUUSD.m"), plan_rate(rule, "EURUSD.c")), (D("0"), D("0")))
+        self.group_rates(g, XAUUSD_c="11")                                                        # change it in the group: the rule follows
+        self.assertEqual(plan_rate(rule, "XAUUSD.c"), D("11.00"))
+        self.client.post(reverse("ib_rule", args=[rule.pk]), {"action": "delete_line", "line": rule.lines.get().pk}, follow=True)
+        self.assertEqual(plan_rate(rule, "XAUUSD.c"), D("0"))
+
+    def test_a_rule_with_two_groups_pays_each_symbol_from_its_own_group(self):
+        rule = IBPlan.objects.create(name="Two", per_lot=D("0"), auto_payout=False)
+        gold, majors = SymbolGroup.objects.create(name="G"), SymbolGroup.objects.create(name="M")
+        self.group_rates(gold, XAUUSD_c="10")
+        self.group_rates(majors, EURUSD_c="3", GBPUSD_c="4")
+        for g in (gold, majors):
+            self.client.post(reverse("ib_rule", args=[rule.pk]), {"action": "add_line", "group": g.pk}, follow=True)
+        self.assertEqual([plan_rate(rule, s) for s in ("XAUUSD.c", "EURUSD.c", "GBPUSD.c", "USDJPY.c")], [D("10.00"), D("3.00"), D("4.00"), D("0")])
+        self.assertFalse(self.client.get(reverse("ib_rule", args=[rule.pk])).context["overlaps"])
+        self.group_rates(majors, XAUUSD_c="2")                                                    # the same symbol now in two groups: the page warns
+        page = self.client.get(reverse("ib_rule", args=[rule.pk]))
+        self.assertEqual(list(page.context["overlaps"]), ["XAUUSD.c"])
+        self.assertContains(page, "sit in two groups")
+
+    def test_the_company_markup_is_set_and_checked_for_each_group(self):
+        rule = IBPlan.objects.create(name="Marked", per_lot=D("0"), auto_payout=False)
+        gold, majors = SymbolGroup.objects.create(name="G"), SymbolGroup.objects.create(name="M")
+        self.group_rates(gold, XAUUSD_c="8")
+        self.group_rates(majors, EURUSD_c="2")
+        lines = {g: rr.add_line(rule, g, mode="custom", per_lot=D("0")) for g in (gold, majors)}
+        r = self.client.post(reverse("ib_rule", args=[rule.pk]), {"action": "set_markup", "line": lines[gold].pk, "markup_per_lot": "10"}, follow=True)
+        self.assertContains(r, "Markup of G saved")
+        self.ib("holder", rule)                                                                   # an IB on the rule, so the checks look at it
+        self.assertContains(self.group_rates(gold, XAUUSD_c="11"), "Not saved")                   # 11 is above gold's markup of 10
+        self.assertEqual(plan_rate(rule, "XAUUSD.c"), D("8.00"))
+        self.assertNotContains(self.group_rates(majors, EURUSD_c="50"), "Not saved")              # the other group has no markup: not checked
+        self.assertEqual(plan_rate(rule, "EURUSD.c"), D("50.00"))
+        self.client.post(reverse("ib_rule", args=[rule.pk]), {"action": "set_markup", "line": lines[gold].pk, "markup_per_lot": ""}, follow=True)   # cleared
+        self.assertContains(self.group_rates(gold, XAUUSD_c="11"), "Saved")
+
+    def test_a_rule_with_ibs_on_it_cannot_be_deleted_and_a_free_one_can(self):
+        rule = IBPlan.objects.create(name="Busy", per_lot=D("0"), auto_payout=False)
+        holder = self.ib("holder", rule)
+        r = self.client.post(reverse("ib_rule", args=[rule.pk]), {"action": "delete_rule"}, follow=True)
+        self.assertContains(r, "IBs are still on this rule")
+        self.assertTrue(IBPlan.objects.filter(pk=rule.pk).exists())
+        holder.plan = self.rule
+        holder.save()
+        r = self.client.post(reverse("ib_rule", args=[rule.pk]), {"action": "delete_rule"}, follow=True)
+        self.assertContains(r, "Rule deleted")
+        self.assertFalse(IBPlan.objects.filter(pk=rule.pk).exists())
+        from django.db.models import ProtectedError
+        with self.assertRaises(ProtectedError):                                                  # the model itself refuses too: no silent loss of an IB's rule
+            self.rule.delete() if not IBProfile.objects.filter(plan=self.rule).exists() else IBPlan.objects.get(pk=holder.plan_id).delete()
+
+    def test_a_sub_ib_keeps_the_rate_its_parent_gave_when_the_rule_is_changed_on_the_parent(self):
+        rr.add_line(self.rule, self.gold, mode="same", per_lot=D("8"))
+        top = self.ib("top", self.rule)
+        sub_rule = IBPlan.objects.create(name="Sub", per_lot=D("3"), auto_payout=False, owner_ib=top)
+        sub = self.ib("sub", sub_rule, top)
+        approve_ib(sub, plan=self.rule, payout_account=None, actor=self.owner)                    # approving a sub-IB never swaps its plan
+        sub.refresh_from_db()
+        self.assertEqual(sub.plan_id, sub_rule.pk)
+        self.client.post(reverse("ib_rule", args=[self.rule.pk]), {"action": "give", "ib": [top.pk, sub.pk]}, follow=True)
+        sub.refresh_from_db()
+        self.assertEqual(sub.plan_id, sub_rule.pk)
+
+    def test_the_report_lists_custom_copies_fallbacks_and_second_sources_and_changes_nothing(self):
+        top = self.ib("top", self.rule)
+        custom = IBPlan.objects.create(name="Custom " + top.code, per_lot=D("5"), owner_ib=top, auto_payout=False)
+        top.plan = custom
+        top.save()
+        rr.add_line(self.rule, self.gold, mode="same", per_lot=D("9"))
+        IBPlanRate.objects.create(plan=self.rule, symbol_mask="XAU*", per_lot=D("2"))
+        before = (IBPlan.objects.count(), IBPlanRate.objects.count(), IBProfile.objects.filter(plan=custom).count())
+        out = StringIO()
+        call_command("ib_rebate_report", stdout=out)
+        text = out.getvalue()
+        self.assertIn(top.code, text)
+        self.assertIn("Custom " + top.code, text)
+        self.assertIn("fallback 4.00", text)
+        self.assertIn("older row(s) also match", text)
+        self.assertIn("nothing was changed", text)
+        self.assertEqual(before, (IBPlan.objects.count(), IBPlanRate.objects.count(), IBProfile.objects.filter(plan=custom).count()))
 
     def test_a_sub_ib_rule_cannot_pay_more_than_the_rule_of_the_ib_above(self):
         rr.add_line(self.rule, self.gold, mode="same", per_lot=D("8"))
@@ -247,8 +320,8 @@ class TradeRebateTests(RuleBase):
         m = GroupMapping.objects.all()[0]
         m.kind, m.open_for_new_accounts = "live", True
         m.save()
-        line = rr.add_line(self.rule, self.gold, mode="custom", per_lot=D("0"))
-        rr.set_symbol_rates(line, {"XAUUSD.c": D("10"), "XAUUSD.cnt": None})
+        rr.save_group_page(self.gold, ticked={"XAUUSD.c", "XAUUSD.cnt"}, was={"XAUUSD.c", "XAUUSD.cnt"}, rates={"XAUUSD.c": D("10")}, shown={"XAUUSD.c", "XAUUSD.cnt"})
+        rr.add_line(self.rule, self.gold, mode="custom", per_lot=D("0"))                    # the rule only picks the group
         c = self.person("ibperson")
         acc, _ = open_account(c, m, self.lev, "live", actor=self.owner)
         ib = apply_for_ib(c)

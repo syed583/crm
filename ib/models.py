@@ -118,6 +118,8 @@ class RebateLine(models.Model):
     mode = models.CharField(max_length=6, choices=Mode.choices, default=Mode.SAME)
     per_lot = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0"), help_text="USD per standard lot (used when the mode is Same rebate for all)")
     position = models.PositiveSmallIntegerField(default=0, help_text="When a symbol is in two lines of one rule, the later line wins")
+    markup_per_lot = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True,
+                                         help_text="The company's markup in USD per standard lot for this symbol group; empty or 0 = not set, not checked")
 
     class Meta:
         ordering = ["plan", "position", "pk"]
@@ -169,7 +171,7 @@ class IBProfile(models.Model):
                                help_text="The IB above this one; empty for a top IB")
     can_invite = models.BooleanField(default=False, help_text="May invite sub-IBs and give them rates")
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
-    plan = models.ForeignKey(IBPlan, null=True, blank=True, on_delete=models.SET_NULL)
+    plan = models.ForeignKey(IBPlan, null=True, blank=True, on_delete=models.PROTECT, help_text="The rebate rule; a rule with IBs on it cannot be deleted")
     payout_account = models.ForeignKey(TradingAccount, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
                                        help_text="MT5 account that receives commissions")
     website = models.CharField(max_length=200, blank=True)

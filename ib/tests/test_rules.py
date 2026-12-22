@@ -14,7 +14,7 @@ from django.urls import reverse
 from clients.models import Client
 from clients.services import AccountRuleError
 from clients.tests import make_owner
-from ib.models import ContractSize, IBPlan, IBPlanRate, IBProfile, IBSpreadOption
+from ib.models import ContractSize, IBPlan, IBPlanRate, IBProfile, IBSpreadOption, plan_rate
 from ib.rules import ContractSizeError, guarded, markup_usd_per_lot, per_lot_split, violations
 from ib.services import set_parent, set_spread
 from mt5.importer import import_groups
@@ -28,6 +28,8 @@ D = Decimal
 class RuleTests(TestCase):
     def setUp(self):
         import_groups(SAMPLE, "json")
+        if not ContractSize.objects.exists():
+            call_command("load_contract_sizes", stdout=StringIO())
         self.owner = make_owner(get_user_model().objects.create_user("boss", password="s" * 12, is_staff=True))
         self.client.force_login(self.owner)
         # a chain: master 8 USD per lot, sub-IB 5, sub-sub-IB 3; the company's markup is 10 per lot
@@ -76,15 +78,18 @@ class RuleTests(TestCase):
         self.master.spread_option.refresh_from_db()
         self.assertEqual(self.master.spread_option.usd_per_lot, D("2.00"))
 
-    def test_the_rebates_screen_blocks_a_rate_above_the_markup(self):
-        url = reverse("ib_rule", args=[self.master.plan.pk])
-        name = self.master.plan.name
-        r = self.client.post(url, {"action": "save", "name": name, "per_lot": "11", "markup_per_lot": "10"}, follow=True)
-        self.assertContains(r, "Not saved")
-        self.master.plan.refresh_from_db()
-        self.assertEqual(self.master.plan.per_lot, D("8.00"))
-        r = self.client.post(url, {"action": "save", "name": name, "per_lot": "9", "markup_per_lot": "10"}, follow=True)
-        self.assertContains(r, "Rule saved")
+    def group_page(self, group, rate):
+        return self.client.post(reverse("ib_symbol_group", args=[group.pk]),
+                                {"action": "save_page", "in|XAUUSD.c": "on", "s|XAUUSD.c": "0|", "rate|XAUUSD.c": str(rate)}, follow=True)
+
+    def test_the_group_page_blocks_a_rate_above_the_markup_of_that_group(self):
+        from ib import rebate_rules as rr
+        from ib.models import SymbolGroup
+        g = SymbolGroup.objects.create(name="Gold")
+        self.group_page(g, "9")
+        rr.add_line(self.master.plan, g, mode="custom", per_lot=D("0"), markup=D("10"))
+        self.assertContains(self.group_page(g, "11"), "Not saved")                 # above the group's markup of 10
+        self.assertContains(self.group_page(g, "10"), "Saved")                     # equal: allowed
 
     def test_a_markup_of_zero_means_not_set_and_checks_nothing(self):
         self.master.plan.markup_per_lot = D("0")
@@ -149,18 +154,17 @@ class RuleTests(TestCase):
         self.master.plan.refresh_from_db()
         self.assertEqual(self.master.plan.per_lot, D("8.00"))
 
-    def test_a_plan_change_through_the_screen_is_blocked_and_a_good_one_saves(self):
-        plan = self.master.plan
-        url = reverse("ib_rule", args=[plan.pk])
-
-        def post(rate):
-            return self.client.post(url, {"action": "save", "name": plan.name, "per_lot": rate, "markup_per_lot": "10", "active": "on"}, follow=True)
-        self.assertContains(post("4"), "Not saved")
-        plan.refresh_from_db()
-        self.assertEqual(plan.per_lot, D("8.00"))
-        self.assertContains(post("6"), "Rule saved")
-        plan.refresh_from_db()
-        self.assertEqual(plan.per_lot, D("6.00"))
+    def test_a_group_rate_change_through_the_screen_that_puts_a_sub_ib_above_its_parent_is_blocked(self):
+        from ib import rebate_rules as rr
+        from ib.models import IBPlanRate, SymbolGroup
+        g = SymbolGroup.objects.create(name="Gold")
+        self.group_page(g, "8")
+        rr.add_line(self.master.plan, g, mode="custom", per_lot=D("0"))
+        IBPlanRate.objects.create(plan=self.sub.plan, symbol_mask="XAUUSD.c", per_lot=D("5"))      # the sub-IB gets 5 on this symbol
+        self.assertContains(self.group_page(g, "4"), "Not saved")                                 # the parent would get 4: below its sub-IB
+        self.assertEqual(plan_rate(self.master.plan, "XAUUSD.c"), D("8.00"))
+        self.assertContains(self.group_page(g, "6"), "Saved")
+        self.assertEqual(plan_rate(self.master.plan, "XAUUSD.c"), D("6.00"))
 
     # ---- old data is left alone
     def test_a_problem_that_was_already_there_does_not_block_an_unrelated_change(self):

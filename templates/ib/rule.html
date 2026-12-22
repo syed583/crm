@@ -1,17 +1,22 @@
 {% extends "base.html" %}
-{% block title %}Rule {{ plan.name }}{% endblock %}
+{% block title %}Rule {{ plan.name }}<form method="post" class="card" style="margin-top:12px" data-confirm="Delete the rule {{ plan.name }}? This cannot be undone.">{% csrf_token %}<input type="hidden" name="action" value="delete_rule">
+  <h2>Delete this rule</h2><p class="muted small">{% if ibs %}{{ ibs|length }} IB{{ ibs|length|pluralize }} still use this rule: give them another rule first.{% else %}No IB uses this rule, so it can be deleted.{% endif %}</p>
+  <button {% if ibs %}disabled title="IBs are on this rule"{% endif %}>Delete this rule</button></form>
+{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Rule: {{ plan.name }} {% if not plan.active %}<span class="tag warn">off</span>{% endif %}</h1>
-<p class="muted">{{ ibs|length }} IB{{ ibs|length|pluralize }} use this rule. A symbol that is in none of the lines below gets the rebate for all other symbols ({{ plan.per_lot }} USD per lot).</p></div>
+<p class="muted">{{ ibs|length }} IB{{ ibs|length|pluralize }} use this rule. It pays only the symbols of the groups below, at the rebates typed in each group.{% if plan.per_lot %} <span class="tag warn">older fallback {{ plan.per_lot }} USD per lot</span> still applies to every other symbol of this rule (set before groups existed).{% endif %}</p></div>
 <div><a class="btn" href="{% url 'ib_plans' %}">&laquo; All rules</a> <a class="btn" href="{% url 'ib_symbol_groups' %}">Symbol groups</a></div></div>
 
 <div class="card" style="margin-bottom:12px"><h2>Symbol groups in this rule</h2>
-  <p class="muted small">The rebate of each symbol is the one you typed in its group. A symbol whose box is empty there gets the rebate for all other symbols. You set the rebates only in the group, not here.</p>
-  <div class="table-wrap"><table class="grid"><thead><tr><th>Symbol group</th><th class="r">Symbols</th><th class="r">With a rebate</th><th></th></tr></thead>
+  <p class="muted small">The rebate of each symbol is the one you typed in its group: you set the rebates only there. The company markup is set here, for each group (0 or empty = not checked).</p>
+  {% if overlaps %}<p class="small" style="color:#b45309"><b>Check:</b> {{ overlaps|length }} symbol{{ overlaps|length|pluralize }} sit in two groups of this rule (the later group wins): {% for s, names in overlaps.items|slice:":6" %}{{ s }} ({{ names|join:" + " }}){% if not forloop.last %}, {% endif %}{% endfor %}{% if overlaps|length > 6 %} ...{% endif %}</p>{% endif %}
+  <div class="table-wrap"><table class="grid"><thead><tr><th>Symbol group</th><th class="r">Symbols</th><th class="r">With a rebate</th><th>Company markup per lot, USD</th><th></th></tr></thead>
   {% for l in lines %}<tr><td><form id="lf{{ l.pk }}" method="post">{% csrf_token %}<input type="hidden" name="line" value="{{ l.pk }}"></form><strong>{{ l.group.name }}</strong></td><td class="r">{{ l.n }}</td><td class="r">{{ l.rated }}</td>
+    <td><input type="text" inputmode="decimal" name="markup_per_lot" form="lf{{ l.pk }}" value="{{ l.markup_per_lot|default_if_none:'' }}" size="7" placeholder="not set"> <button name="action" value="set_markup" form="lf{{ l.pk }}" class="small-btn">Save</button></td>
     <td><div style="display:flex;flex-wrap:wrap;gap:4px"><a class="btn small-btn" href="{% url 'ib_symbol_group' l.group_id %}">Set the rebates</a>
       <button name="action" value="delete_line" form="lf{{ l.pk }}" class="small-btn" data-confirm="Take {{ l.group.name }} out of this rule?">Remove</button></div></td></tr>
-  {% empty %}<tr><td colspan="4" class="empty-row">No group yet. Add a symbol group below.</td></tr>{% endfor %}</table></div>
+  {% empty %}<tr><td colspan="5" class="empty-row">No group yet. Add a symbol group below.</td></tr>{% endfor %}</table></div>
   {% if groups %}<form method="post" class="filters" style="margin-top:10px">{% csrf_token %}<input type="hidden" name="action" value="add_line">
     <label>Symbol group <select name="group">{% for g in groups %}<option value="{{ g.pk }}">{{ g.name }} ({{ g.n }})</option>{% endfor %}</select></label>
     <button class="primary">Add to the rule</button></form>
@@ -20,8 +25,6 @@
 
 <form method="post" class="card stack" style="margin-bottom:12px">{% csrf_token %}<input type="hidden" name="action" value="save"><h2>Rule settings</h2>
   <label>Name <input type="text" name="name" value="{{ plan.name }}" maxlength="60" required></label>
-  <label>Rebate for all other symbols, USD per lot <input type="text" inputmode="decimal" name="per_lot" value="{{ plan.per_lot }}" size="8"></label>
-  {% if markup_on %}<label>Company markup per lot, USD (0 = not set) <input type="text" inputmode="decimal" name="markup_per_lot" value="{{ plan.markup_per_lot }}" size="8"><span class="helptext">Rebates plus the IB's spread earning may not go above this. Staff only.</span></label>{% endif %}
   <label class="check"><input type="checkbox" name="active" {% if plan.active %}checked{% endif %}> <span>Rule is on (can be given to IBs)</span></label>
   <details><summary>Payout settings</summary>
     <label>Note shown to partners <input type="text" name="description" value="{{ plan.description }}" maxlength="300"></label>
@@ -40,4 +43,7 @@
   {% for i in top_ibs %}<tr><td><input type="checkbox" name="ib" value="{{ i.pk }}" {% if i.plan_id == plan.pk %}checked disabled{% endif %}></td><td><a href="{% url 'staff_ib_detail' i.pk %}">{{ i.code }}</a></td><td>{{ i.client }}</td><td>{% if i.plan_id == plan.pk %}<strong>this rule</strong>{% else %}{{ i.plan.name|default:"none" }}{% endif %}</td></tr>
   {% empty %}<tr><td colspan="4" class="empty-row">No active top IB yet.</td></tr>{% endfor %}</table></div>
   <button class="primary" style="margin-top:8px">Give this rule to the ticked IBs</button></form>
+<form method="post" class="card" style="margin-top:12px" data-confirm="Delete the rule {{ plan.name }}? This cannot be undone.">{% csrf_token %}<input type="hidden" name="action" value="delete_rule">
+  <h2>Delete this rule</h2><p class="muted small">{% if ibs %}{{ ibs|length }} IB{{ ibs|length|pluralize }} still use this rule: give them another rule first.{% else %}No IB uses this rule, so it can be deleted.{% endif %}</p>
+  <button {% if ibs %}disabled title="IBs are on this rule"{% endif %}>Delete this rule</button></form>
 {% endblock %}

@@ -30,7 +30,7 @@ PAGES = [
     ]),
     ("ib_plans", "Rebate rules", "Step 2: how much an IB earns per lot.", [
         "A rule is made of symbol groups. Each symbol pays the rebate you typed in its group (on the group page, with its tick). Use 'Same rebate for all ticked' there to fill many at once.",
-        "A symbol in no line gets the rule's 'all other symbols' amount.",
+        "A rule pays only the symbols of its groups. The company markup is set for each group on the rule page; a rebate above it is refused. Leave it empty to skip the check.",
         "Step 3: open an IB, choose the rule in the dropdown and tick the account types its clients may open. It applies to that IB's clients automatically.",
         "A sub-IB can never be given more than the IB above, and rebates cannot go above the company's markup when one is set.",
     ]),

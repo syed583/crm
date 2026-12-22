@@ -19,7 +19,7 @@
   {% if ib.plan %}<div class="card"><h2>What this IB earns per lot</h2>
     <p class="small">Rule <strong>{{ ib.plan.name }}</strong>{% if is_owner and not ib.plan.owner_ib_id %} &middot; <a href="{% url 'ib_rule' ib.plan.pk %}">open the rule</a>{% endif %}</p>
     <table class="plain small">{% for l in rule_lines %}<tr><td>{{ l.group.name }}</td><td class="muted">{{ l.n }} symbols</td><td class="r">{% if l.mode == "same" %}{{ l.per_lot }} each{% else %}per symbol{% endif %}</td></tr>{% endfor %}
-      <tr><td>All other symbols</td><td></td><td class="r">{{ ib.plan.per_lot }}</td></tr></table>
+      {% if ib.plan.per_lot %}<tr><td>Older fallback (all other symbols)</td><td></td><td class="r">{{ ib.plan.per_lot }}</td></tr>{% endif %}</table>
     {% if old_count %}<p class="muted small">+ {{ old_count }} rate(s) from the older system still apply.</p>{% endif %}</div>{% endif %}
 </div>
 <h2 id="network" style="margin:26px 0 10px;font-size:21px">2. Network <span class="muted small" style="font-weight:400">where this IB sits, its sub-IBs and invites</span></h2>

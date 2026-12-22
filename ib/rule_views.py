@@ -17,7 +17,7 @@ from core.parsing import safe_int
 
 from . import rebate_rules as rr
 from .models import ContractSize, IBPlan, IBPlanRate, IBProfile, RebateLine, SymbolGroup
-from .rules import guarded, has_markup_columns
+from .rules import guarded
 
 PAGE = 100
 
@@ -131,13 +131,10 @@ def _rules():
 def rules_list(request):
     if request.method == "POST":
         name = " ".join((request.POST.get("name") or "").split())[:60]
-        rate = rr.money(request.POST.get("per_lot") or "0")
         if not name or IBPlan.objects.filter(name__iexact=name).exists():
             messages.error(request, "Give the rule a new name.")
-        elif rate is None:
-            messages.error(request, "The rebate for all other symbols must be an amount, for example 5.00.")
         else:
-            plan = IBPlan.objects.create(name=name, per_lot=rate)
+            plan = IBPlan.objects.create(name=name, per_lot=Decimal("0"))
             log("settings_changed", actor=request.user, request=request, detail=f"IB rebate rule {name} created")
             messages.success(request, f"Rule {name} is made. Now add its symbol groups.")
             return redirect("ib_rule", pk=plan.pk)
@@ -157,19 +154,10 @@ def rule_detail(request, pk):
         try:
             if action == "save":
                 name = " ".join((request.POST.get("name") or "").split())[:60]
-                base = rr.money(request.POST.get("per_lot"))
                 if not name or IBPlan.objects.filter(name__iexact=name).exclude(pk=plan.pk).exists():
                     raise AccountRuleError("Give the rule a name no other rule has.")
-                if base is None:
-                    raise AccountRuleError("The rebate for all other symbols must be an amount, for example 5.00.")
-                plan.name, plan.per_lot = name, base
-                fields = ["name", "per_lot"]
-                if has_markup_columns() and "markup_per_lot" in request.POST:
-                    markup = rr.money(request.POST.get("markup_per_lot") or "0")
-                    if markup is None:
-                        raise AccountRuleError("The company's markup must be an amount, or 0 when it is not set.")
-                    plan.markup_per_lot = markup
-                    fields.append("markup_per_lot")
+                plan.name = name
+                fields = ["name"]
                 for key, _ in RULE_FIELDS:
                     if key in request.POST:
                         value = rr.money(request.POST.get(key) or "0")
@@ -188,13 +176,19 @@ def rule_detail(request, pk):
                 group = get_object_or_404(SymbolGroup, pk=safe_int(request.POST.get("group"), 0))
                 rr.add_line(plan, group, mode="custom", per_lot=Decimal("0"))          # the rates are the ones typed in the group
                 messages.success(request, f"{group.name} is in the rule. Its rebates are the ones set in the group.")
-            elif action == "change_line":
+            elif action == "set_markup":
                 line = get_object_or_404(RebateLine, pk=safe_int(request.POST.get("line"), 0), plan=plan)
-                rate = rr.money(request.POST.get("per_lot") or "0")
-                if rate is None:
-                    raise AccountRuleError("The rebate must be an amount, for example 8.00.")
-                rr.change_line(line, mode=request.POST.get("mode", ""), per_lot=rate)
-                messages.success(request, "Line saved.")
+                text = (request.POST.get("markup_per_lot") or "").strip()
+                markup = rr.money(text) if text else None
+                if text and markup is None:
+                    raise AccountRuleError("The company's markup must be an amount, or empty when it is not set.")
+                rr.change_line(line, markup=markup)
+                messages.success(request, f"Markup of {line.group.name} saved." if markup else f"Markup of {line.group.name} cleared (not checked).")
+            elif action == "delete_rule":
+                rr.delete_rule(plan)
+                log("settings_changed", actor=request.user, request=request, detail=f"IB rebate rule {plan.name} deleted")
+                messages.success(request, "Rule deleted.")
+                return redirect("ib_plans")
             elif action == "delete_line":
                 rr.delete_line(get_object_or_404(RebateLine, pk=safe_int(request.POST.get("line"), 0), plan=plan))
                 messages.success(request, "Line removed.")
@@ -222,40 +216,4 @@ def rule_detail(request, pk):
         "groups": [g for g in SymbolGroup.objects.annotate(n=models.Count("members")) if g.pk not in used and g.n],
         "old_rates": plan.rates.filter(line__isnull=True), "ibs": IBProfile.objects.filter(plan=plan).select_related("client__user"),
         "top_ibs": IBProfile.objects.filter(parent__isnull=True, status=IBProfile.Status.ACTIVE).select_related("client__user", "plan").order_by("code"),
-        "markup_on": has_markup_columns(), "modes": RebateLine.Mode.choices})
-
-
-@role_required("Owner")
-def rule_line(request, pk, line):
-    plan = get_object_or_404(IBPlan, pk=pk, owner_ib__isnull=True)
-    row = get_object_or_404(RebateLine.objects.select_related("group"), pk=line, plan=plan)
-    if request.method == "POST":
-        rates, bad = {}, 0
-        for key, value in request.POST.items():
-            if not key.startswith("rate|"):
-                continue
-            symbol, new = key[5:], value.strip()
-            if new == request.POST.get("old|" + symbol, "").strip():
-                continue
-            if new == "":
-                rates[symbol] = None
-            elif rr.money(new) is None:
-                bad += 1
-            else:
-                rates[symbol] = rr.money(new)
-        try:
-            rr.set_symbol_rates(row, rates)
-        except AccountRuleError as exc:
-            messages.error(request, str(exc))
-        else:
-            log("settings_changed", actor=request.user, request=request, detail=f"IB rebate rule {plan.name}, group {row.group.name}: {len(rates)} symbol rate(s)")
-            if bad:
-                messages.error(request, f"{bad} value(s) were not amounts and were left as they were. {len(rates)} saved.")
-            else:
-                messages.success(request, f"{len(rates)} symbol rate(s) saved." if rates else "Nothing was changed.")
-        return redirect(reverse("ib_rule_line", args=[plan.pk, row.pk]) + f"?page={_page_number(request)}")
-    own = {r.symbol: r.per_lot for r in row.symbol_rates.all()}
-    page = Paginator(row.group.members.order_by("symbol"), PAGE).get_page(_page_number(request))
-    sizes = dict(ContractSize.objects.filter(symbol__in=[m.symbol for m in page]).values_list("symbol", "contract_size"))
-    rows = [{"symbol": m.symbol, "rate": own.get(m.symbol), "contract": sizes.get(m.symbol)} for m in page]
-    return render(request, "ib/rule_line.html", {"plan": plan, "line": row, "rows": rows, "page": page})
+        "overlaps": rr.overlapping_symbols(plan)})

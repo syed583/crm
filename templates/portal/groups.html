@@ -4,6 +4,7 @@
 <div class="page-head">
   <div>
     <h1>Group mapping</h1>
+    <p class="small"><a href="{% url 'auto_accounts' %}"><b>Auto Accounts</b></a> shows the account types clients can open as cards.</p>
     <p class="muted">Each MT5 group maps to a product, a kind (live, demo, coverage), a book and a default leverage. Groups come from the server{% if last_import %}; last import {{ last_import.ran_at|date:"j M Y H:i" }} UTC{% endif %}.</p>
   </div>
   <form method="post" action="{% url 'run_import' %}" class="inline">{% csrf_token %}

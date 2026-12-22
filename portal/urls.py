@@ -4,12 +4,13 @@ from django.urls import path
 from core.auth_forms import LimitedPasswordResetForm, LoginForm
 from core.auth_views import PasswordSetView
 
-from . import bridge, group_views, livepnl, lp, tradecosts, managers_report, reports, summary, symbolgroups, team_report, views
+from . import auto_accounts, bridge, group_views, livepnl, lp, tradecosts, managers_report, reports, summary, symbolgroups, team_report, views
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
     path("settings/groups/", views.group_mapping, name="group_mapping"),
     path("settings/groups/<int:pk>/", views.group_detail, name="group_detail"),
+    path("settings/auto-accounts/", auto_accounts.auto_accounts, name="auto_accounts"),
     path("settings/leverage/", views.leverage_settings, name="leverage_settings"),
     path("settings/products/", views.product_settings, name="product_settings"),
     path("settings/import/", views.run_import, name="run_import"),

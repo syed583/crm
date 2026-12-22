@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Auto Accounts{% endblock %}
+{% block content %}
+{% include "staff/_listkit.html" %}
+<div class="cl-crumb">Settings &rsaquo; <b>Auto Accounts</b></div>
+<div class="cl-head"><div><h1>Auto Accounts</h1>
+<p class="muted">The account types a client can open. Each card is an MT5 group mapped to a product. Switch a card off to stop new accounts in it. The text, spread and ticks of a product are written on <a href="{% url 'product_settings' %}">Products</a>; the groups on <a href="{% url 'group_mapping' %}">Group mapping</a>.</p></div></div>
+<form method="get" class="cl-filters">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search an account type or group">
+  <select name="state"><option value="">All Status</option><option value="on" {% if state == 'on' %}selected{% endif %}>Enabled</option><option value="off" {% if state == 'off' %}selected{% endif %}>Disabled</option></select>
+  <select name="kind"><option value="">All Types</option><option value="live" {% if kind == 'live' %}selected{% endif %}>Live</option><option value="demo" {% if kind == 'demo' %}selected{% endif %}>Demo</option></select>
+  <button class="cl-btn">Search</button>
+  <div class="grow"><a class="cl-btn" href="{% url 'auto_accounts' %}">&#8635; Reset</a><button type="button" class="cl-btn dark" data-open="add-acc">+ Add</button></div>
+</form>
+<style>
+.aa-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:16px; margin-top:4px }
+.aa-card { position:relative; background:#fff; border:1px solid #e2e8f0; border-radius:14px; padding:18px; display:flex; flex-direction:column; gap:10px; overflow:hidden }
+.aa-card.off { opacity:.62 }
+.aa-card h3 { margin:0; font-size:17px; padding-right:54px }
+.aa-badge { position:absolute; top:0; right:14px; padding:4px 10px; font-size:11px; font-weight:700; color:#fff; background:#16a34a; border-radius:0 0 6px 6px }
+.aa-badge.demo { background:#d97706 }
+.aa-desc { color:#64748b; font-size:13px; min-height:18px }
+.aa-row { display:flex; justify-content:space-between; gap:10px; font-size:13px } .aa-row span:first-child { color:#64748b } .aa-row b { text-align:right; overflow-wrap:anywhere }
+.aa-ticks { list-style:none; margin:0; padding:10px 0 0; border-top:1px solid #eef2f7; font-size:13px; display:grid; gap:5px } .aa-ticks li:before { content:"\2713 "; color:#16a34a; font-weight:700 }
+.aa-foot { margin-top:auto; display:flex; gap:8px; align-items:center; justify-content:space-between }
+.aa-sw { display:inline-flex; align-items:center; gap:8px; font-size:13px; background:none; border:0; padding:0; cursor:pointer }
+.aa-sw i { width:38px; height:22px; border-radius:11px; background:#cbd5e1; position:relative; display:inline-block } .aa-sw i:after { content:""; position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%; background:#fff; transition:.15s }
+.aa-sw.on i { background:#0f62d6 } .aa-sw.on i:after { left:19px }
+</style>
+<div class="aa-grid">
+{% for m in cards %}<div class="aa-card {% if not m.open_for_new_accounts %}off{% endif %}">
+  <span class="aa-badge {{ m.kind }}">{{ m.get_kind_display|upper }}</span>
+  <h3>{{ m.product.name }}</h3>
+  <div class="aa-desc">{{ m.product.description }}</div>
+  <div class="aa-row"><span>Group</span><b>{{ m.group.name }}</b></div>
+  <div class="aa-row"><span>Login series</span><b>{{ m.series_text }}</b></div>
+  <div class="aa-row"><span>Spread</span><b>{{ m.product.spread_label|default:"-" }}</b></div>
+  <div class="aa-row"><span>Min. deposit</span><b>{{ m.product.min_deposit }}</b></div>
+  <div class="aa-row"><span>Leverage</span><b>{{ m.leverage_text }}</b></div>
+  <div class="aa-row"><span>Assigned IBs</span><b>{% if m.ib_names %}{{ m.ib_names|join:", " }}{% else %}Everyone{% endif %}</b></div>
+  {% if m.product.feature_list %}<ul class="aa-ticks">{% for f in m.product.feature_list %}<li>{{ f }}</li>{% endfor %}</ul>{% endif %}
+  <div class="aa-foot">
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="toggle"><input type="hidden" name="mapping" value="{{ m.pk }}"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <button class="aa-sw {% if m.open_for_new_accounts %}on{% endif %}" title="New accounts may be opened in this group"><i></i> {% if m.open_for_new_accounts %}Enabled{% else %}Disabled{% endif %}</button></form>
+    <button type="button" class="cl-btn" data-edit="{{ m.pk }}" data-product="{{ m.product_id }}" data-leverage="{{ m.default_leverage_id|default:'' }}" data-book="{{ m.book }}" data-on="{% if m.open_for_new_accounts %}1{% endif %}" data-ibs="{{ m.ib_ids|join:',' }}" data-title="{{ m.product.name }} · {{ m.group.name }}">&#9998;&#xFE0E; Edit</button>
+  </div>
+</div>{% empty %}<div class="card" style="grid-column:1/-1"><p class="muted">{% if filtered %}No account type matches. <a href="{% url 'auto_accounts' %}">Reset</a>{% else %}No account type yet. Press + Add and pick an MT5 group, a product and live or demo.{% endif %}</p></div>{% endfor %}
+</div>
+
+<dialog class="cl-modal" id="add-acc">
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="add"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <header><div><h2>Add Account Type</h2><p>Pick an MT5 group that is not an account type yet, and the product it sells as.</p></div><button type="button" class="x" data-close title="Close">&times;</button></header>
+    <div class="body">
+      <label class="wide">MT5 group<select name="mapping" required><option value="">-- choose a group --</option>{% for m in free_groups %}<option value="{{ m.pk }}">{{ m.group.name }}</option>{% endfor %}</select></label>
+      <label>Product<select name="product" required><option value="">-- choose --</option>{% for p in products %}<option value="{{ p.pk }}">{{ p.name }}</option>{% endfor %}</select></label>
+      <label>Live or demo<select name="kind"><option value="live">Live</option><option value="demo">Demo</option></select></label>
+      <label class="wide" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="enabled" style="width:auto"> Open for new accounts now</label>
+    </div>
+    <footer><button type="button" class="cl-btn" data-close>Cancel</button><button class="cl-btn blue">Save</button></footer>
+  </form>
+</dialog>
+
+<dialog class="cl-modal cl-slide" id="edit-acc" style="width:min(560px,96vw)">
+  <form method="post" style="display:flex;flex-direction:column;height:100vh">{% csrf_token %}<input type="hidden" name="action" value="save"><input type="hidden" name="mapping" id="ea-id"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <header><div><h2>Edit Account Type</h2><p id="ea-title"></p></div><button type="button" class="x" data-close title="Close">&times;</button></header>
+    <div class="body" style="flex:1;overflow:auto;align-content:start">
+      <label>Product<select name="product" id="ea-product">{% for p in products %}<option value="{{ p.pk }}">{{ p.name }}</option>{% endfor %}</select></label>
+      <label>Leverage<select name="leverage" id="ea-lev"><option value="">-- group default --</option>{% for l in leverages %}<option value="{{ l.pk }}">1:{{ l.value }}</option>{% endfor %}</select></label>
+      <label>Book<select name="book" id="ea-book"><option value="">Not set</option><option value="A">A-book</option><option value="B">B-book</option><option value="mixed">Mixed (split)</option></select></label>
+      <label class="wide" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="enabled" id="ea-on" style="width:auto"> Enabled: new accounts may be opened in this group</label>
+      <div class="wide"><label>Assigned IBs</label><input type="search" id="ea-search" placeholder="Search an IB by name or code" autocomplete="off">
+        <div class="cl-picker" id="ea-ibs" style="margin-top:6px;display:block;max-height:30vh">{% for i in all_ibs %}<label data-s="{{ i.name|lower }} {{ i.code|lower }}" style="padding:5px 4px"><input type="checkbox" name="ibs" value="{{ i.pk }}"> <b>{{ i.code }}</b> {{ i.name }}</label>{% empty %}<p class="muted">No active IB yet.</p>{% endfor %}</div>
+        <p class="help">An IB with at least one type ticked sees only those types for the clients it brings in. Nobody ticked = everyone can open it. Text, spread and ticks come from the product on <a href="{% url 'product_settings' %}">Products</a>.</p></div>
+    </div>
+    <footer><button type="button" class="cl-btn" data-close>Cancel</button><button class="cl-btn blue">Save</button></footer>
+  </form>
+</dialog>
+<script>
+(function () {
+  document.querySelectorAll('[data-open]').forEach(function (b) { b.addEventListener('click', function () { var d = document.getElementById(b.dataset.open); if (d && !d.open) d.showModal(); }); });
+  document.querySelectorAll('dialog [data-close]').forEach(function (b) { b.addEventListener('click', function () { b.closest('dialog').close(); }); });
+  var dlg = document.getElementById('edit-acc');
+  document.querySelectorAll('[data-edit]').forEach(function (b) { b.addEventListener('click', function () {
+    var d = b.dataset;
+    document.getElementById('ea-id').value = d.edit; document.getElementById('ea-title').textContent = d.title;
+    document.getElementById('ea-product').value = d.product; document.getElementById('ea-lev').value = d.leverage; document.getElementById('ea-book').value = d.book;
+    document.getElementById('ea-on').checked = !!d.on;
+    var on = (d.ibs || '').split(',');
+    dlg.querySelectorAll('#ea-ibs input').forEach(function (c) { c.checked = on.indexOf(c.value) >= 0; });
+    document.getElementById('ea-search').value = ''; dlg.querySelectorAll('#ea-ibs label').forEach(function (l) { l.hidden = false; });
+    dlg.showModal();
+  }); });
+  var s = document.getElementById('ea-search');
+  s.addEventListener('input', function () { var t = s.value.trim().toLowerCase(); dlg.querySelectorAll('#ea-ibs label').forEach(function (l) { l.hidden = t && l.dataset.s.indexOf(t) < 0; }); });
+  s.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+})();
+</script>
+{% endblock %}

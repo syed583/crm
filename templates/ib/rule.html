@@ -1,8 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Rule {{ plan.name }}<form method="post" class="card" style="margin-top:12px" data-confirm="Delete the rule {{ plan.name }}? This cannot be undone.">{% csrf_token %}<input type="hidden" name="action" value="delete_rule">
-  <h2>Delete this rule</h2><p class="muted small">{% if ibs %}{{ ibs|length }} IB{{ ibs|length|pluralize }} still use this rule: give them another rule first.{% else %}No IB uses this rule, so it can be deleted.{% endif %}</p>
-  <button {% if ibs %}disabled title="IBs are on this rule"{% endif %}>Delete this rule</button></form>
-{% endblock %}
+{% block title %}Rule {{ plan.name }}{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Rule: {{ plan.name }} {% if not plan.active %}<span class="tag warn">off</span>{% endif %}</h1>
 <p class="muted">{{ ibs|length }} IB{{ ibs|length|pluralize }} use this rule. It pays only the symbols of the groups below, at the rebates typed in each group.{% if plan.per_lot %} <span class="tag warn">older fallback {{ plan.per_lot }} USD per lot</span> still applies to every other symbol of this rule (set before groups existed).{% endif %}</p></div>

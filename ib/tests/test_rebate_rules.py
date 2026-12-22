@@ -90,6 +90,44 @@ class RuleTests(RuleBase):
         self.assertEqual(plan_rate(self.rule, "XAUUSD.m"), D("4.00"))                      # unticked in the page: taken out, so the rule's base rate
         self.assertNotContains(self.client.get(reverse("ib_rule", args=[self.rule.pk])), "Same rebate for all")
 
+    def test_add_group_popup_makes_the_group_with_the_ticked_symbols_and_the_page_lists_it(self):
+        r = self.client.post(reverse("ib_symbol_groups"), {"name": "Mine", "symbols": ["XAUUSD.c", "XAUUSD.cnt", "NOT.A.SYMBOL"]})
+        group = SymbolGroup.objects.get(name="Mine")
+        self.assertRedirects(r, reverse("ib_symbol_group", args=[group.pk]))
+        self.assertEqual(sorted(group.members.values_list("symbol", flat=True)), ["XAUUSD.c", "XAUUSD.cnt"])      # a symbol the broker does not list is ignored
+        page = self.client.get(reverse("ib_symbol_groups"))
+        for text in ("Add Symbol Group", "Search symbols", 'name="symbols"', "XAUUSD.c", "No items selected", "2 symbols"):
+            self.assertContains(page, text)
+        self.assertIn("Mine", [g.name for g in self.client.get(reverse("ib_symbol_groups"), {"q": "xauusd.cnt"}).context["groups"]])
+        self.assertEqual([g.name for g in self.client.get(reverse("ib_symbol_groups"), {"q": "mine"}).context["groups"]], ["Mine"])
+        self.assertEqual(self.client.get(reverse("ib_symbol_groups"), {"q": "zzzz"}).context["groups"], [])
+
+    def test_add_rule_popup_makes_the_rule_with_the_picked_groups_and_the_list_filters(self):
+        second = SymbolGroup.objects.create(name="Majors")
+        rr.add_symbols(second, ["EURUSD.c"])
+        empty = SymbolGroup.objects.create(name="Nothing yet")
+        r = self.client.post(reverse("ib_plans"), {"name": "Premium", "groups": [self.gold.pk, second.pk, empty.pk]}, follow=True)
+        self.assertContains(r, "Not added, because they have no symbols yet: Nothing yet")
+        rule = IBPlan.objects.get(name="Premium")
+        self.assertEqual(sorted(rule.lines.values_list("group__name", flat=True)), sorted([self.gold.name, "Majors"]))
+        self.assertEqual(rule.per_lot, D("0"))
+        page = self.client.get(reverse("ib_plans"))
+        for text in ("Add Rule", "Add from symbol group", "Premium", "Rule Name"):
+            self.assertContains(page, text)
+        self.assertEqual([x.name for x in self.client.get(reverse("ib_plans"), {"q": "premium"}).context["rules"]], ["Premium"])
+        self.assertEqual([x.name for x in self.client.get(reverse("ib_plans"), {"q": "majors"}).context["rules"]], ["Premium"])        # also finds a rule by its group
+        IBPlan.objects.filter(pk=rule.pk).update(active=False)
+        self.assertEqual([x.name for x in self.client.get(reverse("ib_plans"), {"status": "off"}).context["rules"]], ["Premium"])
+        self.assertNotIn("Premium", [x.name for x in self.client.get(reverse("ib_plans"), {"status": "on"}).context["rules"]])
+        self.assertEqual(self.client.post(reverse("ib_plans"), {"name": "Premium"}, follow=True).status_code, 200)            # a used name is refused, nothing doubled
+        self.assertEqual(IBPlan.objects.filter(name__iexact="Premium").count(), 1)
+
+    def test_pages_have_a_clean_title(self):
+        for name, args in (("ib_plans", []), ("ib_symbol_groups", []), ("ib_rule", [self.rule.pk])):
+            html = self.client.get(reverse(name, args=args)).content.decode()
+            title = html.split("<title>")[1].split("</title>")[0]
+            self.assertNotIn("<", title)
+
     def test_the_rules_list_shows_which_ibs_are_on_each_rule_and_which_are_on_a_custom_copy(self):
         one = self.ib("one", self.rule)
         lone = self.ib("lone", self.rule)
@@ -97,7 +135,7 @@ class RuleTests(RuleBase):
         lone.plan = copy
         lone.save()
         page = self.client.get(reverse("ib_plans"))
-        row = page.content.decode().split("<strong>Standard</strong>")[1].split("</tr>")[0]
+        row = page.content.decode().split(">Standard</a>")[1].split("</tr>")[0]
         self.assertIn(one.code, row)
         self.assertNotIn(lone.code, row)
         self.assertContains(page, "IBs on a custom copy")

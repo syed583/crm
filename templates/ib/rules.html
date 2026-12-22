@@ -1,21 +1,50 @@
 {% extends "base.html" %}{% load ib_howto %}
-{% block title %}Rebate rules{% if custom %}<div class="card" style="margin-top:12px"><h2>IBs on a custom copy</h2>
-  <p class="muted small">These IBs are not on any rule above: they were given a private copy of a plan. Open the rule you want and give it to them from "Give this rule to IBs".</p>
-  <p class="small">{% for i in custom %}<a href="{% url 'staff_ib_detail' i.pk %}"><strong>{{ i.code }}</strong></a> <span class="muted">{{ i.client }} &middot; {{ i.plan.name }}</span>{% if not forloop.last %}<br>{% endif %}{% endfor %}</p></div>{% endif %}
-{% endblock %}
+{% block title %}Rebate rules{% endblock %}
 {% block content %}
+{% include "staff/_listkit.html" %}
 {% ib_howto "ib_plans" %}
-<div class="page-head"><div><h1>2. Rebate rules</h1>
-<p class="muted">A rule says how much an IB gets per lot. Pick symbol groups: each symbol pays the rebate you typed in its group, and symbols in no group of the rule pay nothing. Then choose the rule on the IB's page: it applies to that IB and its clients automatically.</p></div>
-<div><a class="btn" href="{% url 'ib_symbol_groups' %}">1. Symbol groups</a> <a class="btn" href="{% url 'staff_ibs' %}">IB partners</a></div></div>
+<div class="cl-crumb">IB &rsaquo; <b>Rebate rules</b></div>
+<div class="cl-head"><div><h1>Rebate Rules</h1>
+<p class="muted">Step 2. A rule picks symbol groups: each symbol pays the rebate you typed in its group, and a symbol in no group of the rule pays nothing. Step 3: give the rule to IBs from the rule page or the IB's page, and it applies to that IB and its clients at once.</p></div>
+<div><a class="cl-btn" href="{% url 'ib_symbol_groups' %}">1. Symbol groups</a> <a class="cl-btn" href="{% url 'staff_ibs' %}">IB partners</a></div></div>
 {% if not groups %}<div class="card" style="margin-bottom:12px"><p>You have no symbol group yet. <a href="{% url 'ib_symbol_groups' %}"><b>Make a group of symbols first</b></a>, then come back here.</p></div>{% endif %}
-<form method="post" class="card filters" style="margin-bottom:12px">{% csrf_token %}
-  <label>New rule name <input type="text" name="name" maxlength="60" placeholder="e.g. Standard IB" required></label>
-  <button class="primary">Make the rule</button></form>
-<div class="card"><div class="table-wrap"><table class="grid"><thead><tr><th>Rule</th><th class="r">Symbol groups</th><th>IBs on it</th><th></th></tr></thead>
-{% for r in rules %}<tr><td><strong>{{ r.name }}</strong>{% if not r.active %} <span class="tag warn">off</span>{% endif %}</td><td class="r">{{ r.n_lines }}</td><td>{% for i in r.ib_list %}<a href="{% url 'staff_ib_detail' i.pk %}"><strong>{{ i.code }}</strong></a> <span class="muted small">{{ i.client }}</span>{% if not forloop.last %}<br>{% endif %}{% empty %}<span class="muted">none</span>{% endfor %}</td><td><a class="btn small-btn" href="{% url 'ib_rule' r.pk %}#give">Give to IBs</a> <a class="btn small-btn" href="{% url 'ib_rule' r.pk %}">Open</a></td></tr>
-{% empty %}<tr><td colspan="4" class="empty-row">No rule yet. Make the first one above.</td></tr>{% endfor %}</table></div></div>
+<form method="get" class="cl-filters">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search a rule or a symbol group">
+  <select name="status"><option value="">All Status</option><option value="on" {% if state == 'on' %}selected{% endif %}>On</option><option value="off" {% if state == 'off' %}selected{% endif %}>Off</option></select>
+  <button class="cl-btn">Search</button>
+  <div class="grow"><a class="cl-btn" href="{% url 'ib_plans' %}">&#8635; Reset</a><button type="button" class="cl-btn dark" data-open="add-rule">+ Add</button></div>
+</form>
+<div class="cl-card"><div class="table-wrap"><table class="cl">
+  <thead><tr><th>Rule Name</th><th>Symbol Groups</th><th>Rebate, USD per lot</th><th>IBs on it</th><th>Actions</th></tr></thead>
+  {% for r in rules %}<tr>
+    <td><b><a href="{% url 'ib_rule' r.pk %}">{{ r.name }}</a></b>{% if not r.active %} <span class="tag warn">off</span>{% endif %}</td>
+    <td><div class="cl-chips">{% for l in r.lines_list %}<span class="cl-chip">{{ l.group.name }} <small>{{ l.n }}</small></span>{% empty %}<span class="muted">no group yet</span>{% endfor %}</div></td>
+    <td>{% if r.spread %}{% if r.spread.lo == r.spread.hi %}{{ r.spread.hi }}{% else %}{{ r.spread.lo }} to {{ r.spread.hi }}{% endif %}{% else %}<span class="muted">-</span>{% endif %}{% if r.per_lot %}<span class="cl-small" style="display:block">older fallback {{ r.per_lot }}</span>{% endif %}</td>
+    <td>{% for i in r.ib_list %}<a href="{% url 'staff_ib_detail' i.pk %}"><strong>{{ i.code }}</strong></a> <span class="muted small">{{ i.client }}</span>{% if not forloop.last %}<br>{% endif %}{% empty %}<span class="muted">none</span>{% endfor %}</td>
+    <td><div class="cl-act"><a class="ico" href="{% url 'ib_rule' r.pk %}" title="Open this rule">&#128065;</a><a class="ico" href="{% url 'ib_rule' r.pk %}" title="Edit this rule">&#9998;&#xFE0E;</a><a class="cl-btn" style="padding:6px 10px;font-size:12.5px" href="{% url 'ib_rule' r.pk %}#give">Give to IBs</a></div></td>
+  </tr>{% empty %}<tr><td colspan="5" class="empty-row">{% if q or state %}No rule matches. <a href="{% url 'ib_plans' %}">Reset</a>{% else %}No rule yet. Press + Add to make the first one.{% endif %}</td></tr>{% endfor %}
+</table></div></div>
 {% if custom %}<div class="card" style="margin-top:12px"><h2>IBs on a custom copy</h2>
   <p class="muted small">These IBs are not on any rule above: they were given a private copy of a plan. Open the rule you want and give it to them from "Give this rule to IBs".</p>
   <p class="small">{% for i in custom %}<a href="{% url 'staff_ib_detail' i.pk %}"><strong>{{ i.code }}</strong></a> <span class="muted">{{ i.client }} &middot; {{ i.plan.name }}</span>{% if not forloop.last %}<br>{% endif %}{% endfor %}</p></div>{% endif %}
+
+<dialog class="cl-modal" id="add-rule">
+  <form method="post">{% csrf_token %}
+    <header><div><h2>Add Rule</h2><p>Name the rule and pick the symbol groups it pays. You give the rule to IBs afterwards.</p></div><button type="button" class="x" data-close title="Close">&times;</button></header>
+    <div class="body">
+      <label class="wide">Rule Name<input type="text" name="name" maxlength="60" placeholder="e.g. Standard IB" required></label>
+      <div class="wide"><label>Add from symbol group</label>
+        {% if all_groups %}<div class="cl-picker" style="margin-top:6px">{% for g in all_groups %}<label {% if not g.n %}title="No symbols in this group yet"{% endif %}><input type="checkbox" name="groups" value="{{ g.pk }}" {% if not g.n %}disabled{% endif %}> {{ g.name }} <span class="cl-small">{{ g.n }} symbols</span></label>{% endfor %}</div>
+        <p class="help">The rebate of each symbol is the one typed in its group. The company markup is set per group on the rule page.</p>
+        {% else %}<p class="muted">No symbol group yet. <a href="{% url 'ib_symbol_groups' %}">Make one first.</a></p>{% endif %}</div>
+    </div>
+    <footer><button type="button" class="cl-btn" data-close>Cancel</button><button class="cl-btn blue">Save</button></footer>
+  </form>
+</dialog>
+<script>
+(function () {
+  document.querySelectorAll('[data-open]').forEach(function (b) { b.addEventListener('click', function () { var d = document.getElementById(b.dataset.open); if (d && !d.open) d.showModal(); }); });
+  document.querySelectorAll('dialog [data-close]').forEach(function (b) { b.addEventListener('click', function () { b.closest('dialog').close(); }); });
+})();
+</script>
 {% endblock %}

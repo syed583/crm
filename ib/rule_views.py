@@ -16,7 +16,7 @@ from core.decorators import role_required
 from core.parsing import safe_int
 
 from . import rebate_rules as rr
-from .models import ContractSize, IBPlan, IBPlanRate, IBProfile, RebateLine, SymbolGroup
+from .models import ContractSize, IBPlan, IBPlanRate, IBProfile, RebateLine, SymbolGroup, SymbolGroupMember
 from .rules import guarded
 
 PAGE = 100
@@ -38,16 +38,31 @@ def _page_number(request) -> int:
 @role_required("Owner")
 def symbol_groups(request):
     if request.method == "POST":
+        if request.POST.get("action") == "load_symbols":
+            _load_symbol_list(request)
+            return redirect("ib_symbol_groups")
         try:
             group = rr.create_group(request.POST.get("name", ""))
+            chosen = rr.add_symbols(group, request.POST.getlist("symbols")) if request.POST.getlist("symbols") else 0
         except AccountRuleError as exc:
             messages.error(request, str(exc))
             return redirect("ib_symbol_groups")
-        log("settings_changed", actor=request.user, request=request, detail=f"IB symbol group {group.name} created")
-        messages.success(request, f"Group {group.name} is made. Now add its symbols.")
+        log("settings_changed", actor=request.user, request=request, detail=f"IB symbol group {group.name} created with {chosen} symbol(s)")
+        messages.success(request, f"Group {group.name} is made with {chosen} symbol(s). Type the rebate of each symbol below.")
         return redirect("ib_symbol_group", pk=group.pk)
+    q = (request.GET.get("q") or "").strip()[:60]
     groups = SymbolGroup.objects.annotate(n=models.Count("members", distinct=True), rules=models.Count("lines", distinct=True))
-    return render(request, "ib/symbol_groups.html", {"groups": groups})
+    if q:
+        groups = groups.filter(models.Q(name__icontains=q) | models.Q(members__symbol__icontains=q)).distinct()
+    groups = list(groups.order_by("name"))
+    members: dict[int, list] = {}
+    for gid, symbol, rate in SymbolGroupMember.objects.filter(group_id__in=[g.pk for g in groups]).order_by("symbol").values_list("group_id", "symbol", "rate"):
+        members.setdefault(gid, []).append((symbol, rate))
+    for g in groups:
+        rows = members.get(g.pk, [])
+        g.preview, g.more, g.rated = [s for s, _ in rows[:14]], max(0, len(rows) - 14), sum(1 for _, r in rows if r is not None)
+    symbols = list(ContractSize.objects.order_by("symbol").values_list("symbol", flat=True))
+    return render(request, "ib/symbol_groups.html", {"groups": groups, "q": q, "symbols": symbols, "total": len(groups)})
 
 
 @role_required("Owner")
@@ -135,11 +150,33 @@ def rules_list(request):
             messages.error(request, "Give the rule a new name.")
         else:
             plan = IBPlan.objects.create(name=name, per_lot=Decimal("0"))
-            log("settings_changed", actor=request.user, request=request, detail=f"IB rebate rule {name} created")
-            messages.success(request, f"Rule {name} is made. Now add its symbol groups.")
+            added, skipped = 0, []
+            for group in SymbolGroup.objects.filter(pk__in=[safe_int(v, 0) for v in request.POST.getlist("groups")]).order_by("name"):
+                try:
+                    rr.add_line(plan, group, mode="custom", per_lot=Decimal("0"))
+                    added += 1
+                except AccountRuleError:                                    # a group with no symbol cannot be in a rule yet
+                    skipped.append(group.name)
+            log("settings_changed", actor=request.user, request=request, detail=f"IB rebate rule {name} created with {added} group(s)")
+            messages.success(request, f"Rule {name} is made with {added} symbol group(s). Set each group's company markup here if you want it checked, then give the rule to IBs.")
+            if skipped:
+                messages.warning(request, "Not added, because they have no symbols yet: " + ", ".join(skipped) + ".")
             return redirect("ib_rule", pk=plan.pk)
         return redirect("ib_plans")
-    rules = list(_rules())
+    q = (request.GET.get("q") or "").strip()[:60]
+    state = request.GET.get("status", "")
+    rules_qs = _rules()
+    if q:
+        rules_qs = rules_qs.filter(models.Q(name__icontains=q) | models.Q(lines__group__name__icontains=q)).distinct()
+    if state in ("on", "off"):
+        rules_qs = rules_qs.filter(active=(state == "on"))
+    rules = list(rules_qs)
+    lines_of: dict[int, list] = {}
+    for line in RebateLine.objects.filter(plan_id__in=[r.pk for r in rules]).select_related("group").annotate(n=models.Count("group__members")).order_by("position", "pk"):
+        lines_of.setdefault(line.plan_id, []).append(line)
+    spread = {row["plan_id"]: row for row in IBPlanRate.objects.filter(plan_id__in=[r.pk for r in rules], line__isnull=False).values("plan_id").annotate(lo=models.Min("per_lot"), hi=models.Max("per_lot"))}
+    for r in rules:
+        r.lines_list, r.spread = lines_of.get(r.pk, []), spread.get(r.pk)
     by_rule: dict[int, list] = {}
     custom = []
     for ib in IBProfile.objects.exclude(plan__isnull=True).select_related("plan", "client__user").order_by("code"):
@@ -149,7 +186,8 @@ def rules_list(request):
             by_rule.setdefault(ib.plan_id, []).append(ib)
     for r in rules:
         r.ib_list = by_rule.get(r.pk, [])
-    return render(request, "ib/rules.html", {"rules": rules, "groups": SymbolGroup.objects.count(), "custom": custom})
+    return render(request, "ib/rules.html", {"rules": rules, "groups": SymbolGroup.objects.count(), "custom": custom, "q": q, "state": state,
+                                             "all_groups": SymbolGroup.objects.annotate(n=models.Count("members")).order_by("name")})
 
 
 RULE_FIELDS = (("deposit_percent", "Share of deposits, %"), ("cpa_amount", "Per funded client (CPA), USD"), ("cpa_min_deposit", "CPA minimum deposit"),

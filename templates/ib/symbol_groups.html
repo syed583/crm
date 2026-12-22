@@ -1,14 +1,51 @@
 {% extends "base.html" %}{% load ib_howto %}
 {% block title %}Symbol groups{% endblock %}
 {% block content %}
+{% include "staff/_listkit.html" %}
 {% ib_howto "ib_symbol_groups" %}
-<div class="page-head"><div><h1>1. Symbol groups</h1>
-<p class="muted">Make a group of symbols first, for example "Gold" or "Majors". Then a <a href="{% url 'ib_plans' %}">rebate rule</a> pays a rebate for each group, and the rule is given to an IB.</p></div>
-<div><a class="btn primary" href="{% url 'ib_plans' %}">2. Rebate rules</a> <a class="btn" href="{% url 'staff_ibs' %}">IB partners</a></div></div>
-<form method="post" class="card filters" style="margin-bottom:12px">{% csrf_token %}
-  <label>New group name <input type="text" name="name" maxlength="60" placeholder="e.g. Gold" required></label>
-  <button class="primary">Make the group</button></form>
-<div class="card"><div class="table-wrap"><table class="grid"><thead><tr><th>Group</th><th class="r">Symbols</th><th class="r">Used by rules</th><th></th></tr></thead>
-{% for g in groups %}<tr><td><strong>{{ g.name }}</strong></td><td class="r">{{ g.n }}</td><td class="r">{{ g.rules }}</td><td><a class="btn small-btn" href="{% url 'ib_symbol_group' g.pk %}">Open</a></td></tr>
-{% empty %}<tr><td colspan="4" class="empty-row">No group yet. Make the first one above.</td></tr>{% endfor %}</table></div></div>
+<div class="cl-crumb">IB &rsaquo; <b>Symbol groups</b></div>
+<div class="cl-head"><div><h1>Symbol Groups</h1>
+<p class="muted">Step 1. Make a group of symbols, for example "Gold" or "Majors", and type the rebate of each symbol in it. Step 2: a <a href="{% url 'ib_plans' %}">rebate rule</a> picks the groups. Step 3: the rule is given to an IB.</p></div>
+<div><a class="cl-btn" href="{% url 'ib_plans' %}">2. Rebate rules</a> <a class="cl-btn" href="{% url 'staff_ibs' %}">IB partners</a></div></div>
+<form method="get" class="cl-filters">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search a group name or a symbol">
+  <button class="cl-btn">Search</button>
+  <div class="grow"><a class="cl-btn" href="{% url 'ib_symbol_groups' %}">&#8635; Reset</a><button type="button" class="cl-btn dark" data-open="add-group">+ Add</button></div>
+</form>
+<div class="cl-card"><div class="table-wrap"><table class="cl">
+  <thead><tr><th>Group Name</th><th>Symbols</th><th style="text-align:right">With a rebate</th><th style="text-align:right">Used by rules</th><th>Actions</th></tr></thead>
+  {% for g in groups %}<tr>
+    <td><b><a href="{% url 'ib_symbol_group' g.pk %}">{{ g.name }}</a></b><span class="cl-small" style="display:block">{{ g.n }} symbol{{ g.n|pluralize }}</span></td>
+    <td class="cl-sym">{% for s in g.preview %}{{ s }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="muted">no symbol yet</span>{% endfor %}{% if g.more %} <span class="cl-small">+{{ g.more }} more</span>{% endif %}</td>
+    <td style="text-align:right">{{ g.rated }}</td><td style="text-align:right">{{ g.rules }}</td>
+    <td><div class="cl-act"><a class="ico" href="{% url 'ib_symbol_group' g.pk %}" title="Open this group">&#128065;</a><a class="ico" href="{% url 'ib_symbol_group' g.pk %}" title="Edit its symbols and rebates">&#9998;&#xFE0E;</a></div></td>
+  </tr>{% empty %}<tr><td colspan="5" class="empty-row">{% if q %}No group matches. <a href="{% url 'ib_symbol_groups' %}">Reset</a>{% else %}No group yet. Press + Add to make the first one.{% endif %}</td></tr>{% endfor %}
+</table></div></div>
+
+<dialog class="cl-modal cl-slide" id="add-group">
+  <form method="post">{% csrf_token %}
+    <header><div><h2>Add Symbol Group</h2><p>Name the group and select the symbols it should contain.</p></div><button type="button" class="x" data-close title="Close">&times;</button></header>
+    <div class="body">
+      <label>Group Name<input type="text" name="name" maxlength="60" placeholder="Enter group name" required></label>
+      <div><label>Symbols<input type="search" id="sym-search" placeholder="Search symbols" autocomplete="off"></label>
+        <div class="cl-count"><span id="sym-count">No items selected</span></div>
+        {% if symbols %}<div class="cl-picker" id="sym-picker">{% for s in symbols %}<label data-s="{{ s|lower }}"><input type="checkbox" name="symbols" value="{{ s }}"> {{ s }}</label>{% endfor %}</div>
+        <p class="help" style="font-size:12px;color:#64748b">Search and select one or more symbols for this group. You type the rebate of each symbol on the next page.</p>
+        {% else %}<div class="cl-picker" style="display:block"><p>The symbol list is not loaded yet.</p><button class="cl-btn" name="action" value="load_symbols" formnovalidate>Load the symbol list</button></div>{% endif %}</div>
+    </div>
+    <footer><button type="button" class="cl-btn" data-close>Cancel</button><button class="cl-btn blue">Save</button></footer>
+  </form>
+</dialog>
+<script>
+(function () {
+  document.querySelectorAll('[data-open]').forEach(function (b) { b.addEventListener('click', function () { var d = document.getElementById(b.dataset.open); if (d && !d.open) d.showModal(); }); });
+  document.querySelectorAll('dialog [data-close]').forEach(function (b) { b.addEventListener('click', function () { b.closest('dialog').close(); }); });
+  var search = document.getElementById('sym-search'), picker = document.getElementById('sym-picker'), count = document.getElementById('sym-count');
+  if (!picker) return;
+  function recount() { var n = picker.querySelectorAll('input:checked').length; count.textContent = n ? n + ' item' + (n === 1 ? '' : 's') + ' selected' : 'No items selected'; }
+  picker.addEventListener('change', recount);
+  search.addEventListener('input', function () { var t = search.value.trim().toLowerCase(); picker.querySelectorAll('label').forEach(function (l) { l.hidden = t && l.dataset.s.indexOf(t) < 0; }); });
+  search.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+})();
+</script>
 {% endblock %}

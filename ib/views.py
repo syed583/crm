@@ -709,6 +709,9 @@ def ib_detail(request, pk):
         "movable_to": [x for x in IBProfile.objects.filter(status="active").select_related("client__user") if x.pk != ib.pk and ib.pk not in {n.pk for n in x.chain_up()}],
         "referrals": ib.referrals.select_related("user"), "commissions": ib.commissions.select_related("source_client__user")[:200],
         "payouts": ib.payouts.all()[:50], "pending": ib.pending_total(), "paid": ib.paid_total(),
+        "own_accounts": ib.client.accounts.select_related("group", "product")[:50], "own_tx": ib.client.transactions.select_related("account")[:100],
+        "wallet_balance": getattr(getattr(ib.client, "wallet", None), "balance", 0) if hasattr(ib.client, "wallet") else 0,
+        "wallet_entries": ib.client.wallet_entries.all()[:50], "company": getattr(ib.client, "company", None) if hasattr(ib.client, "company") else None,
     })
 
 

@@ -1,63 +1,37 @@
 {% extends "base.html" %}{% load ib_howto %}
 {% block title %}IB {{ ib.code }}{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>IB {{ ib.code }} <span class="tag {% if ib.status == 'active' %}ok-tag{% elif ib.status == 'pending' %}warn{% else %}bad{% endif %}">{{ ib.get_status_display }}</span>{% if ib.payout_requested_at %} <span class="tag warn">payout requested {{ ib.payout_requested_at|date:"j M H:i" }}</span>{% endif %}{% if ib.parent %} <span class="tag">sub-IB of <a href="{% url 'staff_ib_detail' ib.parent.pk %}">{{ ib.parent.code }}</a>, level {{ ib.depth }}</span>{% endif %}{% if ib.can_invite %} <span class="tag">may invite sub-IBs</span>{% endif %}</h1>
-<p class="muted"><a href="{% url 'staff_client_detail' ib.client.pk %}">{{ ib.client }}</a> &middot; {{ ib.client.email }} &middot; applied {{ ib.created_at|date:"j M Y" }}{% if ib.website %} &middot; {{ ib.website }}{% endif %}{% if ib.notes %} &middot; {{ ib.notes }}{% endif %}</p></div>
-<div><a class="btn" href="{% url 'staff_ibs' %}">All partners</a> <a class="btn" href="{% url 'staff_ib_tree' %}">Network</a> <a class="btn" href="{% url 'staff_ib_payouts' %}">All payouts</a></div></div>
+{% include "staff/_listkit.html" %}
+<style>
+.ibh { display:flex; gap:16px; align-items:center; flex-wrap:wrap; background:#fff; border:1px solid #e2e8f0; border-radius:14px; padding:16px 20px; margin-bottom:12px }
+.ibh .av { width:56px; height:56px; border-radius:50%; background:#e0ecff; color:#0f62d6; display:grid; place-items:center; font-weight:700; font-size:19px }
+.ibh h1 { margin:0; font-size:21px } .ibh .sub { color:#64748b; font-size:13px; margin-top:3px }
+.ibh .grow { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap }
+.ibt { display:flex; gap:4px; flex-wrap:wrap; border-bottom:1px solid #e2e8f0; margin:14px 0 4px }
+.ibt a { padding:10px 14px; text-decoration:none; color:#64748b; font-weight:600; border-bottom:2px solid transparent; margin-bottom:-1px; font-size:14px }
+.ibt a.on { color:#0f62d6; border-color:#0f62d6 }
+.ibsteps { display:flex; gap:0; margin:16px 0; flex-wrap:wrap } .ibsteps div { flex:1; min-width:150px; padding:12px 14px; border:1px solid #e2e8f0; background:#fff; font-size:13px }
+.ibsteps div:first-child { border-radius:10px 0 0 10px } .ibsteps div:last-child { border-radius:0 10px 10px 0 }
+.ibsteps b { display:block; font-size:12px; color:#64748b; margin-bottom:2px } .ibsteps .done { background:#f0fdf4; border-color:#bbf7d0 } .ibsteps .done b { color:#16a34a } .ibsteps .todo b { color:#d97706 }
+</style>
+<div class="ibh"><div class="av">{{ ib.client.user.first_name|slice:":1" }}{{ ib.client.user.last_name|slice:":1" }}{% if not ib.client.user.first_name %}{{ ib.code|slice:":2" }}{% endif %}</div>
+  <div><h1>IB {{ ib.code }} <span class="tag">IB Account</span> <span class="tag {% if ib.status == 'active' %}ok-tag{% elif ib.status == 'pending' %}warn{% else %}bad{% endif %}">{{ ib.get_status_display }}</span>{% if ib.payout_requested_at %} <span class="tag warn">payout requested {{ ib.payout_requested_at|date:"j M H:i" }}</span>{% endif %}{% if ib.parent %} <span class="tag">sub-IB of <a href="{% url 'staff_ib_detail' ib.parent.pk %}">{{ ib.parent.code }}</a>, level {{ ib.depth }}</span>{% endif %}{% if ib.can_invite %} <span class="tag">may invite sub-IBs</span>{% endif %}</h1>
+  <div class="sub"><a href="{% url 'staff_client_detail' ib.client.pk %}">{{ ib.client }}</a> &middot; {{ ib.client.email }}{% if ib.client.phone %} &middot; {{ ib.client.phone }}{% endif %} &middot; {{ ib.client.country }} &middot; applied {{ ib.created_at|date:"j M Y" }}{% if ib.website %} &middot; {{ ib.website }}{% endif %}{% if ib.notes %} &middot; {{ ib.notes }}{% endif %}</div>
+  <div class="sub">Rebate rule: <b>{% if ib.plan %}{{ ib.plan.name }}{% elif ib.parent %}from {{ ib.parent.code }}{% else %}none yet{% endif %}</b> &middot; Sales: <b>{% if ib.client.owner %}{{ ib.client.owner.get_full_name|default:ib.client.owner.username }}{% else %}nobody{% endif %}</b></div></div>
+  <div class="grow"><a class="btn" href="{% url 'staff_ibs' %}">&larr; All partners</a> <a class="btn" href="{% url 'staff_ib_tree' %}">Network</a> <a class="btn" href="{% url 'staff_ib_payouts' %}">All payouts</a></div></div>
 {% ib_howto "staff_ib_detail" %}
 <div class="tiles"><div class="tile"><div class="num">{{ referrals|length }}</div><div class="lbl">Referred clients</div></div><div class="tile"><div class="num">{{ pending|floatformat:2 }}</div><div class="lbl">Pending</div></div><div class="tile"><div class="num">{{ paid|floatformat:2 }}</div><div class="lbl">Paid</div></div></div>
-<p class="small" style="margin:6px 0 0">Jump to: <a href="#rebate"><b>1 Rebate</b></a> &middot; <a href="#network"><b>2 Network</b></a> &middot; <a href="#clients"><b>3 Clients</b></a> &middot; <a href="#money"><b>4 Money</b></a> &middot; <a href="#about"><b>5 Applicant and status</b></a></p>
-<h2 id="rebate" style="margin:26px 0 10px;font-size:21px">1. Rebate <span class="muted small" style="font-weight:400">what this IB earns per lot</span></h2>
-<div class="cols">
-  <form method="post" class="card stack">{% csrf_token %}<input type="hidden" name="action" value="approve"><input type="hidden" name="types_form" value="1"><h2>{% if ib.status == 'active' %}Rebate rule and account types{% else %}Activate{% endif %}</h2>
-    {% if ib.parent %}<p class="muted small">The rebate is given by <strong>{{ ib.parent.code }}</strong>, the IB above, and cannot be above theirs.</p>
-    {% else %}<label>Rebate rule <select name="plan">{% if not ib.plan_id %}<option value="">-- choose a rule --</option>{% endif %}{% for p in plans %}<option value="{{ p.pk }}" {% if ib.plan_id == p.pk %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select><span class="helptext">The rule's rebates apply to this IB and its clients automatically.</span></label>{% endif %}
-    <label>Payout account <select name="payout_account"><option value="">-- none --</option>{% for a in accounts %}<option value="{{ a.pk }}" {% if ib.payout_account_id == a.pk %}selected{% endif %}>{{ a.login }} ({{ a.product|default:a.group.short_name }})</option>{% endfor %}</select></label>
-    <fieldset style="border:0;padding:0;margin:6px 0"><legend class="small"><strong>Account types this IB's clients can open</strong> <span class="muted">(none ticked = all)</span></legend>
-      {% for m in account_choices %}<label class="check small"><input type="checkbox" name="account_types" value="{{ m.pk }}" {% if m.pk in selected_types %}checked{% endif %}> <span>{{ m.product.name|default:"Account" }} ({{ m.group.short_name }})</span></label>{% empty %}<p class="muted small">No live account type is open for new accounts yet.</p>{% endfor %}</fieldset>
-    <button class="primary">{% if ib.status == 'active' %}Save{% else %}Activate IB{% endif %}</button></form>
-  {% if ib.plan %}<div class="card"><h2>What this IB earns per lot</h2>
-    <p class="small">Rule <strong>{{ ib.plan.name }}</strong>{% if is_owner and not ib.plan.owner_ib_id %} &middot; <a href="{% url 'ib_rule' ib.plan.pk %}">open the rule</a>{% endif %}</p>
-    <table class="plain small">{% for l in rule_lines %}<tr><td>{{ l.group.name }}</td><td class="muted">{{ l.n }} symbols</td><td class="r">{% if l.mode == "same" %}{{ l.per_lot }} each{% else %}per symbol{% endif %}</td></tr>{% endfor %}
-      {% if ib.plan.per_lot %}<tr><td>Older fallback (all other symbols)</td><td></td><td class="r">{{ ib.plan.per_lot }}</td></tr>{% endif %}</table>
-    {% if old_count %}<p class="muted small">+ {{ old_count }} rate(s) from the older system still apply.</p>{% endif %}</div>{% endif %}
+<div class="ibt" id="ibt">
+  <a href="#onboarding" data-tab="onboarding">Onboarding</a><a href="#rebate" data-tab="rebate">Rebate</a><a href="#network" data-tab="network">Network</a><a href="#clients" data-tab="clients">Clients</a><a href="#money" data-tab="money">Commissions</a><a href="#accounts" data-tab="accounts">Trading accounts</a><a href="#transactions" data-tab="transactions">Deposits &amp; withdrawals</a><a href="#wallet" data-tab="wallet">Wallet</a><a href="#address" data-tab="address">Address</a>
 </div>
-<h2 id="network" style="margin:26px 0 10px;font-size:21px">2. Network <span class="muted small" style="font-weight:400">where this IB sits, its sub-IBs and invites</span></h2>
-<div class="cols">
-  <div class="card"><h2>Place in the network</h2>
-    <p class="small">{% for n in chain %}{% if not forloop.first %} &rarr; {% endif %}{% if n.pk == ib.pk %}<strong>{{ n.code }}</strong>{% else %}<a href="{% url 'staff_ib_detail' n.pk %}">{{ n.code }}</a>{% endif %}{% empty %}{{ ib.code }}{% endfor %}</p>
-    <form method="post" class="stack" data-confirm="Move this IB and everyone under it? Earlier trades keep the old path.">{% csrf_token %}<input type="hidden" name="action" value="set_parent">
-      <label>Move under <select name="parent"><option value="">No IB: a top IB</option>{% for x in movable_to %}<option value="{{ x.pk }}" {% if ib.parent_id == x.pk %}selected{% endif %}>{{ x.code }} {{ x.client }}</option>{% endfor %}</select></label>
-      <label>From <input type="datetime-local" name="effective"><span class="helptext">Empty = now</span></label>
-      <button>Move</button></form></div>
-  <div class="card"><h2>Sub-IBs</h2>{% if children %}<table class="plain small">{% for c in children %}<tr><td><a href="{% url 'staff_ib_detail' c.pk %}">{{ c.code }}</a> {{ c.client }}</td><td>{{ c.get_status_display }}</td><td class="r">{{ c.plan.per_lot|default:"-" }}/lot</td></tr>{% endfor %}</table>{% else %}<p class="empty">None.</p>{% endif %}</div>
-  <div class="card"><h2>Invites and link</h2>
-    <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="toggle_invite"><button>{% if ib.can_invite %}Stop allowing sub-IB invitations{% else %}Allow this IB to invite sub-IBs{% endif %}</button></form>
-    <p class="muted small" style="margin-top:10px">Referral link: <input type="text" value="{{ link }}" readonly size="44" onclick="this.select()"> <button type="button" onclick="var i=this.previousElementSibling; i.select(); (navigator.clipboard && window.isSecureContext ? navigator.clipboard.writeText(i.value) : Promise.resolve(document.execCommand('copy'))).then(()=>{this.textContent='Copied'})">Copy</button></p></div>
+<section data-pane="onboarding">
+<div class="ibsteps">
+  <div class="done"><b>Step 1</b>Application received<br><span class="muted">{{ ib.created_at|date:"j M Y" }}</span></div>
+  <div class="{% if ib.proofs.all or ib.status != 'pending' %}done{% else %}todo{% endif %}"><b>Step 2</b>Proof from the applicant<br><span class="muted">{% if ib.proofs.all %}{{ ib.proofs.all|length }} file{{ ib.proofs.all|length|pluralize }}{% else %}no files uploaded{% endif %}</span></div>
+  <div class="{% if ib.approved_at or ib.status == 'active' %}done{% else %}todo{% endif %}"><b>Step 3</b>Approved and active<br><span class="muted">{% if ib.approved_at %}{{ ib.approved_at|date:"j M Y" }}{% elif ib.status == 'active' %}active{% elif ib.status == 'rejected' %}turned down{% else %}waiting for your decision{% endif %}</span></div>
+  <div class="{% if ib.plan_id or ib.parent_id %}done{% else %}todo{% endif %}"><b>Step 4</b>Rebate rule<br><span class="muted">{% if ib.plan %}{{ ib.plan.name }}{% elif ib.parent %}from {{ ib.parent.code }}{% else %}not chosen yet{% endif %}</span></div>
 </div>
-<h2 id="clients" style="margin:26px 0 10px;font-size:21px">3. Clients <span class="muted small" style="font-weight:400">who joined under this IB</span></h2>
-<div class="cols">
-  <div class="card"><h2>Add a client to this IB</h2>
-    <p class="muted small">For a client who joined without this partner's link. Their live accounts move into {% if target_group %}<code>{{ target_group.name }}</code>{% else %}the partner's group once the partner has one (none yet){% endif %}; an account with open trades moves once they are closed.</p>
-    <form method="post" class="filters" data-confirm="Put this client under {{ ib.code }}? Trades before the date keep their earlier IB.">{% csrf_token %}<input type="hidden" name="action" value="add_client">
-      <select name="find_by">{% for v, l in find_by %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
-      <input type="text" name="value" placeholder="number or email" required>
-      <label class="small">From <input type="datetime-local" name="effective"></label>
-      <button class="primary small-btn">Add to {{ ib.code }}</button></form></div>
-  <div class="card"><h2>Referred clients</h2>{% if referrals %}<table class="plain small">{% for c in referrals %}<tr><td><a href="{% url 'staff_client_detail' c.pk %}">{{ c }}</a></td><td>{{ c.country }}</td><td>{{ c.get_kyc_status_display }}</td><td class="muted">{{ c.created_at|date:"j M Y" }}</td></tr>{% endfor %}</table>{% else %}<p class="empty">None.</p>{% endif %}</div>
-</div>
-<h2 id="money" style="margin:26px 0 10px;font-size:21px">4. Money <span class="muted small" style="font-weight:400">pay the IB and see what was earned</span></h2>
-<div class="cols">
-  <div class="card"><h2>Pay now</h2>
-    <form method="post" class="inline-form" data-confirm="Pay {{ pending|floatformat:2 }} USD into {% if ib.client.reward_to == 'wallet' %}the partner's CRM wallet{% else %}{{ ib.payout_account.login }}{% endif %} now?">{% csrf_token %}<input type="hidden" name="action" value="payout"><button class="primary" {% if ib.status != 'active' %}disabled title="Only an active partner can be paid"{% elif pending == 0 %}disabled{% elif ib.client.reward_to != 'wallet' and not ib.payout_account %}disabled{% endif %}>Pay pending now</button></form>
-    <p class="muted small" style="margin-top:10px">Available to pay now: <strong>{{ available|floatformat:2 }}</strong> of {{ pending|floatformat:2 }} earned (hold days are set under IB network limits).</p>
-  </div>
-  <div class="card"><h2>Commissions</h2>{% if commissions %}<table class="plain small">{% for c in commissions %}<tr><td class="muted">{{ c.earned_at|date:"j M H:i" }}</td><td>{{ c.get_kind_display }}{% if c.level > 1 %} L{{ c.level }}{% endif %}{% if c.symbol %} {{ c.symbol }}{% endif %}</td><td>{{ c.source_client }}</td><td>{{ c.reference }}</td><td class="r">{% if c.lots %}{{ c.lots|floatformat:2 }} lots{% endif %}</td><td class="r {% if c.amount < 0 %}bad{% endif %}">{{ c.amount }}</td><td>{{ c.get_status_display }}</td><td>{% if c.kind != 'reversal' and not c.reversals.exists %}<form method="post" class="inline-form" data-confirm="Reverse this earning with a negative entry?">{% csrf_token %}<input type="hidden" name="action" value="reverse"><input type="hidden" name="commission" value="{{ c.pk }}"><input type="hidden" name="reason" value="reversed by staff"><button class="small-btn">Reverse</button></form>{% elif c.kind == 'reversal' %}<span class="muted small">{{ c.reason }}</span>{% endif %}</td></tr>{% endfor %}</table>{% else %}<p class="empty">None yet.</p>{% endif %}</div>
-</div>
-<div style="margin-top:12px">
-<div class="card" style="margin-top:12px"><h2>Payouts</h2>{% if payouts %}<table class="plain small">{% for p in payouts %}<tr><td class="muted">{{ p.created_at|date:"j M Y H:i" }}</td><td class="r">{{ p.amount }}</td><td>{% if p.account %}{{ p.account.login }}{% else %}CRM wallet{% endif %}</td><td>{% if p.ok %}<span class="ok">paid{% if p.transaction %}, MT5 deal {{ p.transaction.mt5_deal }}{% endif %}</span>{% else %}<span class="bad">{{ p.error }}</span>{% endif %}</td><td class="muted">{{ p.created_by|default:"job" }}</td></tr>{% endfor %}</table>{% else %}<p class="empty">None yet.</p>{% endif %}</div>
-</div>
-<h2 id="about" style="margin:26px 0 10px;font-size:21px">5. Applicant and status <span class="muted small" style="font-weight:400">what they told us, and stop or allow this IB</span></h2>
+<h2 id="about" style="margin:26px 0 10px;font-size:21px">Applicant and status <span class="muted small" style="font-weight:400">what they told us, and stop or allow this IB</span></h2>
 <div class="cols">
 <div class="card" style="margin-bottom:12px"><h2>Proof from the applicant</h2>
   <p class="muted small">Worked with: <strong>{{ ib.previous_broker|default:"not given" }}</strong> &middot; says they have <strong>{{ ib.previous_clients }}</strong> client{{ ib.previous_clients|pluralize }}.</p>
@@ -72,4 +46,96 @@
     <p class="muted small">The MT5 group of this IB's clients is set on the MT5 server by your team, not here.{% if ib.mt5_group %} Group on record: <code>{{ ib.mt5_group.name }}</code>.{% endif %}</p>
   </div>
 </div>
+</section>
+<section data-pane="rebate" hidden>
+<h2 id="rebate" style="margin:26px 0 10px;font-size:21px">Rebate <span class="muted small" style="font-weight:400">what this IB earns per lot</span></h2>
+<div class="cols">
+  <form method="post" class="card stack">{% csrf_token %}<input type="hidden" name="action" value="approve"><input type="hidden" name="types_form" value="1"><h2>{% if ib.status == 'active' %}Rebate rule and account types{% else %}Activate{% endif %}</h2>
+    {% if ib.parent %}<p class="muted small">The rebate is given by <strong>{{ ib.parent.code }}</strong>, the IB above, and cannot be above theirs.</p>
+    {% else %}<label>Rebate rule <select name="plan">{% if not ib.plan_id %}<option value="">-- choose a rule --</option>{% endif %}{% for p in plans %}<option value="{{ p.pk }}" {% if ib.plan_id == p.pk %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select><span class="helptext">The rule's rebates apply to this IB and its clients automatically.</span></label>{% endif %}
+    <label>Payout account <select name="payout_account"><option value="">-- none --</option>{% for a in accounts %}<option value="{{ a.pk }}" {% if ib.payout_account_id == a.pk %}selected{% endif %}>{{ a.login }} ({{ a.product|default:a.group.short_name }})</option>{% endfor %}</select></label>
+    <fieldset style="border:0;padding:0;margin:6px 0"><legend class="small"><strong>Account types this IB's clients can open</strong> <span class="muted">(none ticked = all)</span></legend>
+      {% for m in account_choices %}<label class="check small"><input type="checkbox" name="account_types" value="{{ m.pk }}" {% if m.pk in selected_types %}checked{% endif %}> <span>{{ m.product.name|default:"Account" }} ({{ m.group.short_name }})</span></label>{% empty %}<p class="muted small">No live account type is open for new accounts yet.</p>{% endfor %}</fieldset>
+    <button class="primary">{% if ib.status == 'active' %}Save{% else %}Activate IB{% endif %}</button></form>
+  {% if ib.plan %}<div class="card"><h2>What this IB earns per lot</h2>
+    <p class="small">Rule <strong>{{ ib.plan.name }}</strong>{% if is_owner and not ib.plan.owner_ib_id %} &middot; <a href="{% url 'ib_rule' ib.plan.pk %}">open the rule</a>{% endif %}</p>
+    <table class="plain small">{% for l in rule_lines %}<tr><td>{{ l.group.name }}</td><td class="muted">{{ l.n }} symbols</td><td class="r">{% if l.mode == "same" %}{{ l.per_lot }} each{% else %}per symbol{% endif %}</td></tr>{% endfor %}
+      {% if ib.plan.per_lot %}<tr><td>Older fallback (all other symbols)</td><td></td><td class="r">{{ ib.plan.per_lot }}</td></tr>{% endif %}</table>
+    {% if old_count %}<p class="muted small">+ {{ old_count }} rate(s) from the older system still apply.</p>{% endif %}</div>{% endif %}
+</div>
+</section>
+<section data-pane="network" hidden>
+<h2 id="network" style="margin:26px 0 10px;font-size:21px">Network <span class="muted small" style="font-weight:400">where this IB sits, its sub-IBs and invites</span></h2>
+<div class="cols">
+  <div class="card"><h2>Place in the network</h2>
+    <p class="small">{% for n in chain %}{% if not forloop.first %} &rarr; {% endif %}{% if n.pk == ib.pk %}<strong>{{ n.code }}</strong>{% else %}<a href="{% url 'staff_ib_detail' n.pk %}">{{ n.code }}</a>{% endif %}{% empty %}{{ ib.code }}{% endfor %}</p>
+    <form method="post" class="stack" data-confirm="Move this IB and everyone under it? Earlier trades keep the old path.">{% csrf_token %}<input type="hidden" name="action" value="set_parent">
+      <label>Move under <select name="parent"><option value="">No IB: a top IB</option>{% for x in movable_to %}<option value="{{ x.pk }}" {% if ib.parent_id == x.pk %}selected{% endif %}>{{ x.code }} {{ x.client }}</option>{% endfor %}</select></label>
+      <label>From <input type="datetime-local" name="effective"><span class="helptext">Empty = now</span></label>
+      <button>Move</button></form></div>
+  <div class="card"><h2>Sub-IBs</h2>{% if children %}<table class="plain small">{% for c in children %}<tr><td><a href="{% url 'staff_ib_detail' c.pk %}">{{ c.code }}</a> {{ c.client }}</td><td>{{ c.get_status_display }}</td><td class="r">{{ c.plan.per_lot|default:"-" }}/lot</td></tr>{% endfor %}</table>{% else %}<p class="empty">None.</p>{% endif %}</div>
+  <div class="card"><h2>Invites and link</h2>
+    <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="toggle_invite"><button>{% if ib.can_invite %}Stop allowing sub-IB invitations{% else %}Allow this IB to invite sub-IBs{% endif %}</button></form>
+    <p class="muted small" style="margin-top:10px">Referral link: <input type="text" value="{{ link }}" readonly size="44" onclick="this.select()"> <button type="button" onclick="var i=this.previousElementSibling; i.select(); (navigator.clipboard && window.isSecureContext ? navigator.clipboard.writeText(i.value) : Promise.resolve(document.execCommand('copy'))).then(()=>{this.textContent='Copied'})">Copy</button></p></div>
+</div>
+</section>
+<section data-pane="clients" hidden>
+<h2 id="clients" style="margin:26px 0 10px;font-size:21px">Clients <span class="muted small" style="font-weight:400">who joined under this IB</span></h2>
+<div class="cols">
+  <div class="card"><h2>Add a client to this IB</h2>
+    <p class="muted small">For a client who joined without this partner's link. Their live accounts move into {% if target_group %}<code>{{ target_group.name }}</code>{% else %}the partner's group once the partner has one (none yet){% endif %}; an account with open trades moves once they are closed.</p>
+    <form method="post" class="filters" data-confirm="Put this client under {{ ib.code }}? Trades before the date keep their earlier IB.">{% csrf_token %}<input type="hidden" name="action" value="add_client">
+      <select name="find_by">{% for v, l in find_by %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+      <input type="text" name="value" placeholder="number or email" required>
+      <label class="small">From <input type="datetime-local" name="effective"></label>
+      <button class="primary small-btn">Add to {{ ib.code }}</button></form></div>
+  <div class="card"><h2>Referred clients</h2>{% if referrals %}<table class="plain small">{% for c in referrals %}<tr><td><a href="{% url 'staff_client_detail' c.pk %}">{{ c }}</a></td><td>{{ c.country }}</td><td>{{ c.get_kyc_status_display }}</td><td class="muted">{{ c.created_at|date:"j M Y" }}</td></tr>{% endfor %}</table>{% else %}<p class="empty">None.</p>{% endif %}</div>
+</div>
+</section>
+<section data-pane="money" hidden>
+<h2 id="money" style="margin:26px 0 10px;font-size:21px">Commissions and payouts <span class="muted small" style="font-weight:400">pay the IB and see what was earned</span></h2>
+<div class="cols">
+  <div class="card"><h2>Pay now</h2>
+    <form method="post" class="inline-form" data-confirm="Pay {{ pending|floatformat:2 }} USD into {% if ib.client.reward_to == 'wallet' %}the partner's CRM wallet{% else %}{{ ib.payout_account.login }}{% endif %} now?">{% csrf_token %}<input type="hidden" name="action" value="payout"><button class="primary" {% if ib.status != 'active' %}disabled title="Only an active partner can be paid"{% elif pending == 0 %}disabled{% elif ib.client.reward_to != 'wallet' and not ib.payout_account %}disabled{% endif %}>Pay pending now</button></form>
+    <p class="muted small" style="margin-top:10px">Available to pay now: <strong>{{ available|floatformat:2 }}</strong> of {{ pending|floatformat:2 }} earned (hold days are set under IB network limits).</p>
+  </div>
+  <div class="card"><h2>Commissions</h2>{% if commissions %}<table class="plain small">{% for c in commissions %}<tr><td class="muted">{{ c.earned_at|date:"j M H:i" }}</td><td>{{ c.get_kind_display }}{% if c.level > 1 %} L{{ c.level }}{% endif %}{% if c.symbol %} {{ c.symbol }}{% endif %}</td><td>{{ c.source_client }}</td><td>{{ c.reference }}</td><td class="r">{% if c.lots %}{{ c.lots|floatformat:2 }} lots{% endif %}</td><td class="r {% if c.amount < 0 %}bad{% endif %}">{{ c.amount }}</td><td>{{ c.get_status_display }}</td><td>{% if c.kind != 'reversal' and not c.reversals.exists %}<form method="post" class="inline-form" data-confirm="Reverse this earning with a negative entry?">{% csrf_token %}<input type="hidden" name="action" value="reverse"><input type="hidden" name="commission" value="{{ c.pk }}"><input type="hidden" name="reason" value="reversed by staff"><button class="small-btn">Reverse</button></form>{% elif c.kind == 'reversal' %}<span class="muted small">{{ c.reason }}</span>{% endif %}</td></tr>{% endfor %}</table>{% else %}<p class="empty">None yet.</p>{% endif %}</div>
+</div>
+<div style="margin-top:12px">
+<div class="card" style="margin-top:12px"><h2>Payouts</h2>{% if payouts %}<table class="plain small">{% for p in payouts %}<tr><td class="muted">{{ p.created_at|date:"j M Y H:i" }}</td><td class="r">{{ p.amount }}</td><td>{% if p.account %}{{ p.account.login }}{% else %}CRM wallet{% endif %}</td><td>{% if p.ok %}<span class="ok">paid{% if p.transaction %}, MT5 deal {{ p.transaction.mt5_deal }}{% endif %}</span>{% else %}<span class="bad">{{ p.error }}</span>{% endif %}</td><td class="muted">{{ p.created_by|default:"job" }}</td></tr>{% endfor %}</table>{% else %}<p class="empty">None yet.</p>{% endif %}</div>
+</div>
+</section>
+<section data-pane="accounts" hidden>
+<h2 style="margin:20px 0 10px;font-size:21px">Trading accounts <span class="muted small" style="font-weight:400">the IB's own MT5 accounts</span></h2>
+<div class="card">{% if own_accounts %}<table class="plain small"><tr><th>Login</th><th>Type</th><th>Group</th><th>Product</th><th>Leverage</th><th>Balance</th><th>Status</th><th>Opened</th></tr>{% for a in own_accounts %}<tr><td><a href="{% url 'staff_account_detail' a.pk %}">{{ a.login }}</a></td><td>{{ a.get_kind_display }}</td><td>{{ a.group.short_name }}</td><td>{{ a.product|default:"-" }}</td><td>1:{{ a.leverage }}</td><td>{% if a.last_balance is not None %}{{ a.last_balance|floatformat:2 }} {{ a.currency }}{% else %}-{% endif %}</td><td>{{ a.get_status_display }}</td><td>{{ a.created_at|date:"j M Y" }}</td></tr>{% endfor %}</table>{% else %}<p class="empty">This IB has no trading account of their own.</p>{% endif %}</div>
+</section>
+<section data-pane="transactions" hidden>
+<h2 style="margin:20px 0 10px;font-size:21px">Deposits and withdrawals <span class="muted small" style="font-weight:400">of the IB's own accounts, latest 100</span></h2>
+<div class="card">{% if own_tx %}<table class="plain small"><tr><th>Date</th><th>Type</th><th>Account</th><th>Amount</th><th>Method</th><th>Status</th></tr>{% for t in own_tx %}<tr><td class="muted">{{ t.created_at|date:"j M Y H:i" }}</td><td>{{ t.get_type_display }}</td><td>{{ t.account.login }}</td><td>{{ t.amount }} {{ t.currency }}</td><td>{{ t.get_method_display }}</td><td>{{ t.get_status_display }}</td></tr>{% endfor %}</table>{% else %}<p class="empty">Nothing yet.</p>{% endif %}</div>
+</section>
+<section data-pane="wallet" hidden>
+<h2 style="margin:20px 0 10px;font-size:21px">Wallet <span class="muted small" style="font-weight:400">the IB's CRM wallet (partner earnings paid here when no payout account is set)</span></h2>
+<div class="tiles"><div class="tile"><div class="num">{{ wallet_balance|floatformat:2 }}</div><div class="lbl">Wallet balance, USD</div></div><div class="tile"><div class="num">{{ available|floatformat:2 }}</div><div class="lbl">Available to pay out</div></div></div>
+<div class="card" style="margin-top:12px">{% if wallet_entries %}<table class="plain small"><tr><th>Date</th><th>What</th><th>Amount</th><th>Note</th></tr>{% for e in wallet_entries %}<tr><td class="muted">{{ e.created_at|date:"j M Y H:i" }}</td><td>{{ e.get_kind_display }}</td><td>{{ e.amount }}</td><td class="muted">{{ e.note }}</td></tr>{% endfor %}</table>{% else %}<p class="empty">No wallet movement yet.</p>{% endif %}</div>
+</section>
+<section data-pane="address" hidden>
+<h2 style="margin:20px 0 10px;font-size:21px">Address information</h2>
+<div class="card"><table class="plain small">
+<tr><td class="muted">Name</td><td>{{ ib.client }}</td></tr><tr><td class="muted">Email</td><td>{{ ib.client.email }}</td></tr><tr><td class="muted">Phone</td><td>{{ ib.client.phone|default:"-" }}</td></tr>
+<tr><td class="muted">Country</td><td>{{ ib.client.country|default:"-" }}</td></tr><tr><td class="muted">Account type</td><td>{{ ib.client.get_entity_type_display }}</td></tr>
+{% if company %}<tr><td class="muted">Company</td><td>{{ company.company_name }} ({{ company.registration_number }})</td></tr><tr><td class="muted">Registered address</td><td>{{ company.address }}, {{ company.country_of_incorporation }}</td></tr><tr><td class="muted">Business</td><td>{{ company.business }}</td></tr>{% endif %}
+<tr><td class="muted">Website</td><td>{{ ib.website|default:"-" }}</td></tr></table>
+<p class="muted small">To change these, open the person's client page.</p></div>
+</section>
+<script>
+(function () {
+  var tabs = document.querySelectorAll('#ibt [data-tab]'), panes = document.querySelectorAll('[data-pane]');
+  function show(name) { if (!document.querySelector('[data-pane="' + name + '"]')) name = 'onboarding';
+    tabs.forEach(function (a) { a.classList.toggle('on', a.dataset.tab === name); });
+    panes.forEach(function (p) { p.hidden = p.dataset.pane !== name; }); }
+  tabs.forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); history.replaceState(null, '', '#' + a.dataset.tab); show(a.dataset.tab); }); });
+  show((location.hash || '#onboarding').slice(1));
+  window.addEventListener('hashchange', function () { show((location.hash || '#onboarding').slice(1)); });
+})();
+</script>
 {% endblock %}

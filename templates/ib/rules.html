@@ -1,5 +1,8 @@
 {% extends "base.html" %}{% load ib_howto %}
-{% block title %}Rebate rules{% endblock %}
+{% block title %}Rebate rules{% if custom %}<div class="card" style="margin-top:12px"><h2>IBs on a custom copy</h2>
+  <p class="muted small">These IBs are not on any rule above: they were given a private copy of a plan. Open the rule you want and give it to them from "Give this rule to IBs".</p>
+  <p class="small">{% for i in custom %}<a href="{% url 'staff_ib_detail' i.pk %}"><strong>{{ i.code }}</strong></a> <span class="muted">{{ i.client }} &middot; {{ i.plan.name }}</span>{% if not forloop.last %}<br>{% endif %}{% endfor %}</p></div>{% endif %}
+{% endblock %}
 {% block content %}
 {% ib_howto "ib_plans" %}
 <div class="page-head"><div><h1>2. Rebate rules</h1>
@@ -9,7 +12,10 @@
 <form method="post" class="card filters" style="margin-bottom:12px">{% csrf_token %}
   <label>New rule name <input type="text" name="name" maxlength="60" placeholder="e.g. Standard IB" required></label>
   <button class="primary">Make the rule</button></form>
-<div class="card"><div class="table-wrap"><table class="grid"><thead><tr><th>Rule</th><th class="r">Symbol groups</th><th class="r">IBs on it</th><th></th></tr></thead>
-{% for r in rules %}<tr><td><strong>{{ r.name }}</strong>{% if not r.active %} <span class="tag warn">off</span>{% endif %}</td><td class="r">{{ r.n_lines }}</td><td class="r">{{ r.n_ibs }}</td><td><a class="btn small-btn" href="{% url 'ib_rule' r.pk %}#give">Give to IBs</a> <a class="btn small-btn" href="{% url 'ib_rule' r.pk %}">Open</a></td></tr>
+<div class="card"><div class="table-wrap"><table class="grid"><thead><tr><th>Rule</th><th class="r">Symbol groups</th><th>IBs on it</th><th></th></tr></thead>
+{% for r in rules %}<tr><td><strong>{{ r.name }}</strong>{% if not r.active %} <span class="tag warn">off</span>{% endif %}</td><td class="r">{{ r.n_lines }}</td><td>{% for i in r.ib_list %}<a href="{% url 'staff_ib_detail' i.pk %}"><strong>{{ i.code }}</strong></a> <span class="muted small">{{ i.client }}</span>{% if not forloop.last %}<br>{% endif %}{% empty %}<span class="muted">none</span>{% endfor %}</td><td><a class="btn small-btn" href="{% url 'ib_rule' r.pk %}#give">Give to IBs</a> <a class="btn small-btn" href="{% url 'ib_rule' r.pk %}">Open</a></td></tr>
 {% empty %}<tr><td colspan="4" class="empty-row">No rule yet. Make the first one above.</td></tr>{% endfor %}</table></div></div>
+{% if custom %}<div class="card" style="margin-top:12px"><h2>IBs on a custom copy</h2>
+  <p class="muted small">These IBs are not on any rule above: they were given a private copy of a plan. Open the rule you want and give it to them from "Give this rule to IBs".</p>
+  <p class="small">{% for i in custom %}<a href="{% url 'staff_ib_detail' i.pk %}"><strong>{{ i.code }}</strong></a> <span class="muted">{{ i.client }} &middot; {{ i.plan.name }}</span>{% if not forloop.last %}<br>{% endif %}{% endfor %}</p></div>{% endif %}
 {% endblock %}

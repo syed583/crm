@@ -90,6 +90,19 @@ class RuleTests(RuleBase):
         self.assertEqual(plan_rate(self.rule, "XAUUSD.m"), D("4.00"))                      # unticked in the page: taken out, so the rule's base rate
         self.assertNotContains(self.client.get(reverse("ib_rule", args=[self.rule.pk])), "Same rebate for all")
 
+    def test_the_rules_list_shows_which_ibs_are_on_each_rule_and_which_are_on_a_custom_copy(self):
+        one = self.ib("one", self.rule)
+        lone = self.ib("lone", self.rule)
+        copy = IBPlan.objects.create(name="Custom " + lone.code, per_lot=D("5"), owner_ib=lone, auto_payout=False)
+        lone.plan = copy
+        lone.save()
+        page = self.client.get(reverse("ib_plans"))
+        row = page.content.decode().split("<strong>Standard</strong>")[1].split("</tr>")[0]
+        self.assertIn(one.code, row)
+        self.assertNotIn(lone.code, row)
+        self.assertContains(page, "IBs on a custom copy")
+        self.assertContains(page, lone.code)
+
     def test_the_rule_page_gives_the_rule_to_the_ticked_ibs(self):
         other = IBPlan.objects.create(name="Other", per_lot=D("1"), auto_payout=False)
         one, two = self.ib("one", other), self.ib("two", other)

@@ -139,7 +139,17 @@ def rules_list(request):
             messages.success(request, f"Rule {name} is made. Now add its symbol groups.")
             return redirect("ib_rule", pk=plan.pk)
         return redirect("ib_plans")
-    return render(request, "ib/rules.html", {"rules": _rules(), "groups": SymbolGroup.objects.count()})
+    rules = list(_rules())
+    by_rule: dict[int, list] = {}
+    custom = []
+    for ib in IBProfile.objects.exclude(plan__isnull=True).select_related("plan", "client__user").order_by("code"):
+        if ib.plan.owner_ib_id == ib.pk:
+            custom.append(ib)                                  # on a private copy made by the removed custom rebate card
+        else:
+            by_rule.setdefault(ib.plan_id, []).append(ib)
+    for r in rules:
+        r.ib_list = by_rule.get(r.pk, [])
+    return render(request, "ib/rules.html", {"rules": rules, "groups": SymbolGroup.objects.count(), "custom": custom})
 
 
 RULE_FIELDS = (("deposit_percent", "Share of deposits, %"), ("cpa_amount", "Per funded client (CPA), USD"), ("cpa_min_deposit", "CPA minimum deposit"),

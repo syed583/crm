@@ -40,60 +40,10 @@
     <td>{% if c.ib_line and c.ib_line.2.plan %}<b>{{ c.ib_line.2.plan.name }}</b>{% else %}<span class="muted">-</span>{% endif %}</td>
     <td>{{ c.created_at|utc|date:"j M Y" }}<span class="cl-small" style="display:block">{{ c.created_at|utc|date:"H:i" }} UTC</span></td>
     <td class="muted nowrap">{{ c.last_login_at|date:"j M H:i"|default:"-" }}{% if c.last_ip %}<span class="cl-small" style="display:block"><code>{{ c.last_ip }}</code></span>{% endif %}</td>
-    <td><div class="cl-act"><a href="{% url 'staff_client_detail' c.pk %}" title="Open this client">&#128065;</a>{% if can_ib or can_manager %}<a href="#" class="ico" title="Assign IB / Sales" data-assign data-client="{{ c.pk }}" data-name="{{ c.full_name|default:c.user.username }}" data-email="{{ c.email }}" data-chain="{{ c.ib_chain_text }}" data-ib="{{ c.referred_by_id|default:'' }}" data-rule="{% if c.ib_line and c.ib_line.2.plan %}{{ c.ib_line.2.plan.name }}{% endif %}" data-manager="{{ c.owner_id|default:'' }}" data-manager-name="{% if c.owner %}{{ c.owner.get_full_name|default:c.owner.username }}{% endif %}">&#128100;&#xFE0E;</a>{% endif %}</div></td>
+    <td><div class="cl-act"><a href="{% url 'staff_client_detail' c.pk %}" title="Open this client">&#128065;</a></div></td>
   </tr>
   {% empty %}<tr><td colspan="9" class="empty-row">{% if filtered %}No client matches these filters. <a href="{% url 'staff_clients' %}">Reset</a>{% else %}No clients yet. Clients register themselves at <a href="{% url 'register' %}">/register/</a>.{% endif %}</td></tr>{% endfor %}
 </table></div>
 {% include "staff/_pager.html" %}
 </div>
-{% if can_ib or can_manager %}
-<dialog class="cl-modal cl-slide" id="assign-dlg" style="width:min(620px,96vw)">
-  <div style="display:flex;flex-direction:column;height:100vh">
-    <header><div><h2>Assign IB / Sales</h2><p id="as-email"></p></div><button type="button" class="x" data-close title="Close">&times;</button></header>
-    <div class="body" style="grid-template-columns:1fr;flex:1;overflow:auto;align-content:start">
-      <div><b>Currently patched</b></div>
-      <div class="cl-card" style="padding:12px 16px"><div class="cl-small">IB</div><b id="as-chain"></b></div>
-      <div class="cl-card" style="padding:12px 16px"><div class="cl-small">Rebate rule</div><b id="as-rule"></b></div>
-      <div class="cl-card" style="padding:12px 16px"><div class="cl-small">Sales / account manager</div><b id="as-manager"></b></div>
-      <div class="cl-tabs" style="display:flex;gap:18px;border-bottom:1px solid #e2e8f0">
-        {% if can_ib %}<a href="#" data-tab="ib" class="on">IB</a>{% endif %}{% if can_manager %}<a href="#" data-tab="sales" {% if not can_ib %}class="on"{% endif %}>Sales</a>{% endif %}</div>
-      {% if can_ib %}<form method="post" data-pane="ib" id="as-ib-form">{% csrf_token %}<input type="hidden" name="action" value="assign_ib"><input type="hidden" name="next" value="{{ request.get_full_path }}">
-        <label>IB<input type="search" id="as-search" placeholder="Search an IB by name or code" autocomplete="off"></label>
-        <div class="cl-picker" id="as-list" style="display:block;margin-top:8px;max-height:30vh">{% for i in assign_ibs %}<label data-s="{{ i.name|lower }} {{ i.code|lower }}" data-rule="{{ i.rule }}" style="padding:6px 4px"><input type="radio" name="ib" value="{{ i.pk }}"> <b>{{ i.code }}</b> {{ i.name }} <span class="cl-small">{{ i.rule|default:"no rule" }}</span></label>{% endfor %}</div>
-        <p class="help" id="as-rulehint">The client takes the rebate rule of the IB you pick. Rules are set on the IB, not on the client.</p>
-        <label>From (empty = now)<input type="datetime-local" name="effective"></label>
-        <p class="help">Trades before that moment keep their earlier IB. The client's live accounts move into the IB's group.</p>
-        <footer style="padding:10px 0 0"><button type="button" class="cl-btn" data-close>Cancel</button><button class="cl-btn blue">Save</button></footer></form>{% endif %}
-      {% if can_manager %}<form method="post" data-pane="sales" id="as-sales-form" {% if can_ib %}hidden{% endif %}>{% csrf_token %}<input type="hidden" name="action" value="set_manager"><input type="hidden" name="next" value="{{ request.get_full_path }}">
-        <label>Sales / account manager<select name="manager" id="as-mgr"><option value="">None</option>{% for u in managers %}<option value="{{ u.pk }}">{{ u.get_full_name|default:u.username }}</option>{% endfor %}</select></label>
-        <footer style="padding:10px 0 0"><button type="button" class="cl-btn" data-close>Cancel</button><button class="cl-btn blue">Save</button></footer></form>{% endif %}
-    </div>
-  </div>
-</dialog>
-<style>.cl-tabs a { padding:10px 2px; text-decoration:none; color:#64748b; font-weight:600; border-bottom:2px solid transparent; } .cl-tabs a.on { color:#0f62d6; border-color:#0f62d6; }</style>
-<script>
-(function () {
-  var dlg = document.getElementById('assign-dlg'); if (!dlg) return;
-  var base = "{% url 'staff_client_assign' 0 %}".replace(/0\/assign\/$/, '');
-  var ibForm = document.getElementById('as-ib-form'), salesForm = document.getElementById('as-sales-form');
-  function pane(name) { dlg.querySelectorAll('[data-tab]').forEach(function (a) { a.classList.toggle('on', a.dataset.tab === name); }); dlg.querySelectorAll('[data-pane]').forEach(function (f) { f.hidden = f.dataset.pane !== name; }); }
-  dlg.querySelectorAll('[data-tab]').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); pane(a.dataset.tab); }); });
-  dlg.querySelectorAll('[data-close]').forEach(function (b) { b.addEventListener('click', function () { dlg.close(); }); });
-  document.querySelectorAll('[data-assign]').forEach(function (b) { b.addEventListener('click', function (e) {
-    e.preventDefault();
-    document.getElementById('as-email').textContent = b.dataset.name + ' · ' + b.dataset.email;
-    document.getElementById('as-chain').textContent = b.dataset.chain || 'Direct (no IB)';
-    document.getElementById('as-rule').textContent = b.dataset.rule || '-';
-    document.getElementById('as-manager').textContent = b.dataset.managerName || 'Nobody';
-    var url = base + b.dataset.client + '/assign/';
-    if (ibForm) { ibForm.action = url; ibForm.querySelectorAll('input[name=ib]').forEach(function (r) { r.checked = r.value === b.dataset.ib; }); }
-    if (salesForm) { salesForm.action = url; document.getElementById('as-mgr').value = b.dataset.manager || ''; }
-    pane(ibForm ? 'ib' : 'sales'); dlg.showModal();
-  }); });
-  var search = document.getElementById('as-search'), list = document.getElementById('as-list');
-  if (search) { search.addEventListener('input', function () { var t = search.value.trim().toLowerCase(); list.querySelectorAll('label').forEach(function (l) { l.hidden = t && l.dataset.s.indexOf(t) < 0; }); });
-    search.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); }); }
-})();
-</script>
-{% endif %}
 {% endblock %}

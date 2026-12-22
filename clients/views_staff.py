@@ -78,10 +78,9 @@ def client_list(request):
         c.live_logins, c.more_logins = live[:1], max(0, len(live) - 1)
         c.flag = flag(code_of_country(c.country))
         ib = c.referred_by
-        c.ib_line, c.ib_upper, c.ib_chain_text = None, None, ""
+        c.ib_line, c.ib_upper = None, None
         if ib is not None:
             c.ib_line = (ib.depth, ib.client.full_name or ib.code, ib)
-            c.ib_chain_text = " › ".join(n.client.full_name or n.code for n in reversed(ib.chain_up()))
             if ib.parent_id:
                 up = ib.parent
                 c.ib_upper = (max(1, ib.depth - 1), up.client.full_name or up.code)
@@ -96,15 +95,7 @@ def client_list(request):
     keep_sort = request.GET.copy()
     for k in ("page", "sort", "dir"):
         keep_sort.pop(k, None)
-    from core.models import MONEY_ROLES, has_role
-    from ib.models import IBProfile
-    assign_ibs = []
-    if has_role(request.user, *MONEY_ROLES):
-        assign_ibs = [{"pk": ib.pk, "code": ib.code, "name": ib.client.full_name or ib.code, "rule": ib.plan.name if ib.plan_id else ""}
-                      for ib in IBProfile.objects.filter(status="active").select_related("client__user", "plan").order_by("code")]
     return render(request, "staff/clients.html", {
-        "assign_ibs": assign_ibs, "can_ib": has_role(request.user, *MONEY_ROLES), "can_manager": has_role(request.user, "Owner", "Admin"),
-        "managers": _managers() if has_role(request.user, "Owner", "Admin") else [],
         "form": form, "page": page, "pages": pages, "total": page.paginator.count, "per": per, "sizes": CLIENT_PAGE_SIZES,
         "sort": sort, "descending": descending, "query": keep.urlencode(), "query_sort": keep_sort.urlencode(),
         "filtered": any(request.GET.get(k) for k in ("q", "kyc", "kind", "owner", "date_from", "date_to")),
@@ -182,47 +173,6 @@ def _client_stats(client):
         "pending_tx": client.transactions.filter(status="pending").count(),
         "open_tasks": client.tasks.filter(done=False).count(),
     }
-
-
-@staff_required
-@require_POST
-def client_assign(request, pk):
-    """The "Assign IB / Sales" drawer of the client list: move the client under an IB, or give the client to an account manager."""
-    from django.urls import reverse
-    from core.models import MONEY_ROLES, has_role
-    client = get_object_or_404(Client, pk=pk)
-    back = safe_next(request, reverse("staff_clients"))
-    action = request.POST.get("action")
-    try:
-        if action == "assign_ib":
-            from ib.models import IBProfile
-            from ib.services import assign_client, placed_message
-            from ib.views import _when_from
-            if not has_role(request.user, *MONEY_ROLES):
-                raise AccountRuleError("Only the Owner and Finance can move a client to another IB.")
-            ib = IBProfile.objects.filter(pk=safe_int(request.POST.get("ib"), 0)).first()
-            if ib is None:
-                raise AccountRuleError("Choose an IB.")
-            if client.referred_by_id == ib.pk:
-                raise AccountRuleError(f"{client.full_name or client.email} is under IB {ib.code} already.")
-            row = assign_client(client, ib, actor=request.user, effective_from=_when_from(request.POST.get("effective")), source="staff", request=request)
-            messages.success(request, f"Now under IB {ib.code}, rebate rule {ib.plan.name if ib.plan_id else 'none'}. Trades before that moment keep their earlier IB. " + placed_message(row.placed))
-        elif action == "set_manager":
-            if not has_role(request.user, "Owner", "Admin"):
-                raise AccountRuleError("Only a Super admin or an Admin can change a client's account manager.")
-            manager = next((u for u in _managers() if str(u.pk) == request.POST.get("manager")), None)
-            if request.POST.get("manager") and manager is None:
-                raise AccountRuleError("Choose a team member.")
-            before = client.owner
-            client.owner = manager
-            client.save(update_fields=["owner"])
-            log("client_manager_changed", actor=request.user, client=client, request=request, detail=f"{before or 'nobody'} -> {manager or 'nobody'}")
-            messages.success(request, f"Account manager: {manager.get_full_name() or manager.username}." if manager else "Account manager removed.")
-        else:
-            raise AccountRuleError("Nothing to do.")
-    except AccountRuleError as exc:
-        messages.error(request, str(exc))
-    return redirect(back)
 
 
 def _managers():

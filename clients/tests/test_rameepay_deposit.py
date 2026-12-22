@@ -152,6 +152,18 @@ class DepositTests(TestCase):
             self.assertContains(page, "data-rates=")
             self.assertContains(page, "100.0")
 
+    def test_a_deposit_starts_on_the_gateway_that_is_on_and_on_bank_when_none_is(self):
+        with mock.patch.dict(os.environ, ENV):
+            page = self.client.get(reverse("client_money"))
+        self.assertContains(page, 'data-default="rameepay"')
+        self.assertRegex(page.content.decode(), r'<input type="radio" name="method" value="rameepay" checked>')
+        self.assertNotRegex(page.content.decode(), r'<input type="radio" name="method" value="bank" checked>')
+        Setting.set("gateway_rameepay_on", "0")
+        with mock.patch.dict(os.environ, ENV):
+            page = self.client.get(reverse("client_money"))
+        self.assertContains(page, 'data-default="bank"')
+        self.assertRegex(page.content.decode(), r'<input type="radio" name="method" value="bank" checked>')
+
     def test_switched_off_it_is_hidden_and_refused_even_when_it_is_set_up(self):
         Setting.set("gateway_rameepay_on", "0")
         with mock.patch.dict(os.environ, ENV), mock.patch("clients.rameepay._post_json", self.fake_post()):

@@ -370,6 +370,16 @@ from .mt5info import server_address, server_name  # noqa: E402
 from .services import account_overview, request_transaction  # noqa: E402
 
 
+def _default_deposit_method(client) -> str:
+    """When a payment gateway is on, a deposit starts on it (the one in the client's own currency first), so the client is not left on the manual bank request that waits for the team."""
+    from core import gateways
+    on = [g for g in gateways.GATEWAYS if g.method in gateways.available_methods()]
+    if not on:
+        return "bank"
+    mine = next((g for g in on if g.currency == (client.national_currency or "").upper()), None)
+    return (mine or on[0]).method
+
+
 @client_required
 def money(request):
     client = request.client
@@ -444,7 +454,8 @@ def money(request):
         "on_methods": sorted(__import__("core.gateways", fromlist=["available_methods"]).available_methods()),
         "gateway_rates": __import__("json").dumps(_gateway_rates()),
         "selected_account": next((a.pk for a in live_accounts if str(a.pk) == (request.POST.get("account") if request.method == "POST" else request.GET.get("account"))), 0),
-        "method_selected": (request.POST.get("method") if request.method == "POST" else None) or "bank",
+        "method_selected": (request.POST.get("method") if request.method == "POST" else None) or _default_deposit_method(client),
+        "default_method": _default_deposit_method(client),
     })
 
 

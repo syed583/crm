@@ -60,7 +60,7 @@
         </div>
         <div>
           <label>Payment method</label>
-          <div class="method-grid">
+          <div class="method-grid" data-default="{{ default_method }}">
             {% for value, label in form.method.field.choices %}{% if value not in gateway_methods or value in on_methods %}
             <label class="method {% if value == method_selected %}selected{% endif %}">
               <input type="radio" name="method" value="{{ value }}" {% if value == method_selected %}checked{% endif %}>
@@ -147,6 +147,10 @@
     title.textContent = t === 'withdrawal' ? 'Withdraw funds' : 'Deposit funds';
     submit.textContent = t === 'withdrawal' ? 'Request withdrawal' : 'Confirm deposit';
     ruleD.hidden = t === 'withdrawal'; ruleW.hidden = t !== 'withdrawal';
+    var grid = document.querySelector('.method-grid'), cur = document.querySelector('.method-grid input:checked');
+    var gate = {{ gateway_methods|safe }};                                         // a gateway only takes deposits: a withdrawal goes back to bank
+    var want = t === 'withdrawal' ? (cur && gate.indexOf(cur.value) >= 0 ? 'bank' : null) : ((!cur || cur.value === 'bank') && grid && grid.dataset.default !== 'bank' ? grid.dataset.default : null);
+    if (want) { var r = document.querySelector('.method-grid input[value="' + want + '"]'); if (r) { r.checked = true; document.querySelectorAll('.method-grid .method').forEach(function(l){ l.classList.toggle('selected', l.contains(r)); }); } }
     showPayout();
   }
   function showPayout(){

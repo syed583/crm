@@ -304,6 +304,8 @@ class EOD(TestCase):
         for text in ("LP net equity", "Client net equity", "client equity", "1,400.00", "Equity 1,500.00", "credit 100.00", "2 live accounts"):
             self.assertContains(page, text)
         self.assertEqual(page.context["clients"]["net"], 1400.0)
+        html = page.content.decode()
+        self.assertLess(html.index('id="net-equity"'), html.index('class="filters"'))          # the two boxes are the first thing on the page
 
 
 _real_read = coverage.read

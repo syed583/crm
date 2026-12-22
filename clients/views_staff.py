@@ -30,27 +30,96 @@ STAFF_ONE_TIME_KEY = "staff_one_time_credentials"
 from core.crypto import from_session, sealed_for_session  # noqa: E402
 
 
+CLIENT_PAGE_SIZES = (15, 25, 50, 100)
+CLIENT_SORTS = {"name": ("user__first_name", "user__last_name"), "country": ("country",), "status": ("kyc_status",), "registered": ("created_at",)}
+
+
 @staff_required
 def client_list(request):
+    from django.core.paginator import Paginator
+    from core.ipcountry import code_of_country, flag
     form = ClientFilterForm(request.GET or None)
-    qs = Client.objects.select_related("user").prefetch_related("accounts")
+    qs = Client.objects.select_related("user", "owner", "referred_by__client__user", "referred_by__plan",
+                                       "referred_by__parent__client__user").prefetch_related("accounts")
     logins = AuditLog.objects.filter(client=OuterRef("pk"), action="client_login").order_by("-at")
     qs = qs.annotate(last_login_at=Subquery(logins.values("at")[:1]), last_ip=Subquery(logins.values("ip")[:1]))
     if form.is_valid():
-        q = form.cleaned_data.get("q")
-        kyc = form.cleaned_data.get("kyc")
+        cd = form.cleaned_data
+        q = cd.get("q")
         if q:
             cond = (Q(user__first_name__icontains=q) | Q(user__last_name__icontains=q) |
                     Q(user__email__icontains=q) | Q(user__username__icontains=q))
+            digits = "".join(ch for ch in q if ch.isdigit())
             if q.isdigit():
                 cond |= Q(accounts__login=int(q))
+            if len(digits) >= 5:
+                cond |= Q(phone__contains=digits)
             qs = qs.filter(cond).distinct()
-        if kyc:
-            qs = qs.filter(kyc_status=kyc)
+        if cd.get("kyc"):
+            qs = qs.filter(kyc_status=cd["kyc"])
+        if cd.get("kind"):
+            qs = qs.filter(entity_type=cd["kind"])
+        if cd.get("owner"):
+            qs = qs.filter(owner_id=safe_int(cd["owner"], 0))
+        if cd.get("date_from"):
+            qs = qs.filter(created_at__date__gte=cd["date_from"])
+        if cd.get("date_to"):
+            qs = qs.filter(created_at__date__lte=cd["date_to"])
+    sort = request.GET.get("sort") if request.GET.get("sort") in CLIENT_SORTS else "registered"
+    descending = request.GET.get("dir", "desc" if sort == "registered" else "asc") == "desc"
+    qs = qs.order_by(*[("-" if descending else "") + f for f in CLIENT_SORTS[sort]], "-pk")
+    if request.GET.get("export") == "1":
+        return _export_clients(request, qs)
+    per = safe_int(request.GET.get("per"), 15)
+    per = per if per in CLIENT_PAGE_SIZES else 15
+    page = Paginator(qs, per).get_page(request.GET.get("page"))
+    for c in page.object_list:
+        live = sorted(a.login for a in c.accounts.all() if a.kind == "live")
+        c.live_logins, c.more_logins = live[:1], max(0, len(live) - 1)
+        c.flag = flag(code_of_country(c.country))
+        ib = c.referred_by
+        c.ib_line, c.ib_upper = None, None
+        if ib is not None:
+            c.ib_line = (ib.depth, ib.client.full_name or ib.code, ib)
+            if ib.parent_id:
+                up = ib.parent
+                c.ib_upper = (max(1, ib.depth - 1), up.client.full_name or up.code)
+    nums = sorted({1, 2, page.paginator.num_pages, page.number - 1, page.number, page.number + 1} & set(range(1, page.paginator.num_pages + 1)))
+    pages = []
+    for n in nums:
+        if pages and n - pages[-1] > 1:
+            pages.append(None)
+        pages.append(n)
+    keep = request.GET.copy()
+    keep.pop("page", None)
+    keep_sort = request.GET.copy()
+    for k in ("page", "sort", "dir"):
+        keep_sort.pop(k, None)
     return render(request, "staff/clients.html", {
-        "form": form, "clients": qs[:200], "total": qs.count(),
+        "form": form, "page": page, "pages": pages, "total": page.paginator.count, "per": per, "sizes": CLIENT_PAGE_SIZES,
+        "sort": sort, "descending": descending, "query": keep.urlencode(), "query_sort": keep_sort.urlencode(),
+        "filtered": any(request.GET.get(k) for k in ("q", "kyc", "kind", "owner", "date_from", "date_to")),
         "pending": Client.objects.filter(kyc_status=Client.KYC.PENDING).count(),
     })
+
+
+def _export_clients(request, qs):
+    """The filtered list as a spreadsheet file. Who downloaded it is written to the audit log."""
+    import csv
+    from django.http import HttpResponse
+    from core.ipcountry import country_name, code_of_country
+    log("clients_exported", actor=request.user, request=request, detail=f"Client list downloaded: {qs.count()} row(s)")
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="clients-{timezone.now():%Y%m%d-%H%M}.csv"'
+    w = csv.writer(response)
+    w.writerow(["Client ID", "Name", "Email", "Phone", "Country", "Status", "Type", "MT5 logins (live)", "IB", "IB code", "Rebate rule", "Sales", "Registered (UTC)"])
+    for c in qs.iterator(chunk_size=500):
+        live = sorted(a.login for a in c.accounts.all() if a.kind == "live")
+        ib = c.referred_by
+        w.writerow([c.pk, c.full_name, c.email, c.phone, c.country, c.get_kyc_status_display(), c.get_entity_type_display(), " ".join(map(str, live)),
+                    (ib.client.full_name if ib else ""), (ib.code if ib else ""), (ib.plan.name if ib and ib.plan_id else ""),
+                    (c.owner.get_full_name() or c.owner.username) if c.owner_id else "", c.created_at.astimezone(dt_timezone.utc).strftime("%Y-%m-%d %H:%M")])
+    return response
 
 
 @staff_required

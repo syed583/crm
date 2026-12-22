@@ -164,8 +164,17 @@ class DocumentReviewForm(forms.Form):
 
 
 class ClientFilterForm(forms.Form):
-    q = forms.CharField(required=False, widget=forms.TextInput(attrs={"placeholder": "name, email, username or MT5 login"}))
-    kyc = forms.ChoiceField(required=False, choices=[("", "Any KYC status")] + list(Client.KYC.choices))
+    q = forms.CharField(required=False, widget=forms.TextInput(attrs={"placeholder": "Search name, email, phone or MT5 login"}))
+    kyc = forms.ChoiceField(required=False, choices=[("", "All Status")] + list(Client.KYC.choices))
+    kind = forms.ChoiceField(required=False, choices=[("", "All Types")] + list(Client.Entity.choices))
+    owner = forms.ChoiceField(required=False, choices=[("", "All Sales")])
+    date_from = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    date_to = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        owners = get_user_model().objects.filter(owned_clients__isnull=False).distinct().order_by("first_name", "username")
+        self.fields["owner"].choices = [("", "All Sales")] + [(str(u.pk), u.get_full_name() or u.username) for u in owners]
 
 
 def _looks_like_card(value: str) -> bool:

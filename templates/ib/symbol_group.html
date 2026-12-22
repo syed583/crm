@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head"><div><h1>Group: {{ group.name }} <span class="muted small">{{ count }} symbol{{ count|pluralize }} ticked</span></h1>
 <p class="muted">Tick the symbols that belong to this group and type the <b>rebate</b> (USD per lot) for each. Any rule that uses this group pays these rebates. A ticked symbol with an empty box pays no rebate. The name must be the exact one the account's MT5 group uses: <b>XAUUSD.c</b> and <b>XAUUSD.cnt</b> are two different symbols.{% if rules %} Used by: {% for r in rules %}<a href="{% url 'ib_rule' r.pk %}">{{ r.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}. A change here updates those rules at once.{% endif %}</p></div>
-<div><a class="btn" href="{% url 'ib_symbol_groups' %}">&laquo; All groups</a></div></div>
+<div><a class="btn primary" href="{% url 'ib_symbol_groups' %}">&laquo; Back to all groups</a></div></div>
 
 {% if not loaded %}<form method="post" class="card">{% csrf_token %}<input type="hidden" name="action" value="load_symbols">
   <p>The symbol list is not loaded yet. One press loads the broker's list of 2,392 symbols with their contract sizes. It only fills the symbol list: no rule or rate changes.</p><button class="primary">Load the symbol list</button></form>
@@ -30,4 +30,5 @@
 <form method="post" class="card filters">{% csrf_token %}<input type="hidden" name="action" value="rename"><label>Group name <input type="text" name="name" value="{{ group.name }}" maxlength="60" required></label><button>Rename</button></form>
 <form method="post" class="card" data-confirm="Delete this group?">{% csrf_token %}<input type="hidden" name="action" value="delete"><button {% if rules %}disabled title="A rule uses this group"{% endif %}>Delete this group</button></form>
 </div>
+<p style="margin:16px 0 0"><a class="btn primary" href="{% url 'ib_symbol_groups' %}">&laquo; Back to all groups</a> <a class="btn" href="{% url 'ib_plans' %}">Rebate rules</a></p>
 {% endblock %}

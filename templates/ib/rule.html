@@ -6,7 +6,7 @@
 {% block content %}
 <div class="page-head"><div><h1>Rule: {{ plan.name }} {% if not plan.active %}<span class="tag warn">off</span>{% endif %}</h1>
 <p class="muted">{{ ibs|length }} IB{{ ibs|length|pluralize }} use this rule. It pays only the symbols of the groups below, at the rebates typed in each group.{% if plan.per_lot %} <span class="tag warn">older fallback {{ plan.per_lot }} USD per lot</span> still applies to every other symbol of this rule (set before groups existed).{% endif %}</p></div>
-<div><a class="btn" href="{% url 'ib_plans' %}">&laquo; All rules</a> <a class="btn" href="{% url 'ib_symbol_groups' %}">Symbol groups</a></div></div>
+<div><a class="btn primary" href="{% url 'ib_plans' %}">&laquo; Back to all rules</a> <a class="btn" href="{% url 'ib_symbol_groups' %}">Symbol groups</a></div></div>
 
 <div class="card" style="margin-bottom:12px"><h2>Symbol groups in this rule</h2>
   <p class="muted small">The rebate of each symbol is the one you typed in its group: you set the rebates only there. The company markup is set here, for each group (0 or empty = not checked).</p>
@@ -46,4 +46,5 @@
 <form method="post" class="card" style="margin-top:12px" data-confirm="Delete the rule {{ plan.name }}? This cannot be undone.">{% csrf_token %}<input type="hidden" name="action" value="delete_rule">
   <h2>Delete this rule</h2><p class="muted small">{% if ibs %}{{ ibs|length }} IB{{ ibs|length|pluralize }} still use this rule: give them another rule first.{% else %}No IB uses this rule, so it can be deleted.{% endif %}</p>
   <button {% if ibs %}disabled title="IBs are on this rule"{% endif %}>Delete this rule</button></form>
+<p style="margin:16px 0 0"><a class="btn primary" href="{% url 'ib_plans' %}">&laquo; Back to all rules</a> <a class="btn" href="{% url 'staff_ibs' %}">IB partners</a></p>
 {% endblock %}

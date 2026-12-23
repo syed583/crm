@@ -702,11 +702,11 @@ def set_type_rates(ib: IBProfile, rates: dict[int, Decimal | None], *, actor, pa
     changed = 0
     with db_tx.atomic():
         for mapping_id, value in rates.items():
-            if allowed is not None and mapping_id not in allowed:
-                raise AccountRuleError("You can only give down the account types you have.")
-            if value is None:
+            if value is None:                                      # taking a figure back is always allowed
                 changed += ib.type_rates.filter(mapping_id=mapping_id).delete()[0]
                 continue
+            if allowed is not None and mapping_id not in allowed:
+                raise AccountRuleError("You can only give down the account types you have.")
             if not value.is_finite() or value < 0 or value > Decimal("100000"):
                 raise AccountRuleError("A rate is between 0 and 100000 USD per lot.")
             if parent is not None and value > type_cap(parent, mapping_id):

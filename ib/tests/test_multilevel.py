@@ -168,3 +168,22 @@ class MultiLevel(TestCase):
         self.assertEqual(IBTypeRate.objects.get(ib=other, mapping=self.m).per_lot, Decimal("7.50"))
         self.client.post(reverse("staff_ib_assign", args=[other.pk]), {"action": "save_ib", "types_form": "1", "parent": "0", "account_types": [self.m.pk], f"trate_{self.m.pk}": ""})
         self.assertFalse(IBTypeRate.objects.filter(ib=other).exists())
+
+    def test_staff_set_a_sub_ib_figure_in_the_drawer_when_the_parent_lacks_another_open_type(self):
+        """Found on the live site: saving a sub-IB's types failed whenever an open type was one the parent did not have."""
+        other = GroupMapping.objects.exclude(pk=self.m.pk).first()
+        other.kind, other.open_for_new_accounts = "live", True
+        other.save()
+        self.client.force_login(self.staff)
+        url = reverse("staff_ib_assign", args=[self.sub.pk])
+        body = {"action": "save_ib", "types_form": "1", "parent": str(self.master.pk), "account_types": [self.m.pk]}
+        r = self.client.post(url, {**body, f"trate_{self.m.pk}": "9"}, follow=True)                    # above the master's 8: refused, nothing half-saved
+        self.assertContains(r, "cannot get 9")
+        self.assertFalse(IBTypeRate.objects.filter(ib=self.sub).exists())
+        self.assertEqual(self.sub.account_types.count(), 0)
+        r = self.client.post(url, {**body, f"trate_{self.m.pk}": "5"}, follow=True)
+        self.assertEqual(IBTypeRate.objects.get(ib=self.sub, mapping=self.m).per_lot, Decimal("5.00"))
+        self.assertEqual(list(self.sub.account_types.values_list("pk", flat=True)), [self.m.pk])
+        self.client.post(url, {**body, f"trate_{self.m.pk}": ""}, follow=True)                          # a blank box takes it back, the type stays ticked
+        self.assertFalse(IBTypeRate.objects.filter(ib=self.sub).exists())
+        self.assertEqual(list(self.sub.account_types.values_list("pk", flat=True)), [self.m.pk])

@@ -673,18 +673,21 @@ def _ib_assign(request, pk):
                     log("ib_rule_changed", actor=request.user, client=ib.client, request=request, detail=f"{ib.code} {before or 'none'} -> {plan}")
                     said.append(f"rebate rule {plan.name}")
             if request.POST.get("types_form"):
-                chosen = openable_mappings("live").filter(pk__in=[safe_int(v, 0) for v in request.POST.getlist("account_types")])
-                if set(chosen.values_list("pk", flat=True)) != set(ib.account_types.values_list("pk", flat=True)):
-                    ib.account_types.set(chosen)
-                    log("ib_account_types_changed", actor=request.user, client=ib.client, request=request, detail=f"{ib.code}: {chosen.count() or 'all'} type(s)")
-                    said.append("account types")
-                ticked = set(chosen.values_list("pk", flat=True))
-                every = [m.pk for m in openable_mappings("live")]
-                rates = {mid: (parse_type_rate(request.POST.get(f"trate_{mid}")) if mid in ticked else None) for mid in every}
-                have = {r.mapping_id: r.per_lot for r in ib.type_rates.all()}
-                if any(have.get(mid) != value for mid, value in rates.items() if (mid in have) or value is not None):
-                    set_type_rates(ib, rates, actor=request.user, parent=ib.parent if ib.parent_id else None, request=request)
-                    said.append("rates per account type")
+                from django.db import transaction as _tx
+                with _tx.atomic():                                     # the types and their figures are saved together or not at all
+                    chosen = openable_mappings("live").filter(pk__in=[safe_int(v, 0) for v in request.POST.getlist("account_types")])
+                    if set(chosen.values_list("pk", flat=True)) != set(ib.account_types.values_list("pk", flat=True)):
+                        ib.account_types.set(chosen)
+                        log("ib_account_types_changed", actor=request.user, client=ib.client, request=request, detail=f"{ib.code}: {chosen.count() or 'all'} type(s)")
+                        said.append("account types")
+                    ticked = set(chosen.values_list("pk", flat=True))
+                    every = [m.pk for m in openable_mappings("live")]
+                    rates = {mid: (parse_type_rate(request.POST.get(f"trate_{mid}")) if mid in ticked else None) for mid in every}
+                    have = {r.mapping_id: r.per_lot for r in ib.type_rates.all()}
+                    if any(have.get(mid) != value for mid, value in rates.items() if (mid in have) or value is not None):
+                        set_type_rates(ib, rates, actor=request.user, parent=ib.parent if ib.parent_id else None, request=request)
+                        ib.account_types.set(chosen)                   # what staff ticked stays ticked, with or without a figure
+                        said.append("rates per account type")
             messages.success(request, f"{ib.code}: " + (", ".join(said) + " saved." if said else "nothing changed."))
         elif action == "set_group":
             from mt5.models import GroupMapping

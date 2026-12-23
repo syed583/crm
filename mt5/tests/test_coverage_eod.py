@@ -313,3 +313,42 @@ _real_read = coverage.read
 
 def _read(a, s, e):
     return _real_read(a, s, e, api=TwoTerminals(), path="")
+
+
+class ReadingsNearTests(TestCase):
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.override = override_settings(COVERAGE_EOD_DIR=self.tmp.name)
+        self.override.enable()
+        self.addCleanup(self.override.disable)
+        folder = Path(self.tmp.name) / "snap" / "7001"
+        folder.mkdir(parents=True)
+        self.at = datetime(2026, 12, 23, 0, 0, tzinfo=timezone.utc)
+        for name, minutes, equity in (("a", -20, 100.0), ("b", -5, 110.0), ("c", 5, 120.0), ("d", 30, 130.0)):
+            (folder / f"{name}.json").write_text(json.dumps({"taken_at": (self.at + timedelta(minutes=minutes)).timestamp(), "balance": 50.0, "equity": equity,
+                                                             "floating": equity - 50.0, "credit": 10.0, "currency": "USD"}), encoding="utf-8")
+
+    def test_it_gives_the_reading_just_before_and_just_after_the_moment(self):
+        near = coverage_eod.readings_near(7001, self.at)
+        self.assertEqual((near["before"]["equity"], near["after"]["equity"]), (110.0, 120.0))
+
+    def test_an_account_with_no_saved_readings_gives_nothing(self):
+        self.assertEqual(coverage_eod.readings_near(9999, self.at), {"before": None, "after": None})
+
+    def test_the_command_prints_both_readings_and_a_total_and_never_a_password(self):
+        out = StringIO()
+        with mock.patch("mt5.management.commands.lp_readings.coverage.configured", return_value=([{"name": "LUNARO STG", "login": 7001, "password": "s3cretPW"}], [])):
+            call_command("lp_readings", "--at", "2026-12-23 00:00", stdout=out)
+        text = out.getvalue()
+        self.assertIn("just before", text)
+        self.assertIn("equity 110.00", text)
+        self.assertIn("equity 120.00", text)
+        self.assertIn("LUNARO: equity 110.00", text)
+        self.assertNotIn("s3cretPW", text)
+
+    def test_a_time_in_india_is_turned_into_utc(self):
+        out = StringIO()
+        with mock.patch("mt5.management.commands.lp_readings.coverage.configured", return_value=([{"name": "X", "login": 7001, "password": "p"}], [])):
+            call_command("lp_readings", "--at", "2026-12-23 05:30", "--utc-offset", "5.5", stdout=out)
+        self.assertIn("23 Dec 2026 00:00 UTC", out.getvalue())

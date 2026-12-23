@@ -70,6 +70,26 @@ def snapshot_for(login: int, day: date, offset_hours: int | None) -> dict | None
     return best[1] if best else None
 
 
+def readings_near(login: int, at: datetime) -> dict:
+    """Read only. The saved readings of one account on each side of the moment `at` (a UTC datetime): {"before": reading or None, "after": reading or None}.
+    A reading is {"at": UTC datetime, "balance", "equity", "credit", "floating", "currency"}. Nothing is guessed or mixed: they are the files as saved."""
+    folder = store() / "snap" / str(login)
+    out = {"before": None, "after": None}
+    if not folder.is_dir():
+        return out
+    for f in folder.glob("*.json"):
+        data = _read_json(f)
+        if not data or "taken_at" not in data:
+            continue
+        taken = datetime.fromtimestamp(data["taken_at"], tz=timezone.utc)
+        item = {"at": taken, **{k: data.get(k) for k in ("balance", "equity", "credit", "floating", "currency")}}
+        if taken <= at and (out["before"] is None or taken > out["before"]["at"]):
+            out["before"] = item
+        if taken >= at and (out["after"] is None or taken < out["after"]["at"]):
+            out["after"] = item
+    return out
+
+
 def take_snapshots(api=None, environ=None, force: bool = False) -> str:
     """Read every coverage account now and keep the reading (balance, equity, floating P/L, open positions). Read only. Skipped when the last round
     was less than SNAP_EVERY_SECONDS ago. For the job loop."""

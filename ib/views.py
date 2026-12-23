@@ -922,7 +922,8 @@ def ib_tree(request):
     rows = []
 
     def walk(ib, depth):
-        rows.append({"ib": ib, "depth": depth, "pad": range(depth), "clients": ib.referrals.count(), "pending": ib.pending_total()})
+        figures = [f"{t.per_lot:.2f}" for t in ib.type_rates.order_by("mapping_id")]            # the USD per lot given per account type
+        rows.append({"ib": ib, "depth": depth, "pad": range(depth), "clients": ib.referrals.count(), "pending": ib.pending_total(), "type_rates": " / ".join(figures)})
         for child in ib.children.select_related("client__user", "plan").order_by("code"):
             walk(child, depth + 1)
 

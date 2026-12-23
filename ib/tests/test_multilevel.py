@@ -187,3 +187,9 @@ class MultiLevel(TestCase):
         self.client.post(url, {**body, f"trate_{self.m.pk}": ""}, follow=True)                          # a blank box takes it back, the type stays ticked
         self.assertFalse(IBTypeRate.objects.filter(ib=self.sub).exists())
         self.assertEqual(list(self.sub.account_types.values_list("pk", flat=True)), [self.m.pk])
+
+    def test_the_network_page_shows_the_figure_given_per_account_type(self):
+        self.client.force_login(self.staff)
+        page = self.client.get(reverse("staff_ib_tree"))
+        self.assertContains(page, "8.00")
+        self.assertContains(page, "by account type")

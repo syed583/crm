@@ -948,3 +948,5 @@ h1 .kind-badge { font-size:13px; }
 form.filters select, form.filters input { max-width:100%; }
 /* Client and IB portal top bar fits a phone: the Support and Profile shortcuts are in the side menu */
 @media (max-width:560px) { .topbar { gap:6px; padding:0 10px; } .top-right { min-width:0; gap:6px; } .top-right > a.top-icon:not(.bell), .top-right > a.top-avatar { display:none; } .top-right .portal-switch a { padding:5px 8px; font-size:12px; } .top-right .btn.small-btn { padding:6px 10px; font-size:12.5px; } }
+/* Tab strips: no stray scroll bar from a 1px overflow */
+.tabs { overflow-y:hidden; }

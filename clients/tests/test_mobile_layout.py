@@ -67,6 +67,12 @@ class PhoneRules(TestCase):
         self.assertIn("table.plain-sum td.note { display:none; }", rules)
         self.assertIn("table.plain-sum td.r, table.plain-sum th.r { font-size:14px; }", rules)
 
+    def test_the_summary_page_puts_the_two_cards_under_each_other_below_a_wide_screen(self):
+        page = (ROOT / "templates" / "clients" / "summary.html").read_text(encoding="utf-8")
+        self.assertIn('class="cols sum-cols"', page)
+        self.assertIn("@media (max-width:1500px) { .sum-cols { grid-template-columns:minmax(0,1fr); } }", page)
+        self.assertNotIn('style="grid-template-columns:minmax(0,3fr)', page)
+
     def test_rows_past_the_first_25_are_hidden_on_a_phone_until_load_more(self):
         self.assertIn("table.stack-mobile#accounts tr.row-more { display:none; }", phone_rules())
         self.assertIn("@media (min-width:701px) { .load-more { display:none; } }", CSS)

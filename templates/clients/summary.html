@@ -12,7 +12,12 @@
   <div class="tile"><div class="num {% if totals.result < 0 %}bad{% elif totals.result %}ok{% endif %}">{{ totals.result|floatformat:2 }}</div><div class="lbl">Last 30 days result ({{ totals.trades }} closed trades: P/L {{ totals.closed|floatformat:2 }}, swap {{ totals.swap|floatformat:2 }}, commission {{ totals.commission|floatformat:2 }})</div></div>
   <div class="tile"><div class="num">{{ totals.deposits|floatformat:2 }} / {{ totals.withdrawals|floatformat:2 }}</div><div class="lbl">Deposits / withdrawals, last 30 days</div></div>
 </div>
-<div class="cols" style="grid-template-columns:minmax(0,3fr) minmax(0,2fr)">
+<style>
+.sum-cols { grid-template-columns:minmax(0,3fr) minmax(0,2fr); }
+@media (max-width:1500px) { .sum-cols { grid-template-columns:minmax(0,1fr); } }     /* the per-account table has nine columns: it gets the whole width on a laptop and a phone */
+.tiles.compact .tile .num { white-space:normal; overflow-wrap:anywhere; }          /* "2000.00 / 0.00" wraps instead of being cut off on a phone */
+</style>
+<div class="cols sum-cols">
   <div class="card"><h2>Per account</h2>
     {% if rows %}<table class="grid"><thead><tr><th>Login</th><th>Type</th><th class="r">Balance</th><th class="r">Credit</th><th class="r">Equity</th><th class="r">Free margin</th><th class="r">Floating</th><th class="r">Pos.</th><th class="r">30d result</th></tr></thead>
     {% for r in rows %}<tr>{% if r.error %}<td><a href="{% url 'client_account_detail' r.account.pk %}">{{ r.account.login }}</a></td><td colspan="8" class="empty-row">{{ r.error }}</td>{% else %}

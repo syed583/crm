@@ -67,7 +67,7 @@ def context() -> dict | None:
         d.detail_kept = d.day >= (days[0].day - timedelta(days=DETAIL_DAYS))
     totals = {k: Decimal(v) for k, v in (summary.get("totals") or {}).items()}
     return {"account": account, "status": status, "status_word": status_word, "last": last, "last_ok": last_ok, "stale": stale, "days": days, "summary": summary, "totals": totals,
-            "error": "" if last.ok else last.error, "flags": summary.get("flags", []), "bad_days": summary.get("bad_days", []), "missing_days": summary.get("missing_days", []), "inbox": ((last.summary or {}).get("inbox") or {}), "detail_days": DETAIL_DAYS,
+            "error": "" if last.ok else last.error, "flags": summary.get("flags", []), "bad_days": summary.get("bad_days", []), "missing_days": summary.get("missing_days", []), "api_days": summary.get("api_days", []), "inbox": ((last.summary or {}).get("inbox") or {}), "detail_days": DETAIL_DAYS,
             "newest_day": days[0].day if days else None, "last_import": PrimexmImport.objects.filter(account=account).order_by("-imported_at", "-id").first()}
 
 
@@ -92,6 +92,9 @@ def lp_row(start, end):
     pnl = sum(d.pnl + d.unread for d in days)
     swap, comm = sum(d.swap for d in days), sum(d.commission for d in days)
     notes = [f"from the PrimeXM wallet export, to {days[-1].day.day} {days[-1].day:%b}"]
+    api = [d.day.day for d in days if d.status == "api_only"]
+    if api:
+        notes.append("days " + ", ".join(str(x) for x in api) + f" {days[-1].day:%b} from PrimeXM API rows (no export)")
     bad = [d.day for d in days if d.status in ("mismatch", "after_missing")]
     if bad:
         notes.append(f"DOES NOT RECONCILE with PrimeXM's balance on {len(bad)} day(s)")

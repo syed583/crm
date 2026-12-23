@@ -291,23 +291,40 @@ def rebuild(fetch: PrimexmFetch, cfg: dict, now: datetime, live_balance: Decimal
     def covered(d: date) -> bool:
         return d in export_days or any(a <= d <= b for a, b in spans)
 
-    st = ps.build(export, cfg["opening_day"], last_day, cfg["opening"], cfg["funded_through"], opening_title(cfg), tolerance=ps.TOLERANCE) if export else None
+    export_by_seq = {r["seq"]: r for r in export}
+    # A day no export covers is built from PrimeXM's own wallet rows (the API), never guessed: each row's change is its balance minus the wallet's balance before it. Rows PrimeXM
+    # hides (they share a millisecond with another row) are known only as a total, so they are counted by the wallet they belong to (type GAP), and the very latest ones from
+    # PrimeXM's account balance. The day is marked "api_only" so nobody takes it for an export day.
+    position_times = {p.seq: p.time for p in PrimexmPosition.objects.filter(account=account)}
+    api_all, _info = ps.resolve(ps.from_db(api), position_times, live_balance)
+    fallback = []
+    for r in api_all:
+        if covered(r["time"].date()):
+            continue
+        if r["type"] != "UNREAD" and r["seq"] in export_by_seq:
+            continue
+        fallback.append({**r, "type": "GAP"} if r.get("hidden_before") and r["type"] != "UNREAD" else r)
+    fallback_days = {r["time"].date() for r in fallback}
+    rows_for_build = sorted(export + fallback, key=lambda r: (r["time"], r["seq"], 0 if r.get("derived") else 1))
+    st = ps.build(rows_for_build, cfg["opening_day"], last_day, cfg["opening"], cfg["funded_through"], opening_title(cfg), tolerance=ps.TOLERANCE) if rows_for_build else None
     built = {d["date"]: d for d in st["days"]} if st else {}
     by_wallet: dict[str, list] = {}
     for r in api:
         by_wallet.setdefault(r.wallet, []).append(r)
-    export_by_seq = {r["seq"]: r for r in export}
     agree: dict = {}
     for r in api:                                  # every API row of a covered day must be the same row in the export (same sequence number, same balance)
         if covered(r.time.date()):
             e = export_by_seq.get(r.seq)
             ok_, n_ = agree.get(r.time.date(), (0, 0))
             agree[r.time.date()] = (ok_ + (1 if e is not None and abs(e["balance"] - r.balance) <= Decimal("0.01") else 0), n_ + 1)
-    days, missing, mismatched, unconfirmed = [], [], [], []
+    days, missing, mismatched, unconfirmed, api_only = [], [], [], [], []
     d = first_day
     while d <= last_day:
         b = built.get(d)
-        if not covered(d) and d in api_days:
+        if not covered(d) and d in api_days and b is not None:
+            status = "api_only"
+            api_only.append(d.isoformat())
+        elif not covered(d) and d in api_days:
             status = "missing"
             missing.append(d.isoformat())
         elif not covered(d):
@@ -319,6 +336,20 @@ def rebuild(fetch: PrimexmFetch, cfg: dict, now: datetime, live_balance: Decimal
         if b:
             row.update(opening=b["opening"], pnl=b["pnl"], commission=b["commission"], swap=b["swap"], compensation=b["compensation"], deposits=b["deposit"], withdrawals=b["withdrawal"],
                        in_opening=b["deposit_in_opening"], unread=b["unread"], other=b["other"], closing=b["closing"], wallet_total=b["wallet_total"], row_count=len(b["rows"]))
+        if status == "api_only":
+            n_hidden = sum(1 for x in b["rows"] if x.get("hidden_before"))
+            row["merged"] = n_hidden
+            gap = b["wallet_gap"]
+            live_off = d == last_day and live_balance is not None and abs(b["closing"] - live_balance) > ps.TOLERANCE
+            if (gap is not None and gap > ps.TOLERANCE) or live_off:
+                status = "mismatch"
+                row["note"] = "from PrimeXM API rows; they do not add up to the balances PrimeXM reports"
+            else:
+                row["note"] = "from PrimeXM API rows, no export" + (f"; {n_hidden} row(s) PrimeXM hides are shown as a total" if n_hidden else "")
+            row["has_export"] = False
+            row["status"], row["reconciles"] = status, status != "mismatch"
+            if status == "mismatch":
+                mismatched.append(d.isoformat())
         if status == "ok" and b:
             api_c = live_balance if (d == last_day and live_balance is not None) else api_closing(account, d, by_wallet)
             row["api_closing"] = api_c
@@ -343,7 +374,7 @@ def rebuild(fetch: PrimexmFetch, cfg: dict, now: datetime, live_balance: Decimal
         d += timedelta(days=1)
     PrimexmDay.objects.filter(account=account).delete()
     PrimexmDay.objects.bulk_create(days)
-    covered_days = [x for x in days if x.has_export and x.status != "no_activity" and x.day in built]
+    covered_days = [x for x in days if (x.has_export or x.day.isoformat() in api_only or x.day.isoformat() in mismatched and x.day in fallback_days) and x.status != "no_activity" and x.day in built]
     newest = covered_days[-1] if covered_days else None
     fetch.closing = newest.closing if newest else None
     if newest and newest.day == last_day and live_balance is not None:
@@ -352,12 +383,14 @@ def rebuild(fetch: PrimexmFetch, cfg: dict, now: datetime, live_balance: Decimal
     notes = [f"EXPORT MISSING for {len(missing)} day(s): {', '.join(missing)}. Drop the PrimeXM wallet export in the inbox folder."] if missing else []
     if unconfirmed:
         notes.append(f"The API could not confirm the closing of {len(unconfirmed)} day(s) (rows PrimeXM hides lie around them): they are not marked OK.")
-    notes.append("The split of each day comes from the export files; the PrimeXM API is used only for the balance check.")
+    if api_only:
+        notes.append(f"No export covers {len(api_only)} day(s): {', '.join(api_only)}. They are built from PrimeXM's own wallet rows (marked 'from API rows'); drop the wallet export in the inbox to replace them with the exact split.")
+    notes.append("The split of each day comes from the export files where there is one; the PrimeXM API checks the balance, and fills a day that has no export.")
     flags = ps.flags(st, notes) if st else notes + ["No export has been imported yet: no day has figures."]
     fetch.summary = {"opening": str(cfg["opening"]), "opening_day": cfg["opening_day"].isoformat(), "opening_title": opening_title(cfg), "funded_through": cfg["funded_through"].isoformat(),
                      "totals": {k: str(v) for k, v in st["totals"].items()} if st else {}, "flags": flags,
                      "gap": ({"from": st["gap"]["from"].isoformat(), "to": st["gap"]["to"].isoformat(), "text": st["gap"]["text"]} if st and st["gap"] else None),
-                     "first_row": st["first_row"].isoformat() if st else "", "last_row": st["last_row"].isoformat() if st else "", "bad_days": mismatched, "missing_days": missing,
+                     "first_row": st["first_row"].isoformat() if st else "", "last_row": st["last_row"].isoformat() if st else "", "bad_days": mismatched, "missing_days": missing, "api_days": api_only,
                      "unconfirmed_days": unconfirmed, "export_rows": len(export), "imports": len(spans)}
     return st
 

@@ -265,20 +265,32 @@ class ExportMissing(InboxCase):
         wallet = WALLET + [w(12, ms(2026, 11, 13, 9, 0), "USD", 5, "48999.50", "commission: EURUSD|CASH_NOTIONAL|4002|", "4002", 5)]
         return FakeReader(wallet=wallet, positions=POSITIONS + [p(11, ms(2026, 11, 13, 9, 0))], live=D("48802.28"))
 
-    def test_a_day_with_activity_but_no_export_is_export_missing_with_no_figures(self):
+    def test_a_day_with_activity_but_no_export_is_built_from_the_api_rows_and_marked_so(self):
         self.drop(EXPORT)
         f = self.run_job(reader=self.api_with_a_day_the_export_lacks(), now=NOW.replace(day=14))
-        missing = self.day(2026, 11, 13)
-        self.assertEqual((missing.status, missing.has_export), ("missing", False))
-        self.assertEqual(f.summary["missing_days"], ["2026-11-13"])
+        day = self.day(2026, 11, 13)
+        self.assertEqual((day.status, day.has_export), ("api_only", False))
+        self.assertEqual((day.commission, day.closing), (D("-0.47"), D("48802.28")))         # PrimeXM's own row, not a guess; the closing is PrimeXM's balance
+        self.assertEqual((f.summary["missing_days"], f.summary["api_days"]), ([], ["2026-11-13"]))
+        self.assertEqual(f.reconciles, True)
         owner_client(self)
         page = self.client.get(reverse("lp_statement"))
         row = re.search(r"<tr[^>]*><td[^>]*>2026-11-13</td>.*?</tr>", page.content.decode(), re.S).group(0)
         text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", row))
-        self.assertIn("EXPORT MISSING", text)
-        self.assertNotRegex(text, r"\d\.\d\d")                                  # not a single figure, not even 0.00
-        self.assertEqual(page.context["primexm"]["status"], "missing")
-        self.assertContains(page, "primexm-export-missing")
+        self.assertIn("from PrimeXM API rows", text)
+        self.assertNotIn("EXPORT MISSING", text)
+        self.assertEqual(page.context["primexm"]["status"], "ok")
+        self.assertContains(page, "primexm-api-days")
+        self.assertNotContains(page, "primexm-export-missing")
+
+    def test_api_rows_that_do_not_add_up_to_the_balance_are_marked_not_reconciling(self):
+        self.drop(EXPORT)
+        self.run_job(reader=self.api_with_a_day_the_export_lacks(), now=NOW.replace(day=14))
+        reader = self.api_with_a_day_the_export_lacks()
+        reader.live = D("48700.00")                                   # PrimeXM says another balance than its rows add up to
+        f = self.run_job(reader=reader, now=NOW.replace(day=14, hour=4))
+        self.assertEqual(self.day(2026, 11, 13).status, "mismatch")
+        self.assertIn("2026-11-13", f.summary["bad_days"])
 
     def test_dropping_the_missing_export_later_fills_the_day(self):
         self.drop(EXPORT)
@@ -289,12 +301,12 @@ class ExportMissing(InboxCase):
         self.assertEqual(self.day(2026, 11, 13).status, "ok")
         self.assertEqual((self.day(2026, 11, 13).commission, f.summary["missing_days"]), (D("-0.47"), []))
 
-    def test_no_export_at_all_means_the_days_with_activity_are_missing_never_zero(self):
+    def test_no_export_at_all_means_the_days_with_activity_come_from_the_api_rows(self):
         f = self.run_job(reader=FakeReader())
         self.assertTrue(f.ok, f.error)
-        self.assertTrue(PrimexmDay.objects.filter(status="missing").exists())
+        self.assertFalse(PrimexmDay.objects.filter(status="missing").exists())
+        self.assertTrue(PrimexmDay.objects.filter(status="api_only").exists())
         self.assertFalse(PrimexmDay.objects.filter(has_export=True).exclude(status="no_activity").exists())
-        self.assertIsNone(f.closing)
 
 
 class Inbox(InboxCase):
@@ -509,14 +521,15 @@ class InTheCoverageTable(InboxCase):
                          (49000.0, 0.0, 0.0, -195.72, -1.5, -0.03, 48802.75, 0.0))
         self.assertEqual((res["totals"]["accounts"], res["totals"]["closing_balance"], res["totals"]["gap"]), (2, 48892.75, 0.0))
 
-    def test_a_missing_day_makes_the_line_not_read_never_zeros(self):
+    def test_a_day_without_an_export_is_in_the_line_from_the_api_rows_with_a_note(self):
         self.drop(EXPORT)
         FakeApi = ExportMissing.api_with_a_day_the_export_lacks
         self.run_job(reader=FakeApi(self), now=NOW.replace(day=14))
         self.PERIOD = (datetime(2026, 11, 1).date(), datetime(2026, 11, 14).date())
         b2b = [r for r in self.costs()["rows"] if r["name"] == "PrimeXM B2B"][0]
-        self.assertFalse(b2b["ok"])
-        self.assertIn("EXPORT MISSING for 2026-11-13", b2b["error"])
+        self.assertTrue(b2b["ok"])
+        self.assertEqual((b2b["commission"], b2b["closing_balance"]), (-0.5, 48802.28))
+        self.assertIn("PrimeXM API rows", b2b["note"])
 
     def test_no_line_when_primexm_has_no_day_in_the_dates(self):
         self.drop(EXPORT)

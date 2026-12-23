@@ -44,13 +44,13 @@
 .drow-top { display:flex; align-items:center; gap:10px; flex-wrap:wrap; } .drow-top strong { font-size:17px; color:#fff; }
 .drow-sub { font-size:12.5px; color:var(--d-mute); margin-top:3px; }
 .drow-nums { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:8px; }
-.drow-nums .lbl { display:block; font-size:10.5px; letter-spacing:.08em; text-transform:uppercase; color:var(--d-mute); font-weight:700; }
+.drow-nums .lbl { display:block; font-size:11.5px; letter-spacing:.08em; text-transform:uppercase; color:var(--d-mute); font-weight:700; }
 .drow-nums b { font-size:14px; font-variant-numeric:tabular-nums; color:var(--d-text); } .drow-nums b.muted { color:var(--d-mute); }
 .drow-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
 .drow-more { position:relative; } .drow-more summary { list-style:none; cursor:pointer; } .drow-more summary::-webkit-details-marker { display:none; }
 .drow-more > div { position:absolute; z-index:5; right:0; top:110%; min-width:170px; padding:8px; background:#222534; border:1px solid var(--d-line); border-radius:12px; display:flex; flex-direction:column; gap:6px; box-shadow:0 16px 30px -10px #000; }
 .drow-more .inline-form button { width:100%; text-align:left; background:rgba(255,255,255,.06); color:var(--d-text); border:1px solid var(--d-line); border-radius:8px; padding:7px 10px; cursor:pointer; }
-.drow .kind-badge { font-size:10.5px; }
+.drow .kind-badge { font-size:11.5px; }
 
 .dquick { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; padding:16px 20px 20px; }
 .dquick a { display:flex; flex-direction:column; align-items:center; gap:6px; padding:14px 8px; border-radius:16px; text-align:center; color:var(--d-text); font-weight:600; font-size:13.5px; text-decoration:none; background:rgba(255,255,255,.05); border:1px solid var(--d-line); transition:transform .15s, background .15s; }

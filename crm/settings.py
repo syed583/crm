@@ -66,6 +66,7 @@ MIDDLEWARE = [
     'core.middleware.AccessLimitMiddleware',
     'core.middleware.TermsMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'core.middleware.SecurityHeadersMiddleware',
 ]
 
 # On a live server (debug off) the pages' CSS and scripts are served by the app itself through WhiteNoise.
@@ -242,6 +243,8 @@ if not DEBUG:
     CSRF_COOKIE_SECURE = True
     SECURE_SSL_REDIRECT = os.environ.get('CRM_SSL_REDIRECT', '1') == '1'
     SECURE_HSTS_SECONDS = int(os.environ.get('CRM_HSTS_SECONDS', '0'))     # after https works, set 31536000 so browsers always use https
+    # Only set this to 1 when every subdomain of your domain also works over https (a subdomain without it would stop loading).
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = os.environ.get('CRM_HSTS_SUBDOMAINS', '0') == '1'
     # Caddy (deploy/Caddyfile.example) ends https and passes requests to the CRM on 127.0.0.1, saying so in X-Forwarded-Proto.
     # Without this the CRM would think every request is plain http and redirect forever. The CRM only listens on 127.0.0.1,
     # so nobody can reach it without going through Caddy, which sets this header itself.

@@ -55,10 +55,29 @@ def clear(who: str, *, kinds=("login", "otp")) -> None:
     LoginAttempt.objects.filter(who=who, kind__in=kinds).delete()
 
 
+KNOWN_ADDRESS_DAYS = 60
+
+
+def known_address(who: str, address: str) -> bool:
+    """Has this person signed in to this account from this address in the last two months?"""
+    if not (who.startswith("u:") and address):
+        return False
+    from clients.models import AuditLog
+    since = timezone.now() - timedelta(days=KNOWN_ADDRESS_DAYS)
+    pk = who[2:]
+    return AuditLog.objects.filter(action__in=("client_login", "staff_login"), ip=address, at__gte=since).filter(
+        Q(actor_id=pk) | Q(client__user_id=pk)).exists()
+
+
 def login_locked(name: str, address: str) -> bool:
+    """The account-wide limit is not held against the owner's own addresses, so a stranger who keeps typing wrong passwords
+    for a known email cannot keep that person out; the limits per address and per account-and-address still apply to everyone."""
     who = identity(name)
-    return (count("login", who=who, address=address) >= PER_ACCOUNT_AND_ADDRESS or count("login", who=who) >= PER_ACCOUNT
-            or bool(address) and count("login", address=address) >= PER_ADDRESS)
+    if count("login", who=who, address=address) >= PER_ACCOUNT_AND_ADDRESS:
+        return True
+    if address and count("login", address=address) >= PER_ADDRESS:
+        return True
+    return count("login", who=who) >= PER_ACCOUNT and not known_address(who, address)
 
 
 class LockoutBackend:

@@ -16,6 +16,26 @@ EXEMPT_NAMES = {"login", "partner_login", "partner_join", "logout", "register", 
                 "settlement_login", "settlement_logout"}
 
 
+class SecurityHeadersMiddleware:
+    """Headers every page carries: what the browser may do with the page, and no stored copy of a signed-in page."""
+
+    POLICY = "camera=(self), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"     # the camera is for the ID photo
+    CSP = "frame-ancestors 'none'; base-uri 'self'; object-src 'none'"                                   # the parts that need no change to the pages
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        from django.utils.cache import add_never_cache_headers
+        response = self.get_response(request)
+        response.headers.setdefault("Permissions-Policy", self.POLICY)
+        response.headers.setdefault("Content-Security-Policy", self.CSP)
+        user = getattr(request, "user", None)
+        if user is not None and user.is_authenticated and "Cache-Control" not in response.headers:
+            add_never_cache_headers(response)       # a signed-in page (clients, money, partners) is never kept by the browser or a shared cache
+        return response
+
+
 class TermsMiddleware:
     """A client brought in by the MT5 import has not accepted our agreement yet: they accept it before anything else."""
 

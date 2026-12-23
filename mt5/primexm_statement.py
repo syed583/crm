@@ -231,7 +231,7 @@ def amounts(rows: list[dict], hidden: list[int]) -> None:
 def from_db(queryset) -> list[dict]:
     """The stored PrimexmRow or PrimexmExportRow rows as the dicts `build` takes."""
     return [{"account": r.account, "seq": r.seq, "time": r.time, "wallet": r.wallet, "type": r.type, "currency": r.currency, "balance": r.balance, "amount": r.amount,
-             "comment": r.comment, "ticket": r.ticket, "symbol": _symbol(r.comment), "hidden_before": getattr(r, "hidden_before", 0), "derived": getattr(r, "hidden_before", 0) > 0} for r in queryset]
+             "comment": r.comment, "ticket": r.ticket, "symbol": _symbol(r.comment), "prev": r.prev, "hidden_before": getattr(r, "hidden_before", 0), "derived": getattr(r, "hidden_before", 0) > 0} for r in queryset]
 
 
 def resolve(rows: list[dict], position_times: dict | None = None, live_balance: Decimal | None = None) -> tuple[list[dict], dict]:

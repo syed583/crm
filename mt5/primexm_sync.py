@@ -297,13 +297,19 @@ def rebuild(fetch: PrimexmFetch, cfg: dict, now: datetime, live_balance: Decimal
     # PrimeXM's account balance. The day is marked "api_only" so nobody takes it for an export day.
     position_times = {p.seq: p.time for p in PrimexmPosition.objects.filter(account=account)}
     api_all, _info = ps.resolve(ps.from_db(api), position_times, live_balance)
-    fallback = []
-    for r in api_all:
-        if covered(r["time"].date()):
+    wanted = [r for r in api_all if not covered(r["time"].date()) and (r["type"] == "UNREAD" or r["seq"] not in export_by_seq)]
+    # The change of a row is its balance minus the balance of its wallet at the row before it, taken from every row we hold (export or API), not from the API alone: a row the API
+    # hides but the export has must not be counted twice. When PrimeXM names a different predecessor than the one we hold, rows lie between: the change is exact, the kind is the wallet's.
+    fallback, last_bal, last_seq = [], {}, {}
+    for r in sorted([x for x in export + wanted if x["type"] != "UNREAD"], key=lambda x: x["seq"]):
+        if r["seq"] in export_by_seq and export_by_seq[r["seq"]] is r:
+            last_bal[r["wallet"]], last_seq[r["wallet"]] = r["balance"], r["seq"]
             continue
-        if r["type"] != "UNREAD" and r["seq"] in export_by_seq:
-            continue
-        fallback.append({**r, "type": "GAP"} if r.get("hidden_before") and r["type"] != "UNREAD" else r)
+        skipped = r["prev"] != last_seq.get(r["wallet"], -1)
+        row = {**r, "amount": r["balance"] - last_bal.get(r["wallet"], Decimal("0")), "hidden_before": 1 if skipped else 0, "derived": skipped}
+        fallback.append({**row, "type": "GAP"} if skipped else row)
+        last_bal[r["wallet"]], last_seq[r["wallet"]] = r["balance"], r["seq"]
+    fallback += [r for r in wanted if r["type"] == "UNREAD"]
     fallback_days = {r["time"].date() for r in fallback}
     rows_for_build = sorted(export + fallback, key=lambda r: (r["time"], r["seq"], 0 if r.get("derived") else 1))
     st = ps.build(rows_for_build, cfg["opening_day"], last_day, cfg["opening"], cfg["funded_through"], opening_title(cfg), tolerance=ps.TOLERANCE) if rows_for_build else None

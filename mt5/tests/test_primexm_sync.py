@@ -283,6 +283,16 @@ class ExportMissing(InboxCase):
         self.assertContains(page, "primexm-api-days")
         self.assertNotContains(page, "primexm-export-missing")
 
+    def test_a_row_the_api_hides_but_the_export_has_is_not_counted_twice(self):
+        # export has the pl row seq 10 (12 Nov); the API does not give it, but its later pl row (seq 12) names it as the row before
+        self.drop(EXPORT)
+        wallet = [r for r in WALLET if r["seq"] != 10] + [w(12, ms(2026, 11, 13, 22, 0), "pl", 2, "-300", "PnL adjustment: XAUUSD|1.0", "ConvRate 1.0", 10)]
+        reader = FakeReader(wallet=wallet, positions=POSITIONS + [p(11, ms(2026, 11, 13, 22, 0), mode=2)], live=D("48698.47"))
+        f = self.run_job(reader=reader, now=NOW.replace(day=15))
+        day = self.day(2026, 11, 13)
+        self.assertEqual((day.status, day.pnl), ("api_only", D("-104.28")))              # -300 minus the -195.72 the export already counted
+        self.assertEqual((day.closing, f.summary["bad_days"], f.reconciles), (D("48698.47"), [], True))
+
     def test_api_rows_that_do_not_add_up_to_the_balance_are_marked_not_reconciling(self):
         self.drop(EXPORT)
         self.run_job(reader=self.api_with_a_day_the_export_lacks(), now=NOW.replace(day=14))

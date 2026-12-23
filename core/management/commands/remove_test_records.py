@@ -2,6 +2,7 @@
 
 Only things that are clearly test data are touched: a login whose email is test_...@example.invalid, a rule or symbol group whose name
 starts with TEST_. If a test record has money, trades or commissions on it, it is left alone and reported.
+Extra rules can be named one by one with --rule "exact name" (repeat it); a rule that still has IBs on it is never removed.
 """
 
 from __future__ import annotations
@@ -17,16 +18,22 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--yes", action="store_true", help="really remove them (without it nothing is changed)")
+        parser.add_argument("--rule", action="append", default=[], metavar="NAME", help='also remove the rule with exactly this name (repeat for more), e.g. --rule "TEST PLAN"')
 
-    def handle(self, *args, yes=False, **opts):
+    def handle(self, *args, yes=False, rule=(), **opts):
         from ib.models import IBPlan, SymbolGroup
         users = list(get_user_model().objects.filter(email__istartswith="test_", email__iendswith="@example.invalid").order_by("-pk"))
         plans = list(IBPlan.objects.filter(name__startswith="TEST_"))
         groups = list(SymbolGroup.objects.filter(name__startswith="TEST_"))
+        named = list(IBPlan.objects.filter(name__in=list(rule)).exclude(pk__in=[p.pk for p in plans]))
+        for wanted in rule:
+            if wanted not in {p.name for p in named} | {p.name for p in plans}:
+                self.stdout.write(self.style.WARNING(f"rule not found (the name must match exactly): {wanted}"))
+        plans += named
         for u in users:
             self.stdout.write(f"login/client/IB: {u.get_full_name() or u.username} (id {u.pk})")
         for p in plans:
-            self.stdout.write(f"rule: {p.name}")
+            self.stdout.write(f"rule: {p.name} ({p.ibprofile_set.count()} IB(s) on it)")
         for g in groups:
             self.stdout.write(f"symbol group: {g.name}")
         if not (users or plans or groups):

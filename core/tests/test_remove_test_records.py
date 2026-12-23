@@ -41,3 +41,37 @@ class RemoveTestRecordsTests(TestCase):
         self.assertFalse(IBPlan.objects.filter(name="TEST_RULE_MASTER").exists())
         self.assertEqual(list(SymbolGroup.objects.values_list("name", flat=True)), ["Gold"])
         self.assertTrue(IBPlan.objects.filter(name="plan real").exists())
+
+
+class RemoveNamedRulesTests(TestCase):
+    def setUp(self):
+        IBPlan.objects.create(name="TEST PLAN", per_lot=Decimal("0"))
+        IBPlan.objects.create(name="test1", per_lot=Decimal("0"))
+        self.real = IBPlan.objects.create(name="Gold partners", per_lot=Decimal("1"))
+        self.in_use = IBPlan.objects.create(name="Old but used", per_lot=Decimal("1"))
+        make("holder", "holder@real.com", plan=self.in_use)
+
+    def run_cmd(self, *args):
+        out = StringIO()
+        call_command("remove_test_records", *args, stdout=out)
+        return out.getvalue()
+
+    def test_without_yes_it_lists_the_named_rules_and_how_many_ibs_are_on_them(self):
+        text = self.run_cmd("--rule", "TEST PLAN", "--rule", "test1")
+        self.assertIn("rule: TEST PLAN (0 IB(s) on it)", text)
+        self.assertIn("rule: test1 (0 IB(s) on it)", text)
+        self.assertEqual(IBPlan.objects.filter(name__in=["TEST PLAN", "test1"]).count(), 2)
+
+    def test_with_yes_it_removes_only_the_rules_named_exactly(self):
+        self.run_cmd("--yes", "--rule", "TEST PLAN", "--rule", "test1")
+        self.assertEqual(sorted(IBPlan.objects.values_list("name", flat=True)), ["Gold partners", "Old but used"])
+
+    def test_a_name_that_does_not_match_exactly_is_reported_and_nothing_else_is_touched(self):
+        text = self.run_cmd("--yes", "--rule", "test")
+        self.assertIn("rule not found", text)
+        self.assertEqual(IBPlan.objects.count(), 4)
+
+    def test_a_rule_that_still_has_an_ib_on_it_is_not_removed(self):
+        text = self.run_cmd("--yes", "--rule", "TEST PLAN", "--rule", "Old but used")
+        self.assertIn("Nothing was removed", text)
+        self.assertEqual(IBPlan.objects.count(), 4)

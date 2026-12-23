@@ -2,6 +2,7 @@
 {% load humanize dict_extras %}
 {% block title %}All MT5 accounts - {{ brand.company_name }}{% endblock %}
 {% block content %}
+<style>.qb-form,.qb-row{min-width:0;max-width:100%}.qb-form>*,.qb-row>*{min-width:0;max-width:100%}.qb-row input,.qb-row select{max-width:100%}.chip[hidden]{display:none}</style>
 <div data-live-every="60" hidden></div>
 <div class="page-head"><div><h1>All MT5 accounts</h1>
   <p class="muted">Every login on the MT5 server, read through the Manager API{% if at %} at {{ at|date:"H:i:s" }} (cached for one minute){% endif %}. Linked accounts belong to a CRM client; the rest were opened outside the CRM.</p></div>

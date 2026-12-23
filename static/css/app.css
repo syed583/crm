@@ -941,3 +941,10 @@ h1 .kind-badge { font-size:13px; }
 .stack .pw-field input { margin-top:0; }
 @media (max-width:700px) { .pw-toggle { min-width:56px; } }
 @media (max-width:700px) { .portal-switch a { min-height:44px; display:inline-flex; align-items:center; } }
+
+/* Layout safety: wide tables, long words and form boxes never push the page sideways */
+.table-wrap { min-width:0; max-width:100%; }
+.timeline li, .timeline li * { min-width:0; overflow-wrap:anywhere; }
+form.filters select, form.filters input { max-width:100%; }
+/* Client and IB portal top bar fits a phone: the Support and Profile shortcuts are in the side menu */
+@media (max-width:560px) { .topbar { gap:6px; padding:0 10px; } .top-right { min-width:0; gap:6px; } .top-right > a.top-icon:not(.bell), .top-right > a.top-avatar { display:none; } .top-right .portal-switch a { padding:5px 8px; font-size:12px; } .top-right .btn.small-btn { padding:6px 10px; font-size:12.5px; } }

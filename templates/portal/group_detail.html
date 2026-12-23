@@ -31,6 +31,6 @@
 <div class="card" style="margin-top:12px">
   <h2 style="margin-top:0">Symbols this group trades <span class="muted small">({{ symbols.count }})</span></h2>
   {% for label, names in symbols.families %}<p class="small" style="margin:8px 0 2px"><strong>{{ label }}</strong> <span class="muted">({{ names|length }})</span></p>
-  <p class="small" style="margin:0;line-height:1.7">{% for n in names %}<code style="margin-right:6px">{{ n }}</code>{% endfor %}</p>{% empty %}<p class="muted">No symbols read.</p>{% endfor %}
+  <p class="small" style="margin:0;line-height:1.7">{% for n in names %}<code style="margin-right:2px">{{ n }}</code> {% endfor %}</p>{% empty %}<p class="muted">No symbols read.</p>{% endfor %}
 </div>
 {% endblock %}

@@ -122,7 +122,7 @@
   <p class="muted small">Each spread is one group on the trading server. The group decides the symbols; you do not pick them one by one. Open a spread to see its symbols.</p>
   {% for o in spread_options %}<details class="group-symbols" {% if ib.spread_option_id == o.pk %}open{% endif %}><summary><strong>{{ o.name }}</strong> <span class="muted small">({{ o.symbols.count }} symbols{% if ib.spread_option_id == o.pk %}, your choice{% endif %})</span></summary>
     {% for label, names in o.symbols.families %}<p class="small" style="margin:8px 0 2px"><strong>{{ label }}</strong> <span class="muted">({{ names|length }})</span></p>
-    <p class="small" style="margin:0;line-height:1.7">{% for n in names %}<code style="margin-right:6px">{{ n }}</code>{% endfor %}</p>{% empty %}<p class="muted small">The symbol list for this group could not be read yet. It appears once the trading server answers.</p>{% endfor %}
+    <p class="small" style="margin:0;line-height:1.7">{% for n in names %}<code style="margin-right:2px">{{ n }}</code> {% endfor %}</p>{% empty %}<p class="muted small">The symbol list for this group could not be read yet. It appears once the trading server answers.</p>{% endfor %}
   </details>{% endfor %}
   <script>document.querySelectorAll('.spread input').forEach(function(r){ r.addEventListener('change', function(){ document.querySelectorAll('.spread').forEach(function(l){ l.classList.toggle('selected', l.contains(r)); }); }); });</script>
   {% else %}<p class="empty">Spread choices are not available yet.</p>{% endif %}</div>{% endif %}

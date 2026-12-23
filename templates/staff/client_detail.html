@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ client }} - {{ brand.company_name }}{% endblock %}
 {% block content %}
+<style>.acct-actions .more-menu{min-width:0;max-width:100%}.acct-actions{overflow-wrap:anywhere}</style>
 <div class="profile-head">
   <div class="p-avatar">{{ client.full_name|default:client.user.username|slice:":1"|upper }}</div>
   <div class="p-main">

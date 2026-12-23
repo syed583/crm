@@ -73,6 +73,10 @@ class PhoneRules(TestCase):
         self.assertIn("@media (max-width:1500px) { .sum-cols { grid-template-columns:minmax(0,1fr); } }", page)
         self.assertNotIn('style="grid-template-columns:minmax(0,3fr)', page)
 
+    def test_a_stacked_row_may_wrap_its_login_badge_and_tag_on_a_phone(self):
+        self.assertIn("table.stack-mobile td.nowrap { white-space:normal; }", CSS)
+        self.assertIn("label small, .pick-bal small, .cl-chip small, .lbl small { font-size:11.5px; }", CSS)
+
     def test_rows_past_the_first_25_are_hidden_on_a_phone_until_load_more(self):
         self.assertIn("table.stack-mobile#accounts tr.row-more { display:none; }", phone_rules())
         self.assertIn("@media (min-width:701px) { .load-more { display:none; } }", CSS)
@@ -86,4 +90,4 @@ class PagePieces(TestCase):
         self.assertContains(page, 'id="load-more"')
         html = page.content.decode()
         self.assertTrue(re.search(r'<td data-label="Tick"><input type="checkbox" class="pick"', html) or "No account matches" in html or "server could not be read" in html)
-        self.assertContains(page, "?v=42")                       # the stylesheet address changed, so phones fetch the new one
+        self.assertContains(page, "?v=43")                       # the stylesheet address changed, so phones fetch the new one

@@ -783,6 +783,7 @@ input[type=month] { padding:8px 10px; border:1px solid #d9dfe9; border-radius:10
   table.stack-mobile tr.unmapped { border-left:3px solid var(--warn); }
   table.stack-mobile td { border:0; padding:5px 0; text-align:right; min-height:0; overflow-wrap:anywhere; }
   table.stack-mobile td + td { border-top:1px dashed var(--line); }
+  table.stack-mobile td.nowrap { white-space:normal; }     /* login + DEMO badge + tag may need two lines on a phone */
   table.stack-mobile td::before { content:attr(data-label); float:left; margin-right:12px; color:var(--muted); font-size:12px; font-weight:600; text-align:left; }
   table.stack-mobile td:not([data-label])::before, table.stack-mobile td[data-label=""]::before { content:none; }
   table.stack-mobile td.full { text-align:left; }
@@ -968,4 +969,4 @@ form.filters select, form.filters input { max-width:100%; }
 .kpi-row.six:not(.five) > .kpi { flex-basis:150px; }
 @media (max-width:700px) { .kpi-row:not(.five) > .kpi { flex:1 1 calc(50% - 8px); } }
 /* hint text beside a field label or an amount: the browser default shrinks <small> to ~10.8px, too small to read on a phone */
-label small, .pick-bal small { font-size:12px; }
+label small, .pick-bal small, .cl-chip small, .lbl small { font-size:11.5px; }

@@ -19,6 +19,27 @@ def phone_rules() -> str:
     return CSS[start:]
 
 
+class NumberBoxRules(TestCase):
+    """The number boxes (kpi): equal height, the same start for icon, figure and caption, and ten boxes that fill whole rows on All MT5 accounts."""
+
+    def test_boxes_line_up_and_the_ten_boxes_fill_whole_rows(self):
+        self.assertRegex(CSS, r"\.kpi \{ align-items:flex-start; min-width:0; \}")
+        self.assertRegex(CSS, r"\.kpi-row\.five \{ grid-template-columns:repeat\(5, minmax\(0, 1fr\)\); grid-auto-rows:1fr; \}")
+        self.assertRegex(CSS, r"@media \(max-width:1499px\) \{ \.kpi-row\.five \{ grid-template-columns:repeat\(2, minmax\(0, 1fr\)\); \} \}")
+
+    def test_a_short_last_row_of_boxes_stretches_instead_of_leaving_one_lone_box(self):
+        self.assertIn(".kpi-row:not(.five) { display:flex; flex-wrap:wrap; }", CSS)
+        self.assertIn(".kpi-row:not(.five) > .kpi { flex:1 1 190px; }", CSS)
+
+    def test_the_accounts_page_uses_it_and_the_numbers_are_fitted_again_after_the_font_loads(self):
+        from pathlib import Path
+        page = (ROOT / "templates" / "staff" / "mt5_users.html").read_text(encoding="utf-8")
+        self.assertIn('class="kpi-row tight five"', page)
+        base = (ROOT / "templates" / "base.html").read_text(encoding="utf-8")
+        self.assertIn("document.fonts.ready.then(fitNumbers)", base)
+        self.assertIn("the smallest size any of them needed", base)
+
+
 class PhoneRules(TestCase):
     def test_controls_are_at_least_44_px(self):
         rules = phone_rules()
@@ -59,4 +80,4 @@ class PagePieces(TestCase):
         self.assertContains(page, 'id="load-more"')
         html = page.content.decode()
         self.assertTrue(re.search(r'<td data-label="Tick"><input type="checkbox" class="pick"', html) or "No account matches" in html or "server could not be read" in html)
-        self.assertContains(page, "?v=39")                       # the stylesheet address changed, so phones fetch the new one
+        self.assertContains(page, "?v=41")                       # the stylesheet address changed, so phones fetch the new one

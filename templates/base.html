@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" href="{% static 'img/favicon.png' %}?v=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'css/app.css' %}?v=40">
+<link rel="stylesheet" href="{% static 'css/app.css' %}?v=41">
 <link rel="stylesheet" href="{% static 'css/glass.css' %}?v=15">
 <style>:root { --brand: {{ brand.brand_colour|default:"#2563eb" }}; }</style>
 </head>
@@ -191,9 +191,19 @@ document.addEventListener('input', function (e) {
     var size = parseFloat(getComputedStyle(el).fontSize), box = el.parentElement;
     while (size > 12 && el.scrollWidth > box.clientWidth + 1) { size -= 1; el.style.fontSize = size + 'px'; }
   }
-  function fitNumbers(){ document.querySelectorAll('.kpi .num, .flow .step .val, .tile .num').forEach(fit); }
+  function fitNumbers(){
+    document.querySelectorAll('.kpi .num, .flow .step .val, .tile .num').forEach(fit);
+    /* the figures of one row of boxes all get the smallest size any of them needed, so the row looks even */
+    document.querySelectorAll('.kpi-row').forEach(function(row){
+      var nums = row.querySelectorAll('.kpi .num'), min = 0;
+      nums.forEach(function(n){ var s = parseFloat(getComputedStyle(n).fontSize); if (!min || s < min) { min = s; } });
+      if (min) { nums.forEach(function(n){ n.style.fontSize = min + 'px'; }); }
+    });
+  }
   window.fitNumbers = fitNumbers;
   if (document.readyState !== 'loading') fitNumbers(); else document.addEventListener('DOMContentLoaded', fitNumbers);
+  if (document.fonts && document.fonts.ready) { document.fonts.ready.then(fitNumbers); }          /* measured again once the page font has loaded */
+  window.addEventListener('load', fitNumbers);
   var t; window.addEventListener('resize', function(){ clearTimeout(t); t = setTimeout(fitNumbers, 150); });
 })();
 </script>

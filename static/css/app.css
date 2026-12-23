@@ -942,6 +942,17 @@ h1 .kind-badge { font-size:13px; }
 @media (max-width:700px) { .pw-toggle { min-width:56px; } }
 @media (max-width:700px) { .portal-switch a { min-height:44px; display:inline-flex; align-items:center; } }
 
+/* number boxes (kpi): every box in a row is the same height, the icon, figure and caption start at the same place in each, long captions wrap inside the
+   box, and the ten boxes on All MT5 accounts fill whole rows (5 across, then 2 across) instead of leaving a ragged last row */
+.kpi-row { align-items:stretch; }
+.kpi { align-items:flex-start; min-width:0; }
+.kpi > div:not(.kico) { display:flex; flex-direction:column; justify-content:flex-start; gap:4px; }
+.kpi .num { min-height:1.2em; }
+.kpi .lbl { line-height:1.35; margin:0; }
+.kpi-row.five { grid-template-columns:repeat(5, minmax(0, 1fr)); grid-auto-rows:1fr; }
+@media (max-width:1499px) { .kpi-row.five { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+@media (max-width:700px) { .kpi-row.five { gap:8px; } }
+
 /* Layout safety: wide tables, long words and form boxes never push the page sideways */
 .table-wrap { min-width:0; max-width:100%; }
 .timeline li, .timeline li * { min-width:0; overflow-wrap:anywhere; }
@@ -950,3 +961,9 @@ form.filters select, form.filters input { max-width:100%; }
 @media (max-width:560px) { .topbar { gap:6px; padding:0 10px; } .top-right { min-width:0; gap:6px; } .top-right > a.top-icon:not(.bell), .top-right > a.top-avatar { display:none; } .top-right .portal-switch a { padding:5px 8px; font-size:12px; } .top-right .btn.small-btn { padding:6px 10px; font-size:12.5px; } }
 /* Tab strips: no stray scroll bar from a 1px overflow */
 .tabs { overflow-y:hidden; }
+
+/* Rows of number boxes: a last row with fewer boxes stretches to fill the width instead of leaving a lone box */
+.kpi-row:not(.five) { display:flex; flex-wrap:wrap; }
+.kpi-row:not(.five) > .kpi { flex:1 1 190px; }
+.kpi-row.six:not(.five) > .kpi { flex-basis:150px; }
+@media (max-width:700px) { .kpi-row:not(.five) > .kpi { flex:1 1 calc(50% - 8px); } }

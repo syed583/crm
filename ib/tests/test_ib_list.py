@@ -306,3 +306,10 @@ class AssignDrawerTests(TestCase):
         page = self.client.get(reverse("staff_ibs"))
         self.assertNotContains(page, "+ Symbol group")
         self.assertNotEqual(self.client.get(reverse("ib_symbol_list")).status_code, 200)
+
+    def test_the_assign_drawer_chain_names_only_the_ibs_above(self):
+        top = self.ib("topx")
+        sub = self.ib("subx", parent=top)
+        rows = {r["ib"].pk: r for r in self.client.get(reverse("staff_ibs")).context["rows"]}
+        self.assertEqual(rows[top.pk]["parent_chain"], "")                         # nobody above: the drawer then says so
+        self.assertEqual(rows[sub.pk]["parent_chain"], top.client.full_name or top.code)

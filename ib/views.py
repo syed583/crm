@@ -592,7 +592,7 @@ def _ib_list_page(request, add_form=None):
     for r in rows:
         r["types"] = ",".join(types_of.get(r["ib"].pk, []))
         r["trates"] = ",".join(rates_of.get(r["ib"].pk, []))
-        r["parent_chain"] = " › ".join(n.client.full_name or n.code for n in reversed(r["ib"].chain_up()))
+        r["parent_chain"] = " › ".join(n.client.full_name or n.code for n in reversed(r["ib"].chain_up()) if n.pk != r["ib"].pk)      # the IBs above, not the IB itself
     waiting = [_ib_row(ib) for ib in base.filter(status=IBProfile.Status.PENDING).order_by("-created_at")]
     plans = list(IBPlan.objects.filter(active=True, owner_ib__isnull=True).order_by("name"))
     nums = sorted({1, 2, page.paginator.num_pages, page.number - 1, page.number, page.number + 1} & set(range(1, page.paginator.num_pages + 1)))

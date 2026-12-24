@@ -53,20 +53,28 @@ def day_end_utc(day: date, offset_hours: int | None) -> datetime:
     return datetime(day.year, day.month, day.day, tzinfo=timezone.utc) + timedelta(days=1) - timedelta(hours=offset_hours or 0)
 
 
+EOD_RULE = 2                    # 2: the first reading just after the server midnight is the day-end figure (the team's sheet does the same); kept rows of rule 1 are read again
+AFTER_END_WINDOW = timedelta(minutes=15)
+
+
 def snapshot_for(login: int, day: date, offset_hours: int | None) -> dict | None:
-    """The last saved reading of the account taken before the server day ended (and not older than a day before it ended)."""
+    """The day-end reading of the account: the first saved reading taken in the 15 minutes after the server day ended (the market is closed then, so it is the
+    closing figure and it is what the team's A-book sheet takes). When there is none, the last reading before the end (not older than a day before it)."""
     folder = store() / "snap" / str(login)
     if not folder.is_dir():
         return None
     end = day_end_utc(day, offset_hours)
-    best = None
+    before = after = None
     for f in folder.glob("*.json"):
         data = _read_json(f)
         if not data or "taken_at" not in data:
             continue
         taken = datetime.fromtimestamp(data["taken_at"], tz=timezone.utc)
-        if end - timedelta(hours=24) <= taken <= end and (best is None or taken > best[0]):
-            best = (taken, data)
+        if end - timedelta(hours=24) <= taken <= end and (before is None or taken > before[0]):
+            before = (taken, data)
+        elif end < taken <= end + AFTER_END_WINDOW and (after is None or taken < after[0]):
+            after = (taken, data)
+    best = after or before
     return best[1] if best else None
 
 
@@ -298,7 +306,7 @@ def period_figures(start: date, end: date, api=None, environ=None, refresh: bool
             cached = None
         finished = end <= now.date() - timedelta(days=2) or _read_after_end(cached, end)
         fresh = (SNAP_EVERY_SECONDS if alive else ROW_FRESH_SECONDS)
-        if cached and not refresh and (finished or time_module.time() - cached.get("read_at", 0) < fresh) and cached.get("version") == 1:
+        if cached and not refresh and (finished or time_module.time() - cached.get("read_at", 0) < fresh) and cached.get("version") == 1 and cached.get("eod_rule") == EOD_RULE:
             rows.append(_steady(acct, dict(cached)))
             continue
         r = ({"ok": False, "error": "the collector has been asked to read it"} if alive
@@ -320,6 +328,7 @@ def period_figures(start: date, end: date, api=None, environ=None, refresh: bool
         today_server = (now + timedelta(hours=offset or 0)).date()
         row = _steady(acct, _row(r, day, today_server))
         row["version"] = 1
+        row["eod_rule"] = EOD_RULE
         row["override"] = _override(acct)
         _write(cache_file, row)                                      # kept for a day that is over and, for today, as the last reading
         rows.append(row)

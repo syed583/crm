@@ -92,18 +92,42 @@ class EOD(TestCase):
         self.assertIsNone(row["positions_count"])
         self.assertEqual(row["flags"], [])
 
-    def test_a_saved_reading_before_that_server_midnight_gives_the_end_of_day_and_the_flags(self):
-        end = coverage_eod.day_end_utc(DAY, 3)                                     # server UTC+3: the day ends at 21:00 UTC
-        late = (end - timedelta(minutes=5)).timestamp()
-        too_late = (end + timedelta(minutes=5)).timestamp()
+    def snaps(self, readings):
         folder = Path(self.tmp.name) / "snap" / "5001"
-        folder.mkdir(parents=True)
-        for name, taken, equity, count in (("a", late, -20.0, 2), ("b", too_late, 999.0, 0)):
+        folder.mkdir(parents=True, exist_ok=True)
+        for name, taken, equity, count in readings:
             (folder / f"{name}.json").write_text(json.dumps({"taken_at": taken, "balance": 1.0, "equity": equity, "floating": -3.0, "credit": 0.0, "currency": "USD",
                                                              "positions": {"count": count, "lots": 1.5}, "server_utc_offset": 3}), encoding="utf-8")
+
+    def test_the_last_saved_reading_before_that_server_midnight_gives_the_end_of_day_and_the_flags_when_none_came_just_after(self):
+        end = coverage_eod.day_end_utc(DAY, 3)                                     # server UTC+3: the day ends at 21:00 UTC
+        self.snaps([("a", (end - timedelta(minutes=5)).timestamp(), -20.0, 2), ("b", (end + timedelta(minutes=40)).timestamp(), 999.0, 0)])
         row = [r for r in self.figures()["rows"] if r["ok"]][0]
         self.assertEqual((row["eod"], row["equity"], row["floating"], row["positions_count"], row["positions_lots"]), ("saved", -20.0, -3.0, 2, 1.5))
         self.assertEqual(row["flags"], ["negative equity", "2 open positions at the end of the day"])
+
+    def test_the_first_reading_in_the_15_minutes_after_the_server_midnight_is_the_end_of_day_like_the_teams_sheet(self):
+        end = coverage_eod.day_end_utc(DAY, 3)
+        self.snaps([("a", (end - timedelta(minutes=5)).timestamp(), -20.0, 2), ("b", (end + timedelta(minutes=10)).timestamp(), 50.0, 0),
+                    ("c", (end + timedelta(minutes=12)).timestamp(), 60.0, 0), ("d", (end + timedelta(minutes=20)).timestamp(), 999.0, 0)])
+        row = [r for r in self.figures()["rows"] if r["ok"]][0]
+        self.assertEqual((row["eod"], row["equity"], row["positions_count"]), ("saved", 50.0, 0))
+        self.assertEqual(row["eod_rule"], coverage_eod.EOD_RULE)
+
+    def test_a_kept_row_of_the_old_rule_is_read_again_but_still_shown_when_mt5_cannot_be_started(self):
+        old = date(2026, 12, 10)
+        first = TwoTerminals()
+        self.figures(first, day=old)
+        kept = Path(self.tmp.name) / "rows"
+        files = list(kept.rglob("*.json"))
+        self.assertTrue(files)
+        for f in files:
+            data = json.loads(f.read_text(encoding="utf-8"))
+            data.pop("eod_rule", None)
+            f.write_text(json.dumps(data), encoding="utf-8")
+        again = TwoTerminals()
+        self.figures(again, day=old)
+        self.assertTrue(any(c[0] == "login" for c in again.calls))
 
     def test_a_finished_day_is_kept_and_mt5_is_not_asked_again(self):
         old = date(2026, 12, 10)

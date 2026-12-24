@@ -574,3 +574,29 @@ class PerDayTests(TestCase):
         out = coverage_eod.per_day([d1, d2], {d1: [row("SCOPE", 71674.44, -70.0), row("VOG", 242553.24)], d2: [row("SCOPE", 78478.42, -70.0)]})
         self.assertEqual(out["days"], [d1, d2])
         self.assertEqual([(l["name"], l["values"]) for l in out["lines"]], [("SCOPE", [71604.44, 78408.42]), ("VOG", [242553.24, None])])
+
+
+class ReadingStatusTests(TestCase):
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        o = override_settings(COVERAGE_EOD_DIR=self.tmp.name)
+        o.enable()
+        self.addCleanup(o.disable)
+        self.now = datetime(2026, 12, 24, 14, 0, tzinfo=timezone.utc)
+        (Path(self.tmp.name) / "snap" / "5001").mkdir(parents=True)
+        (Path(self.tmp.name) / "snap" / "5001" / "20261224T135000.json").write_text("{}", encoding="utf-8")
+        (Path(self.tmp.name) / "snap" / "5001" / "20261224T130000.json").write_text("{}", encoding="utf-8")
+
+    def test_the_last_reading_time_comes_from_the_newest_file_name(self):
+        self.assertEqual(coverage_eod.last_reading_at(5001), datetime(2026, 12, 24, 13, 50, tzinfo=timezone.utc))
+        self.assertIsNone(coverage_eod.last_reading_at(9999))
+
+    def test_the_status_lists_each_account_with_its_age_and_marks_a_late_or_missing_one(self):
+        env = {**BASE_ENV, "COVERAGE_4_NAME": "LATE", "COVERAGE_4_SERVER": "X-Live", "COVERAGE_4_LOGIN": "5004", "COVERAGE_4_INVESTOR_PASSWORD": "pw"}
+        got = coverage_eod.reading_status(env, self.now)
+        by = {l["name"]: l for l in got["lines"]}
+        self.assertEqual((by["PXM"]["minutes"], by["PXM"]["late"]), (10, False))
+        self.assertEqual((by["LATE"]["at"], by["LATE"]["late"]), (None, True))
+        self.assertEqual(got["late"], 1)
+        self.assertTrue(got["round_late"])                  # no collector round was ever written here

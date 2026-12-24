@@ -139,6 +139,38 @@ def take_snapshots(api=None, environ=None, force: bool = False) -> str:
     return f"{saved} account(s) saved" + (f", {failed} not read" if failed else "")
 
 
+STALE_AFTER = timedelta(minutes=30)      # a reading older than this is shown as late (the collector saves one about every 10 minutes)
+
+
+def last_reading_at(login: int) -> datetime | None:
+    """When the newest saved reading of an account was taken (from the file names, which are UTC stamps: no file is opened)."""
+    folder = store() / "snap" / str(login)
+    if not folder.is_dir():
+        return None
+    names = sorted(f.stem for f in folder.glob("2*.json"))
+    for name in reversed(names):
+        try:
+            return datetime.strptime(name, "%Y%m%dT%H%M%S").replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+    return None
+
+
+def reading_status(environ=None, now: datetime | None = None) -> dict:
+    """For the LP page: when the collector last finished a round and when each coverage account was last read, late ones marked. Read only."""
+    now = now or utc_now()
+    accounts, _problems = coverage.configured(environ)
+    age = collector_age()
+    round_at = None if age is None else now - timedelta(seconds=age)
+    lines = []
+    for acct in accounts:
+        at = last_reading_at(acct["login"])
+        lines.append({"name": acct.get("name") or str(acct["login"]), "login": acct["login"], "at": at, "late": at is None or now - at > STALE_AFTER,
+                      "minutes": None if at is None else int((now - at).total_seconds() // 60)})
+    return {"round_at": round_at, "round_minutes": None if age is None else int(age // 60), "lines": lines, "late": sum(1 for l in lines if l["late"]),
+            "round_late": age is None or age > STALE_AFTER.total_seconds()}
+
+
 def _prune(login: int) -> None:
     folder = store() / "snap" / str(login)
     limit = time_module.time() - KEEP_DAYS * 86400

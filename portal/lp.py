@@ -56,7 +56,7 @@ def lp_eod(request):
     quick = [("Today", today, today), ("Last 7 days", today - timedelta(days=6), today), ("This month", today.replace(day=1), today),
              ("Since 1 Sep", date(today.year if today.month >= 9 else today.year - 1, 9, 1), today)]
     return render(request, "portal/lp_eod.html", {"res": res, "day": end, "start": start, "end": end, "today": today, "range_error": error, "quick": quick, "clients": client_net_equity(),
-                                                  "by_lp": coverage_eod.by_lp(res["rows"]), "each_day": each_day,
+                                                  "by_lp": coverage_eod.by_lp(res["rows"]), "each_day": each_day, "readings": coverage_eod.reading_status(),
                                                   "ab": _abook_context(end, res["rows"] if start == end else None), "back": "lp"})
 
 

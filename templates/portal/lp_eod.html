@@ -31,6 +31,12 @@
 <h2 style="margin:14px 0 6px" id="abook-heading">The team's A-book sheet <span class="small muted">&middot; end of {{ day|date:"j M Y" }} &middot; <a href="{% url 'lp_abook' %}?day={{ day|date:'Y-m-d' }}">open on its own page</a></span></h2>
 {% with clients=ab.clients lp=ab.lp net=ab.net net_reason=ab.net_reason pending=ab.pending company=ab.company groups=ab.groups client_error=ab.client_error pending_info=ab.pending_info record=ab.record record_at=ab.record_at stated=ab.stated %}{% include "portal/_abook_block.html" %}{% endwith %}
 
+{% if readings.lines %}
+<div class="card" id="lp-refresh"><div class="small{% if readings.round_late or readings.late %} bad{% endif %}"><strong>Refresh:</strong>
+  {% if readings.round_at %}the collector finished its last round {{ readings.round_minutes }} min ago ({{ readings.round_at|date:"j M H:i" }} UTC){% else %}the collector has not finished a round yet{% endif %}.
+  Last reading of each account: {% for l in readings.lines %}<span{% if l.late %} class="bad"{% endif %}>{{ l.name }} {% if l.at %}{{ l.at|date:"H:i" }} UTC ({{ l.minutes }} min ago){% else %}never{% endif %}</span>{% if not forloop.last %}; {% endif %}{% endfor %}.
+  {% if readings.late or readings.round_late %}<strong>Late:</strong> a reading older than 30 minutes means the job loop is not running or MT5 cannot be read for that account.{% else %}All readings are within 30 minutes.{% endif %}</div></div>
+{% endif %}
 {% if by_lp.lines %}
 <div class="card" id="lp-box">
   <h2 style="margin:0 0 4px">Every LP at a glance <span class="small muted">&middot; {% if start == end %}{{ end|date:"j M Y" }}{% else %}end of {{ end|date:"j M Y" }}{% endif %}, USD, MT5's own figures</span></h2>

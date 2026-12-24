@@ -298,6 +298,14 @@ class PastDayFromReportsTests(TestCase):
         again = abook_sheet.client_for(date(2026, 12, 23), {}, now=now)             # kept: MT5 is not asked again
         self.assertEqual((again["lines"]["LUNARO"]["equity"], self.calls), (1100.0, 1))
 
+    def test_a_kept_day_made_with_another_rule_is_made_again(self):
+        self.reports = [self.rep(1, 23, 1000.0, 1100.0)]
+        now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        abook_sheet.client_for(date(2026, 12, 23), {}, now=now)
+        with mock.patch.object(abook_sheet, "DEFAULT_GROUPS", "ALL=SN;OTHER=MX"):
+            got = abook_sheet.client_for(date(2026, 12, 23), {}, now=now)
+        self.assertEqual(([l for l in got["lines"]], self.calls), (["ALL", "OTHER"], 2))
+
     def test_a_day_whose_own_reports_are_not_in_yet_is_not_kept(self):
         self.reports = [self.rep(1, 22, 1000.0, 1100.0)]
         now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)

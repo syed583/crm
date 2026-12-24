@@ -174,7 +174,7 @@ def from_reports(day: date, environ=None) -> dict | None:
     the day's own reports are in (a past day never changes). missing = real A-book/mixed logins that have no report in the last 60 days: not in the lines, said
     on the page. None when MT5 has no reports for it."""
     env = os.environ if environ is None else environ
-    key = env.get("COVERAGE_CLIENT_GROUPS", "")
+    key = env.get("COVERAGE_CLIENT_GROUPS") or DEFAULT_GROUPS           # the rule actually in use: a change of the built-in rule must not reuse a kept day
     cache = store() / "clients_day" / f"{day.isoformat()}.json"
     kept = _read_json(cache)
     if kept and kept.get("config") == key:

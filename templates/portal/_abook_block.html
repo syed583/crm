@@ -32,7 +32,7 @@
 <div class="card" id="abook-net"><div class="tiles">
   <div class="tile"><div class="num {% if net is not None and net < 0 %}bad{% endif %}">{% if net is None %}&ndash;{% else %}{{ net|floatformat:2|intcomma }}{% endif %}</div>
     <div class="lbl"><strong>Net profit</strong> = LP total &minus; client balance total</div>
-    <div class="small muted">{% if net is None %}Not known: {% if not clients %}the client side is not kept for this day{% else %}an LP investment is not set{% endif %}.{% else %}LP total {{ lp.total.total|floatformat:2|intcomma }} &minus; client balance {{ clients.total.balance|floatformat:2|intcomma }}.{% endif %}</div></div>
+    <div class="small muted">{% if net is None %}Not known: {{ net_reason }}.{% else %}LP total {{ lp.total.total|floatformat:2|intcomma }} &minus; client balance {{ clients.total.balance|floatformat:2|intcomma }}.{% endif %}</div></div>
   <div class="tile"><div class="num">{% if pending is None %}&ndash;{% else %}{{ pending|floatformat:2|intcomma }}{% endif %}</div>
     <div class="lbl"><strong>Pending withdrawal</strong> (entered by the team)</div>
     <form method="post" action="{% url 'lp_abook' %}" class="filters" style="margin-top:6px" id="abook-pending-form">{% csrf_token %}

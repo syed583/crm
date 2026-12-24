@@ -76,7 +76,7 @@ def _abook_context(day, rows=None):
     clients = abook_sheet.client_side(reading)
     net = abook_sheet.net_profit(lp, clients)
     pending = abook_sheet.pending_for(day)
-    return {"day": day, "lp": lp, "clients": clients, "client_error": client_error, "net": net, "pending": pending, "company": abook_sheet.company_pl(net, pending),
+    return {"day": day, "lp": lp, "clients": clients, "client_error": client_error, "net": net, "net_reason": abook_sheet.net_reason(lp, clients), "pending": pending, "company": abook_sheet.company_pl(net, pending),
             "groups": abook_sheet.parse_groups(os.environ.get("COVERAGE_CLIENT_GROUPS")), "res": res}
 
 

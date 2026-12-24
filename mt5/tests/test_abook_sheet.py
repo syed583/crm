@@ -202,3 +202,17 @@ class PendingFormTests(TestCase):
         self.client.logout()
         self.client.post(reverse("lp_abook"), {"day": "2026-12-23", "pending": "5"})
         self.assertIsNone(abook_sheet.pending_for(date(2026, 12, 23)))
+
+
+class NetReasonTests(TestCase):
+    def line(self, label, equity, investment, total):
+        return {"label": label, "credit": 0.0, "equity": equity, "investment": investment, "total": total}
+
+    def test_the_reason_names_what_is_missing(self):
+        clients = {"total": {"balance": 1.0}}
+        lp = {"lines": [self.line("LUNARO", 5.0, 3.0, 2.0), self.line("B2B", None, 49500.0, None), self.line("SCOPE", 1.0, None, None)]}
+        text = abook_sheet.net_reason(lp, clients)
+        self.assertIn("no closing figure yet for B2B (the PrimeXM day closes at 22:00 UTC)", text)
+        self.assertIn("no investment set (LP_INVESTMENT in .env) for SCOPE", text)
+        self.assertEqual(abook_sheet.net_reason(lp, None), "the client side is not kept for this day")
+        self.assertEqual(abook_sheet.net_reason({"lines": [self.line("A", 1.0, 1.0, 0.0)]}, clients), "")

@@ -29,7 +29,7 @@
 </div>
 
 <h2 style="margin:14px 0 6px" id="abook-heading">The team's A-book sheet <span class="small muted">&middot; end of {{ day|date:"j M Y" }} &middot; <a href="{% url 'lp_abook' %}?day={{ day|date:'Y-m-d' }}">open on its own page</a></span></h2>
-{% with clients=ab.clients lp=ab.lp net=ab.net pending=ab.pending company=ab.company groups=ab.groups client_error=ab.client_error %}{% include "portal/_abook_block.html" %}{% endwith %}
+{% with clients=ab.clients lp=ab.lp net=ab.net net_reason=ab.net_reason pending=ab.pending company=ab.company groups=ab.groups client_error=ab.client_error %}{% include "portal/_abook_block.html" %}{% endwith %}
 
 {% if by_lp.lines %}
 <div class="card" id="lp-box">

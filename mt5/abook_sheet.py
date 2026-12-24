@@ -209,6 +209,23 @@ def company_pl(net: float | None, pending: float | None) -> float | None:
     return None if net is None or pending is None else round(net - pending, 2)
 
 
+def net_reason(lp: dict, clients: dict | None) -> str:
+    """Why the net profit is not known, in plain words (empty when it is known)."""
+    if not clients:
+        return "the client side is not kept for this day"
+    lacking = [l["label"] for l in lp["lines"] if l["total"] is None]
+    if not lacking:
+        return ""
+    no_equity = [l["label"] for l in lp["lines"] if l["equity"] is None]
+    no_invest = [l["label"] for l in lp["lines"] if l["investment"] is None]
+    parts = []
+    if no_equity:
+        parts.append("no closing figure yet for " + ", ".join(no_equity) + (" (the PrimeXM day closes at 22:00 UTC)" if "B2B" in no_equity else ""))
+    if no_invest:
+        parts.append("no investment set (LP_INVESTMENT in .env) for " + ", ".join(no_invest))
+    return "; ".join(parts)
+
+
 def net_profit(lp: dict, clients: dict | None) -> float | None:
     """LP total less the clients' total balance (what the sheet calls NET PROFIT)."""
     if not clients or lp["total"]["total"] is None:

@@ -1,0 +1,195 @@
+"""The A-book sheet, made by the CRM: the same two tables the team keeps by hand (CLIENT SIDE: credit, equity and client balance of the clients each LP
+covers; LP SIDE: credit, equity, investment and total of each LP), for one day, and the net profit. Read only; nothing is sent anywhere.
+
+Client side: each client account is given to an LP by the first part of its MT5 group's name (real\\SN\\... is "SN") through COVERAGE_CLIENT_GROUPS in .env
+(default below). The CRM keeps only the latest equity and credit of a client account, so the collector saves one reading of the sums per LP about every
+10 minutes (files in coverage_eod/clients_snap); a past day is the first reading in the 15 minutes after that day's server midnight, like the LP side.
+There is no history before the first saved reading: such a day says "not kept yet", it is never guessed.
+LP side: MT5's own equity and credit from coverage_eod; the investment is what the team states (LP_INVESTMENT in .env): it is a figure of the team's, not
+something MT5 reports. Without it the total of that LP is left empty."""
+
+from __future__ import annotations
+
+import os
+import time as time_module
+from datetime import date, datetime, timedelta, timezone
+
+from mt5 import coverage_eod
+from mt5.coverage_eod import AFTER_END_WINDOW, KEEP_DAYS, SNAP_EVERY_SECONDS, _read_json, _write, day_end_utc, store
+
+DEFAULT_GROUPS = "LUNARO=SN;VOG=PR+mixed;MP + B2B=MX,BB,BP;SCOPE=SC"
+DEFAULT_CLIENT_OFFSET = 2
+# the LP side of the sheet, in the team's order: (label, a word of the coverage account's name). B2B is the PrimeXM account, not an MT5 coverage account.
+LP_ROWS = [("LUNARO", "LUNARO"), ("VOG", "VOG"), ("MP", "MONEYPLANT"), ("SCOPE", "SCOPE"), ("SGFX", "SGFX"), ("B2B", None)]
+
+
+def parse_groups(text: str | None) -> list[tuple[str, list[tuple[str, bool]]]]:
+    """"LUNARO=SN;VOG=PR+mixed;MP=MX,BB" -> [("LUNARO", [("SN", False)]), ("VOG", [("PR", True)]), ("MP", [("MX", False), ("BB", False)])].
+    A token is a group code (the part after "real\\": SN, PR ...) taking the A-book groups of it, "+mixed" adds its mixed A/B groups; a token with a backslash is
+    one whole group name, taken in whatever book it is."""
+    out = []
+    for part in (text or DEFAULT_GROUPS).split(";"):
+        if "=" not in part:
+            continue
+        label, tokens = part.split("=", 1)
+        label = label.strip()
+        items = []
+        for t in tokens.split(","):
+            t = t.strip()
+            if t:
+                items.append((t[:-6], True) if t.lower().endswith("+mixed") else (t, False))
+        if label and items:
+            out.append((label, items))
+    return out
+
+
+def _groups(environ=None):
+    env = os.environ if environ is None else environ
+    return parse_groups(env.get("COVERAGE_CLIENT_GROUPS"))
+
+
+def _code(group_name: str) -> str:
+    parts = group_name.split("\\")
+    return parts[1] if len(parts) > 1 else parts[0]
+
+
+def client_lines_now(environ=None) -> dict:
+    """The clients' live USD accounts as the CRM last synced them, added up per LP: {"lines": {label: {accounts, credit, equity, balance}}, "other": {...},
+    "oldest_sync", "newest_sync"}. other = A-book accounts whose group no LP is given to (shown, never hidden). balance = equity - credit, as on the sheet."""
+    from clients.models import TradingAccount
+    from mt5.models import GroupMapping
+    config = _groups(environ)
+    books = dict(GroupMapping.objects.values_list("group_id", "book"))
+    lines = {label: {"accounts": 0, "credit": 0.0, "equity": 0.0} for label, _ in config}
+    other = {"accounts": 0, "credit": 0.0, "equity": 0.0}
+    syncs = []
+    for a in TradingAccount.objects.filter(kind="live", status="active", currency="USD", last_equity__isnull=False).select_related("group"):
+        name, code, book = a.group.name, _code(a.group.name), books.get(a.group_id, "")
+        target = None
+        for label, tokens in config:
+            if any((t == name) if "\\" in t else (t.lower() == code.lower() and (book == "A" or (mixed and book == "mixed"))) for t, mixed in tokens):
+                target = lines[label]
+                break
+        if target is None:
+            if book != "A":
+                continue
+            target = other
+        target["accounts"] += 1
+        target["credit"] += a.last_credit or 0.0
+        target["equity"] += a.last_equity
+        if a.last_synced_at:
+            syncs.append(a.last_synced_at)
+    for d in (*lines.values(), other):
+        d["credit"], d["equity"] = round(d["credit"], 2), round(d["equity"], 2)
+        d["balance"] = round(d["equity"] - d["credit"], 2)
+    return {"lines": lines, "other": other, "oldest_sync": min(syncs) if syncs else None, "newest_sync": max(syncs) if syncs else None}
+
+
+def save_clients(environ=None, force: bool = False, now: datetime | None = None) -> str:
+    """Keep one reading of the per-LP sums (for the collector's round); skipped when the last one is under 8.5 minutes old. Never raises: the LP readings come first."""
+    try:
+        now = now or coverage_eod.utc_now()
+        marker = store() / "clients_snap" / "last_round.json"
+        last = _read_json(marker)
+        if not force and last and time_module.time() - last.get("at", 0) < SNAP_EVERY_SECONDS - 90:
+            return "read a few minutes ago"
+        cur = client_lines_now(environ)
+        _write(store() / "clients_snap" / f"{now:%Y%m%dT%H%M%S}.json", {"taken_at": now.timestamp(), "lines": cur["lines"], "other": cur["other"],
+                                                                         "newest_sync": cur["newest_sync"].timestamp() if cur["newest_sync"] else None,
+                                                                         "config": os.environ.get("COVERAGE_CLIENT_GROUPS", "") if environ is None else environ.get("COVERAGE_CLIENT_GROUPS", "")})
+        _write(marker, {"at": time_module.time()})
+        limit = time_module.time() - KEEP_DAYS * 86400
+        for f in (store() / "clients_snap").glob("2*.json"):
+            if f.stat().st_mtime < limit:
+                f.unlink(missing_ok=True)
+        return "saved"
+    except Exception as exc:                                  # the database may be unreachable from the collector: say so, keep the LP readings
+        return f"not saved ({type(exc).__name__})"
+
+
+def client_offset(environ=None) -> int:
+    env = os.environ if environ is None else environ
+    try:
+        return int(env.get("COVERAGE_CLIENT_SERVER_UTC_OFFSET", DEFAULT_CLIENT_OFFSET))
+    except ValueError:
+        return DEFAULT_CLIENT_OFFSET
+
+
+def client_for(day: date, environ=None, now: datetime | None = None) -> dict | None:
+    """The saved client reading that stands for the end of `day`: the first reading in the 15 minutes after the server midnight, else the last one before it
+    (not older than a day before). Today: the figures now. None when nothing was kept."""
+    now = now or coverage_eod.utc_now()
+    offset = client_offset(environ)
+    if day >= (now + timedelta(hours=offset)).date():
+        cur = client_lines_now(environ)
+        return {**cur, "at": now, "live": True}
+    folder = store() / "clients_snap"
+    if not folder.is_dir():
+        return None
+    end = day_end_utc(day, offset)
+    before = after = None
+    for f in folder.glob("2*.json"):
+        data = _read_json(f)
+        if not data or "taken_at" not in data:
+            continue
+        taken = datetime.fromtimestamp(data["taken_at"], tz=timezone.utc)
+        if end - timedelta(hours=24) <= taken <= end and (before is None or taken > before[0]):
+            before = (taken, data)
+        elif end < taken <= end + AFTER_END_WINDOW and (after is None or taken < after[0]):
+            after = (taken, data)
+    best = after or before
+    if not best:
+        return None
+    taken, data = best
+    return {"lines": data["lines"], "other": data["other"], "at": taken, "live": False, "newest_sync": datetime.fromtimestamp(data["newest_sync"], tz=timezone.utc) if data.get("newest_sync") else None}
+
+
+def parse_investment(text: str | None) -> dict:
+    """"LUNARO=500000;VOG=20000" -> {"LUNARO": 500000.0, "VOG": 20000.0}."""
+    out = {}
+    for part in (text or "").split(";"):
+        if "=" in part:
+            k, v = part.split("=", 1)
+            try:
+                out[k.strip().upper()] = float(v.replace(",", "").strip())
+            except ValueError:
+                pass
+    return out
+
+
+def lp_side(day: date, rows: list[dict], b2b: dict | None, environ=None) -> dict:
+    """The LP side of the sheet from the coverage rows of `day` (MT5's own equity) and the PrimeXM line (B2B). Each line: label, credit, equity, investment, total
+    (equity - credit - investment, only when the investment is stated)."""
+    env = os.environ if environ is None else environ
+    invest = parse_investment(env.get("LP_INVESTMENT"))
+    mine = {l["name"]: l for l in coverage_eod.by_lp(rows)["lines"]}
+    lines = []
+    for label, word in LP_ROWS:
+        if word:
+            hit = [l for n, l in mine.items() if word in n.upper()]
+            credit, equity = (hit[0]["credit"], hit[0]["equity"]) if hit else (None, None)
+        else:
+            equity = b2b["closing_balance"] if b2b and b2b.get("ok") else None
+            credit = 0.0 if equity is not None else None
+        inv = invest.get(label)
+        total = round(equity - (credit or 0.0) - inv, 2) if equity is not None and inv is not None else None
+        lines.append({"label": label, "credit": credit, "equity": equity, "investment": inv, "total": total})
+    def add(key):
+        vals = [l[key] for l in lines]
+        return None if any(v is None for v in vals) else round(sum(vals), 2)
+    return {"lines": lines, "total": {k: add(k) for k in ("credit", "equity", "investment", "total")}}
+
+
+def client_side(reading: dict | None) -> dict | None:
+    if not reading:
+        return None
+    lines = [{"label": k, **v} for k, v in reading["lines"].items()]
+    total = {k: round(sum(l[k] for l in lines), 2) for k in ("accounts", "credit", "equity", "balance")}
+    return {"lines": lines, "total": total, "other": reading["other"], "at": reading["at"], "live": reading["live"]}
+
+
+def net_profit(lp: dict, clients: dict | None) -> float | None:
+    """LP total less the clients' total balance (what the sheet calls NET PROFIT)."""
+    if not clients or lp["total"]["total"] is None:
+        return None
+    return round(lp["total"]["total"] - clients["total"]["balance"], 2)

@@ -1,0 +1,144 @@
+"""The A-book sheet made by the CRM: the client side per LP from the group names, the kept daily readings, the LP side and the net profit."""
+
+import json
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone as dj_tz
+
+from clients.models import Client, TradingAccount
+from clients.tests import make_owner
+from mt5 import abook_sheet, coverage_eod
+from mt5.models import GroupMapping, MT5Group
+
+U = get_user_model()
+
+
+class ParseTests(TestCase):
+    def test_groups_and_investment_text(self):
+        self.assertEqual(abook_sheet.parse_groups("LUNARO=SN;VOG=PR+mixed;MP=MX,BB"), [("LUNARO", [("SN", False)]), ("VOG", [("PR", True)]), ("MP", [("MX", False), ("BB", False)])])
+        self.assertEqual([l for l, _ in abook_sheet.parse_groups(None)], ["LUNARO", "VOG", "MP + B2B", "SCOPE"])
+        self.assertEqual(abook_sheet.parse_investment("LUNARO=500,000; vog=20000;x=oops"), {"LUNARO": 500000.0, "VOG": 20000.0})
+
+
+class ClientSideTests(TestCase):
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.o = override_settings(COVERAGE_EOD_DIR=self.tmp.name)
+        self.o.enable()
+        self.addCleanup(self.o.disable)
+        self.n = 0
+
+    def account(self, group_name, book, credit, equity, kind="live", status="active", currency="USD"):
+        group, _ = MT5Group.objects.get_or_create(name=group_name)
+        GroupMapping.objects.update_or_create(group=group, defaults={"book": book, "kind": "live"})
+        self.n += 1
+        user = U.objects.create_user(f"u{self.n}", password="p" * 12, email=f"u{self.n}@x.io")
+        c = Client.objects.create(user=user, country="AE", kyc_status="approved")
+        return TradingAccount.objects.create(client=c, login=9000 + self.n, kind=kind, status=status, currency=currency, group=group, leverage=100, last_equity=equity,
+                                             last_credit=credit, last_balance=equity, last_synced_at=dj_tz.now())
+
+    def test_each_account_goes_to_the_lp_of_its_group_code_and_the_sums_are_per_lp(self):
+        self.account("real\\SN\\SN-A\\SN-X-USD-A", "A", 1000.0, 900.0)
+        self.account("real\\SN\\SN-A\\SN-Y-USD-A", "A", 500.0, 600.0)
+        self.account("real\\PR\\PR-A\\PR-A-USD-A", "A", 300.0, 250.0)
+        self.account("real\\PR\\PR-5\\PR-M-USD-5", "mixed", 50.0, 45.0)
+        self.account("real\\SC\\SC-B\\SC-B-USD-B", "B", 77.0, 70.0)                 # B-book: not on the sheet
+        self.account("real\\SN\\SN-A\\SN-Z-USD-A", "A", 9.0, 9.0, kind="demo")      # not live
+        out = abook_sheet.client_lines_now({})
+        self.assertEqual((out["lines"]["LUNARO"]["credit"], out["lines"]["LUNARO"]["equity"], out["lines"]["LUNARO"]["balance"], out["lines"]["LUNARO"]["accounts"]), (1500.0, 1500.0, 0.0, 2))
+        self.assertEqual((out["lines"]["VOG"]["credit"], out["lines"]["VOG"]["equity"], out["lines"]["VOG"]["balance"]), (350.0, 295.0, -55.0))
+        self.assertEqual(out["lines"]["SCOPE"]["accounts"], 0)
+        self.assertEqual(out["other"]["accounts"], 0)
+
+    def test_an_a_book_group_no_lp_is_given_to_is_shown_as_other_not_hidden(self):
+        self.account("real\\ZZ\\ZZ-A\\ZZ-USD-A", "A", 10.0, 12.0)
+        out = abook_sheet.client_lines_now({})
+        self.assertEqual((out["other"]["accounts"], out["other"]["credit"], out["other"]["balance"]), (1, 10.0, 2.0))
+
+    def test_a_whole_group_name_can_be_given_to_one_lp_in_any_book(self):
+        self.account("real\\MX\\MX-SYN-SF-USD-A", "A", 70000.0, 69000.0)
+        self.account("real\\MX\\MX-A\\MX-FB-15-USD-A", "A", 200000.0, 210000.0)
+        env = {"COVERAGE_CLIENT_GROUPS": "B2B=real\\MX\\MX-SYN-SF-USD-A;MP=MX"}
+        out = abook_sheet.client_lines_now(env)
+        self.assertEqual((out["lines"]["B2B"]["credit"], out["lines"]["MP"]["credit"]), (70000.0, 200000.0))
+
+    def test_a_past_day_is_the_first_reading_in_the_15_minutes_after_the_midnight_else_the_last_before_and_nothing_earlier_is_made_up(self):
+        day = date(2026, 12, 22)
+        end = coverage_eod.day_end_utc(day, 2)
+        folder = Path(self.tmp.name) / "clients_snap"
+        folder.mkdir(parents=True)
+
+        def snap(name, when, credit):
+            lines = {"LUNARO": {"accounts": 1, "credit": credit, "equity": credit, "balance": 0.0}}
+            (folder / f"{name}.json").write_text(json.dumps({"taken_at": when.timestamp(), "lines": lines, "other": {"accounts": 0, "credit": 0.0, "equity": 0.0, "balance": 0.0}, "newest_sync": None}), encoding="utf-8")
+        snap("20261222T215500", end - timedelta(minutes=5), 1.0)
+        snap("20261222T220600", end + timedelta(minutes=6), 2.0)
+        snap("20261222T221800", end + timedelta(minutes=18), 3.0)
+        now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        got = abook_sheet.client_for(day, {}, now=now)
+        self.assertEqual((got["lines"]["LUNARO"]["credit"], got["live"]), (2.0, False))
+        self.assertIsNone(abook_sheet.client_for(date(2026, 12, 20), {}, now=now))
+        self.assertTrue(abook_sheet.client_for(date(2026, 12, 24), {}, now=now)["live"])
+
+    def test_the_collector_keeps_a_reading_and_does_not_repeat_it_within_minutes(self):
+        self.account("real\\SN\\SN-A\\SN-X-USD-A", "A", 1000.0, 900.0)
+        self.assertEqual(abook_sheet.save_clients({}), "saved")
+        self.assertEqual(abook_sheet.save_clients({}), "read a few minutes ago")
+        files = [f for f in (Path(self.tmp.name) / "clients_snap").glob("2*.json")]
+        self.assertEqual(len(files), 1)
+        self.assertEqual(json.loads(files[0].read_text(encoding="utf-8"))["lines"]["LUNARO"]["credit"], 1000.0)
+
+
+class LpSideTests(TestCase):
+    def row(self, name, equity, credit=0.0):
+        return {"ok": True, "name": name, "login": 1, "currency": "USD", "closing_balance": equity, "equity": equity, "credit": credit, "floating": 0.0, "positions_count": 0,
+                "excluded": 0.0, "opening_set": None}
+
+    def test_the_lp_side_has_mt5s_equity_the_stated_investment_and_the_total_and_leaves_the_unknown_empty(self):
+        rows = [self.row("LUNARO STG", 300.0), self.row("LUNARO STG", 218.0), self.row("VOG STG", 258.0, 300.0), self.row("MoneyplantFx", 211.0), self.row("SCOPE STG", 78.0),
+                self.row("SGFX STG", 18.0), self.row("ANGELsky", 5.0, 5.0)]
+        b2b = {"ok": True, "closing_balance": 43.0}
+        env = {"LP_INVESTMENT": "LUNARO=500;VOG=20;MP=215;SCOPE=0;SGFX=20;B2B=49"}
+        out = abook_sheet.lp_side(date(2026, 12, 23), rows, b2b, env)
+        by = {l["label"]: l for l in out["lines"]}
+        self.assertEqual([l["label"] for l in out["lines"]], ["LUNARO", "VOG", "MP", "SCOPE", "SGFX", "B2B"])
+        self.assertEqual((by["LUNARO"]["equity"], by["LUNARO"]["total"]), (518.0, 18.0))
+        self.assertEqual((by["VOG"]["credit"], by["VOG"]["total"]), (300.0, -62.0))
+        self.assertEqual(by["B2B"]["equity"], 43.0)
+        self.assertEqual(out["total"]["equity"], 1126.0)
+        self.assertNotIn("ANGELsky", [l["label"] for l in out["lines"]])
+        none = abook_sheet.lp_side(date(2026, 12, 23), rows, None, {})
+        self.assertIsNone(none["total"]["total"])
+        self.assertIsNone({l["label"]: l for l in none["lines"]}["B2B"]["equity"])
+
+    def test_net_profit_is_the_lp_total_less_the_client_balance_total(self):
+        lp = {"total": {"total": 23346.19}}
+        clients = {"total": {"balance": -43089.78}}
+        self.assertEqual(abook_sheet.net_profit(lp, clients), 66435.97)
+        self.assertIsNone(abook_sheet.net_profit(lp, None))
+        self.assertIsNone(abook_sheet.net_profit({"total": {"total": None}}, clients))
+
+
+@override_settings(CRM_MT5_FAKE="1")
+class PageTests(TestCase):
+    def test_the_page_opens_for_a_day_with_nothing_kept_and_says_so(self):
+        with TemporaryDirectory() as tmp, override_settings(COVERAGE_EOD_DIR=tmp):
+            owner = make_owner(U.objects.create_user("boss", password="s" * 12, is_staff=True))
+            self.client.force_login(owner)
+            page = self.client.get(reverse("lp_abook"), {"day": "2026-12-01"})
+            self.assertEqual(page.status_code, 200)
+            self.assertContains(page, "Not kept yet for this day")
+            self.assertContains(page, 'id="abook-lp-table"')
+            self.assertContains(page, "COVERAGE_CLIENT_GROUPS")
+            today = self.client.get(reverse("lp_abook"), {"day": str(dj_tz.localdate())})
+            self.assertContains(today, 'id="abook-client-table"')
+            self.assertContains(self.client.get(reverse("lp_eod")), reverse("lp_abook"))
+
+    def test_a_non_staff_visitor_is_sent_away(self):
+        self.assertNotEqual(self.client.get(reverse("lp_abook")).status_code, 200)

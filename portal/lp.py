@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import os
 from datetime import date, timedelta
 
 from django.shortcuts import redirect, render
 from django.utils import timezone
 
 from core.decorators import money_role_required
-from mt5 import coverage_eod, lp_statement, primexm_page
+from mt5 import abook_sheet, coverage_eod, lp_statement, primexm_page
 from mt5.models import LPSnapshot
 
 
@@ -53,6 +54,20 @@ def lp_eod(request):
              ("Since 1 Sep", date(today.year if today.month >= 9 else today.year - 1, 9, 1), today)]
     return render(request, "portal/lp_eod.html", {"res": res, "day": end, "start": start, "end": end, "today": today, "range_error": error, "quick": quick, "clients": client_net_equity(),
                                                   "by_lp": coverage_eod.by_lp(res["rows"]), "each_day": each_day})
+
+
+@money_role_required
+def lp_abook(request):
+    """The A-book sheet of the team (client side and LP side, net profit) for one server day, made by the CRM. Read only; the figures are the kept ones."""
+    today = timezone.localdate()
+    day = min(_date(request.GET.get("day"), today - timedelta(days=1)), today)
+    res = coverage_eod.period_figures(day, day, ask_collector=True)
+    b2b = primexm_page.lp_row(day, day)
+    lp = abook_sheet.lp_side(day, res["rows"], b2b)
+    clients = abook_sheet.client_side(abook_sheet.client_for(day))
+    return render(request, "portal/lp_abook_sheet.html", {"day": day, "today": today, "lp": lp, "clients": clients, "net": abook_sheet.net_profit(lp, clients), "res": res,
+                                                    "prev": day - timedelta(days=1), "next": day + timedelta(days=1) if day < today else None,
+                                                    "groups": abook_sheet.parse_groups(os.environ.get("COVERAGE_CLIENT_GROUPS"))})
 
 
 def _range(get, today):

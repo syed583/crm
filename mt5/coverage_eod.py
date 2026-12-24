@@ -360,6 +360,8 @@ def collect(api=None, environ=None, now: datetime | None = None, if_due: bool = 
         res = day_figures((now + timedelta(hours=3)).date() - timedelta(days=back), api=api, environ=environ, refresh=True, now=now)
         out.append(f"{res['day']}: {sum(1 for r in res['rows'] if r['ok'] and not r.get('stale'))} read, {sum(1 for r in res['rows'] if not r['ok'] or r.get('stale'))} not read")
     out.append("readings: " + take_snapshots(api=api, environ=environ, force=True))
+    from mt5 import abook_sheet
+    out.append("clients: " + abook_sheet.save_clients(environ=environ))
     return "; ".join(out)
 
 

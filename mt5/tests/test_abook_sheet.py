@@ -142,6 +142,25 @@ class PageTests(TestCase):
             self.assertContains(lp_page, 'id="net-equity"')               # the page's own tiles are still there
             self.assertIn("clients", lp_page.context)
 
+    def test_a_day_with_a_kept_record_shows_it_and_who_entered_the_figures(self):
+        from mt5 import abook_days
+        with TemporaryDirectory() as tmp, override_settings(COVERAGE_EOD_DIR=tmp):
+            owner = make_owner(U.objects.create_user("boss", password="s" * 12, is_staff=True))
+            self.client.force_login(owner)
+            d = date(2026, 12, 1)
+            abook_sheet.save_pending(d, 5.0, by="anna")
+            abook_sheet.save_inputs(d, {"VOG": 20.0}, {}, by="boss")
+            lines = [{"label": "VOG", "credit": 1.0, "equity": 2.0, "investment": 3.0, "total": 4.0}]
+            clients = {"lines": [{"label": "VOG", "credit": 1.0, "equity": 2.0, "balance": 1.0}], "total": {"credit": 1.0, "equity": 2.0, "balance": 1.0}}
+            abook_days.save_day(d, {}, datetime(2026, 12, 5, 12, 0, tzinfo=timezone.utc), sheet={"lp": {"lines": lines, "total": {"credit": 1.0, "equity": 2.0, "investment": 3.0, "total": 4.0}, "saved_on": None}, "clients": clients, "net": 3.0})
+            page = self.client.get(reverse("lp_abook"), {"day": "2026-12-01"})
+            self.assertContains(page, 'id="abook-record"')
+            self.assertContains(page, "Kept record of this day")
+            self.assertContains(page, "Entered by anna")
+            self.assertContains(page, "Entered by boss")
+            lp_page = self.client.get(reverse("lp_eod"), {"from": "2026-12-01", "to": "2026-12-01"})
+            self.assertContains(lp_page, "Kept record of this day")
+
     def test_a_non_staff_visitor_is_sent_away(self):
         self.assertNotEqual(self.client.get(reverse("lp_abook")).status_code, 200)
 
@@ -380,7 +399,7 @@ class StatedFiguresTests(TestCase):
 
     def test_figures_saved_for_a_day_carry_to_later_days_but_not_to_earlier_ones_and_env_is_the_start(self):
         env = {"LP_INVESTMENT": "LUNARO=500000"}
-        self.assertEqual(abook_sheet.inputs_for(date(2026, 12, 23), env), {"investment": {"LUNARO": 500000.0}, "credit": {}, "saved_on": None})
+        self.assertEqual(abook_sheet.inputs_for(date(2026, 12, 23), env), {"investment": {"LUNARO": 500000.0}, "credit": {}, "saved_on": None, "by": None, "at": None})
         abook_sheet.save_inputs(date(2026, 12, 23), {"LUNARO": 300000.0, "VOG": 20000.0}, {"LUNARO": 200000.0})
         got = abook_sheet.inputs_for(date(2026, 12, 25), env)
         self.assertEqual((got["investment"], got["credit"], got["saved_on"]), ({"LUNARO": 300000.0, "VOG": 20000.0}, {"LUNARO": 200000.0}, date(2026, 12, 23)))
@@ -410,11 +429,12 @@ class StatedFiguresTests(TestCase):
         user = U.objects.create_user(username="boss", password="x", is_staff=True, is_superuser=True)
         c = Client()
         c.force_login(user)
-        with mock.patch("portal.lp._abook_context", return_value={"net": 1.0, "company": None, "pending": None, "lp": {"total": {"total": 2.0}}, "clients": None}):
+        with mock.patch("mt5.abook_days.refresh_if_kept") as refresh:
             r = c.post("/reports/lp/abook/", {"day": "2026-12-23", "kind": "lp", "inv_LUNARO": "300,000", "cr_LUNARO": "200000", "inv_VOG": ""})
         self.assertEqual(r.status_code, 302)
+        refresh.assert_called_once_with(date(2026, 12, 23))
         got = abook_sheet.inputs_for(date(2026, 12, 23), {})
         self.assertEqual((got["investment"], got["credit"]), ({"LUNARO": 300000.0}, {"LUNARO": 200000.0}))
-        self.assertEqual(abook_sheet._read_json(abook_sheet._inputs_file(date(2026, 12, 23)))["sheet"]["net"], 1.0)
+        self.assertEqual(abook_sheet.inputs_for(date(2026, 12, 23), {})["by"], "boss")
         c.post("/reports/lp/abook/", {"day": "2026-12-23", "kind": "lp", "inv_LUNARO": "abc"})
         self.assertEqual(abook_sheet.inputs_for(date(2026, 12, 23), {})["investment"], {"LUNARO": 300000.0})

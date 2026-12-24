@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% load humanize %}
+{% block title %}A-book check - {{ brand.company_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>A-book check, {{ day|date:"j M Y" }}</h1>
+  <p class="muted">The kept record of the day against a fresh reading of MT5 now (LP side from MT5's own end-of-day readings, client side from MT5's daily reports read again). A gap above {{ over|floatformat:2 }} USD is shown in red with both numbers. Read only.</p></div></div>
+<div class="card">
+  <a class="small" href="{% url 'lp_abook' %}?day={{ day|date:'Y-m-d' }}">&larr; the sheet of this day</a> &middot; <a class="small" href="{% url 'lp_abook_history' %}">History</a>
+  {% if not rec %}<div class="msg" style="margin-top:8px">There is no kept record for this day.</div>
+  {% else %}
+  <div class="msg {% if red %}error{% endif %}" style="margin-top:8px" id="abook-check-result">{% if red %}{{ red }} figure{{ red|pluralize }} differ{{ red|pluralize:"s," }} from MT5 by more than {{ over|floatformat:2 }} USD.{% else %}Every figure agrees with MT5 within {{ over|floatformat:2 }} USD.{% endif %}</div>
+  <div class="table-wrap"><table class="grid" id="abook-check-table">
+    <thead><tr><th>Side</th><th>LP</th><th>Figure</th><th class="r">Kept</th><th class="r">MT5 now</th><th class="r">Gap</th></tr></thead>
+    <tbody>{% for r in rows %}<tr{% if r.red %} style="background:#fde8e8"{% endif %}><td>{{ r.side }}</td><td>{{ r.label }}</td><td>{{ r.field }}</td>
+      <td class="r">{% if r.saved is None %}&ndash;{% else %}{{ r.saved|floatformat:2|intcomma }}{% endif %}</td><td class="r">{% if r.now is None %}&ndash;{% else %}{{ r.now|floatformat:2|intcomma }}{% endif %}</td>
+      <td class="r">{% if r.diff is None %}{% if r.red %}<strong class="bad">missing</strong>{% else %}&ndash;{% endif %}{% else %}<strong class="{% if r.red %}bad{% endif %}">{{ r.diff|floatformat:2|intcomma }}</strong>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>{% endif %}
+</div>
+{% endblock %}

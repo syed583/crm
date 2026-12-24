@@ -362,6 +362,11 @@ def collect(api=None, environ=None, now: datetime | None = None, if_due: bool = 
     out.append("readings: " + take_snapshots(api=api, environ=environ, force=True))
     from mt5 import abook_sheet
     out.append("clients: " + abook_sheet.save_clients(environ=environ))
+    from mt5 import abook_days
+    try:
+        out.append("A-book records: " + abook_days.auto_records(environ=environ, now=now))
+    except Exception as exc:
+        out.append(f"A-book records: not kept ({type(exc).__name__})")
     return "; ".join(out)
 
 

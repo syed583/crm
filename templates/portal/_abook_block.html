@@ -37,10 +37,13 @@
         <td class="r"><input type="text" inputmode="decimal" name="cr_{{ row.label }}" value="{% for k, v in stated.credit.items %}{% if k|upper == row.label|upper %}{{ v|floatformat:2 }}{% endif %}{% endfor %}" placeholder="MT5: {% if row.credit is None %}n/a{% else %}{{ row.credit|floatformat:2 }}{% endif %}" style="width:150px;text-align:right"></td></tr>{% endfor %}
       </tbody></table></div>
       <button style="margin-top:6px">Save for {{ day|date:"j M Y" }} and the days after</button></form>
-    <div class="small muted">These are the team's own figures (the CRM cannot know them). Saved for the day and carried to the next days until you change them; an earlier day keeps what was saved for it. Empty = not stated (the credit then comes from MT5).</div></details>
+    <div class="small muted">{% if lp.at %}Entered by {{ lp.by|default:"unknown" }} on {{ lp.at|date:"j M Y H:i" }} UTC. {% endif %}These are the team's own figures (the CRM cannot know them). Saved for the day and carried to the next days until you change them; an earlier day keeps what was saved for it. Empty = not stated (the credit then comes from MT5).</div></details>
   <div class="small muted" style="margin-top:6px">Equity is what MT5 itself shows at the end of the server day (B2B: the PrimeXM closing balance). Total = equity &minus; credit &minus; investment. ANGELsky is a coverage account that is not on the team's sheet.</div>
 </div>
 
+<div class="card" id="abook-record" style="margin-bottom:10px">{% if record %}<strong>Kept record of this day</strong>: saved {{ record_at|date:"j M Y H:i" }} UTC, net profit {{ record.net|floatformat:2|intcomma }}.
+  <a href="{% url 'lp_abook_check' %}?day={{ day|date:'Y-m-d' }}">Check it against MT5 now</a> &middot; <a href="{% url 'lp_abook_history' %}">History</a>
+  {% else %}<span class="muted">No kept record for this day{% if day == today %} (today is not over){% endif %}.</span> <a href="{% url 'lp_abook_history' %}">History</a>{% endif %}</div>
 <div class="card" id="abook-net"><div class="tiles">
   <div class="tile"><div class="num {% if net is not None and net < 0 %}bad{% endif %}">{% if net is None %}&ndash;{% else %}{{ net|floatformat:2|intcomma }}{% endif %}</div>
     <div class="lbl"><strong>Net profit</strong> = LP total &minus; client balance total</div>
@@ -50,7 +53,7 @@
     <form method="post" action="{% url 'lp_abook' %}" class="filters" style="margin-top:6px" id="abook-pending-form">{% csrf_token %}
       <input type="hidden" name="day" value="{{ day|date:'Y-m-d' }}"><input type="hidden" name="back" value="{{ back }}">
       <input type="text" inputmode="decimal" name="pending" value="{% if pending is not None %}{{ pending|floatformat:2 }}{% endif %}" placeholder="amount" style="width:130px"> <button>Save</button></form>
-    <div class="small muted">The CRM cannot know this one. Empty and Save clears it.</div></div>
+    <div class="small muted" id="abook-pending-by">The CRM cannot know this one. Empty and Save clears it.{% if pending_info.at %} Entered by {{ pending_info.by|default:"unknown" }} on {{ pending_info.at|date:"j M Y H:i" }} UTC.{% endif %}</div></div>
   <div class="tile"><div class="num {% if company is not None and company < 0 %}bad{% endif %}" id="abook-company">{% if company is None %}&ndash;{% else %}{{ company|floatformat:2|intcomma }}{% endif %}</div>
     <div class="lbl"><strong>Company P/L</strong> = net profit &minus; pending withdrawal</div>
     <div class="small muted">{% if company is None %}Not known: {% if net is None %}the net profit is not known{% else %}no pending withdrawal entered{% endif %}.{% else %}{{ net|floatformat:2|intcomma }} &minus; {{ pending|floatformat:2|intcomma }}.{% endif %}</div></div>

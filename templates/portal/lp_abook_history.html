@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% load humanize %}
+{% block title %}A-book history - {{ brand.company_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>A-book, day by day</h1>
+  <p class="muted">One kept record per finished server day: LP total, client balance total and net profit as they were when the day was kept. Company P/L is net profit &minus; the pending withdrawal the team entered for that day. A kept day does not change unless it is made again on purpose. Click a date to open that day's sheet.</p></div></div>
+<div class="card">
+  <form method="get" class="filters"><label>Last <select name="n"><option value="7"{% if n == 7 %} selected{% endif %}>7</option><option value="14"{% if n == 14 %} selected{% endif %}>14</option><option value="30"{% if n == 30 %} selected{% endif %}>30</option><option value="60"{% if n == 60 %} selected{% endif %}>60</option><option value="90"{% if n == 90 %} selected{% endif %}>90</option></select> days</label> <button>Show</button>
+    <a class="small" href="{% url 'lp_abook' %}">A-book sheet</a></form>
+  <div class="table-wrap"><table class="grid" id="abook-history">
+    <thead><tr><th>Day</th><th class="r">LP total</th><th class="r">Client balance total</th><th class="r">Net profit</th><th class="r">Pending withdrawal</th><th class="r">Company P/L</th><th>Kept</th><th>Check</th></tr></thead>
+    <tbody>{% for r in rows %}<tr>
+      <td><a href="{% url 'lp_abook' %}?day={{ r.day|date:'Y-m-d' }}"><strong>{{ r.day|date:"j M Y" }}</strong></a></td>
+      {% if r.rec %}<td class="r">{{ r.rec.lp_total.total|floatformat:2|intcomma }}</td><td class="r">{{ r.rec.client_total.balance|floatformat:2|intcomma }}</td>
+        <td class="r"><strong class="{% if r.rec.net < 0 %}bad{% endif %}">{{ r.rec.net|floatformat:2|intcomma }}</strong></td>
+        <td class="r">{% if r.pending.amount is None %}<span class="muted">not entered</span>{% else %}{{ r.pending.amount|floatformat:2|intcomma }}{% endif %}</td>
+        <td class="r">{% if r.company is None %}&ndash;{% else %}<strong class="{% if r.company < 0 %}bad{% endif %}">{{ r.company|floatformat:2|intcomma }}</strong>{% endif %}</td>
+        <td class="small">{{ r.saved_at|date:"j M H:i" }} UTC</td><td><a class="small" href="{% url 'lp_abook_check' %}?day={{ r.day|date:'Y-m-d' }}">check</a></td>
+      {% else %}<td colspan="5" class="muted">not kept (the day was not complete when it ended, or recording is not on yet)</td><td></td><td></td>{% endif %}</tr>{% endfor %}</tbody>
+  </table></div>
+  <div class="small muted" style="margin-top:6px">{{ kept }} of the last {{ n }} days are kept. The check reads MT5 again for that day and shows any gap above 1.00 USD in red.</div>
+</div>
+{% endblock %}

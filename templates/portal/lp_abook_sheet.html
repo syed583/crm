@@ -10,6 +10,7 @@
     <button>Show</button>
     <a class="btn small-btn" href="?day={{ prev|date:'Y-m-d' }}">&larr; {{ prev|date:"j M" }}</a>
     {% if next %}<a class="btn small-btn" href="?day={{ next|date:'Y-m-d' }}">{{ next|date:"j M" }} &rarr;</a>{% endif %}
+    <a class="small" href="{% url 'lp_abook_history' %}">History (day by day)</a>
     <a class="small" href="{% url 'lp_eod' %}?from={{ day|date:'Y-m-d' }}&amp;to={{ day|date:'Y-m-d' }}">LP end-of-day detail</a>
   </form>
   {% if res.asked %}<div class="msg" style="margin-top:8px">Some LP figures of this day are not kept yet. The collector has been asked to read them: refresh in a minute or two.</div>{% endif %}

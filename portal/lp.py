@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone as dt_timezone
 
 from django.contrib import messages
 from django.shortcuts import redirect, render
@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from clients.models import log
 from core.decorators import money_role_required
-from mt5 import abook_sheet, coverage_eod, lp_statement, primexm_page
+from mt5 import abook_days, abook_sheet, coverage_eod, lp_statement, primexm_page
 from mt5.models import LPSnapshot
 
 
@@ -75,8 +75,11 @@ def _abook_context(day, rows=None):
         reading, client_error = None, f"The MT5 server could not be read just now ({type(exc).__name__}). Refresh in a minute."
     clients = abook_sheet.client_side(reading)
     net = abook_sheet.net_profit(lp, clients)
-    pending = abook_sheet.pending_for(day)
-    return {"day": day, "lp": lp, "stated": abook_sheet.inputs_for(day), "lp_labels": [l for l, _ in abook_sheet.LP_ROWS], "clients": clients, "client_error": client_error, "net": net, "net_reason": abook_sheet.net_reason(lp, clients), "pending": pending, "company": abook_sheet.company_pl(net, pending),
+    info = abook_sheet.pending_info(day)
+    pending = info["amount"]
+    record = abook_days.record_for(day) if day < timezone.localdate() else None
+    return {"day": day, "pending_info": info, "record": record,
+            "record_at": datetime.fromtimestamp(record["saved_at"], tz=dt_timezone.utc) if record else None, "lp": lp, "stated": abook_sheet.inputs_for(day), "lp_labels": [l for l, _ in abook_sheet.LP_ROWS], "clients": clients, "client_error": client_error, "net": net, "net_reason": abook_sheet.net_reason(lp, clients), "pending": pending, "company": abook_sheet.company_pl(net, pending),
             "groups": abook_sheet.parse_groups(os.environ.get("COVERAGE_CLIENT_GROUPS")), "res": res}
 
 
@@ -103,11 +106,9 @@ def lp_abook(request):
         if bad:
             messages.error(request, "Investment and credit must be numbers of 0 or more (or empty). Nothing was saved.")
         else:
-            abook_sheet.save_inputs(day, invest, credit)
+            abook_sheet.save_inputs(day, invest, credit, by=request.user.get_username())
             log("abook_lp_inputs_saved", actor=request.user, request=request, detail=f"{day}: investment {invest}, credit {credit}")
-            ctx = _abook_context(day)
-            abook_sheet.save_record(day, {"net": ctx["net"], "company": ctx["company"], "pending": ctx["pending"], "lp_total": ctx["lp"]["total"]["total"],
-                                          "client_balance": ctx["clients"]["total"]["balance"] if ctx["clients"] else None})
+            abook_days.refresh_if_kept(day)
             messages.success(request, f"Investment and credit of {day.day} {day:%b %Y} saved (they carry on to the next days until changed).")
         return redirect(f"{reverse('lp_abook')}?day={day.isoformat()}")
     if request.method == "POST":
@@ -122,7 +123,7 @@ def lp_abook(request):
             amount, bad = None, True
         else:
             bad = False
-            abook_sheet.save_pending(day, amount)
+            abook_sheet.save_pending(day, amount, by=request.user.get_username())
             log("abook_pending_saved", actor=request.user, request=request, detail=f"{day}: pending withdrawal {'cleared' if amount is None else f'{amount:.2f}'}")
             messages.success(request, f"Pending withdrawal of {day.day} {day:%b %Y} {'cleared' if amount is None else 'saved'}.")
         if request.POST.get("back") == "lp":
@@ -131,6 +132,26 @@ def lp_abook(request):
     day = min(_date(request.GET.get("day"), today - timedelta(days=1)), today)
     ctx = _abook_context(day)
     return render(request, "portal/lp_abook_sheet.html", {**ctx, "today": today, "back": "abook", "prev": day - timedelta(days=1), "next": day + timedelta(days=1) if day < today else None})
+
+
+@money_role_required
+def lp_abook_history(request):
+    """The A-book day by day: the kept record of each finished day (net profit, pending withdrawal, company P/L), newest first; a click opens the sheet of that day."""
+    try:
+        n = max(1, min(int(request.GET.get("n", 14)), 90))
+    except ValueError:
+        n = 14
+    return render(request, "portal/lp_abook_history.html", {**abook_days.history(n, timezone.localdate()), "n": n})
+
+
+@money_role_required
+def lp_abook_check(request):
+    """The check of one kept day: the record against a fresh reading of MT5 (read only; the page of the day links here because it reads MT5 again)."""
+    today = timezone.localdate()
+    day = min(_date(request.GET.get("day"), today - timedelta(days=1)), today)
+    rec = abook_days.record_for(day)
+    rows = abook_days.check_record(rec, abook_days.sheet_for(day, fresh_clients=True)) if rec else []
+    return render(request, "portal/lp_abook_check.html", {"day": day, "rec": rec, "rows": rows, "red": sum(1 for r in rows if r["red"]), "over": abook_days.RED_OVER})
 
 
 def _range(get, today):

@@ -33,6 +33,8 @@ urlpatterns = [
     path("reports/bridge/", bridge.bridge_status, name="bridge_status"),
     path("reports/lp/", lp.lp_eod, name="lp_eod"),
     path("reports/lp/statement/", lp.lp_statement_page, name="lp_statement"),
+    path("reports/lp/abook/history/", lp.lp_abook_history, name="lp_abook_history"),
+    path("reports/lp/abook/check/", lp.lp_abook_check, name="lp_abook_check"),
     path("reports/lp/abook/", lp.lp_abook, name="lp_abook"),
     path("login/", auth_views.LoginView.as_view(template_name="registration/login.html", authentication_form=LoginForm), name="login"),
     path("forgot-password/", auth_views.PasswordResetView.as_view(template_name="registration/forgot.html", form_class=LimitedPasswordResetForm,

@@ -467,3 +467,25 @@ class PinShiftTests(TestCase):
         with mock.patch("mt5.coverage_eod.coverage.configured", return_value=([self.acct], [])):
             call_command("lp_eod", "--pin-shift", "80284=-70", stdout=out)
         self.assertIn("is now -70.00", out.getvalue())
+
+
+class SteadyBalanceTodayTests(TestCase):
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.override = override_settings(COVERAGE_EOD_DIR=self.tmp.name)
+        self.override.enable()
+        self.addCleanup(self.override.disable)
+        self.acct = {"login": 80284, "opening": (date(2026, 9, 1), 168992.96), "opening_time": None}
+        coverage_eod._write(Path(self.tmp.name) / "opening_shift" / "80284.json", {"override": coverage_eod._override(self.acct), "excluded": -70.0})
+
+    def test_todays_balance_follows_the_usual_shift_and_names_the_unexplained_move(self):
+        row = {"ok": True, "opening_set": {"applied": True}, "excluded": -49068.90, "eod": "live", "equity": 78470.40, "closing_balance": 78470.40, "flags": []}
+        coverage_eod._steady(self.acct, row)
+        self.assertEqual((row["equity"], row["closing_balance"]), (29471.50, 29471.50))
+        self.assertTrue(any("-48,998.90 that no deal in MT5's history explains" in f for f in row["flags"]))
+
+    def test_a_past_days_balance_is_left_as_it_was_kept(self):
+        row = {"ok": True, "opening_set": {"applied": True}, "excluded": -49068.90, "eod": "saved", "equity": 120673.34, "closing_balance": 71674.44, "flags": []}
+        coverage_eod._steady(self.acct, row)
+        self.assertEqual((row["equity"], row["closing_balance"]), (71674.44, 71674.44 ))

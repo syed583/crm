@@ -207,7 +207,13 @@ def _steady(acct: dict, row: dict) -> dict:
             if row.get("equity") is not None:
                 row["equity"] = round(row["equity"] + shift - keep, 2)
             row["excluded"] = keep
-            row["flags"] = flags(row) + [f"the opening shift read {shift:,.2f} this time; the usual {keep:,.2f} is used (MT5 may have given only part of the deal history)"]
+            note = f"the opening shift read {shift:,.2f} this time; the usual {keep:,.2f} is used (MT5 may have given only part of the deal history)"
+            if row.get("eod") == "live" and row.get("closing_balance") is not None:
+                # today: the balance itself is the real one, only the shift taken off it was wrong. The difference is money that moved without a deal in
+                # MT5's history (a withdrawal or deposit it does not list yet): shown as it is, not hidden inside the opening shift.
+                row["closing_balance"] = round(row["closing_balance"] + shift - keep, 2)
+                note = f"the balance moved by {shift - keep:+,.2f} that no deal in MT5's history explains (a withdrawal or deposit it does not list yet); the usual opening shift {keep:,.2f} is used"
+            row["flags"] = flags(row) + [note]
         return row
     if row.get("eod") == "live":                       # first sight of this opening setting, on a read of today: remember it
         _write(path, {"override": key, "excluded": shift, "at": time_module.time()})

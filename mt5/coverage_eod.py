@@ -90,6 +90,21 @@ def readings_near(login: int, at: datetime) -> dict:
     return out
 
 
+def readings_between(login: int, start: datetime, end: datetime) -> list[dict]:
+    """Read only. Every saved reading of one account from `start` to `end` (UTC datetimes), oldest first: {"at", "balance", "equity", "credit", "floating"}."""
+    folder = store() / "snap" / str(login)
+    found = []
+    if folder.is_dir():
+        for f in folder.glob("*.json"):
+            data = _read_json(f)
+            if not data or "taken_at" not in data:
+                continue
+            taken = datetime.fromtimestamp(data["taken_at"], tz=timezone.utc)
+            if start <= taken <= end:
+                found.append({"at": taken, **{k: data.get(k) for k in ("balance", "equity", "credit", "floating")}})
+    return sorted(found, key=lambda x: x["at"])
+
+
 def take_snapshots(api=None, environ=None, force: bool = False) -> str:
     """Read every coverage account now and keep the reading (balance, equity, floating P/L, open positions). Read only. Skipped when the last round
     was less than SNAP_EVERY_SECONDS ago. For the job loop."""

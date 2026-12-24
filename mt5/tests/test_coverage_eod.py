@@ -352,3 +352,42 @@ class ReadingsNearTests(TestCase):
         with mock.patch("mt5.management.commands.lp_readings.coverage.configured", return_value=([{"name": "X", "login": 7001, "password": "p"}], [])):
             call_command("lp_readings", "--at", "2026-12-23 05:30", "--utc-offset", "5.5", stdout=out)
         self.assertIn("23 Dec 2026 00:00 UTC", out.getvalue())
+
+
+class FindTheSheetMomentTests(TestCase):
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.override = override_settings(COVERAGE_EOD_DIR=self.tmp.name)
+        self.override.enable()
+        self.addCleanup(self.override.disable)
+        self.at = datetime(2026, 12, 23, 0, 0, tzinfo=timezone.utc)
+        for login, series in ((7001, (100.0, 110.0, 120.0)), (7002, (50.0, 60.0, 70.0))):
+            folder = Path(self.tmp.name) / "snap" / str(login)
+            folder.mkdir(parents=True)
+            for i, equity in enumerate(series):
+                (folder / f"{i}.json").write_text(json.dumps({"taken_at": (self.at + timedelta(minutes=10 * i)).timestamp(), "balance": 1.0, "equity": equity,
+                                                              "floating": 0.0, "credit": 0.0, "currency": "USD"}), encoding="utf-8")
+        self.accounts = ([{"name": "VOG STG", "login": 7001, "password": "s3cretPW"}, {"name": "MoneyplantFx", "login": 7002, "password": "x"}], [])
+
+    def run_cmd(self, *args):
+        out = StringIO()
+        with mock.patch("mt5.management.commands.lp_readings.coverage.configured", return_value=self.accounts):
+            call_command("lp_readings", "--at", "2026-12-23 00:00", *args, stdout=out)
+        return out.getvalue()
+
+    def test_it_finds_the_moment_whose_readings_are_closest_to_the_sheet(self):
+        text = self.run_cmd("--match", "VOG=110,MP=60", "--hours", "1")
+        first = text.split("UTC  total gap")[0].splitlines()[-1] + "UTC  total gap" + text.split("UTC  total gap")[1].splitlines()[0]
+        self.assertIn("23 Dec 00:10 UTC  total gap 0.00", first)
+        self.assertIn("VOG: 110.00 (110.00)  gap +0.00", text)
+        self.assertIn("MONEYPLANTFX: 60.00 (60.00)  gap +0.00", text)
+        self.assertNotIn("s3cretPW", text)
+
+    def test_an_lp_without_readings_in_the_window_is_named(self):
+        self.assertIn("No saved readings in that window for: SCOPE", self.run_cmd("--match", "VOG=110,SCOPE=5"))
+
+    def test_a_badly_written_match_is_refused(self):
+        from django.core.management import CommandError
+        with self.assertRaises(CommandError):
+            self.run_cmd("--match", "VOG-110")

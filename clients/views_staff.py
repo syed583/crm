@@ -69,6 +69,10 @@ def client_list(request):
     descending = request.GET.get("dir", "desc" if sort == "registered" else "asc") == "desc"
     qs = qs.order_by(*[("-" if descending else "") + f for f in CLIENT_SORTS[sort]], "-pk")
     if request.GET.get("export") == "1":
+        from core.models import ROLE_ADMIN, ROLE_OWNER, has_role
+        if not has_role(request.user, ROLE_OWNER, ROLE_ADMIN):       # the whole client list with contact details leaves the CRM: Owner and Admin only
+            messages.error(request, "Only the Owner and Admin roles can download the client list.")
+            return redirect("staff_clients")
         return _export_clients(request, qs)
     per = safe_int(request.GET.get("per"), 15)
     per = per if per in CLIENT_PAGE_SIZES else 15
@@ -111,14 +115,15 @@ def _export_clients(request, qs):
     log("clients_exported", actor=request.user, request=request, detail=f"Client list downloaded: {qs.count()} row(s)")
     response = HttpResponse(content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="clients-{timezone.now():%Y%m%d-%H%M}.csv"'
+    from core.parsing import spreadsheet_row
     w = csv.writer(response)
     w.writerow(["Client ID", "Name", "Email", "Phone", "Country", "Status", "Type", "MT5 logins (live)", "IB", "IB code", "Rebate rule", "Sales", "Registered (UTC)"])
     for c in qs.iterator(chunk_size=500):
         live = sorted(a.login for a in c.accounts.all() if a.kind == "live")
         ib = c.referred_by
-        w.writerow([c.pk, c.full_name, c.email, c.phone, c.country, c.get_kyc_status_display(), c.get_entity_type_display(), " ".join(map(str, live)),
-                    (ib.client.full_name if ib else ""), (ib.code if ib else ""), (ib.plan.name if ib and ib.plan_id else ""),
-                    (c.owner.get_full_name() or c.owner.username) if c.owner_id else "", c.created_at.astimezone(dt_timezone.utc).strftime("%Y-%m-%d %H:%M")])
+        w.writerow(spreadsheet_row([c.pk, c.full_name, c.email, c.phone, c.country, c.get_kyc_status_display(), c.get_entity_type_display(), " ".join(map(str, live)),
+                                    (ib.client.full_name if ib else ""), (ib.code if ib else ""), (ib.plan.name if ib and ib.plan_id else ""),
+                                    (c.owner.get_full_name() or c.owner.username) if c.owner_id else "", c.created_at.astimezone(dt_timezone.utc).strftime("%Y-%m-%d %H:%M")]))
     return response
 
 

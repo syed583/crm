@@ -22,6 +22,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--day", required=True, help="the server day whose close to read, YYYY-MM-DD")
+        parser.add_argument("--logins", action="store_true", help="also list every real login that held credit at that close: login, group, book, credit, equity (no names)")
         parser.add_argument("--back", type=int, default=60, help="how many days before it to look for an account's last report (default 60)")
 
     def handle(self, *args, **opts):
@@ -60,4 +61,18 @@ class Command(BaseCommand):
         none = [u for u in users if _is_real(u) and u["status"] == "active" and u["currency"] == "USD" and u["login"] not in latest and u["book"] in ("A", "mixed")]
         w("")
         w(f"A-book/mixed real logins with no report in these {opts['back']} days: {len(none)} (their credit now {sum(u['credit'] or 0 for u in none):,.2f}, equity now {sum(u['equity'] or 0 for u in none):,.2f}); they are not in the lines above.")
+        if opts["logins"]:
+            from clients.views_staff import _is_real
+            mine = {u["login"]: u for u in users if _is_real(u) and u["status"] == "active" and u["currency"] == "USD"}
+            w("")
+            w("Real USD logins with credit at that close (login | group | book | credit | equity | report):")
+            rows = []
+            for login, d in latest.items():
+                if login in mine and abs(d.credit) > 0.005:
+                    rows.append((login, mine[login]["group"], mine[login]["book"] or "-", d.credit, d.equity, "day" if datetime.fromtimestamp(d.time, tz=timezone.utc).date() == day else "older"))
+            for login in mine:
+                if login not in latest and abs(mine[login]["credit"] or 0) > 0.005:
+                    rows.append((login, mine[login]["group"], mine[login]["book"] or "-", mine[login]["credit"], mine[login]["equity"], "NO REPORT (values now)"))
+            for r in sorted(rows, key=lambda x: (x[1], -x[3])):
+                w(f"  {r[0]} | {r[1]} | {r[2]} | {r[3]:,.2f} | {r[4]:,.2f} | {r[5]}")
         w("Nothing was changed.")

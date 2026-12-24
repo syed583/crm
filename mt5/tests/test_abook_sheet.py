@@ -308,3 +308,30 @@ class PastDayFromReportsTests(TestCase):
     def test_without_reports_the_saved_reading_is_the_fallback(self):
         self.reports = []
         self.assertIsNone(abook_sheet.client_for(date(2026, 12, 20), {}, now=datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)))
+
+
+class LoginsListTests(TestCase):
+    def test_the_command_can_list_the_logins_that_held_credit_with_group_book_and_amounts_but_no_names(self):
+        import calendar
+        from io import StringIO
+        from django.core.management import call_command
+        from mt5.manager_service import DailyInfo
+        users = [{"login": 1, "name": "SECRET NAME", "email": "x@y.z", "group": "real\\MX\\MX-A\\MX-X-USD-A", "book": "A", "kind": "live", "status": "active", "currency": "USD", "credit": 5.0, "equity": 5.0},
+                 {"login": 2, "group": "real\\MX\\MX-A\\MX-Y-USD-A", "book": "A", "kind": "live", "status": "active", "currency": "USD", "credit": 70000.0, "equity": 69000.0},
+                 {"login": 3, "group": "real\\MX\\MX-A\\MX-Z-USD-A", "book": "A", "kind": "live", "status": "active", "currency": "USD", "credit": 0.0, "equity": 3.0}]
+        reports = [DailyInfo(login=1, time=calendar.timegm((2026, 12, 23, 22, 0, 0)), balance=1.0, credit=200000.0, floating=0.0, equity=210000.0),
+                   DailyInfo(login=3, time=calendar.timegm((2026, 12, 23, 22, 0, 0)), balance=1.0, credit=0.0, floating=0.0, equity=3.0)]
+
+        class Svc:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def daily_reports(self, group, a, b): return reports
+        out = StringIO()
+        with mock.patch("clients.views_staff._mt5_users_rows", return_value={"rows": users}), mock.patch("mt5.manager_service.get_manager_service", return_value=Svc()):
+            call_command("abook_daily", "--day", "2026-12-23", "--logins", stdout=out)
+        text = out.getvalue()
+        self.assertIn("  1 | real\\MX\\MX-A\\MX-X-USD-A | A | 200,000.00 | 210,000.00 | day", text)
+        self.assertIn("  2 | real\\MX\\MX-A\\MX-Y-USD-A | A | 70,000.00 | 69,000.00 | NO REPORT (values now)", text)
+        self.assertNotIn("  3 |", text)
+        self.assertNotIn("SECRET NAME", text)
+        self.assertNotIn("x@y.z", text)

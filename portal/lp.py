@@ -45,10 +45,14 @@ def lp_eod(request):
     if (end - start).days >= coverage_eod.MAX_DAYS:
         start, error = end - timedelta(days=coverage_eod.MAX_DAYS - 1), f"At most {coverage_eod.MAX_DAYS} days at a time: the range starts later than you asked."
     res = coverage_eod.period_figures(start, end, refresh=get.get("refresh") == "1", ask_collector=True)
+    days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+    each_day = None
+    if 2 <= len(days) <= 7:                       # a few days: the equity of every LP at the end of each, side by side (one reading per day, kept like any other)
+        each_day = coverage_eod.per_day(days, {d: coverage_eod.period_figures(d, d, refresh=get.get("refresh") == "1", ask_collector=True)["rows"] for d in days})
     quick = [("Today", today, today), ("Last 7 days", today - timedelta(days=6), today), ("This month", today.replace(day=1), today),
              ("Since 1 Sep", date(today.year if today.month >= 9 else today.year - 1, 9, 1), today)]
     return render(request, "portal/lp_eod.html", {"res": res, "day": end, "start": start, "end": end, "today": today, "range_error": error, "quick": quick, "clients": client_net_equity(),
-                                                  "by_lp": coverage_eod.by_lp(res["rows"])})
+                                                  "by_lp": coverage_eod.by_lp(res["rows"]), "each_day": each_day})
 
 
 def _range(get, today):

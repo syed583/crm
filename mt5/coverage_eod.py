@@ -407,6 +407,14 @@ def by_lp(rows: list[dict]) -> dict:
     return {"lines": lines, "total": total}
 
 
+def per_day(days: list[date], by_day: dict) -> dict:
+    """The equity of every LP at the end of each of several days, for the box at the top of the LP page. by_day is {day: rows of that one day}.
+    Returns {"days": [...], "lines": [{"name", "values": [equity or None per day, in MT5's own figures]}]}. Read only: nothing is guessed."""
+    names = sorted({r["name"] for d in days for r in by_day.get(d, []) if r.get("ok")}, key=str.lower)
+    lookups = {d: {l["name"]: l for l in by_lp(by_day.get(d, []))["lines"]} for d in days}
+    return {"days": days, "lines": [{"name": n, "values": [lookups[d][n]["equity"] if n in lookups[d] else None for d in days]} for n in names]}
+
+
 def window_text(start: date, end: date, rows: list[dict]) -> str:
     what = f"MT5 server day {end:%d %b %Y}" if start == end else f"MT5 server days {start:%d %b %Y} to {end:%d %b %Y}"
     base = f"{what}, 00:00:00 to 23:59:59 on each coverage server's own clock."

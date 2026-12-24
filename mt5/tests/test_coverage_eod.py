@@ -560,3 +560,17 @@ class ByLpTests(TestCase):
         self.assertEqual(out["total"]["balance"], 1.0)
         self.assertIsNone(out["total"]["equity"])
         self.assertIsNone(coverage_eod.by_lp([self.row("B", 2, 2.0, 3.0, 0.0, currency="EUR")])["total"])
+
+
+class PerDayTests(TestCase):
+    def test_every_lp_gets_one_equity_per_day_and_a_missing_day_stays_missing(self):
+        def row(name, equity, shift=0.0):
+            r = {"ok": True, "name": name, "login": 1, "currency": "USD", "closing_balance": 1.0, "equity": equity, "credit": 0.0, "floating": 0.0, "positions_count": 0,
+                 "excluded": shift, "opening_set": {"applied": True} if shift else None}
+            if shift:
+                r["raw_equity"], r["raw_closing_balance"] = round(equity + shift, 2), 1.0 + shift
+            return r
+        d1, d2 = date(2026, 12, 22), date(2026, 12, 23)
+        out = coverage_eod.per_day([d1, d2], {d1: [row("SCOPE", 71674.44, -70.0), row("VOG", 242553.24)], d2: [row("SCOPE", 78478.42, -70.0)]})
+        self.assertEqual(out["days"], [d1, d2])
+        self.assertEqual([(l["name"], l["values"]) for l in out["lines"]], [("SCOPE", [71604.44, 78408.42]), ("VOG", [242553.24, None])])

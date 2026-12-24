@@ -46,6 +46,16 @@
 </div>
 {% endif %}
 
+{% if each_day.lines %}
+<div class="card" id="lp-each-day">
+  <h2 style="margin:0 0 4px">Equity of every LP at the end of each day <span class="small muted">&middot; USD, MT5's own figures</span></h2>
+  <div class="table-wrap"><table class="grid" id="lp-days">
+    <thead><tr><th>LP</th>{% for d in each_day.days %}<th class="r">{{ d|date:"j M" }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for l in each_day.lines %}<tr><td><strong>{{ l.name }}</strong></td>{% for v in l.values %}<td class="r">{% if v is None %}<span class="muted" title="no reading is kept for the end of that day">not available</span>{% else %}<strong class="{% if v < 0 %}bad{% endif %}">{{ v|floatformat:2|intcomma }}</strong>{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endif %}
+
 {% if res.rows %}
 <div class="card">
   <div class="table-wrap"><table class="grid" id="lp-eod">

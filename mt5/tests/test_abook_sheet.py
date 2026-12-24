@@ -219,38 +219,41 @@ class NetReasonTests(TestCase):
 
 
 class DailyReportsTests(TestCase):
-    def test_a_past_close_is_added_up_per_lp_from_the_daily_reports_and_leaves_out_logins_not_on_the_server(self):
+    def users(self):
+        return [{"login": 1, "group": "real\\SN\\SN-A\\SN-X-USD-A", "book": "A", "kind": "live", "status": "active", "currency": "USD", "credit": 7.0, "equity": 7.0},
+                {"login": 2, "group": "real\\PR\\PR-A\\PR-X-USD-A", "book": "A", "kind": "live", "status": "active", "currency": "USD", "credit": 7.0, "equity": 7.0},
+                {"login": 3, "group": "real\\SN\\SN-A\\SN-X-USD-A", "book": "A", "kind": "demo", "status": "active", "currency": "USD", "credit": 7.0, "equity": 7.0},
+                {"login": 4, "group": "real\\SC\\SC-5\\SC-M-USD-5", "book": "mixed", "kind": "live", "status": "active", "currency": "USD", "credit": 0.0, "equity": 0.0}]
+
+    def rep(self, login, y, m, d, credit, equity):
+        import calendar
         from mt5.manager_service import DailyInfo
-        users = [{"login": 1, "group": "real\\SN\\SN-A\\SN-X-USD-A", "book": "A", "kind": "live", "status": "active", "currency": "USD"},
-                 {"login": 2, "group": "real\\PR\\PR-A\\PR-X-USD-A", "book": "A", "kind": "live", "status": "active", "currency": "USD"},
-                 {"login": 3, "group": "real\\SN\\SN-A\\SN-X-USD-A", "book": "A", "kind": "demo", "status": "active", "currency": "USD"}]
-        reports = [DailyInfo(login=1, time=0, balance=1.0, credit=1000.0, floating=0.0, equity=1100.0), DailyInfo(login=2, time=0, balance=1.0, credit=300.0, floating=0.0, equity=250.0),
-                   DailyInfo(login=3, time=0, balance=1.0, credit=9.0, floating=0.0, equity=9.0), DailyInfo(login=99, time=0, balance=1.0, credit=5.0, floating=0.0, equity=5.0)]
-        lines, other = abook_sheet.from_daily_reports(reports, users, {})
+        return DailyInfo(login=login, time=calendar.timegm((y, m, d, 22, 0, 0)), balance=1.0, credit=credit, floating=0.0, equity=equity)
+
+    def test_a_close_is_added_up_per_lp_from_each_logins_last_report_up_to_the_day(self):
+        reports = [self.rep(1, 2026, 12, 20, 900.0, 950.0), self.rep(1, 2026, 12, 22, 1000.0, 1100.0),      # login 1: its 22nd report stands on the 23rd
+                   self.rep(2, 2026, 12, 23, 300.0, 250.0), self.rep(2, 2026, 12, 24, 999.0, 999.0),         # login 2: the 24th report is after the day
+                   self.rep(3, 2026, 12, 23, 9.0, 9.0), self.rep(99, 2026, 12, 23, 5.0, 5.0), self.rep(4, 2026, 12, 23, 0.0, 7229.21)]
+        lines, other = abook_sheet.from_daily_reports(reports, self.users(), date(2026, 12, 23), {})
         self.assertEqual((lines["LUNARO"]["credit"], lines["LUNARO"]["equity"], lines["LUNARO"]["balance"], lines["LUNARO"]["accounts"]), (1000.0, 1100.0, 100.0, 1))
         self.assertEqual((lines["VOG"]["credit"], lines["VOG"]["balance"]), (300.0, -50.0))
+        self.assertEqual((lines["SCOPE"]["equity"], lines["SCOPE"]["accounts"]), (7229.21, 1))          # SCOPE takes the mixed SC group too
         self.assertEqual(other["accounts"], 0)
 
-    def test_the_command_prints_both_stampings_and_changes_nothing(self):
+    def test_the_command_says_how_many_logins_were_carried_from_an_earlier_day_and_changes_nothing(self):
         from io import StringIO
         from django.core.management import call_command
-        from mt5.manager_service import DailyInfo
-        import calendar
-        users = [{"login": 1, "group": "real\\SN\\SN-A\\SN-X-USD-A", "book": "A", "kind": "live", "status": "active", "currency": "USD"}]
-        t23 = calendar.timegm((2026, 12, 23, 22, 0, 0))
-        t24 = calendar.timegm((2026, 12, 24, 22, 0, 0))
-        reports = [DailyInfo(login=1, time=t23, balance=1.0, credit=1000.0, floating=0.0, equity=1100.0), DailyInfo(login=1, time=t24, balance=1.0, credit=1000.0, floating=0.0, equity=1200.0)]
+        reports = [self.rep(1, 2026, 12, 22, 1000.0, 1100.0), self.rep(2, 2026, 12, 23, 300.0, 250.0)]
 
         class Svc:
             def __enter__(self): return self
             def __exit__(self, *a): return False
             def daily_reports(self, group, a, b): return reports
         out = StringIO()
-        with mock.patch("clients.views_staff._mt5_users_rows", return_value={"rows": users}), mock.patch("mt5.manager_service.get_manager_service", return_value=Svc()):
+        with mock.patch("clients.views_staff._mt5_users_rows", return_value={"rows": self.users()}), mock.patch("mt5.manager_service.get_manager_service", return_value=Svc()):
             call_command("abook_daily", "--day", "2026-12-23", stdout=out)
         text = out.getvalue()
-        self.assertIn("Reports stamped 23 Dec 2026 (1 logins)", text)
-        self.assertIn("Reports stamped 24 Dec 2026 (1 logins)", text)
+        self.assertIn("2 logins have a report up to that day (1 stamped that day, 1 carried from an earlier day)", text)
         self.assertIn("equity       1,100.00", text)
-        self.assertIn("equity       1,200.00", text)
+        self.assertIn("with no report in these 60 days: 1", text)          # login 4 (mixed, a real account) has none
         self.assertIn("Nothing was changed.", text)

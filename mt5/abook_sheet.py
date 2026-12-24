@@ -17,7 +17,7 @@ from datetime import date, datetime, timedelta, timezone
 from mt5 import coverage_eod
 from mt5.coverage_eod import AFTER_END_WINDOW, KEEP_DAYS, SNAP_EVERY_SECONDS, _read_json, _write, day_end_utc, store
 
-DEFAULT_GROUPS = "LUNARO=SN;VOG=PR+mixed;MP + B2B=MX,BB,BP;SCOPE=SC"
+DEFAULT_GROUPS = "LUNARO=SN;VOG=PR+mixed;MP + B2B=MX,BB,BP;SCOPE=SC+mixed"
 DEFAULT_CLIENT_OFFSET = 2
 # the LP side of the sheet, in the team's order: (label, a word of the coverage account's name). B2B is the PrimeXM account, not an MT5 coverage account.
 LP_ROWS = [("LUNARO", "LUNARO"), ("VOG", "VOG"), ("MP", "MONEYPLANT"), ("SCOPE", "SCOPE"), ("SGFX", "SGFX"), ("B2B", None)]
@@ -90,12 +90,23 @@ def sum_by_lp(accounts, config) -> tuple[dict, dict]:
     return lines, other
 
 
-def from_daily_reports(reports, users, environ=None) -> tuple[dict, dict]:
-    """The client side at a past day's close from MT5's own daily reports (credit and equity of each login at that close). users = the rows of the All MT5
-    accounts page: they say which logins are real, enabled USD accounts now and in which group/book; a login that is no longer on the server is left out."""
+def latest_reports(reports, day: date) -> dict:
+    """{login: its newest daily report stamped on or before `day` (UTC date of the report time)}. MT5 writes a new report only for an account that had something
+    to report, so an account with no report on the day itself still stands as in its last one."""
+    best = {}
+    for d in reports:
+        if datetime.fromtimestamp(d.time, tz=timezone.utc).date() <= day and (d.login not in best or d.time > best[d.login].time):
+            best[d.login] = d
+    return best
+
+
+def from_daily_reports(reports, users, day: date, environ=None) -> tuple[dict, dict]:
+    """The client side at a past day's close from MT5's own daily reports (credit and equity of each login at that close; an account's last report up to that
+    day). users = the rows of the All MT5 accounts page: they say which logins are real, enabled USD accounts now and in which group/book; a login that is no
+    longer on the server is left out. Returns (per LP, other)."""
     from clients.views_staff import _is_real
     mine = {u["login"]: u for u in users if _is_real(u) and u["status"] == "active" and u["currency"] == "USD"}
-    accounts = [{"group": mine[d.login]["group"], "book": mine[d.login]["book"], "credit": d.credit, "equity": d.equity} for d in reports if d.login in mine]
+    accounts = [{"group": mine[l]["group"], "book": mine[l]["book"], "credit": d.credit, "equity": d.equity} for l, d in latest_reports(reports, day).items() if l in mine]
     return sum_by_lp(accounts, _groups(environ))
 
 

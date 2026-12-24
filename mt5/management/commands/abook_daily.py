@@ -22,6 +22,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--day", required=True, help="the server day whose close to read, YYYY-MM-DD")
+        parser.add_argument("--back", type=int, default=60, help="how many days before it to look for an account's last report (default 60)")
 
     def handle(self, *args, **opts):
         from clients.views_staff import _mt5_users_rows
@@ -38,28 +39,25 @@ class Command(BaseCommand):
         try:
             users = _mt5_users_rows()["rows"]
             with get_manager_service() as svc:
-                reports = svc.daily_reports("*", _ts(day - timedelta(days=1), time.min), _ts(day + timedelta(days=1), time.max))
+                reports = svc.daily_reports("*", _ts(day - timedelta(days=opts["back"]), time.min), _ts(day + timedelta(days=1), time.max))
         except ManagerServiceError as exc:
             raise CommandError(f"MT5 could not be read: {exc}") from None
-        by_stamp: dict[date, dict[int, object]] = defaultdict(dict)
+        stamps = defaultdict(int)
         for d in reports:
-            stamp = datetime.fromtimestamp(d.time, tz=timezone.utc).date()
-            old = by_stamp[stamp].get(d.login)
-            if old is None or d.time > old.time:
-                by_stamp[stamp][d.login] = d
-        w(f"MT5 daily reports read: {len(reports)} ({', '.join(f'stamped {k:%d %b}: {len(v)}' for k, v in sorted(by_stamp.items())) or 'none'}).")
-        for stamp in (day, day + timedelta(days=1)):
-            rep = list(by_stamp.get(stamp, {}).values())
-            w("")
-            w(f"Reports stamped {stamp:%d %b %Y} ({len(rep)} logins):")
-            if not rep:
-                w("  none")
-                continue
-            lines, other = abook_sheet.from_daily_reports(rep, users)
-            for label, v in lines.items():
-                w(f"  {label:<10} credit {v['credit']:>14,.2f}  equity {v['equity']:>14,.2f}  client balance {v['balance']:>12,.2f}  accounts {v['accounts']}")
-            w(f"  other A-book groups: {other['accounts']} accounts, credit {other['credit']:,.2f}, equity {other['equity']:,.2f}")
-            w(f"  TOTAL      credit {sum(v['credit'] for v in lines.values()):>14,.2f}  equity {sum(v['equity'] for v in lines.values()):>14,.2f}"
-              f"  client balance {sum(v['balance'] for v in lines.values()):>12,.2f}")
+            stamps[datetime.fromtimestamp(d.time, tz=timezone.utc).date()] += 1
+        w(f"MT5 daily reports read: {len(reports)} over {len(stamps)} days (last stamped {max(stamps):%d %b}, {stamps[max(stamps)]} logins)." if stamps else "MT5 returned no daily reports.")
+        latest = abook_sheet.latest_reports(reports, day)
+        on_day = sum(1 for d in latest.values() if datetime.fromtimestamp(d.time, tz=timezone.utc).date() == day)
+        lines, other = abook_sheet.from_daily_reports(reports, users, day)
         w("")
+        w(f"Close of {day:%d %b %Y}: {len(latest)} logins have a report up to that day ({on_day} stamped that day, {len(latest) - on_day} carried from an earlier day).")
+        for label, v in lines.items():
+            w(f"  {label:<10} credit {v['credit']:>14,.2f}  equity {v['equity']:>14,.2f}  client balance {v['balance']:>12,.2f}  accounts {v['accounts']}")
+        w(f"  other A-book groups: {other['accounts']} accounts, credit {other['credit']:,.2f}, equity {other['equity']:,.2f}")
+        w(f"  TOTAL      credit {sum(v['credit'] for v in lines.values()):>14,.2f}  equity {sum(v['equity'] for v in lines.values()):>14,.2f}"
+          f"  client balance {sum(v['balance'] for v in lines.values()):>12,.2f}")
+        from clients.views_staff import _is_real
+        none = [u for u in users if _is_real(u) and u["status"] == "active" and u["currency"] == "USD" and u["login"] not in latest and u["book"] in ("A", "mixed")]
+        w("")
+        w(f"A-book/mixed real logins with no report in these {opts['back']} days: {len(none)} (their credit now {sum(u['credit'] or 0 for u in none):,.2f}, equity now {sum(u['equity'] or 0 for u in none):,.2f}); they are not in the lines above.")
         w("Nothing was changed.")

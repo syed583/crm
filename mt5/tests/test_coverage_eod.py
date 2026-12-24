@@ -533,3 +533,30 @@ class RawFiguresTests(TestCase):
         row = {"ok": True, "opening_set": None, "excluded": 0.0, "eod": "saved", "equity": 5.0, "closing_balance": 5.0, "flags": []}
         coverage_eod._steady(self.acct, row)
         self.assertNotIn("raw_equity", row)
+
+
+class ByLpTests(TestCase):
+    def row(self, name, login, balance, equity, credit, shift=0.0, raw=False, positions=0, floating=0.0, currency="USD"):
+        r = {"ok": True, "name": name, "login": login, "currency": currency, "closing_balance": balance, "equity": equity, "credit": credit, "floating": floating,
+             "positions_count": positions, "excluded": shift, "opening_set": {"applied": True} if shift else None}
+        if shift:
+            r["raw_equity"], r["raw_closing_balance"] = round(equity + shift, 2), round(balance + shift, 2)
+        return r
+
+    def test_accounts_of_one_lp_are_added_and_mt5s_own_figures_are_used(self):
+        rows = [self.row("LUNARO STG", 1, 100.0, 110.0, 0.0, positions=1, floating=10.0), self.row("LUNARO STG", 2, 200.0, 190.0, 5.0, positions=2, floating=-10.0),
+                self.row("SCOPE STG", 3, 71674.44, 71674.44, 0.0, shift=-70.0)]
+        out = coverage_eod.by_lp(rows)
+        lunaro, scope = out["lines"]
+        self.assertEqual((lunaro["name"], lunaro["accounts"], lunaro["balance"], lunaro["equity"], lunaro["credit"], lunaro["positions"]), ("LUNARO STG", 2, 300.0, 300.0, 5.0, 3))
+        self.assertEqual((scope["equity"], scope["balance"], scope["set_aside"]), (71604.44, 71604.44, 70.0))
+        self.assertEqual(out["total"]["equity"], 71904.44)
+
+    def test_an_unknown_figure_stays_unknown_and_other_currencies_are_not_in_the_total(self):
+        rows = [self.row("A", 1, 1.0, None, None), self.row("B", 2, 2.0, 3.0, 0.0, currency="EUR"), {"ok": False, "name": "C", "login": 4}]
+        out = coverage_eod.by_lp(rows)
+        self.assertEqual([l["name"] for l in out["lines"]], ["A", "B"])
+        self.assertIsNone(out["lines"][0]["equity"])
+        self.assertEqual(out["total"]["balance"], 1.0)
+        self.assertIsNone(out["total"]["equity"])
+        self.assertIsNone(coverage_eod.by_lp([self.row("B", 2, 2.0, 3.0, 0.0, currency="EUR")])["total"])

@@ -382,6 +382,31 @@ def totals(rows: list[dict]) -> dict:
     return t
 
 
+def by_lp(rows: list[dict]) -> dict:
+    """One line per LP (accounts of the same name are added together, e.g. the two LUNARO accounts), in MT5's own figures (before the money set aside by
+    COVERAGE_n_OPENING), for the small box at the top of the LP page: [{"name", "accounts", "balance", "equity", "credit", "floating", "positions", "set_aside"}],
+    plus the USD total of the same. A figure that is not known for every account of the LP is None."""
+    groups: dict[str, list[dict]] = {}
+    for r in rows:
+        if r.get("ok"):
+            groups.setdefault(r["name"], []).append(r)
+
+    def add(items, key):
+        vals = [i[key] for i in items]
+        return None if any(v is None for v in vals) else round(sum(vals), 2)
+
+    lines = []
+    for name in sorted(groups, key=str.lower):
+        g = groups[name]
+        view = [{"balance": r.get("raw_closing_balance", r["closing_balance"]), "equity": r.get("raw_equity", r["equity"]), "credit": r.get("credit"),
+                 "floating": r.get("floating"), "positions": r.get("positions_count")} for r in g]
+        lines.append({"name": name, "accounts": len(g), "currency": g[0]["currency"], **{k: add(view, k) for k in ("balance", "equity", "credit", "floating", "positions")},
+                      "set_aside": round(sum(-(r.get("excluded") or 0.0) for r in g if r.get("opening_set")), 2)})
+    usd = [l for l in lines if l["currency"] == "USD"]
+    total = {k: add(usd, k) for k in ("balance", "equity", "credit", "floating", "positions")} if usd else None
+    return {"lines": lines, "total": total}
+
+
 def window_text(start: date, end: date, rows: list[dict]) -> str:
     what = f"MT5 server day {end:%d %b %Y}" if start == end else f"MT5 server days {start:%d %b %Y} to {end:%d %b %Y}"
     base = f"{what}, 00:00:00 to 23:59:59 on each coverage server's own clock."

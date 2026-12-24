@@ -135,6 +135,8 @@ class EndToEnd(TestCase):
             accounts_page = self.client.get(reverse("staff_mt5_users"), {**q, "type": "real"})
             for page in (statement_page, eod_page, accounts_page):
                 self.assertEqual(page.status_code, 200, label)
+            self.assertContains(eod_page, 'id="lp-glance"', msg_prefix=label)                 # the box with every LP at a glance
+            self.assertEqual(sorted(l["name"] for l in eod_page.context["by_lp"]["lines"]), sorted({r["name"] for r in eod_page.context["res"]["rows"] if r["ok"]}), label)
             # 1. the statement is internally consistent
             self.assertTrue(st["check"]["ok"], label)
             self.assertEqual(st["balances"]["gap"], 0, label)

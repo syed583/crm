@@ -28,6 +28,24 @@
   {% if not res.rows and not res.problems %}<div class="msg" style="margin-top:8px">No coverage accounts are set in .env yet (COVERAGE_1_NAME, _SERVER, _LOGIN, _INVESTOR_PASSWORD).</div>{% endif %}
 </div>
 
+{% if by_lp.lines %}
+<div class="card" id="lp-box">
+  <h2 style="margin:0 0 4px">Every LP at a glance <span class="small muted">&middot; {% if start == end %}{{ end|date:"j M Y" }}{% else %}end of {{ end|date:"j M Y" }}{% endif %}, USD, MT5's own figures</span></h2>
+  <div class="small muted" style="margin-bottom:8px">The figures the LPs show in MT5 at the end of the day, to compare with the team's A-book sheet. The full table with trades, swap and the rest is below.</div>
+  <div class="table-wrap"><table class="grid" id="lp-glance">
+    <thead><tr><th>LP</th><th class="r">Balance</th><th class="r">Credit</th><th class="r">Equity</th><th class="r">Floating P/L</th><th class="r">Open positions</th></tr></thead>
+    <tbody>{% for l in by_lp.lines %}<tr><td><strong>{{ l.name }}</strong>{% if l.accounts > 1 %} <span class="small muted">({{ l.accounts }} accounts)</span>{% endif %}{% if l.currency != "USD" %} <span class="small muted">{{ l.currency }}</span>{% endif %}</td>
+      <td class="r">{% if l.balance is None %}<span class="muted">&ndash;</span>{% else %}{{ l.balance|floatformat:2|intcomma }}{% endif %}</td>
+      <td class="r">{% if l.credit is None %}<span class="muted">&ndash;</span>{% else %}{{ l.credit|floatformat:2|intcomma }}{% endif %}</td>
+      <td class="r"><strong class="{% if l.equity is not None and l.equity < 0 %}bad{% endif %}">{% if l.equity is None %}<span class="muted">not available</span>{% else %}{{ l.equity|floatformat:2|intcomma }}{% endif %}</strong></td>
+      <td class="r">{% if l.floating is None %}<span class="muted">&ndash;</span>{% else %}{{ l.floating|floatformat:2|intcomma }}{% endif %}</td>
+      <td class="r">{% if l.positions is None %}<span class="muted">&ndash;</span>{% else %}{{ l.positions }}{% endif %}</td></tr>{% endfor %}</tbody>
+    {% if by_lp.total %}<tfoot><tr><th>Total (USD)</th><th class="r">{{ by_lp.total.balance|floatformat:2|intcomma }}</th><th class="r">{% if by_lp.total.credit is None %}&ndash;{% else %}{{ by_lp.total.credit|floatformat:2|intcomma }}{% endif %}</th>
+      <th class="r">{% if by_lp.total.equity is None %}&ndash;{% else %}{{ by_lp.total.equity|floatformat:2|intcomma }}{% endif %}</th><th class="r">{% if by_lp.total.floating is None %}&ndash;{% else %}{{ by_lp.total.floating|floatformat:2|intcomma }}{% endif %}</th><th class="r">{% if by_lp.total.positions is None %}&ndash;{% else %}{{ by_lp.total.positions }}{% endif %}</th></tr></tfoot>{% endif %}
+  </table></div>
+</div>
+{% endif %}
+
 {% if res.rows %}
 <div class="card">
   <div class="table-wrap"><table class="grid" id="lp-eod">

@@ -174,6 +174,31 @@ def flags(row: dict) -> list[str]:
 
 
 MAX_DAYS = 400
+SHIFT_TOLERANCE = 1.00          # an opening shift that moves by more than this between two reads is not believed (see _steady)
+
+
+def _steady(acct: dict, row: dict) -> dict:
+    """The money set aside by COVERAGE_n_OPENING ("excluded") is a fixed amount for an account. It is worked out on every read as the balance now minus every
+    deal since the opening moment minus the opening set, so if MT5 hands over only part of the old deal history on one read it comes out wrong, and it
+    would take the equity of every past day with it (SCOPE showed 120,673 instead of 71,674). The amount seen on a read of today is remembered, per account
+    and per opening setting; a row whose amount differs from it by more than SHIFT_TOLERANCE gets the remembered one instead, and says so."""
+    if not row.get("ok", True) or not row.get("opening_set"):
+        return row
+    path = store() / "opening_shift" / f"{acct['login']}.json"
+    key = _override(acct)
+    mem = _read_json(path)
+    shift = float(row.get("excluded") or 0.0)
+    if mem and mem.get("override") == key:
+        keep = float(mem["excluded"])
+        if abs(shift - keep) > SHIFT_TOLERANCE:
+            if row.get("equity") is not None:
+                row["equity"] = round(row["equity"] + shift - keep, 2)
+            row["excluded"] = keep
+            row["flags"] = flags(row) + [f"the opening shift read {shift:,.2f} this time; the usual {keep:,.2f} is used (MT5 may have given only part of the deal history)"]
+        return row
+    if row.get("eod") == "live":                       # first sight of this opening setting, on a read of today: remember it
+        _write(path, {"override": key, "excluded": shift, "at": time_module.time()})
+    return row
 
 
 def _read_after_end(row: dict | None, end: date) -> bool:
@@ -255,7 +280,7 @@ def period_figures(start: date, end: date, api=None, environ=None, refresh: bool
         finished = end <= now.date() - timedelta(days=2) or _read_after_end(cached, end)
         fresh = (SNAP_EVERY_SECONDS if alive else ROW_FRESH_SECONDS)
         if cached and not refresh and (finished or time_module.time() - cached.get("read_at", 0) < fresh) and cached.get("version") == 1:
-            rows.append(cached)
+            rows.append(_steady(acct, dict(cached)))
             continue
         r = ({"ok": False, "error": "the collector has been asked to read it"} if alive
              else coverage.read(acct, start, end, api=api, path=coverage.terminal_path(environ)))
@@ -266,7 +291,7 @@ def period_figures(start: date, end: date, api=None, environ=None, refresh: bool
                 ask(start, end)
                 asked = True
             if cached and cached.get("version") == 1:            # MT5 cannot be started from here (the web service): show what the collector saved, and say so
-                rows.append({**cached, "stale": True, "stale_error": r["error"], "stale_at": datetime.fromtimestamp(cached.get("read_at", 0), tz=timezone.utc)})
+                rows.append(_steady(acct, {**cached, "stale": True, "stale_error": r["error"], "stale_at": datetime.fromtimestamp(cached.get("read_at", 0), tz=timezone.utc)}))
             else:
                 tried = _read_json(store() / "errors" / _folder(start, end) / f"{acct['login']}.json") if alive else None
                 rows.append({"n": acct["n"], "name": acct["name"], "login": acct["login"], "server": acct["server"], "ok": False, "error": r["error"], "flags": [],
@@ -274,7 +299,7 @@ def period_figures(start: date, end: date, api=None, environ=None, refresh: bool
             continue
         offset = r["server_utc_offset"]
         today_server = (now + timedelta(hours=offset or 0)).date()
-        row = _row(r, day, today_server)
+        row = _steady(acct, _row(r, day, today_server))
         row["version"] = 1
         row["override"] = _override(acct)
         _write(cache_file, row)                                      # kept for a day that is over and, for today, as the last reading

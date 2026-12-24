@@ -391,3 +391,44 @@ class FindTheSheetMomentTests(TestCase):
         from django.core.management import CommandError
         with self.assertRaises(CommandError):
             self.run_cmd("--match", "VOG-110")
+
+
+class SteadyOpeningShiftTests(TestCase):
+    """A past day's equity must not follow an opening shift that came out different on one read (incomplete deal history)."""
+
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.override = override_settings(COVERAGE_EOD_DIR=self.tmp.name)
+        self.override.enable()
+        self.addCleanup(self.override.disable)
+        self.acct = {"login": 80284, "opening": (date(2026, 9, 1), 168992.96), "opening_time": None}
+
+    def row(self, excluded, eod, equity):
+        return {"ok": True, "opening_set": {"day": "x", "amount": 168992.96, "applied": True}, "excluded": excluded, "eod": eod, "equity": equity, "flags": []}
+
+    def test_a_read_of_today_is_remembered_and_a_past_day_with_a_different_shift_gets_the_usual_one(self):
+        coverage_eod._steady(self.acct, self.row(-70.0, "live", 78470.40))
+        bad = coverage_eod._steady(self.acct, self.row(-49068.90, "saved", 120673.34))
+        self.assertEqual(bad["equity"], 71674.44)                          # 71,604.44 raw + 70
+        self.assertEqual(bad["excluded"], -70.0)
+        self.assertTrue(any("the usual -70.00 is used" in f for f in bad["flags"]))
+
+    def test_a_row_with_the_same_shift_is_left_alone(self):
+        coverage_eod._steady(self.acct, self.row(-70.0, "live", 78470.40))
+        ok = coverage_eod._steady(self.acct, self.row(-69.5, "saved", 71674.44))
+        self.assertEqual((ok["equity"], ok["flags"]), (71674.44, []))
+
+    def test_a_past_day_read_first_does_not_set_the_remembered_amount(self):
+        coverage_eod._steady(self.acct, self.row(-49068.90, "saved", 120673.34))
+        self.assertFalse((Path(self.tmp.name) / "opening_shift" / "80284.json").exists())
+
+    def test_changing_the_opening_in_env_forgets_the_remembered_amount(self):
+        coverage_eod._steady(self.acct, self.row(-70.0, "live", 78470.40))
+        self.acct["opening"] = (date(2026, 9, 1), 150000.00)
+        changed = coverage_eod._steady(self.acct, self.row(-49068.90, "saved", 120673.34))
+        self.assertEqual((changed["equity"], changed["flags"]), (120673.34, []))
+
+    def test_an_account_without_an_opening_is_not_touched(self):
+        row = {"ok": True, "opening_set": None, "excluded": 0.0, "eod": "live", "equity": 5.0, "flags": []}
+        self.assertEqual(coverage_eod._steady(self.acct, row), row)

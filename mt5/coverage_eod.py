@@ -199,6 +199,17 @@ def pin_shift(login: int, amount: float, environ=None) -> str:
 
 
 def _steady(acct: dict, row: dict) -> dict:
+    """_steady_shift, then the figures as MT5 itself shows them (before the money set aside by COVERAGE_n_OPENING), so a team sheet that uses MT5's own
+    numbers can be compared line by line: raw_equity and raw_closing_balance are only there when something was set aside."""
+    row = _steady_shift(acct, row)
+    shift = row.get("excluded") or 0.0
+    if row.get("ok", True) and row.get("opening_set") and abs(shift) >= 0.005:
+        row["raw_equity"] = None if row.get("equity") is None else round(row["equity"] + shift, 2)
+        row["raw_closing_balance"] = None if row.get("closing_balance") is None else round(row["closing_balance"] + shift, 2)
+    return row
+
+
+def _steady_shift(acct: dict, row: dict) -> dict:
     """The money set aside by COVERAGE_n_OPENING ("excluded") is a fixed amount for an account. It is worked out on every read as the balance now minus every
     deal since the opening moment minus the opening set, so if MT5 hands over only part of the old deal history on one read it comes out wrong, and it
     would take the equity of every past day with it (SCOPE showed 120,673 instead of 71,674). The amount seen on a read of today is remembered, per account

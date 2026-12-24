@@ -513,3 +513,23 @@ class SteadyBalanceTodayTests(TestCase):
         row = {"ok": True, "opening_set": {"applied": True}, "excluded": -49068.90, "eod": "saved", "equity": 120673.34, "closing_balance": 71674.44, "flags": []}
         coverage_eod._steady(self.acct, row)
         self.assertEqual((row["equity"], row["closing_balance"]), (71674.44, 71674.44 ))
+
+
+class RawFiguresTests(TestCase):
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.override = override_settings(COVERAGE_EOD_DIR=self.tmp.name)
+        self.override.enable()
+        self.addCleanup(self.override.disable)
+        self.acct = {"login": 80284, "opening": (date(2026, 9, 1), 168992.96), "opening_time": None}
+
+    def test_the_figures_as_mt5_shows_them_are_given_when_money_was_set_aside(self):
+        row = {"ok": True, "opening_set": {"applied": True}, "excluded": -70.0, "eod": "saved", "equity": 78478.42, "closing_balance": 78478.42, "flags": []}
+        coverage_eod._steady(self.acct, row)
+        self.assertEqual((row["raw_equity"], row["raw_closing_balance"]), (78408.42, 78408.42))
+
+    def test_nothing_is_added_when_nothing_was_set_aside(self):
+        row = {"ok": True, "opening_set": None, "excluded": 0.0, "eod": "saved", "equity": 5.0, "closing_balance": 5.0, "flags": []}
+        coverage_eod._steady(self.acct, row)
+        self.assertNotIn("raw_equity", row)

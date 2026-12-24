@@ -58,14 +58,19 @@ def client_lines_now(environ=None) -> dict:
     and MT5-only accounts alike), added up per LP: {"lines": {label: {accounts, credit, equity, balance}}, "other": {...}, "oldest_sync", "newest_sync"} (the two
     are the moment of the reading). other = A-book accounts whose group no LP is given to (shown, never hidden). balance = equity - credit, as on the sheet."""
     from clients.views_staff import _is_real, _mt5_users_rows
-    config = _groups(environ)
     data = _mt5_users_rows()
+    syncs = [data["at"]] if data.get("at") else []
+    counted = [a for a in data["rows"] if _is_real(a) and a["status"] == "active" and a["currency"] == "USD" and a["equity"] is not None]
+    lines, other = sum_by_lp(counted, _groups(environ))
+    return {"lines": lines, "other": other, "oldest_sync": min(syncs) if syncs else None, "newest_sync": max(syncs) if syncs else None}
+
+
+def sum_by_lp(accounts, config) -> tuple[dict, dict]:
+    """Add accounts (dicts with group, book, credit, equity) up per LP by the group rules of `config` (see parse_groups): ({label: {accounts, credit, equity,
+    balance}}, other) where other = A-book accounts of a group no LP is given to. balance = equity - credit."""
     lines = {label: {"accounts": 0, "credit": 0.0, "equity": 0.0} for label, _ in config}
     other = {"accounts": 0, "credit": 0.0, "equity": 0.0}
-    syncs = [data["at"]] if data.get("at") else []
-    for a in data["rows"]:
-        if not (_is_real(a) and a["status"] == "active" and a["currency"] == "USD" and a["equity"] is not None):
-            continue
+    for a in accounts:
         name, code, book = a["group"], _code(a["group"]), a["book"]
         target = None
         for label, tokens in config:
@@ -82,7 +87,16 @@ def client_lines_now(environ=None) -> dict:
     for d in (*lines.values(), other):
         d["credit"], d["equity"] = round(d["credit"], 2), round(d["equity"], 2)
         d["balance"] = round(d["equity"] - d["credit"], 2)
-    return {"lines": lines, "other": other, "oldest_sync": min(syncs) if syncs else None, "newest_sync": max(syncs) if syncs else None}
+    return lines, other
+
+
+def from_daily_reports(reports, users, environ=None) -> tuple[dict, dict]:
+    """The client side at a past day's close from MT5's own daily reports (credit and equity of each login at that close). users = the rows of the All MT5
+    accounts page: they say which logins are real, enabled USD accounts now and in which group/book; a login that is no longer on the server is left out."""
+    from clients.views_staff import _is_real
+    mine = {u["login"]: u for u in users if _is_real(u) and u["status"] == "active" and u["currency"] == "USD"}
+    accounts = [{"group": mine[d.login]["group"], "book": mine[d.login]["book"], "credit": d.credit, "equity": d.equity} for d in reports if d.login in mine]
+    return sum_by_lp(accounts, _groups(environ))
 
 
 def save_clients(environ=None, force: bool = False, now: datetime | None = None) -> str:

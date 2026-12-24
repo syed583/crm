@@ -216,3 +216,41 @@ class NetReasonTests(TestCase):
         self.assertIn("no investment set (LP_INVESTMENT in .env) for SCOPE", text)
         self.assertEqual(abook_sheet.net_reason(lp, None), "the client side is not kept for this day")
         self.assertEqual(abook_sheet.net_reason({"lines": [self.line("A", 1.0, 1.0, 0.0)]}, clients), "")
+
+
+class DailyReportsTests(TestCase):
+    def test_a_past_close_is_added_up_per_lp_from_the_daily_reports_and_leaves_out_logins_not_on_the_server(self):
+        from mt5.manager_service import DailyInfo
+        users = [{"login": 1, "group": "real\\SN\\SN-A\\SN-X-USD-A", "book": "A", "kind": "live", "status": "active", "currency": "USD"},
+                 {"login": 2, "group": "real\\PR\\PR-A\\PR-X-USD-A", "book": "A", "kind": "live", "status": "active", "currency": "USD"},
+                 {"login": 3, "group": "real\\SN\\SN-A\\SN-X-USD-A", "book": "A", "kind": "demo", "status": "active", "currency": "USD"}]
+        reports = [DailyInfo(login=1, time=0, balance=1.0, credit=1000.0, floating=0.0, equity=1100.0), DailyInfo(login=2, time=0, balance=1.0, credit=300.0, floating=0.0, equity=250.0),
+                   DailyInfo(login=3, time=0, balance=1.0, credit=9.0, floating=0.0, equity=9.0), DailyInfo(login=99, time=0, balance=1.0, credit=5.0, floating=0.0, equity=5.0)]
+        lines, other = abook_sheet.from_daily_reports(reports, users, {})
+        self.assertEqual((lines["LUNARO"]["credit"], lines["LUNARO"]["equity"], lines["LUNARO"]["balance"], lines["LUNARO"]["accounts"]), (1000.0, 1100.0, 100.0, 1))
+        self.assertEqual((lines["VOG"]["credit"], lines["VOG"]["balance"]), (300.0, -50.0))
+        self.assertEqual(other["accounts"], 0)
+
+    def test_the_command_prints_both_stampings_and_changes_nothing(self):
+        from io import StringIO
+        from django.core.management import call_command
+        from mt5.manager_service import DailyInfo
+        import calendar
+        users = [{"login": 1, "group": "real\\SN\\SN-A\\SN-X-USD-A", "book": "A", "kind": "live", "status": "active", "currency": "USD"}]
+        t23 = calendar.timegm((2026, 12, 23, 22, 0, 0))
+        t24 = calendar.timegm((2026, 12, 24, 22, 0, 0))
+        reports = [DailyInfo(login=1, time=t23, balance=1.0, credit=1000.0, floating=0.0, equity=1100.0), DailyInfo(login=1, time=t24, balance=1.0, credit=1000.0, floating=0.0, equity=1200.0)]
+
+        class Svc:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def daily_reports(self, group, a, b): return reports
+        out = StringIO()
+        with mock.patch("clients.views_staff._mt5_users_rows", return_value={"rows": users}), mock.patch("mt5.manager_service.get_manager_service", return_value=Svc()):
+            call_command("abook_daily", "--day", "2026-12-23", stdout=out)
+        text = out.getvalue()
+        self.assertIn("Reports stamped 23 Dec 2026 (1 logins)", text)
+        self.assertIn("Reports stamped 24 Dec 2026 (1 logins)", text)
+        self.assertIn("equity       1,100.00", text)
+        self.assertIn("equity       1,200.00", text)
+        self.assertIn("Nothing was changed.", text)

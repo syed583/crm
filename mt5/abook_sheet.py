@@ -10,9 +10,10 @@ something MT5 reports. Without it the total of that LP is left empty."""
 
 from __future__ import annotations
 
+import calendar
 import os
 import time as time_module
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
 from mt5 import coverage_eod
 from mt5.coverage_eod import AFTER_END_WINDOW, KEEP_DAYS, SNAP_EVERY_SECONDS, _read_json, _write, day_end_utc, store
@@ -140,14 +141,54 @@ def client_offset(environ=None) -> int:
         return DEFAULT_CLIENT_OFFSET
 
 
+BACK_DAYS = 60                  # how far back an account's last daily report is looked for
+
+
+def _ts(d: date, t: time) -> int:
+    return calendar.timegm(datetime.combine(d, t, tzinfo=timezone.utc).utctimetuple())
+
+
+def from_reports(day: date, environ=None) -> dict | None:
+    """The client side at the close of a past `day` from MT5's own daily reports (read through the Manager API like the All MT5 accounts page), kept in a file once
+    the day's own reports are in (a past day never changes). missing = real A-book/mixed logins that have no report in the last 60 days: not in the lines, said
+    on the page. None when MT5 has no reports for it."""
+    env = os.environ if environ is None else environ
+    key = env.get("COVERAGE_CLIENT_GROUPS", "")
+    cache = store() / "clients_day" / f"{day.isoformat()}.json"
+    kept = _read_json(cache)
+    if kept and kept.get("config") == key:
+        return {"lines": kept["lines"], "other": kept["other"], "missing": kept["missing"], "at": day_end_utc(day, client_offset(environ)), "live": False, "source": "reports"}
+    from clients.views_staff import _is_real, _mt5_users_rows
+    from mt5.manager_service import get_manager_service
+    users = _mt5_users_rows()["rows"]
+    with get_manager_service() as svc:
+        reports = svc.daily_reports("*", _ts(day - timedelta(days=BACK_DAYS), time.min), _ts(day + timedelta(days=1), time.max))
+    if not reports:
+        return None
+    latest = latest_reports(reports, day)
+    on_day = sum(1 for d in latest.values() if datetime.fromtimestamp(d.time, tz=timezone.utc).date() == day)
+    lines, other = from_daily_reports(reports, users, day, environ)
+    none = [u for u in users if _is_real(u) and u["status"] == "active" and u["currency"] == "USD" and u["login"] not in latest and u["book"] in ("A", "mixed")]
+    missing = {"accounts": len(none), "credit": round(sum(u["credit"] or 0.0 for u in none), 2), "equity": round(sum(u["equity"] or 0.0 for u in none), 2)}
+    if on_day:                                              # the day's own reports are in: it will not change
+        _write(cache, {"config": key, "lines": lines, "other": other, "missing": missing, "on_day": on_day, "at": time_module.time()})
+    return {"lines": lines, "other": other, "missing": missing, "at": day_end_utc(day, client_offset(environ)), "live": False, "source": "reports"}
+
+
 def client_for(day: date, environ=None, now: datetime | None = None) -> dict | None:
-    """The saved client reading that stands for the end of `day`: the first reading in the 15 minutes after the server midnight, else the last one before it
-    (not older than a day before). Today: the figures now. None when nothing was kept."""
+    """The client figures that stand for the end of `day`. Today: the figures now. A past day: MT5's own daily reports; if MT5 has none (or cannot be read), the
+    reading the collector saved (the first one in the 15 minutes after the server midnight, else the last before it). None when nothing is known."""
     now = now or coverage_eod.utc_now()
     offset = client_offset(environ)
     if day >= (now + timedelta(hours=offset)).date():
         cur = client_lines_now(environ)
         return {**cur, "at": now, "live": True}
+    try:
+        from_mt5 = from_reports(day, environ)
+    except Exception:                                      # MT5 cannot be read from here just now: the saved readings are the fallback
+        from_mt5 = None
+    if from_mt5:
+        return from_mt5
     folder = store() / "clients_snap"
     if not folder.is_dir():
         return None
@@ -210,7 +251,8 @@ def client_side(reading: dict | None) -> dict | None:
         return None
     lines = [{"label": k, **v} for k, v in reading["lines"].items()]
     total = {k: round(sum(l[k] for l in lines), 2) for k in ("accounts", "credit", "equity", "balance")}
-    return {"lines": lines, "total": total, "other": reading["other"], "at": reading["at"], "live": reading["live"]}
+    return {"lines": lines, "total": total, "other": reading["other"], "at": reading["at"], "live": reading["live"], "source": reading.get("source", "live" if reading["live"] else "saved"),
+            "missing": reading.get("missing")}
 
 
 def pending_for(day: date) -> float | None:

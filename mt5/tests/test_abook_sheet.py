@@ -257,3 +257,54 @@ class DailyReportsTests(TestCase):
         self.assertIn("equity       1,100.00", text)
         self.assertIn("with no report in these 60 days: 1", text)          # login 4 (mixed, a real account) has none
         self.assertIn("Nothing was changed.", text)
+
+
+class PastDayFromReportsTests(TestCase):
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.o = override_settings(COVERAGE_EOD_DIR=self.tmp.name)
+        self.o.enable()
+        self.addCleanup(self.o.disable)
+        self.users = [{"login": 1, "group": "real\\SN\\SN-A\\SN-X-USD-A", "book": "A", "kind": "live", "status": "active", "currency": "USD", "credit": 7.0, "equity": 7.0},
+                      {"login": 5, "group": "real\\MX\\MX-A\\MX-X-USD-A", "book": "A", "kind": "live", "status": "active", "currency": "USD", "credit": 70000.0, "equity": 69341.26}]
+        self.reports = []
+        self.calls = 0
+
+        outer = self
+
+        class Svc:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def daily_reports(self, group, a, b):
+                outer.calls += 1
+                return outer.reports
+        for target, ret in (("clients.views_staff._mt5_users_rows", {"at": None, "rows": self.users}), ("mt5.manager_service.get_manager_service", Svc())):
+            p = mock.patch(target, return_value=ret)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def rep(self, login, d, credit, equity):
+        import calendar
+        from mt5.manager_service import DailyInfo
+        return DailyInfo(login=login, time=calendar.timegm((2026, 12, d, 22, 0, 0)), balance=1.0, credit=credit, floating=0.0, equity=equity)
+
+    def test_a_past_day_comes_from_mt5s_reports_names_the_logins_without_one_and_is_kept(self):
+        self.reports = [self.rep(1, 23, 1000.0, 1100.0)]
+        now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        got = abook_sheet.client_for(date(2026, 12, 23), {}, now=now)
+        self.assertEqual((got["source"], got["live"], got["lines"]["LUNARO"]["equity"]), ("reports", False, 1100.0))
+        self.assertEqual(got["missing"], {"accounts": 1, "credit": 70000.0, "equity": 69341.26})
+        again = abook_sheet.client_for(date(2026, 12, 23), {}, now=now)             # kept: MT5 is not asked again
+        self.assertEqual((again["lines"]["LUNARO"]["equity"], self.calls), (1100.0, 1))
+
+    def test_a_day_whose_own_reports_are_not_in_yet_is_not_kept(self):
+        self.reports = [self.rep(1, 22, 1000.0, 1100.0)]
+        now = datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)
+        abook_sheet.client_for(date(2026, 12, 23), {}, now=now)
+        abook_sheet.client_for(date(2026, 12, 23), {}, now=now)
+        self.assertEqual(self.calls, 2)
+
+    def test_without_reports_the_saved_reading_is_the_fallback(self):
+        self.reports = []
+        self.assertIsNone(abook_sheet.client_for(date(2026, 12, 20), {}, now=datetime(2026, 12, 24, 12, 0, tzinfo=timezone.utc)))

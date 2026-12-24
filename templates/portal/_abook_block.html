@@ -1,5 +1,5 @@
 {% load humanize %}<div class="card" id="abook-client">
-  <h2 style="margin:0 0 4px">Client side <span class="small muted">&middot; {% if clients.live %}now (every real MT5 login, read from the MT5 server){% elif clients %}end of {{ day|date:"j M Y" }}, reading kept {{ clients.at|date:"j M H:i" }} UTC{% else %}end of {{ day|date:"j M Y" }}{% endif %}</span></h2>
+  <h2 style="margin:0 0 4px">Client side <span class="small muted">&middot; {% if clients.live %}now (every real MT5 login, read from the MT5 server){% elif clients.source == "reports" %}end of {{ day|date:"j M Y" }}, from MT5's own daily reports{% elif clients %}end of {{ day|date:"j M Y" }}, reading kept {{ clients.at|date:"j M H:i" }} UTC{% else %}end of {{ day|date:"j M Y" }}{% endif %}</span></h2>
   {% if client_error %}<div class="msg error">{{ client_error }}</div>{% endif %}
   {% if not clients %}<div class="msg">Not kept yet for this day. The CRM saves the client figures of every LP about every 10 minutes from now on (from the collector's next round); a day before the first saved reading cannot be rebuilt, and nothing is guessed.</div>
   {% else %}
@@ -9,6 +9,7 @@
     <tfoot><tr><th>Total</th><th class="r">{{ clients.total.credit|floatformat:2|intcomma }}</th><th class="r">{{ clients.total.equity|floatformat:2|intcomma }}</th><th class="r">{{ clients.total.balance|floatformat:2|intcomma }}</th><th class="r">{{ clients.total.accounts }}</th></tr></tfoot>
   </table></div>
   {% if clients.other.accounts %}<div class="msg error" style="margin-top:8px" id="abook-other">{{ clients.other.accounts }} A-book account{{ clients.other.accounts|pluralize }} (credit {{ clients.other.credit|floatformat:2|intcomma }}, equity {{ clients.other.equity|floatformat:2|intcomma }}) sit in a group that no LP is given to, so they are not in the table. Give the group to an LP in <code>COVERAGE_CLIENT_GROUPS</code>.</div>{% endif %}
+  {% if clients.missing.accounts %}<div class="msg" style="margin-top:8px" id="abook-missing">{{ clients.missing.accounts }} real A-book login{{ clients.missing.accounts|pluralize }} {{ clients.missing.accounts|pluralize:"has,have" }} no daily report in the last 60 days, so {{ clients.missing.accounts|pluralize:"it is,they are" }} not in the table (credit now {{ clients.missing.credit|floatformat:2|intcomma }}, equity now {{ clients.missing.equity|floatformat:2|intcomma }}).</div>{% endif %}
   {% endif %}
   <div class="small muted" style="margin-top:6px">Which group belongs to which LP (first part of the group name, <code>COVERAGE_CLIENT_GROUPS</code> in .env): {% for label, tokens in groups %}<strong>{{ label }}</strong> = {% for t, mixed in tokens %}{{ t }}{% if mixed %}+mixed{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}{% if not forloop.last %}; {% endif %}{% endfor %}. Client balance = equity &minus; credit.</div>
 </div>

@@ -26,6 +26,7 @@ class Command(BaseCommand):
         parser.add_argument("--to", dest="end", default="", help="last server day of a range, YYYY-MM-DD (default: today)")
         parser.add_argument("--if-due", action="store_true", help="with --collect: do the regular round only if the last one was ten minutes ago (for a task every 2 minutes)")
         parser.add_argument("--refresh", action="store_true", help="read MT5 again even if the day was kept")
+        parser.add_argument("--pin-shift", default="", metavar="LOGIN=AMOUNT", help='set the remembered opening shift of one account, e.g. --pin-shift "80284=-70" (the figure the page showed as "before it is not counted" while MT5 gave the whole deal history)')
         parser.add_argument("--save-snapshots", action="store_true", help="only keep a reading of every account now")
         parser.add_argument("--collect", action="store_true", help="read MT5 and keep today's and yesterday's rows and a reading of every account (for a scheduled task)")
 
@@ -38,6 +39,13 @@ class Command(BaseCommand):
             except Exception as exc:                      # whatever goes wrong there must not stop the regular round below
                 w(f"LP statement: failed ({type(exc).__name__}: {exc})")
             w(coverage_eod.collect(if_due=opts["if_due"]))
+            return
+        if opts["pin_shift"]:
+            try:
+                login, amount = opts["pin_shift"].split("=")
+                w(coverage_eod.pin_shift(int(login.strip()), float(amount.replace(",", ""))))
+            except ValueError:
+                raise CommandError('--pin-shift must look like "80284=-70"') from None
             return
         if opts["save_snapshots"]:
             w(coverage_eod.take_snapshots(force=True))

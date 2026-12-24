@@ -177,6 +177,19 @@ MAX_DAYS = 400
 SHIFT_TOLERANCE = 1.00          # an opening shift that moves by more than this between two reads is not believed (see _steady)
 
 
+def pin_shift(login: int, amount: float, environ=None) -> str:
+    """Set the remembered opening shift of one account by hand (what the page showed while MT5's deal history was complete, e.g. -70.00 for the money
+    "before the opening, not counted"). Only the account's number and the amount are kept: no password. Returns a sentence for the person who ran it."""
+    accounts, _problems = coverage.configured(environ)
+    acct = next((a for a in accounts if a["login"] == login), None)
+    if not acct:
+        return f"No coverage account with login {login} in .env."
+    if not acct.get("opening"):
+        return f"{acct['name']} ({login}) has no COVERAGE_n_OPENING in .env, so there is no opening shift to set."
+    _write(store() / "opening_shift" / f"{login}.json", {"override": _override(acct), "excluded": float(amount), "at": time_module.time(), "pinned": True})
+    return f"{acct['name']} ({login}): the opening shift is now {float(amount):,.2f}. Past days that read differently by more than {SHIFT_TOLERANCE:.2f} will use it and say so."
+
+
 def _steady(acct: dict, row: dict) -> dict:
     """The money set aside by COVERAGE_n_OPENING ("excluded") is a fixed amount for an account. It is worked out on every read as the balance now minus every
     deal since the opening moment minus the opening set, so if MT5 hands over only part of the old deal history on one read it comes out wrong, and it

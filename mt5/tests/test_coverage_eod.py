@@ -432,3 +432,38 @@ class SteadyOpeningShiftTests(TestCase):
     def test_an_account_without_an_opening_is_not_touched(self):
         row = {"ok": True, "opening_set": None, "excluded": 0.0, "eod": "live", "equity": 5.0, "flags": []}
         self.assertEqual(coverage_eod._steady(self.acct, row), row)
+
+
+class PinShiftTests(TestCase):
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.override = override_settings(COVERAGE_EOD_DIR=self.tmp.name)
+        self.override.enable()
+        self.addCleanup(self.override.disable)
+        self.acct = {"n": 5, "name": "SCOPE STG", "login": 80284, "password": "s3cretPW", "opening": (date(2026, 9, 1), 168992.96), "opening_time": None}
+
+    def pin(self, login, amount, accounts=None):
+        with mock.patch("mt5.coverage_eod.coverage.configured", return_value=(accounts if accounts is not None else [self.acct], [])):
+            return coverage_eod.pin_shift(login, amount)
+
+    def test_a_pinned_shift_wins_over_a_bad_read_of_today_and_of_a_past_day(self):
+        text = self.pin(80284, -70.0)
+        self.assertIn("is now -70.00", text)
+        self.assertNotIn("s3cretPW", text)
+        today = {"ok": True, "opening_set": {"applied": True}, "excluded": -49068.90, "eod": "live", "equity": 78470.40, "flags": []}
+        coverage_eod._steady(self.acct, today)
+        self.assertEqual((today["excluded"], today["equity"]), (-70.0, 29471.50))
+        past = {"ok": True, "opening_set": {"applied": True}, "excluded": -49068.90, "eod": "saved", "equity": 120673.34, "flags": []}
+        coverage_eod._steady(self.acct, past)
+        self.assertEqual(past["equity"], 71674.44)
+
+    def test_an_unknown_login_or_an_account_without_an_opening_is_explained(self):
+        self.assertIn("No coverage account with login 1", self.pin(1, -1.0))
+        self.assertIn("has no COVERAGE_n_OPENING", self.pin(80284, -1.0, [{**self.acct, "opening": None}]))
+
+    def test_the_command_takes_login_equals_amount(self):
+        out = StringIO()
+        with mock.patch("mt5.coverage_eod.coverage.configured", return_value=([self.acct], [])):
+            call_command("lp_eod", "--pin-shift", "80284=-70", stdout=out)
+        self.assertIn("is now -70.00", out.getvalue())

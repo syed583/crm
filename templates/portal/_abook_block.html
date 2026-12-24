@@ -28,6 +28,16 @@
       <th class="r">{% if lp.total.credit is None %}&ndash;{% else %}{{ lp.total.credit|floatformat:2|intcomma }}{% endif %}</th><th class="r">{% if lp.total.equity is None %}&ndash;{% else %}{{ lp.total.equity|floatformat:2|intcomma }}{% endif %}</th>
       <th class="r">{% if lp.total.investment is None %}&ndash;{% else %}{{ lp.total.investment|floatformat:2|intcomma }}{% endif %}</th><th class="r">{% if lp.total.total is None %}&ndash;{% else %}{{ lp.total.total|floatformat:2|intcomma }}{% endif %}</th></tr></tfoot>
   </table></div>
+  <details style="margin-top:8px" id="abook-lp-inputs"{% if not lp.saved_on %} open{% endif %}><summary class="small"><strong>Investment and credit stated by the team</strong> &middot; {% if lp.saved_on %}saved on {{ lp.saved_on|date:"j M Y" }}{% else %}from .env (LP_INVESTMENT), not saved here yet{% endif %}</summary>
+    <form method="post" action="{% url 'lp_abook' %}" class="filters" style="margin-top:6px" id="abook-lp-form">{% csrf_token %}
+      <input type="hidden" name="day" value="{{ day|date:'Y-m-d' }}"><input type="hidden" name="kind" value="lp">
+      <div class="table-wrap"><table class="grid"><thead><tr><th>LP</th><th class="r">Investment</th><th class="r">Credit (only if the team's credit is not MT5's)</th></tr></thead><tbody>
+      {% for row in lp.lines %}<tr><td><strong>{{ row.label }}</strong></td>
+        <td class="r"><input type="text" inputmode="decimal" name="inv_{{ row.label }}" value="{% if row.investment is not None %}{{ row.investment|floatformat:2 }}{% endif %}" style="width:130px;text-align:right"></td>
+        <td class="r"><input type="text" inputmode="decimal" name="cr_{{ row.label }}" value="{% for k, v in stated.credit.items %}{% if k|upper == row.label|upper %}{{ v|floatformat:2 }}{% endif %}{% endfor %}" placeholder="MT5: {% if row.credit is None %}n/a{% else %}{{ row.credit|floatformat:2 }}{% endif %}" style="width:150px;text-align:right"></td></tr>{% endfor %}
+      </tbody></table></div>
+      <button style="margin-top:6px">Save for {{ day|date:"j M Y" }} and the days after</button></form>
+    <div class="small muted">These are the team's own figures (the CRM cannot know them). Saved for the day and carried to the next days until you change them; an earlier day keeps what was saved for it. Empty = not stated (the credit then comes from MT5).</div></details>
   <div class="small muted" style="margin-top:6px">Equity is what MT5 itself shows at the end of the server day (B2B: the PrimeXM closing balance). Total = equity &minus; credit &minus; investment. ANGELsky is a coverage account that is not on the team's sheet.</div>
 </div>
 

@@ -368,3 +368,53 @@ class TheSheetsRuleTests(TestCase):
         self.assertEqual((lines["SCOPE"]["credit"], lines["SGFX"]["accounts"]), (30000.0, 0))
         self.assertEqual((other["left_out"]["logins"], other["left_out"]["accounts"], other["left_out"]["credit"]), ([250153], 1, 70000.0))
         self.assertEqual(other["accounts"], 0)
+
+
+class StatedFiguresTests(TestCase):
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.o = override_settings(COVERAGE_EOD_DIR=self.tmp.name)
+        self.o.enable()
+        self.addCleanup(self.o.disable)
+
+    def test_figures_saved_for_a_day_carry_to_later_days_but_not_to_earlier_ones_and_env_is_the_start(self):
+        env = {"LP_INVESTMENT": "LUNARO=500000"}
+        self.assertEqual(abook_sheet.inputs_for(date(2026, 12, 23), env), {"investment": {"LUNARO": 500000.0}, "credit": {}, "saved_on": None})
+        abook_sheet.save_inputs(date(2026, 12, 23), {"LUNARO": 300000.0, "VOG": 20000.0}, {"LUNARO": 200000.0})
+        got = abook_sheet.inputs_for(date(2026, 12, 25), env)
+        self.assertEqual((got["investment"], got["credit"], got["saved_on"]), ({"LUNARO": 300000.0, "VOG": 20000.0}, {"LUNARO": 200000.0}, date(2026, 12, 23)))
+        self.assertIsNone(abook_sheet.inputs_for(date(2026, 12, 22), env)["saved_on"])
+
+    def test_the_stated_credit_replaces_mt5s_and_the_total_follows(self):
+        abook_sheet.save_inputs(date(2026, 12, 23), {"LUNARO": 300000.0}, {"LUNARO": 200000.0})
+        rows = [{"ok": True, "name": "LUNARO STG", "login": 1, "currency": "USD", "closing_balance": 518909.26, "equity": 518909.26, "credit": 0.0, "floating": 0.0, "positions_count": 0,
+                 "excluded": 0.0, "opening_set": None}]
+        out = abook_sheet.lp_side(date(2026, 12, 23), rows, None, {})
+        line = [l for l in out["lines"] if l["label"] == "LUNARO"][0]
+        self.assertEqual((line["credit"], line["investment"], line["total"]), (200000.0, 300000.0, 18909.26))
+
+    def test_pending_and_the_figures_do_not_wipe_each_other(self):
+        d = date(2026, 12, 23)
+        abook_sheet.save_pending(d, 50425.47)
+        abook_sheet.save_inputs(d, {"VOG": 20000.0}, {})
+        self.assertEqual(abook_sheet.pending_for(d), 50425.47)
+        abook_sheet.save_pending(d, None)
+        self.assertIsNone(abook_sheet.pending_for(d))
+        self.assertEqual(abook_sheet.inputs_for(d, {})["investment"], {"VOG": 20000.0})
+
+    def test_the_page_form_saves_them_with_a_record_and_rejects_a_bad_number(self):
+        from django.test import Client
+        from django.contrib.auth import get_user_model
+        U = get_user_model()
+        user = U.objects.create_user(username="boss", password="x", is_staff=True, is_superuser=True)
+        c = Client()
+        c.force_login(user)
+        with mock.patch("portal.lp._abook_context", return_value={"net": 1.0, "company": None, "pending": None, "lp": {"total": {"total": 2.0}}, "clients": None}):
+            r = c.post("/reports/lp/abook/", {"day": "2026-12-23", "kind": "lp", "inv_LUNARO": "300,000", "cr_LUNARO": "200000", "inv_VOG": ""})
+        self.assertEqual(r.status_code, 302)
+        got = abook_sheet.inputs_for(date(2026, 12, 23), {})
+        self.assertEqual((got["investment"], got["credit"]), ({"LUNARO": 300000.0}, {"LUNARO": 200000.0}))
+        self.assertEqual(abook_sheet._read_json(abook_sheet._inputs_file(date(2026, 12, 23)))["sheet"]["net"], 1.0)
+        c.post("/reports/lp/abook/", {"day": "2026-12-23", "kind": "lp", "inv_LUNARO": "abc"})
+        self.assertEqual(abook_sheet.inputs_for(date(2026, 12, 23), {})["investment"], {"LUNARO": 300000.0})

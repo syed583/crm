@@ -76,7 +76,7 @@ def _abook_context(day, rows=None):
     clients = abook_sheet.client_side(reading)
     net = abook_sheet.net_profit(lp, clients)
     pending = abook_sheet.pending_for(day)
-    return {"day": day, "lp": lp, "clients": clients, "client_error": client_error, "net": net, "net_reason": abook_sheet.net_reason(lp, clients), "pending": pending, "company": abook_sheet.company_pl(net, pending),
+    return {"day": day, "lp": lp, "stated": abook_sheet.inputs_for(day), "lp_labels": [l for l, _ in abook_sheet.LP_ROWS], "clients": clients, "client_error": client_error, "net": net, "net_reason": abook_sheet.net_reason(lp, clients), "pending": pending, "company": abook_sheet.company_pl(net, pending),
             "groups": abook_sheet.parse_groups(os.environ.get("COVERAGE_CLIENT_GROUPS")), "res": res}
 
 
@@ -85,6 +85,31 @@ def lp_abook(request):
     """The A-book sheet of the team (client side and LP side, net profit, company P/L) for one server day, made by the CRM. The only thing entered is the pending
     withdrawal figure of the day, which the CRM cannot know."""
     today = timezone.localdate()
+    if request.method == "POST" and request.POST.get("kind") == "lp":
+        day = min(_date(request.POST.get("day"), today), today)
+        invest, credit, bad = {}, {}, False
+        for label, _ in abook_sheet.LP_ROWS:
+            for prefix, target in (("inv_", invest), ("cr_", credit)):
+                text = (request.POST.get(prefix + label) or "").replace(",", "").strip()
+                if not text:
+                    continue
+                try:
+                    value = float(text)
+                    if value < 0 or value != value or value > 1e12:
+                        raise ValueError
+                    target[label] = value
+                except ValueError:
+                    bad = True
+        if bad:
+            messages.error(request, "Investment and credit must be numbers of 0 or more (or empty). Nothing was saved.")
+        else:
+            abook_sheet.save_inputs(day, invest, credit)
+            log("abook_lp_inputs_saved", actor=request.user, request=request, detail=f"{day}: investment {invest}, credit {credit}")
+            ctx = _abook_context(day)
+            abook_sheet.save_record(day, {"net": ctx["net"], "company": ctx["company"], "pending": ctx["pending"], "lp_total": ctx["lp"]["total"]["total"],
+                                          "client_balance": ctx["clients"]["total"]["balance"] if ctx["clients"] else None})
+            messages.success(request, f"Investment and credit of {day.day} {day:%b %Y} saved (they carry on to the next days until changed).")
+        return redirect(f"{reverse('lp_abook')}?day={day.isoformat()}")
     if request.method == "POST":
         day = min(_date(request.POST.get("day"), today), today)
         text = (request.POST.get("pending") or "").replace(",", "").strip()

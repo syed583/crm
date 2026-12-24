@@ -245,11 +245,55 @@ def parse_investment(text: str | None) -> dict:
     return out
 
 
+def _inputs_file(day: date):
+    return store() / "abook_inputs" / f"{day.isoformat()}.json"
+
+
+def inputs_for(day: date, environ=None) -> dict:
+    """The figures the team states for the LP side of `day`: investment and credit per LP. What was saved for that day; else what was saved on the nearest
+    earlier day (they carry on until changed); else LP_INVESTMENT in .env. credit: only the LPs where the team's credit differs from MT5's (the rest use MT5's).
+    saved_on: the day the figures come from (None = .env)."""
+    env = os.environ if environ is None else environ
+    own = _read_json(_inputs_file(day))
+    if own and "investment" in own:
+        return {"investment": own["investment"], "credit": own.get("credit", {}), "saved_on": day}
+    folder = store() / "abook_inputs"
+    earlier = sorted((f for f in folder.glob("2*.json") if f.stem < day.isoformat()), reverse=True) if folder.exists() else []
+    for f in earlier:
+        data = _read_json(f)
+        if data and "investment" in data:
+            return {"investment": data["investment"], "credit": data.get("credit", {}), "saved_on": date.fromisoformat(f.stem)}
+    return {"investment": parse_investment(env.get("LP_INVESTMENT")), "credit": {}, "saved_on": None}
+
+
+def save_inputs(day: date, investment: dict, credit: dict) -> None:
+    """Keep the team's investment and credit per LP for `day` (and the days after it, until changed). A blank figure is not kept."""
+    path = _inputs_file(day)
+    data = _read_json(path) or {}
+    data["investment"] = {k: round(float(v), 2) for k, v in investment.items() if v is not None}
+    data["credit"] = {k: round(float(v), 2) for k, v in credit.items() if v is not None}
+    data["inputs_at"] = time_module.time()
+    _write(path, data)
+
+
+def save_record(day: date, record: dict) -> None:
+    """Keep the finished sheet of a day as the team saw it when they saved (net profit, company P/L, totals), for the record. Never raises."""
+    try:
+        path = _inputs_file(day)
+        data = _read_json(path) or {}
+        data["sheet"] = {**record, "at": time_module.time()}
+        _write(path, data)
+    except Exception:
+        pass
+
+
 def lp_side(day: date, rows: list[dict], b2b: dict | None, environ=None) -> dict:
     """The LP side of the sheet from the coverage rows of `day` (MT5's own equity) and the PrimeXM line (B2B). Each line: label, credit, equity, investment, total
-    (equity - credit - investment, only when the investment is stated)."""
+    (equity - credit - investment, only when the investment is stated). Investment (and a credit that differs from MT5's) are the team's figures: inputs_for."""
     env = os.environ if environ is None else environ
-    invest = parse_investment(env.get("LP_INVESTMENT"))
+    stated = inputs_for(day, environ)
+    invest = {k.upper(): v for k, v in stated["investment"].items()}
+    credit_set = {k.upper(): v for k, v in stated["credit"].items()}
     mine = {l["name"]: l for l in coverage_eod.by_lp(rows)["lines"]}
     lines = []
     for label, word in LP_ROWS:
@@ -259,13 +303,15 @@ def lp_side(day: date, rows: list[dict], b2b: dict | None, environ=None) -> dict
         else:
             equity = b2b["closing_balance"] if b2b and b2b.get("ok") else None
             credit = 0.0 if equity is not None else None
+        if label.upper() in credit_set and equity is not None:
+            credit = credit_set[label.upper()]
         inv = invest.get(label)
         total = round(equity - (credit or 0.0) - inv, 2) if equity is not None and inv is not None else None
         lines.append({"label": label, "credit": credit, "equity": equity, "investment": inv, "total": total})
     def add(key):
         vals = [l[key] for l in lines]
         return None if any(v is None for v in vals) else round(sum(vals), 2)
-    return {"lines": lines, "total": {k: add(k) for k in ("credit", "equity", "investment", "total")}}
+    return {"lines": lines, "total": {k: add(k) for k in ("credit", "equity", "investment", "total")}, "saved_on": stated["saved_on"]}
 
 
 def client_side(reading: dict | None) -> dict | None:
@@ -280,17 +326,23 @@ def client_side(reading: dict | None) -> dict | None:
 def pending_for(day: date) -> float | None:
     """The pending withdrawals the team enters for a day (the sheet's "Pending Withdrawal"). The CRM does not know them: its own pending list is only the
     requests made in the CRM. None when nothing was entered."""
-    data = _read_json(store() / "abook_inputs" / f"{day.isoformat()}.json")
+    data = _read_json(_inputs_file(day))
     return None if not data or data.get("pending_withdrawal") is None else float(data["pending_withdrawal"])
 
 
 def save_pending(day: date, amount: float | None) -> None:
     """Keep (or, with None, clear) the pending withdrawals of a day. Only the amount and the time are kept."""
-    path = store() / "abook_inputs" / f"{day.isoformat()}.json"
+    path = _inputs_file(day)
+    data = _read_json(path) or {}
     if amount is None:
+        data.pop("pending_withdrawal", None)
+    else:
+        data["pending_withdrawal"] = round(float(amount), 2)
+        data["at"] = time_module.time()
+    if data:
+        _write(path, data)
+    else:
         path.unlink(missing_ok=True)
-        return
-    _write(path, {"pending_withdrawal": round(float(amount), 2), "at": time_module.time()})
 
 
 def company_pl(net: float | None, pending: float | None) -> float | None:

@@ -58,7 +58,9 @@ class Command(BaseCommand):
         w(f"  TOTAL      credit {sum(v['credit'] for v in lines.values()):>14,.2f}  equity {sum(v['equity'] for v in lines.values()):>14,.2f}"
           f"  client balance {sum(v['balance'] for v in lines.values()):>12,.2f}")
         from clients.views_staff import _is_real
-        none = [u for u in users if _is_real(u) and u["status"] == "active" and u["currency"] == "USD" and u["login"] not in latest and u["book"] in ("A", "mixed")]
+        left = abook_sheet.excluded_logins(abook_sheet._groups())
+        none = [u for u in users if _is_real(u) and u["status"] == "active" and u["currency"] == "USD" and u["login"] not in latest and u["book"] in ("A", "mixed") and u["login"] not in left]
+        w(f"Left out on purpose (the sheet does not count them): logins {', '.join(str(x) for x in sorted(left)) or 'none'}.")
         w("")
         w(f"A-book/mixed real logins with no report in these {opts['back']} days: {len(none)} (their credit now {sum(u['credit'] or 0 for u in none):,.2f}, equity now {sum(u['equity'] or 0 for u in none):,.2f}); they are not in the lines above.")
         if opts["logins"]:

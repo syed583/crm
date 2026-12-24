@@ -20,7 +20,7 @@ U = get_user_model()
 class ParseTests(TestCase):
     def test_groups_and_investment_text(self):
         self.assertEqual(abook_sheet.parse_groups("LUNARO=SN;VOG=PR+mixed;MP=MX,BB"), [("LUNARO", [("SN", False)]), ("VOG", [("PR", True)]), ("MP", [("MX", False), ("BB", False)])])
-        self.assertEqual([l for l, _ in abook_sheet.parse_groups(None)], ["LUNARO", "VOG", "MP + B2B", "SCOPE"])
+        self.assertEqual([l for l, _ in abook_sheet.parse_groups(None)], ["LUNARO", "VOG", "MP", "SCOPE", "SGFX", "B2B"])
         self.assertEqual(abook_sheet.parse_investment("LUNARO=500,000; vog=20000;x=oops"), {"LUNARO": 500000.0, "VOG": 20000.0})
 
 
@@ -335,3 +335,28 @@ class LoginsListTests(TestCase):
         self.assertNotIn("  3 |", text)
         self.assertNotIn("SECRET NAME", text)
         self.assertNotIn("x@y.z", text)
+
+
+class TheSheetsRuleTests(TestCase):
+    """The default rule reproduces the team's sheet of 23 Dec 2026 (MT5's daily reports added up gave these lines to the cent)."""
+
+    def acct(self, login, group, book, credit, equity):
+        return {"login": login, "group": group, "book": book, "credit": credit, "equity": equity}
+
+    def test_mp_takes_the_mx_groups_and_ampm_b2b_the_bb_and_bp_groups_and_sc_futures_and_one_login_is_left_out(self):
+        rows = [self.acct(1, "real\\MX\\MX-A\\MX-FB-15-USD-A", "A", 200000.0, 207989.54),
+                self.acct(2, "real\\MX\\MX-70A30B\\MX-STD-USD-70A30B", "mixed", 400.0, 562.22),
+                self.acct(3, "real\\MX\\AMPM\\MX-AMPM-USD-B", "B", 10000.0, 9842.70),
+                self.acct(250153, "real\\MX\\MX-SYN-SF-USD-A", "A", 70000.0, 69435.76),                 # the sheet does not count this login
+                self.acct(4, "real\\MX\\MX-B\\MX-30-USD-B-CME_LM Jain", "B", 20000.0, 20011.5),       # a B-book group: not MP
+                self.acct(5, "real\\BB\\BB-60A40B\\BB-RAW-USD-60A40B", "mixed", 20000.0, 2244.60),
+                self.acct(6, "real\\BB\\BB-A\\BB-STD-USD-A", "A", 100.0, 100.26),
+                self.acct(7, "real\\BP\\BP-A\\BP-JK-USD-A", "A", 2000.0, 1802.83),
+                self.acct(8, "real\\SC\\SC-A\\SC-FUTURES-USD-A", "", 100.0, 100.0),                    # book not set, a whole group named for B2B
+                self.acct(9, "real\\SC\\SC-A\\SC-10-NETT-USD-A", "A", 30000.0, 29000.0)]
+        lines, other = abook_sheet.sum_by_lp(rows, abook_sheet.parse_groups(None))
+        self.assertEqual((lines["MP"]["credit"], lines["MP"]["equity"], lines["MP"]["accounts"]), (210400.0, 218394.46, 3))
+        self.assertEqual((lines["B2B"]["credit"], lines["B2B"]["equity"], lines["B2B"]["accounts"]), (22200.0, 4247.69, 4))
+        self.assertEqual((lines["SCOPE"]["credit"], lines["SGFX"]["accounts"]), (30000.0, 0))
+        self.assertEqual((other["left_out"]["logins"], other["left_out"]["accounts"], other["left_out"]["credit"]), ([250153], 1, 70000.0))
+        self.assertEqual(other["accounts"], 0)

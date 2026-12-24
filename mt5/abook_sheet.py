@@ -18,7 +18,10 @@ from datetime import date, datetime, time, timedelta, timezone
 from mt5 import coverage_eod
 from mt5.coverage_eod import AFTER_END_WINDOW, KEEP_DAYS, SNAP_EVERY_SECONDS, _read_json, _write, day_end_utc, store
 
-DEFAULT_GROUPS = "LUNARO=SN;VOG=PR+mixed;MP + B2B=MX,BB,BP;SCOPE=SC+mixed"
+# Found by adding up MT5's daily reports of 23 Dec 2026 against the team's sheet: every line matches to the cent (credit and equity). A token is a group code
+# (+mixed also takes its mixed A/B groups), a whole group name (taken in whatever book it is in), or !LOGIN (a login the sheet leaves out).
+DEFAULT_GROUPS = (r"LUNARO=SN;VOG=PR+mixed;MP=MX+mixed,real\MX\AMPM\MX-AMPM-USD-B,!250153;SCOPE=SC+mixed;SGFX=;"
+                  r"B2B=BB+mixed,BP+mixed,real\SC\SC-A\SC-FUTURES-USD-A")
 DEFAULT_CLIENT_OFFSET = 2
 # the LP side of the sheet, in the team's order: (label, a word of the coverage account's name). B2B is the PrimeXM account, not an MT5 coverage account.
 LP_ROWS = [("LUNARO", "LUNARO"), ("VOG", "VOG"), ("MP", "MONEYPLANT"), ("SCOPE", "SCOPE"), ("SGFX", "SGFX"), ("B2B", None)]
@@ -39,7 +42,7 @@ def parse_groups(text: str | None) -> list[tuple[str, list[tuple[str, bool]]]]:
             t = t.strip()
             if t:
                 items.append((t[:-6], True) if t.lower().endswith("+mixed") else (t, False))
-        if label and items:
+        if label:                          # a label with nothing after the = is a line of zeros (SGFX has no clients)
             out.append((label, items))
     return out
 
@@ -71,11 +74,18 @@ def sum_by_lp(accounts, config) -> tuple[dict, dict]:
     balance}}, other) where other = A-book accounts of a group no LP is given to. balance = equity - credit."""
     lines = {label: {"accounts": 0, "credit": 0.0, "equity": 0.0} for label, _ in config}
     other = {"accounts": 0, "credit": 0.0, "equity": 0.0}
+    left = excluded_logins(config)
+    left_out = {"accounts": 0, "credit": 0.0, "equity": 0.0}
     for a in accounts:
         name, code, book = a["group"], _code(a["group"]), a["book"]
+        if a.get("login") in left:
+            left_out["accounts"] += 1
+            left_out["credit"] += a["credit"] or 0.0
+            left_out["equity"] += a["equity"]
+            continue
         target = None
         for label, tokens in config:
-            if any((t == name) if "\\" in t else (t.lower() == code.lower() and (book == "A" or (mixed and book == "mixed"))) for t, mixed in tokens):
+            if any((t == name) if "\\" in t else (not t.startswith("!") and t.lower() == code.lower() and (book == "A" or (mixed and book == "mixed"))) for t, mixed in tokens):
                 target = lines[label]
                 break
         if target is None:
@@ -88,7 +98,18 @@ def sum_by_lp(accounts, config) -> tuple[dict, dict]:
     for d in (*lines.values(), other):
         d["credit"], d["equity"] = round(d["credit"], 2), round(d["equity"], 2)
         d["balance"] = round(d["equity"] - d["credit"], 2)
+    other["left_out"] = {**left_out, "credit": round(left_out["credit"], 2), "equity": round(left_out["equity"], 2), "logins": sorted(left)}
     return lines, other
+
+
+def excluded_logins(config) -> set:
+    """The logins the sheet leaves out (!LOGIN tokens)."""
+    out = set()
+    for _label, tokens in config:
+        for t, _mixed in tokens:
+            if t.startswith("!") and t[1:].isdigit():
+                out.add(int(t[1:]))
+    return out
 
 
 def latest_reports(reports, day: date) -> dict:
@@ -107,7 +128,7 @@ def from_daily_reports(reports, users, day: date, environ=None) -> tuple[dict, d
     longer on the server is left out. Returns (per LP, other)."""
     from clients.views_staff import _is_real
     mine = {u["login"]: u for u in users if _is_real(u) and u["status"] == "active" and u["currency"] == "USD"}
-    accounts = [{"group": mine[l]["group"], "book": mine[l]["book"], "credit": d.credit, "equity": d.equity} for l, d in latest_reports(reports, day).items() if l in mine]
+    accounts = [{"login": l, "group": mine[l]["group"], "book": mine[l]["book"], "credit": d.credit, "equity": d.equity} for l, d in latest_reports(reports, day).items() if l in mine]
     return sum_by_lp(accounts, _groups(environ))
 
 
@@ -168,7 +189,8 @@ def from_reports(day: date, environ=None) -> dict | None:
     latest = latest_reports(reports, day)
     on_day = sum(1 for d in latest.values() if datetime.fromtimestamp(d.time, tz=timezone.utc).date() == day)
     lines, other = from_daily_reports(reports, users, day, environ)
-    none = [u for u in users if _is_real(u) and u["status"] == "active" and u["currency"] == "USD" and u["login"] not in latest and u["book"] in ("A", "mixed")]
+    left = excluded_logins(_groups(environ))
+    none = [u for u in users if _is_real(u) and u["status"] == "active" and u["currency"] == "USD" and u["login"] not in latest and u["book"] in ("A", "mixed") and u["login"] not in left]
     missing = {"accounts": len(none), "credit": round(sum(u["credit"] or 0.0 for u in none), 2), "equity": round(sum(u["equity"] or 0.0 for u in none), 2)}
     if on_day:                                              # the day's own reports are in: it will not change
         _write(cache, {"config": key, "lines": lines, "other": other, "missing": missing, "on_day": on_day, "at": time_module.time()})

@@ -28,6 +28,9 @@
   {% if not res.rows and not res.problems %}<div class="msg" style="margin-top:8px">No coverage accounts are set in .env yet (COVERAGE_1_NAME, _SERVER, _LOGIN, _INVESTOR_PASSWORD).</div>{% endif %}
 </div>
 
+<h2 style="margin:14px 0 6px" id="abook-heading">The team's A-book sheet <span class="small muted">&middot; end of {{ day|date:"j M Y" }} &middot; <a href="{% url 'lp_abook' %}?day={{ day|date:'Y-m-d' }}">open on its own page</a></span></h2>
+{% with clients=ab.clients lp=ab.lp net=ab.net pending=ab.pending company=ab.company groups=ab.groups client_error=ab.client_error %}{% include "portal/_abook_block.html" %}{% endwith %}
+
 {% if by_lp.lines %}
 <div class="card" id="lp-box">
   <h2 style="margin:0 0 4px">Every LP at a glance <span class="small muted">&middot; {% if start == end %}{{ end|date:"j M Y" }}{% else %}end of {{ end|date:"j M Y" }}{% endif %}, USD, MT5's own figures</span></h2>

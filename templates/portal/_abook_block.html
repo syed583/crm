@@ -1,0 +1,46 @@
+{% load humanize %}<div class="card" id="abook-client">
+  <h2 style="margin:0 0 4px">Client side <span class="small muted">&middot; {% if clients.live %}now (every real MT5 login, read from the MT5 server){% elif clients %}end of {{ day|date:"j M Y" }}, reading kept {{ clients.at|date:"j M H:i" }} UTC{% else %}end of {{ day|date:"j M Y" }}{% endif %}</span></h2>
+  {% if client_error %}<div class="msg error">{{ client_error }}</div>{% endif %}
+  {% if not clients %}<div class="msg">Not kept yet for this day. The CRM saves the client figures of every LP about every 10 minutes from now on (from the collector's next round); a day before the first saved reading cannot be rebuilt, and nothing is guessed.</div>
+  {% else %}
+  <div class="table-wrap"><table class="grid" id="abook-client-table">
+    <thead><tr><th>LP</th><th class="r">Credit</th><th class="r">Equity</th><th class="r">Client balance</th><th class="r">Accounts</th></tr></thead>
+    <tbody>{% for l in clients.lines %}<tr><td><strong>{{ l.label }}</strong></td><td class="r">{{ l.credit|floatformat:2|intcomma }}</td><td class="r">{{ l.equity|floatformat:2|intcomma }}</td><td class="r"><strong class="{% if l.balance < 0 %}bad{% endif %}">{{ l.balance|floatformat:2|intcomma }}</strong></td><td class="r">{{ l.accounts }}</td></tr>{% endfor %}</tbody>
+    <tfoot><tr><th>Total</th><th class="r">{{ clients.total.credit|floatformat:2|intcomma }}</th><th class="r">{{ clients.total.equity|floatformat:2|intcomma }}</th><th class="r">{{ clients.total.balance|floatformat:2|intcomma }}</th><th class="r">{{ clients.total.accounts }}</th></tr></tfoot>
+  </table></div>
+  {% if clients.other.accounts %}<div class="msg error" style="margin-top:8px" id="abook-other">{{ clients.other.accounts }} A-book account{{ clients.other.accounts|pluralize }} (credit {{ clients.other.credit|floatformat:2|intcomma }}, equity {{ clients.other.equity|floatformat:2|intcomma }}) sit in a group that no LP is given to, so they are not in the table. Give the group to an LP in <code>COVERAGE_CLIENT_GROUPS</code>.</div>{% endif %}
+  {% endif %}
+  <div class="small muted" style="margin-top:6px">Which group belongs to which LP (first part of the group name, <code>COVERAGE_CLIENT_GROUPS</code> in .env): {% for label, tokens in groups %}<strong>{{ label }}</strong> = {% for t, mixed in tokens %}{{ t }}{% if mixed %}+mixed{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}{% if not forloop.last %}; {% endif %}{% endfor %}. Client balance = equity &minus; credit.</div>
+</div>
+
+<div class="card" id="abook-lp">
+  <h2 style="margin:0 0 4px">LP side <span class="small muted">&middot; end of {{ day|date:"j M Y" }}, USD</span></h2>
+  <div class="table-wrap"><table class="grid" id="abook-lp-table">
+    <thead><tr><th>LP</th><th class="r">Credit</th><th class="r">Equity</th><th class="r">Investment</th><th class="r">Total</th></tr></thead>
+    <tbody>{% for l in lp.lines %}<tr><td><strong>{{ l.label }}</strong></td>
+      <td class="r">{% if l.credit is None %}<span class="muted">not available</span>{% else %}{{ l.credit|floatformat:2|intcomma }}{% endif %}</td>
+      <td class="r">{% if l.equity is None %}<span class="muted">not available</span>{% else %}<strong>{{ l.equity|floatformat:2|intcomma }}</strong>{% endif %}</td>
+      <td class="r">{% if l.investment is None %}<span class="muted" title="LP_INVESTMENT in .env">not set</span>{% else %}{{ l.investment|floatformat:2|intcomma }}{% endif %}</td>
+      <td class="r">{% if l.total is None %}&ndash;{% else %}<strong class="{% if l.total < 0 %}bad{% endif %}">{{ l.total|floatformat:2|intcomma }}</strong>{% endif %}</td></tr>{% endfor %}</tbody>
+    <tfoot><tr><th>Total</th>
+      <th class="r">{% if lp.total.credit is None %}&ndash;{% else %}{{ lp.total.credit|floatformat:2|intcomma }}{% endif %}</th><th class="r">{% if lp.total.equity is None %}&ndash;{% else %}{{ lp.total.equity|floatformat:2|intcomma }}{% endif %}</th>
+      <th class="r">{% if lp.total.investment is None %}&ndash;{% else %}{{ lp.total.investment|floatformat:2|intcomma }}{% endif %}</th><th class="r">{% if lp.total.total is None %}&ndash;{% else %}{{ lp.total.total|floatformat:2|intcomma }}{% endif %}</th></tr></tfoot>
+  </table></div>
+  <div class="small muted" style="margin-top:6px">Equity is what MT5 itself shows at the end of the server day (B2B: the PrimeXM closing balance). Total = equity &minus; credit &minus; investment. ANGELsky is a coverage account that is not on the team's sheet.</div>
+</div>
+
+<div class="card" id="abook-net"><div class="tiles">
+  <div class="tile"><div class="num {% if net is not None and net < 0 %}bad{% endif %}">{% if net is None %}&ndash;{% else %}{{ net|floatformat:2|intcomma }}{% endif %}</div>
+    <div class="lbl"><strong>Net profit</strong> = LP total &minus; client balance total</div>
+    <div class="small muted">{% if net is None %}Not known: {% if not clients %}the client side is not kept for this day{% else %}an LP investment is not set{% endif %}.{% else %}LP total {{ lp.total.total|floatformat:2|intcomma }} &minus; client balance {{ clients.total.balance|floatformat:2|intcomma }}.{% endif %}</div></div>
+  <div class="tile"><div class="num">{% if pending is None %}&ndash;{% else %}{{ pending|floatformat:2|intcomma }}{% endif %}</div>
+    <div class="lbl"><strong>Pending withdrawal</strong> (entered by the team)</div>
+    <form method="post" action="{% url 'lp_abook' %}" class="filters" style="margin-top:6px" id="abook-pending-form">{% csrf_token %}
+      <input type="hidden" name="day" value="{{ day|date:'Y-m-d' }}"><input type="hidden" name="back" value="{{ back }}">
+      <input type="text" inputmode="decimal" name="pending" value="{% if pending is not None %}{{ pending|floatformat:2 }}{% endif %}" placeholder="amount" style="width:130px"> <button>Save</button></form>
+    <div class="small muted">The CRM cannot know this one. Empty and Save clears it.</div></div>
+  <div class="tile"><div class="num {% if company is not None and company < 0 %}bad{% endif %}" id="abook-company">{% if company is None %}&ndash;{% else %}{{ company|floatformat:2|intcomma }}{% endif %}</div>
+    <div class="lbl"><strong>Company P/L</strong> = net profit &minus; pending withdrawal</div>
+    <div class="small muted">{% if company is None %}Not known: {% if net is None %}the net profit is not known{% else %}no pending withdrawal entered{% endif %}.{% else %}{{ net|floatformat:2|intcomma }} &minus; {{ pending|floatformat:2|intcomma }}.{% endif %}</div></div>
+</div></div>
+

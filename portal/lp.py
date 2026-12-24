@@ -5,9 +5,12 @@ from __future__ import annotations
 import os
 from datetime import date, timedelta
 
+from django.contrib import messages
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils import timezone
 
+from clients.models import log
 from core.decorators import money_role_required
 from mt5 import abook_sheet, coverage_eod, lp_statement, primexm_page
 from mt5.models import LPSnapshot
@@ -53,26 +56,56 @@ def lp_eod(request):
     quick = [("Today", today, today), ("Last 7 days", today - timedelta(days=6), today), ("This month", today.replace(day=1), today),
              ("Since 1 Sep", date(today.year if today.month >= 9 else today.year - 1, 9, 1), today)]
     return render(request, "portal/lp_eod.html", {"res": res, "day": end, "start": start, "end": end, "today": today, "range_error": error, "quick": quick, "clients": client_net_equity(),
-                                                  "by_lp": coverage_eod.by_lp(res["rows"]), "each_day": each_day})
+                                                  "by_lp": coverage_eod.by_lp(res["rows"]), "each_day": each_day,
+                                                  "ab": _abook_context(end, res["rows"] if start == end else None), "back": "lp"})
 
 
-@money_role_required
-def lp_abook(request):
-    """The A-book sheet of the team (client side and LP side, net profit) for one server day, made by the CRM. Read only; the figures are the kept ones."""
-    today = timezone.localdate()
-    day = min(_date(request.GET.get("day"), today - timedelta(days=1)), today)
-    res = coverage_eod.period_figures(day, day, ask_collector=True)
+def _abook_context(day, rows=None):
+    """Everything the A-book sheet block shows for one server day (the sheet page and the LP page use it). rows: the coverage rows of that one day, when known."""
+    res = None
+    if rows is None:
+        res = coverage_eod.period_figures(day, day, ask_collector=True)
+        rows = res["rows"]
     b2b = primexm_page.lp_row(day, day)
-    lp = abook_sheet.lp_side(day, res["rows"], b2b)
+    lp = abook_sheet.lp_side(day, rows, b2b)
     client_error = ""
     try:
         reading = abook_sheet.client_for(day)
     except Exception as exc:                          # the MT5 server could not be read just now: say so, the LP side still shows
         reading, client_error = None, f"The MT5 server could not be read just now ({type(exc).__name__}). Refresh in a minute."
     clients = abook_sheet.client_side(reading)
-    return render(request, "portal/lp_abook_sheet.html", {"day": day, "today": today, "lp": lp, "clients": clients, "client_error": client_error, "net": abook_sheet.net_profit(lp, clients), "res": res,
-                                                    "prev": day - timedelta(days=1), "next": day + timedelta(days=1) if day < today else None,
-                                                    "groups": abook_sheet.parse_groups(os.environ.get("COVERAGE_CLIENT_GROUPS"))})
+    net = abook_sheet.net_profit(lp, clients)
+    pending = abook_sheet.pending_for(day)
+    return {"day": day, "lp": lp, "clients": clients, "client_error": client_error, "net": net, "pending": pending, "company": abook_sheet.company_pl(net, pending),
+            "groups": abook_sheet.parse_groups(os.environ.get("COVERAGE_CLIENT_GROUPS")), "res": res}
+
+
+@money_role_required
+def lp_abook(request):
+    """The A-book sheet of the team (client side and LP side, net profit, company P/L) for one server day, made by the CRM. The only thing entered is the pending
+    withdrawal figure of the day, which the CRM cannot know."""
+    today = timezone.localdate()
+    if request.method == "POST":
+        day = min(_date(request.POST.get("day"), today), today)
+        text = (request.POST.get("pending") or "").replace(",", "").strip()
+        try:
+            amount = None if not text else float(text)
+            if amount is not None and (amount < 0 or amount != amount or amount > 1e12):
+                raise ValueError
+        except ValueError:
+            messages.error(request, "The pending withdrawal must be a number of 0 or more (or empty to clear it).")
+            amount, bad = None, True
+        else:
+            bad = False
+            abook_sheet.save_pending(day, amount)
+            log("abook_pending_saved", actor=request.user, request=request, detail=f"{day}: pending withdrawal {'cleared' if amount is None else f'{amount:.2f}'}")
+            messages.success(request, f"Pending withdrawal of {day.day} {day:%b %Y} {'cleared' if amount is None else 'saved'}.")
+        if request.POST.get("back") == "lp":
+            return redirect(f"{reverse('lp_eod')}?from={day.isoformat()}&to={day.isoformat()}")
+        return redirect(f"{reverse('lp_abook')}?day={day.isoformat()}")
+    day = min(_date(request.GET.get("day"), today - timedelta(days=1)), today)
+    ctx = _abook_context(day)
+    return render(request, "portal/lp_abook_sheet.html", {**ctx, "today": today, "back": "abook", "prev": day - timedelta(days=1), "next": day + timedelta(days=1) if day < today else None})
 
 
 def _range(get, today):

@@ -188,6 +188,27 @@ def client_side(reading: dict | None) -> dict | None:
     return {"lines": lines, "total": total, "other": reading["other"], "at": reading["at"], "live": reading["live"]}
 
 
+def pending_for(day: date) -> float | None:
+    """The pending withdrawals the team enters for a day (the sheet's "Pending Withdrawal"). The CRM does not know them: its own pending list is only the
+    requests made in the CRM. None when nothing was entered."""
+    data = _read_json(store() / "abook_inputs" / f"{day.isoformat()}.json")
+    return None if not data or data.get("pending_withdrawal") is None else float(data["pending_withdrawal"])
+
+
+def save_pending(day: date, amount: float | None) -> None:
+    """Keep (or, with None, clear) the pending withdrawals of a day. Only the amount and the time are kept."""
+    path = store() / "abook_inputs" / f"{day.isoformat()}.json"
+    if amount is None:
+        path.unlink(missing_ok=True)
+        return
+    _write(path, {"pending_withdrawal": round(float(amount), 2), "at": time_module.time()})
+
+
+def company_pl(net: float | None, pending: float | None) -> float | None:
+    """The sheet's last green cell: net profit less the pending withdrawals (66,435.97 - 50,425.47 = 16,010.50)."""
+    return None if net is None or pending is None else round(net - pending, 2)
+
+
 def net_profit(lp: dict, clients: dict | None) -> float | None:
     """LP total less the clients' total balance (what the sheet calls NET PROFIT)."""
     if not clients or lp["total"]["total"] is None:

@@ -136,7 +136,69 @@ class PageTests(TestCase):
             self.assertContains(page, "COVERAGE_CLIENT_GROUPS")
             today = self.client.get(reverse("lp_abook"), {"day": str(dj_tz.localdate())})
             self.assertContains(today, 'id="abook-client-table"')
-            self.assertContains(self.client.get(reverse("lp_eod")), reverse("lp_abook"))
+            lp_page = self.client.get(reverse("lp_eod"), {"from": "2026-12-01", "to": "2026-12-01"})
+            self.assertContains(lp_page, 'id="abook-heading"')
+            self.assertContains(lp_page, 'id="abook-lp-table"')
+            self.assertContains(lp_page, 'id="net-equity"')               # the page's own tiles are still there
+            self.assertIn("clients", lp_page.context)
 
     def test_a_non_staff_visitor_is_sent_away(self):
         self.assertNotEqual(self.client.get(reverse("lp_abook")).status_code, 200)
+
+
+class CompanyPlTests(TestCase):
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.o = override_settings(COVERAGE_EOD_DIR=self.tmp.name)
+        self.o.enable()
+        self.addCleanup(self.o.disable)
+
+    def test_company_pl_is_net_profit_less_the_pending_withdrawal_and_empty_when_either_is_unknown(self):
+        self.assertEqual(abook_sheet.company_pl(66435.97, 50425.47), 16010.5)
+        self.assertIsNone(abook_sheet.company_pl(None, 1.0))
+        self.assertIsNone(abook_sheet.company_pl(1.0, None))
+
+    def test_the_pending_withdrawal_is_kept_per_day_and_can_be_cleared(self):
+        day = date(2026, 12, 23)
+        self.assertIsNone(abook_sheet.pending_for(day))
+        abook_sheet.save_pending(day, 50425.47)
+        self.assertEqual(abook_sheet.pending_for(day), 50425.47)
+        self.assertIsNone(abook_sheet.pending_for(date(2026, 12, 24)))
+        abook_sheet.save_pending(day, None)
+        self.assertIsNone(abook_sheet.pending_for(day))
+
+
+@override_settings(CRM_MT5_FAKE="1")
+class PendingFormTests(TestCase):
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.o = override_settings(COVERAGE_EOD_DIR=self.tmp.name)
+        self.o.enable()
+        self.addCleanup(self.o.disable)
+        self.client.force_login(make_owner(U.objects.create_user("boss", password="s" * 12, is_staff=True)))
+
+    def test_saving_a_pending_withdrawal_keeps_it_logs_it_and_shows_it_on_both_pages(self):
+        from clients.models import AuditLog
+        r = self.client.post(reverse("lp_abook"), {"day": "2026-12-23", "pending": "50,425.47", "back": "lp"})
+        self.assertRedirects(r, f"{reverse('lp_eod')}?from=2026-12-23&to=2026-12-23", fetch_redirect_response=False)
+        self.assertEqual(abook_sheet.pending_for(date(2026, 12, 23)), 50425.47)
+        self.assertTrue(AuditLog.objects.filter(action="abook_pending_saved").exists())
+        self.assertContains(self.client.get(reverse("lp_abook"), {"day": "2026-12-23"}), "50,425.47")
+        self.assertContains(self.client.get(reverse("lp_eod"), {"from": "2026-12-23", "to": "2026-12-23"}), "50,425.47")
+
+    def test_a_bad_amount_is_refused_and_nothing_is_kept(self):
+        for bad in ("abc", "-5", "nan"):
+            self.client.post(reverse("lp_abook"), {"day": "2026-12-23", "pending": bad})
+            self.assertIsNone(abook_sheet.pending_for(date(2026, 12, 23)), bad)
+
+    def test_an_empty_amount_clears_it(self):
+        abook_sheet.save_pending(date(2026, 12, 23), 5.0)
+        self.client.post(reverse("lp_abook"), {"day": "2026-12-23", "pending": "", "back": "abook"})
+        self.assertIsNone(abook_sheet.pending_for(date(2026, 12, 23)))
+
+    def test_a_visitor_who_is_not_staff_cannot_save(self):
+        self.client.logout()
+        self.client.post(reverse("lp_abook"), {"day": "2026-12-23", "pending": "5"})
+        self.assertIsNone(abook_sheet.pending_for(date(2026, 12, 23)))

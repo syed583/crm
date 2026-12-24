@@ -54,17 +54,19 @@ def _code(group_name: str) -> str:
 
 
 def client_lines_now(environ=None) -> dict:
-    """The clients' live USD accounts as the CRM last synced them, added up per LP: {"lines": {label: {accounts, credit, equity, balance}}, "other": {...},
-    "oldest_sync", "newest_sync"}. other = A-book accounts whose group no LP is given to (shown, never hidden). balance = equity - credit, as on the sheet."""
-    from clients.models import TradingAccount
-    from mt5.models import GroupMapping
+    """Every real, enabled USD login on the MT5 server (the rows of the All MT5 accounts page, read through the Manager API and cached for a minute: CRM clients
+    and MT5-only accounts alike), added up per LP: {"lines": {label: {accounts, credit, equity, balance}}, "other": {...}, "oldest_sync", "newest_sync"} (the two
+    are the moment of the reading). other = A-book accounts whose group no LP is given to (shown, never hidden). balance = equity - credit, as on the sheet."""
+    from clients.views_staff import _is_real, _mt5_users_rows
     config = _groups(environ)
-    books = dict(GroupMapping.objects.values_list("group_id", "book"))
+    data = _mt5_users_rows()
     lines = {label: {"accounts": 0, "credit": 0.0, "equity": 0.0} for label, _ in config}
     other = {"accounts": 0, "credit": 0.0, "equity": 0.0}
-    syncs = []
-    for a in TradingAccount.objects.filter(kind="live", status="active", currency="USD", last_equity__isnull=False).select_related("group"):
-        name, code, book = a.group.name, _code(a.group.name), books.get(a.group_id, "")
+    syncs = [data["at"]] if data.get("at") else []
+    for a in data["rows"]:
+        if not (_is_real(a) and a["status"] == "active" and a["currency"] == "USD" and a["equity"] is not None):
+            continue
+        name, code, book = a["group"], _code(a["group"]), a["book"]
         target = None
         for label, tokens in config:
             if any((t == name) if "\\" in t else (t.lower() == code.lower() and (book == "A" or (mixed and book == "mixed"))) for t, mixed in tokens):
@@ -75,10 +77,8 @@ def client_lines_now(environ=None) -> dict:
                 continue
             target = other
         target["accounts"] += 1
-        target["credit"] += a.last_credit or 0.0
-        target["equity"] += a.last_equity
-        if a.last_synced_at:
-            syncs.append(a.last_synced_at)
+        target["credit"] += a["credit"] or 0.0
+        target["equity"] += a["equity"]
     for d in (*lines.values(), other):
         d["credit"], d["equity"] = round(d["credit"], 2), round(d["equity"], 2)
         d["balance"] = round(d["equity"] - d["credit"], 2)

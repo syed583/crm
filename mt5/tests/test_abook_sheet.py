@@ -1,6 +1,7 @@
 """The A-book sheet made by the CRM: the client side per LP from the group names, the kept daily readings, the LP side and the net profit."""
 
 import json
+from unittest import mock
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -10,10 +11,8 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone as dj_tz
 
-from clients.models import Client, TradingAccount
 from clients.tests import make_owner
 from mt5 import abook_sheet, coverage_eod
-from mt5.models import GroupMapping, MT5Group
 
 U = get_user_model()
 
@@ -32,16 +31,13 @@ class ClientSideTests(TestCase):
         self.o = override_settings(COVERAGE_EOD_DIR=self.tmp.name)
         self.o.enable()
         self.addCleanup(self.o.disable)
-        self.n = 0
+        self.rows = []
+        patch = mock.patch("clients.views_staff._mt5_users_rows", side_effect=lambda: {"at": dj_tz.now(), "rows": self.rows})
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def account(self, group_name, book, credit, equity, kind="live", status="active", currency="USD"):
-        group, _ = MT5Group.objects.get_or_create(name=group_name)
-        GroupMapping.objects.update_or_create(group=group, defaults={"book": book, "kind": "live"})
-        self.n += 1
-        user = U.objects.create_user(f"u{self.n}", password="p" * 12, email=f"u{self.n}@x.io")
-        c = Client.objects.create(user=user, country="AE", kyc_status="approved")
-        return TradingAccount.objects.create(client=c, login=9000 + self.n, kind=kind, status=status, currency=currency, group=group, leverage=100, last_equity=equity,
-                                             last_credit=credit, last_balance=equity, last_synced_at=dj_tz.now())
+        self.rows.append({"login": 9000 + len(self.rows), "group": group_name, "book": book, "kind": kind, "status": status, "currency": currency, "credit": credit, "equity": equity})
 
     def test_each_account_goes_to_the_lp_of_its_group_code_and_the_sums_are_per_lp(self):
         self.account("real\\SN\\SN-A\\SN-X-USD-A", "A", 1000.0, 900.0)
@@ -50,6 +46,8 @@ class ClientSideTests(TestCase):
         self.account("real\\PR\\PR-5\\PR-M-USD-5", "mixed", 50.0, 45.0)
         self.account("real\\SC\\SC-B\\SC-B-USD-B", "B", 77.0, 70.0)                 # B-book: not on the sheet
         self.account("real\\SN\\SN-A\\SN-Z-USD-A", "A", 9.0, 9.0, kind="demo")      # not live
+        self.account("real\\SN\\SN-A\\SN-W-USD-A", "A", 9.0, 9.0, status="disabled")
+        self.account("real\\SN\\SN-A\\SN-V-EUR-A", "A", 9.0, 9.0, currency="EUR")
         out = abook_sheet.client_lines_now({})
         self.assertEqual((out["lines"]["LUNARO"]["credit"], out["lines"]["LUNARO"]["equity"], out["lines"]["LUNARO"]["balance"], out["lines"]["LUNARO"]["accounts"]), (1500.0, 1500.0, 0.0, 2))
         self.assertEqual((out["lines"]["VOG"]["credit"], out["lines"]["VOG"]["equity"], out["lines"]["VOG"]["balance"]), (350.0, 295.0, -55.0))

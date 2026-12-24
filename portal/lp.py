@@ -64,8 +64,13 @@ def lp_abook(request):
     res = coverage_eod.period_figures(day, day, ask_collector=True)
     b2b = primexm_page.lp_row(day, day)
     lp = abook_sheet.lp_side(day, res["rows"], b2b)
-    clients = abook_sheet.client_side(abook_sheet.client_for(day))
-    return render(request, "portal/lp_abook_sheet.html", {"day": day, "today": today, "lp": lp, "clients": clients, "net": abook_sheet.net_profit(lp, clients), "res": res,
+    client_error = ""
+    try:
+        reading = abook_sheet.client_for(day)
+    except Exception as exc:                          # the MT5 server could not be read just now: say so, the LP side still shows
+        reading, client_error = None, f"The MT5 server could not be read just now ({type(exc).__name__}). Refresh in a minute."
+    clients = abook_sheet.client_side(reading)
+    return render(request, "portal/lp_abook_sheet.html", {"day": day, "today": today, "lp": lp, "clients": clients, "client_error": client_error, "net": abook_sheet.net_profit(lp, clients), "res": res,
                                                     "prev": day - timedelta(days=1), "next": day + timedelta(days=1) if day < today else None,
                                                     "groups": abook_sheet.parse_groups(os.environ.get("COVERAGE_CLIENT_GROUPS"))})
 

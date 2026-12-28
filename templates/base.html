@@ -7,12 +7,10 @@
 <link rel="icon" type="image/png" href="{% static 'img/favicon.png' %}?v=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'css/app.css' %}?v=43">
+<link rel="stylesheet" href="{% static 'css/app.css' %}?v=44">
 <link rel="stylesheet" href="{% static 'css/glass.css' %}?v=15">
-<link rel="stylesheet" href="{% static 'css/studio.css' %}?v=2">
 <script>/* waits for a short pause in typing before a filter box re-checks a long list */window.debounce=function(fn,ms){var t;return function(){var a=arguments,c=this;clearTimeout(t);t=setTimeout(function(){fn.apply(c,a)},ms||120)}};</script>
-<script>try{if(localStorage.getItem('studioFx')!=='off'){document.documentElement.classList.add('studio');if(!matchMedia('(prefers-reduced-motion: reduce)').matches){var vt=document.createElement('style');vt.textContent='@view-transition{navigation:auto}::view-transition-old(root),::view-transition-new(root){animation-duration:.16s}';document.head.appendChild(vt)}}}catch(e){document.documentElement.classList.add('studio')}</script>
-<script src="{% static 'js/studio.js' %}?v=1" defer></script>
+<script>try{if(!matchMedia('(prefers-reduced-motion: reduce)').matches){var vt=document.createElement('style');vt.textContent='@view-transition{navigation:auto}::view-transition-old(root),::view-transition-new(root){animation-duration:.16s}';document.head.appendChild(vt)}}catch(e){}</script>
 <style>:root { --brand: {{ brand.brand_colour|default:"#2563eb" }}; }</style>
 </head>
 <body class="{% if user.is_authenticated %}with-sidebar{% else %}public{% endif %}">

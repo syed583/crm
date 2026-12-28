@@ -49,7 +49,7 @@ class SpeedTests(TestCase):
     def test_every_page_is_timed_by_route_name_and_static_files_are_not(self):
         for _ in range(3):
             self.client.get(reverse("login"))
-        self.client.get("/static/css/studio.css")
+        self.client.get("/static/css/app.css")
         s = speed.summary(at_least=1)
         self.assertEqual(s["count"], 3)
         self.assertEqual([w["route"] for w in s["worst"]], ["login"])
@@ -123,7 +123,7 @@ class UpdateScriptTests(SimpleTestCase):
 
 
 class PageFeelTests(SimpleTestCase):
-    def test_page_transitions_follow_the_studio_switch_and_reduced_motion(self):
+    def test_page_transitions_respect_reduced_motion(self):
         base = (ROOT / "templates/base.html").read_text(encoding="utf-8")
         self.assertIn("@view-transition{navigation:auto}", base)
         self.assertIn("prefers-reduced-motion: reduce", base[:base.index("</head>")])
@@ -135,7 +135,7 @@ class PageFeelTests(SimpleTestCase):
             self.assertIn(needle, base)
 
     def test_skeleton_bars_and_a_stable_scrollbar_are_in_the_stylesheet(self):
-        css = (ROOT / "static/css/studio.css").read_text(encoding="utf-8")
+        css = (ROOT / "static/css/app.css").read_text(encoding="utf-8")
         for needle in (".skeleton", "skeleton-shimmer", "scrollbar-gutter: stable"):
             self.assertIn(needle, css)
         self.assertIn('class="skeleton"', (ROOT / "templates/staff/mt5_users.html").read_text(encoding="utf-8"))
@@ -148,3 +148,13 @@ class PageFeelTests(SimpleTestCase):
             self.assertTrue(tags, name)
             for tag in tags:
                 self.assertIn('width="1406" height="595"', tag, name)
+
+
+class StudioRemovedTests(SimpleTestCase):
+    def test_no_page_shell_loads_or_switches_on_the_studio_look_and_its_files_are_gone(self):
+        for name in ("base.html", "desk/base.html"):
+            text = (ROOT / "templates" / name).read_text(encoding="utf-8")
+            for needle in ("studio.css", "studio.js", "studioFx", "classList.add('studio')"):
+                self.assertNotIn(needle, text, name)
+        self.assertFalse((ROOT / "static/css/studio.css").exists())
+        self.assertFalse((ROOT / "static/js/studio.js").exists())

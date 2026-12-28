@@ -517,8 +517,19 @@ def transactions(request):
     }
     from django.db.models import Count as _Count
     counts = {r["status"]: r["n"] for r in Transaction.objects.values("status").annotate(n=_Count("id"))}
+    from django.core.paginator import Paginator
+    page = Paginator(qs, 50).get_page(request.GET.get("page"))          # 50 a page; before this, only the newest 200 could ever be seen
+    last = page.paginator.num_pages
+    nums = sorted({1, 2, last, page.number - 1, page.number, page.number + 1} & set(range(1, last + 1)))
+    pages = []
+    for n in nums:
+        if pages and n - pages[-1] > 1:
+            pages.append(None)
+        pages.append(n)
+    keep = request.GET.copy()
+    keep.pop("page", None)
     return render(request, "staff/transactions.html", {
-        "rows": qs[:200], "status": status, "statuses": Transaction.Status.choices, "totals": totals,
+        "rows": page.object_list, "page": page, "pages": pages, "query": keep.urlencode(), "total": page.paginator.count, "status": status, "statuses": Transaction.Status.choices, "totals": totals,
         "review_form": ReviewTransactionForm(),
         "status_tabs": [(v, l, counts.get(v, 0)) for v, l in Transaction.Status.choices], "all_count": sum(counts.values()),
     })

@@ -14,6 +14,8 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+
+from core.breaker import Breaker
 import uuid
 
 DEFAULT_BASE = "https://api.sumsub.com"
@@ -44,14 +46,22 @@ def sign(secret: str, ts: str, method: str, uri: str, body: bytes = b"") -> str:
     return hmac.new(secret.encode(), ts.encode() + method.upper().encode() + uri.encode() + body, hashlib.sha256).hexdigest()
 
 
+BREAKER = Breaker("Sumsub")
+
+
 def _send(method: str, uri: str, body: bytes, headers: dict, timeout: int = 25):
+    BREAKER.check(SumsubError, "Sumsub")
     request = urllib.request.Request(base_url() + uri, data=body or None, method=method, headers=headers)
     try:
         with urllib.request.urlopen(request, timeout=timeout) as answer:
-            return answer.status, answer.read()
+            out = answer.status, answer.read()
+        BREAKER.good()
+        return out
     except urllib.error.HTTPError as exc:
+        BREAKER.bad() if exc.code >= 500 else BREAKER.good()
         return exc.code, exc.read()
     except (urllib.error.URLError, TimeoutError):
+        BREAKER.bad()
         raise SumsubError("Sumsub could not be reached. Nothing was changed; try again.") from None
 
 

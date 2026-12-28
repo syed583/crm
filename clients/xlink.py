@@ -11,6 +11,8 @@ import os
 import urllib.error
 import urllib.request
 
+from core.breaker import Breaker
+
 URL_KEYS = ("payment_url", "url", "link", "payment_link", "redirect_url", "checkout_url", "pay_url")
 ID_KEYS = ("operation_id", "id", "session_id", "payment_link_id")
 
@@ -27,19 +29,27 @@ def configured(currency: str) -> bool:
     return bool(_env("XLINK_BASE_URL").startswith("https://") and _env(f"XLINK_SHOP_ID_{currency}").isdigit() and _env(f"XLINK_API_KEY_{currency}") and _env(f"XLINK_METHOD_ID_{currency}"))
 
 
+BREAKER = Breaker("X-Link")
+
+
 def _post_json(url: str, key: str, body: dict, timeout: int = 25) -> dict:
+    BREAKER.check(XLinkError, "X-Link")
     request = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
                                      headers={"X-API-KEY": key, "Content-Type": "application/json", "Accept": "application/json", "User-Agent": "stg-crm"})
     try:
         with urllib.request.urlopen(request, timeout=timeout) as answer:
-            return json.loads(answer.read().decode() or "{}")
+            out = json.loads(answer.read().decode() or "{}")
+        BREAKER.good()
+        return out
     except urllib.error.HTTPError as exc:
+        BREAKER.bad() if exc.code >= 500 else BREAKER.good()
         try:
             detail = json.loads(exc.read().decode()).get("detail")
         except (ValueError, AttributeError):
             detail = None
         raise XLinkError(f"X-Link refused the request (HTTP {exc.code}){': ' + str(detail)[:120] if detail else ''}.") from None
     except (urllib.error.URLError, TimeoutError, ValueError):
+        BREAKER.bad()
         raise XLinkError("X-Link could not be reached. Nothing was changed; try again.") from None
 
 

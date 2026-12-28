@@ -47,6 +47,7 @@ def start_order(tx: Transaction, details: dict, *, return_url: str = "", callbac
         tx.status, tx.staff_note, tx.reviewed_at = Transaction.Status.REJECTED, f"X-Link link not made: {exc}"[:255], timezone.now()
         tx.save(update_fields=["status", "staff_note", "reviewed_at"])
         log("xlink_order_failed", actor=actor, client=tx.client, account=tx.account, request=request, detail=f"#{tx.pk}: {exc}"[:250])
+        log("payment_page_failed", actor=actor, client=tx.client, account=tx.account, request=request, detail=f"{tx.amount} {tx.currency}")
         raise AccountRuleError("We could not open the payment page. Nothing was charged. Please try again or choose another method.") from exc
     order = XLinkOrder.objects.create(transaction=tx, currency=currency, operation_number=number, usd_amount=tx.amount, rate=rate, local_amount=local,
                                       payment_url=made["url"][:800], system_id=made["id"])

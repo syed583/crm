@@ -15,6 +15,7 @@
   <div class="gw-body">
     <form method="post" class="gw-switch">{% csrf_token %}<input type="hidden" name="gateway" value="{{ r.gw.key }}">
       {% if r.on %}<input type="hidden" name="action" value="off"><button class="btn">Switch OFF</button>{% else %}<input type="hidden" name="action" value="on"><button class="primary" {% if r.problem %}disabled{% endif %}>Switch ON</button>{% endif %}</form>
+    {% if r.gw.key == 'rameepay' %}<form method="post" action="{% url 'gateway_check_rameepay' %}" class="gw-test">{% csrf_token %}<button class="btn small-btn" title="Asks RameePay for the wallet balance: nothing is changed and no money moves">Test the connection</button></form>{% endif %}
     <div class="gw-rate"><span class="muted small">Rate: {{ r.cfg.name }} for 1 US dollar</span><br>
       {% if r.editable %}<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="gateway" value="{{ r.gw.key }}"><input type="hidden" name="action" value="rate">
         <input type="text" name="rate" value="{{ r.rate|default_if_none:'' }}" inputmode="decimal" placeholder="for example {{ r.cfg.low }}" size="12"> <input type="text" name="note" placeholder="why (optional)" size="16"> <button class="btn small-btn">Save rate</button></form>

@@ -19,6 +19,7 @@
     <div class="crm-status-row"><span>Slowest 1 in 100 (p99)</span><strong>{{ ops.speed.p99 }} ms</strong></div>
     <div class="crm-status-row"><span>Slower than {{ ops.speed.slow_ms }} ms</span><strong>{{ ops.speed.slow }}</strong></div>
     <div class="crm-status-row"><span>Server errors</span><strong>{{ ops.speed.errors }}</strong></div>
+    <div class="crm-status-row"><span>Outside services paused after repeated failures</span><strong>{% if ops.paused %}{{ ops.paused|join:", " }}{% else %}none{% endif %}</strong></div>
     {% for w in ops.speed.worst %}<div class="crm-status-row"><span>{{ w.route }} <span class="muted small">({{ w.count }} times)</span></span><strong>{{ w.p95 }} ms</strong></div>{% endfor %}
     <div class="crm-foot">The last {{ ops.speed.count }} pages of this server. Every page is also written to logsequests.log.</div>
   </div>

@@ -73,7 +73,7 @@ EVENT_AREAS = {"client_registered": "clients", "auto_account_failed": "clients",
                "complaint_opened": "support", "ticket_escalated": "support", "ib_applied": "ib", "ib_payout_requested": "ib",
                "ib_payout_failed": "ib", "strategy_created": "trading", "pamm_applied": "trading", "copy_fee_owner_unpaid": "trading", "copy_trade_failed": "trading",
                "pamm_refund_failed": "trading", "pamm_payout_failed": "trading", "login_locked": "security"}
-CLIENT_EVENTS = ("account_created", "kyc_approved", "kyc_rejected", "password_reset", "deposit_requested",
+CLIENT_EVENTS = ("account_created", "kyc_approved", "kyc_rejected", "password_reset", "payment_page_failed", "deposit_requested",
                  "withdrawal_requested", "transaction_rejected", "wallet_credit", "copy_notice")
 
 
@@ -338,8 +338,13 @@ def _event_text(e) -> str:
         return "Your identity verification was not accepted." + (f"\nReason: {e.detail}" if e.detail else "")
     if e.action == "password_reset" and account:
         return f"The trading password of account {account.login} was reset. If this was not you, contact support now."
+    if e.action == "payment_page_failed":
+        return f"We could not open the payment page for your deposit of {e.detail}. Nothing was charged." + (f"\nAccount {account.login}" if account else "") + "\nPlease try again or choose another method."
     if e.action in ("deposit_requested", "withdrawal_requested"):
-        amount = " ".join(e.detail.split()[:2])
+        words = e.detail.split()
+        if e.action == "deposit_requested" and len(words) > 3 and words[2] == "via" and words[3] in ("rameepay", "xlink_vnd", "xlink_idr", "xlink_myr"):
+            return ""         # an online payment is not "received" until its payment page opens; a failure gets its own alert
+        amount = " ".join(words[:2])
         return f"We received your {e.action.split('_')[0]} request: {amount}" + (f"\nAccount {account.login}" if account else "")
     if e.action == "transaction_rejected":
         return "Your deposit or withdrawal request was declined." + (f"\nAccount {account.login}" if account else "") + "\nOpen the CRM to see why."

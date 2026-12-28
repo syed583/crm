@@ -37,6 +37,7 @@ def start_order(tx: Transaction, *, return_url: str, actor=None, request=None) -
         tx.status, tx.staff_note, tx.reviewed_at = Transaction.Status.REJECTED, f"RameePay order not made: {exc}"[:255], timezone.now()
         tx.save(update_fields=["status", "staff_note", "reviewed_at"])
         log("rameepay_order_failed", actor=actor, client=tx.client, account=tx.account, request=request, detail=f"#{tx.pk}: {exc}"[:250])
+        log("payment_page_failed", actor=actor, client=tx.client, account=tx.account, request=request, detail=f"{tx.amount} {tx.currency}")
         raise AccountRuleError("We could not open the RameePay payment page. Nothing was charged. Please try again or choose another method.") from exc
     order = RameePayOrder.objects.create(transaction=tx, orderid=orderid, usd_amount=tx.amount, rate=rate, inr_amount=inr, payment_url=url, system_id=str(answer.get("orderid") or "")[:60])
     tx.reference, tx.staff_note = orderid, f"RameePay order: {inr} INR at {rate} INR per USD"[:255]

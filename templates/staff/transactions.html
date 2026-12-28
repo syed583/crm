@@ -43,5 +43,7 @@
     {% elif t.status == 'failed' %}<span class="muted small">Nothing to decide</span>{% else %}<span class="muted small">Decided{% if t.reviewed_by %} by {{ t.reviewed_by }}{% endif %}</span>{% endif %}</td></tr>
   {% empty %}<tr><td colspan="4"><div class="mny-empty"><div class="ico">&#10003;</div><b>Nothing here</b><p class="small" style="margin:4px 0 0">{% if status == 'pending' %}No request is waiting for a decision.{% else %}No request matches this filter.{% endif %}</p></div></td></tr>{% endfor %}
 </table></div>
+{% include "staff/_listkit.html" %}{% include "staff/_pager.html" %}
+<p class="muted small" style="text-align:center">{{ total }} request{{ total|pluralize }} in this tab{% if page.paginator.num_pages > 1 %} &middot; page {{ page.number }} of {{ page.paginator.num_pages }}{% endif %}</p>
 </div>
 {% endblock %}

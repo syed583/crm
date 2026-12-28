@@ -155,3 +155,45 @@ class ClientPageTests(Base):
 
 
 import re  # noqa: E402
+
+
+@override_settings(CRM_MT5_FAKE="1", CRM_REQUIRE_2FA=False)
+class StaffListPagingTests(Base):
+    def test_more_than_fifty_requests_are_paged_and_none_are_lost(self):
+        Transaction.objects.bulk_create([Transaction(client=self.amy, account=self.account, type="deposit", amount=Decimal("1"), currency="USD", method="bank", status="pending") for _ in range(120)])
+        self.client.force_login(self.owner)
+        url = reverse("staff_transactions")
+        first = self.client.get(url)
+        self.assertEqual(len(first.context["rows"]), 50)
+        self.assertContains(first, "120 requests in this tab")
+        seen = set()
+        for n in (1, 2, 3):
+            seen |= {t.pk for t in self.client.get(url, {"status": "pending", "page": n}).context["rows"]}
+        self.assertEqual(len(seen), 120)                                       # every request can be reached
+        self.assertEqual(self.client.get(url, {"page": 99}).status_code, 200)  # a page number that is too high shows the last page
+        self.assertContains(self.client.get(url, {"page": 2}), "page=3")
+
+
+@override_settings(CRM_MT5_FAKE="1", CRM_REQUIRE_2FA=False)
+class AlertWordingTests(Base):
+    def alerts(self):
+        from core.notifications import client_page
+        return [r["text"] for r in client_page(self.amy, self.amy.user)]
+
+    def test_an_online_payment_that_did_not_open_gets_no_received_alert_but_a_failure_alert(self):
+        from unittest import mock
+        from clients import rameepay
+        from clients.models import RameePayOrder  # noqa: F401
+        tx = request_transaction(self.amy, self.account, "deposit", Decimal("100"), method="rameepay", actor=self.amy.user)
+        from clients import rameepay_deposit
+        with mock.patch("clients.rameepay.generate_order", side_effect=rameepay.RameePayError("IP not allowed")):
+            with self.assertRaises(AccountRuleError):
+                rameepay_deposit.start_order(tx, return_url="https://x/", actor=self.amy.user)
+        texts = self.alerts()
+        self.assertFalse([t for t in texts if t.startswith("We received")])
+        self.assertTrue([t for t in texts if "could not open the payment page" in t and "100 USD" in t and "Nothing was charged" in t])
+
+    def test_a_bank_deposit_and_a_withdrawal_still_say_received(self):
+        request_transaction(self.amy, self.account, "deposit", Decimal("40"), method="bank", actor=self.amy.user)
+        request_transaction(self.amy, self.account, "withdrawal", Decimal("10"), method="bank", actor=self.amy.user)
+        self.assertEqual(len([t for t in self.alerts() if t.startswith("We received")]), 2)

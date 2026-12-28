@@ -309,6 +309,19 @@ if not DEBUG and sys.argv[1:2] != ['test']:
         raise ImproperlyConfigured("Set CRM_FIELD_KEY (it locks bank details and uploaded documents) before running with debug off.")
 
 
+# Redis for the shared memory (cache): off unless CRM_REDIS_URL is in .env (for example redis://127.0.0.1:6379/1) AND the redis package is installed
+# (pip install redis). With one web server the built-in memory is enough; Redis is for the day there are two.
+CRM_REDIS_URL = os.environ.get('CRM_REDIS_URL', '').strip()
+try:
+    import redis  # noqa: F401
+    CRM_REDIS_ACTIVE = bool(CRM_REDIS_URL)
+except ImportError:
+    CRM_REDIS_ACTIVE = False
+if CRM_REDIS_ACTIVE:
+    CACHES = {'default': {'BACKEND': 'django.core.cache.backends.redis.RedisCache', 'LOCATION': CRM_REDIS_URL, 'KEY_PREFIX': 'crm'}}
+# the pause switches on outside services (payment gateways, Sumsub): off only inside automated tests
+CRM_BREAKERS_ON = 'test' not in sys.argv
+
 # Logs. Problems go to the console as one JSON line each. Every web request is also written as one JSON line to logs/requests.log
 # (page name, status, milliseconds; no addresses or names), 5 MB a file, the last 5 files kept. CRM_REQUEST_LOG=0 switches the file off.
 LOGGING = {

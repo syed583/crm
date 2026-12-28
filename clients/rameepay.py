@@ -13,6 +13,7 @@ import re
 import urllib.error
 import urllib.request
 
+from core.breaker import Breaker
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -56,17 +57,25 @@ def _credentials() -> tuple[str, str]:
     return agent, key
 
 
+BREAKER = Breaker("RameePay")
+
+
 def _post_json(url: str, body: dict, timeout: int = 25) -> dict:
+    BREAKER.check(RameePayError, "RameePay")
     request = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"}, method="POST")
     try:
         with urllib.request.urlopen(request, timeout=timeout) as answer:
-            return json.loads(answer.read().decode())
+            out = json.loads(answer.read().decode())
+        BREAKER.good()
+        return out
     except urllib.error.HTTPError as exc:
+        BREAKER.bad() if exc.code >= 500 else BREAKER.good()          # a refusal is an answer; a server error is a failure
         try:
             return json.loads(exc.read().decode())
         except ValueError:
             raise RameePayError(f"RameePay answered with an error (HTTP {exc.code}).") from None
     except (urllib.error.URLError, TimeoutError, ValueError):
+        BREAKER.bad()
         raise RameePayError("RameePay could not be reached. Nothing was changed; try again.") from None
 
 

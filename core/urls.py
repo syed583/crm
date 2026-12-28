@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, legal, telegram_views, health
+from . import views, legal, telegram_views, health, gateway_check
 
 urlpatterns = [
     path("healthz/", health.healthz, name="healthz"),
@@ -10,6 +10,7 @@ urlpatterns = [
     path("settings/legal/", legal.edit, name="legal_edit"),
     path("settings/usd-inr-rate/", views.usd_inr_rate_page, name="usd_inr_rate"),
     path("settings/gateways/", views.gateways_page, name="gateways"),
+    path("settings/gateways/check-rameepay/", gateway_check.check_rameepay, name="gateway_check_rameepay"),
     path("settings/sumsub/", views.sumsub_page, name="sumsub_settings"),
     path("settings/email-templates/", views.email_templates, name="email_templates"),
     path("settings/email-templates/<int:pk>/", views.email_template_edit, name="email_template_edit"),

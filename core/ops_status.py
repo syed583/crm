@@ -13,12 +13,13 @@ def ops_status() -> dict:
         state = "ON" if on and not why else ("ON, NOT READY" if on else "OFF")
         rows.append({"name": f"{gw.name} {gw.country} ({gw.currency})", "state": state, "ok": state == "ON", "warn": state == "ON, NOT READY",
                      "why": why if state != "ON" else ""})
-    from . import speed
+    from . import breaker, speed
     sumsub_why = kyc_sumsub.problem()
     sumsub_state = "ON" if kyc_sumsub.enabled() else ("ON, NOT READY" if kyc_sumsub.is_on() else "OFF")
     company_state = "ON" if company_aml.enabled() else ("ON, NOT READY" if company_aml.is_on() else "OFF")
     return {
         "speed": speed.summary(),
+        "paused": [b["name"] for b in breaker.snapshot() if b["open"]],
         "company": {"state": company_state, "ok": company_state == "ON", "warn": company_state == "ON, NOT READY",
                     "why": company_aml.problem() if company_state != "ON" else ""},
         "gateways": rows,

@@ -156,6 +156,17 @@ else:
 # Password validation
 # https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators
 
+# Passwords are stored with Argon2id when the argon2-cffi package is installed on the server (pip install -r requirements-server.txt).
+# Without it nothing changes: Django's usual hasher stays first. Old passwords keep working either way and are re-saved with Argon2id
+# the next time that person signs in. (Do not uninstall the package afterwards: those people could not sign in until a reset.)
+try:
+    import argon2  # noqa: F401
+except ImportError:
+    pass
+else:
+    from django.conf import global_settings as _django_defaults
+    PASSWORD_HASHERS = ['django.contrib.auth.hashers.Argon2PasswordHasher'] + [h for h in _django_defaults.PASSWORD_HASHERS if 'Argon2' not in h]
+
 AUTH_PASSWORD_VALIDATORS = [
     {
         'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
@@ -236,6 +247,9 @@ SESSION_COOKIE_AGE = int(os.environ.get('CRM_SESSION_HOURS', '8')) * 3600
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 SESSION_SAVE_EVERY_REQUEST = True
 CSRF_COOKIE_HTTPONLY = True
+SESSION_COOKIE_HTTPONLY = True          # a script on the page can never read the sign-in cookie
+SESSION_COOKIE_SAMESITE = 'Lax'         # another site cannot make the browser send it with a form post
+CSRF_COOKIE_SAMESITE = 'Lax'
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = 'DENY'
 if not DEBUG:

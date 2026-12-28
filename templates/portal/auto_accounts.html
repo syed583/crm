@@ -80,7 +80,7 @@
     dlg.showModal();
   }); });
   var s = document.getElementById('ea-search');
-  s.addEventListener('input', function () { var t = s.value.trim().toLowerCase(); dlg.querySelectorAll('#ea-ibs label').forEach(function (l) { l.hidden = t && l.dataset.s.indexOf(t) < 0; }); });
+  s.addEventListener('input', debounce(function () { var t = s.value.trim().toLowerCase(); dlg.querySelectorAll('#ea-ibs label').forEach(function (l) { l.hidden = t && l.dataset.s.indexOf(t) < 0; }); }, 120));
   s.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
 })();
 </script>

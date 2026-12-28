@@ -42,7 +42,7 @@
   document.querySelectorAll('[data-open="add-rule"], [data-open="add-group"]').forEach(function (b) { b.addEventListener('click', function () {
     var d = document.getElementById(b.dataset.open); if (!d.open) d.showModal(); if (b.dataset.open === 'add-group') load(); }); });
   list.addEventListener('change', tally);
-  search.addEventListener('input', function () { var t = search.value.trim().toLowerCase(); list.querySelectorAll('label').forEach(function (l) { l.hidden = !!t && l.dataset.s.indexOf(t) < 0; }); });
+  search.addEventListener('input', debounce(function () { var t = search.value.trim().toLowerCase(); list.querySelectorAll('label').forEach(function (l) { l.hidden = !!t && l.dataset.s.indexOf(t) < 0; }); }, 120));
   search.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
 })();
 </script>

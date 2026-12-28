@@ -17,7 +17,7 @@
 <body class="public">
 {% with n=request.resolver_match.url_name %}
 <header class="public-bar">
-  <a class="public-logo" href="{% url 'settlement' %}">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt="">{{ brand.company_name }}{% else %}<img class="public-logo-img" src="{% static 'img/stg-logo.png' %}?v=1" alt="{{ brand.company_name }}">{% endif %} <span class="muted">&middot; Settlement desk</span></a>
+  <a class="public-logo" href="{% url 'settlement' %}">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt="">{{ brand.company_name }}{% else %}<picture><source type="image/webp" srcset="{% static 'img/stg-logo-small.webp' %}?v=1"><img class="public-logo-img" src="{% static 'img/stg-logo.png' %}?v=1" alt="{{ brand.company_name }}"></picture>{% endif %} <span class="muted">&middot; Settlement desk</span></a>
   {% if can_settle %}<div>
     <a class="btn small-btn {% if n == 'settlement' %}primary{% endif %}" href="{% url 'settlement' %}">Settlement</a>
     <a class="btn small-btn {% if n == 'book_sheet' or n == 'pl_sheet' or n == 'pl_sheet_saved' %}primary{% endif %}" href="{% url 'book_sheet' %}">A / B balance sheet</a>

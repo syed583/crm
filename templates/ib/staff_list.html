@@ -188,11 +188,11 @@
     pane('ib'); dlg.showModal();
   }); });
   list.addEventListener('change', function (e) { var r = e.target; if (r.name === 'parent') document.getElementById('as-rulebox').hidden = r.value !== '0'; });
-  search.addEventListener('input', function () { var t = search.value.trim().toLowerCase(); list.querySelectorAll('label').forEach(function (l) { l.hidden = (t && l.dataset.s.indexOf(t) < 0) || l.dataset.ib === dlg.dataset.self; }); });
+  search.addEventListener('input', debounce(function () { var t = search.value.trim().toLowerCase(); list.querySelectorAll('label').forEach(function (l) { l.hidden = (t && l.dataset.s.indexOf(t) < 0) || l.dataset.ib === dlg.dataset.self; }); }, 120));
   search.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
   [['as-gsearch', '#as-grplist label'], ['as-tsearch', '#as-types label']].forEach(function (pair) {
     var box = document.getElementById(pair[0]);
-    box.addEventListener('input', function () { var t = box.value.trim().toLowerCase(); dlg.querySelectorAll(pair[1]).forEach(function (l) { l.hidden = !!t && (l.dataset.s || '').indexOf(t) < 0; }); });
+    box.addEventListener('input', debounce(function () { var t = box.value.trim().toLowerCase(); dlg.querySelectorAll(pair[1]).forEach(function (l) { l.hidden = !!t && (l.dataset.s || '').indexOf(t) < 0; }); }, 120));
     box.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
   });
 })();

@@ -5,7 +5,7 @@
 <div class="cols">
   <div class="card"><h2>Current offers</h2>
     {% for r in rules %}<div class="offer-card">
-      {% if r.image %}<img src="{% url 'offer_image' r.pk %}" alt="{{ r.name }}" class="offer-picture">{% endif %}
+      {% if r.image %}<img src="{% url 'offer_image' r.pk %}" alt="{{ r.name }}" class="offer-picture" loading="lazy" decoding="async">{% endif %}
       <div class="o-head"><span class="o-amount">{% if r.kind == 'welcome' %}{{ r.fixed_amount }} USD{% else %}{{ r.percent }}%{% endif %}</span><div><div class="name">{{ r.name }}</div>
         <div class="muted small">{% if r.kind == 'welcome' %}Welcome {% if r.form == 'credit' %}credit{% else %}bonus{% endif %} when your identity is verified{% else %}{% if r.form == 'credit' %}Credit{% else %}Bonus{% endif %} on deposits{% if r.min_deposit %} from {{ r.min_deposit }} USD{% endif %}{% if r.max_bonus %}, up to {{ r.max_bonus }} USD{% endif %}{% endif %}</div></div></div>
       {% if r.description %}<p class="small">{{ r.description }}</p>{% endif %}

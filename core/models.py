@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import threading
+
 from django.conf import settings
 from django.contrib.auth.models import Group
+from django.core.signals import request_finished, request_started
 from django.db import models
+from django.db.models.signals import post_delete, post_save
 
 # Staff roles (PRD 5C admin roles). Django auth Groups carry them.
 ROLE_OWNER = "Owner"          # the super admin: everything, including the Owner-only settings and Team & access
@@ -99,18 +103,52 @@ class Setting(models.Model):
 
     @classmethod
     def get(cls, key: str) -> str:
-        row = cls.objects.filter(key=key).first()
-        return row.value if row and row.value != "" else cls.DEFAULTS.get(key, "")
+        seen = getattr(_request_scope, "values", None)     # a dict only while a web request is running
+        if seen is not None and key in seen:
+            value = seen[key]
+        else:
+            row = cls.objects.filter(key=key).first()
+            value = row.value if row else None
+            if seen is not None:
+                seen[key] = value
+        return value if value not in (None, "") else cls.DEFAULTS.get(key, "")
 
     @classmethod
     def set(cls, key: str, value: str) -> None:
         cls.objects.update_or_create(key=key, defaults={"value": value})
+        _forget_settings()
 
     @classmethod
     def all_values(cls) -> dict:
         out = dict(cls.DEFAULTS)
         out.update({r.key: r.value for r in cls.objects.all() if r.value != ""})
         return out
+
+
+# One page asks for the same setting many times (the logo, the company name, a switch on every tile). While a web request is
+# running each setting is read from the database once. The memory is dropped when the request ends, and whenever a setting
+# is saved or deleted, so nothing is ever kept between two requests and a change is seen at once.
+_request_scope = threading.local()
+
+
+def _begin_request(**kwargs) -> None:
+    _request_scope.values = {}
+
+
+def _end_request(**kwargs) -> None:
+    _request_scope.values = None
+
+
+def _forget_settings(**kwargs) -> None:
+    seen = getattr(_request_scope, "values", None)
+    if seen is not None:
+        seen.clear()
+
+
+request_started.connect(_begin_request, dispatch_uid="setting_reads_begin")
+request_finished.connect(_end_request, dispatch_uid="setting_reads_end")
+post_save.connect(_forget_settings, sender=Setting, dispatch_uid="setting_reads_saved")
+post_delete.connect(_forget_settings, sender=Setting, dispatch_uid="setting_reads_deleted")
 
 
 class LoginAttempt(models.Model):

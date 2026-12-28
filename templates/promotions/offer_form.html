@@ -8,7 +8,7 @@
     <h2>What the client sees</h2>
     <label>{{ form.name.label }} {{ form.name }}{{ form.name.errors }}</label>
     <label>{{ form.image.label }} {{ form.image }}{{ form.image.errors }}</label>
-    {% if offer.image %}<p><img src="{% url 'offer_image' offer.pk %}" alt="" class="offer-picture"> <label class="check"><input type="checkbox" name="remove_image"> Remove this picture</label></p>{% endif %}
+    {% if offer.image %}<p><img src="{% url 'offer_image' offer.pk %}" alt="" class="offer-picture" loading="lazy" decoding="async"> <label class="check"><input type="checkbox" name="remove_image"> Remove this picture</label></p>{% endif %}
     <label>{{ form.description.label }} {{ form.description }}{{ form.description.errors }}</label>
     <label>{{ form.terms.label }} {{ form.terms }}{{ form.terms.errors }}</label>
   </div>

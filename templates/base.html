@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="{% static 'css/app.css' %}?v=43">
 <link rel="stylesheet" href="{% static 'css/glass.css' %}?v=15">
 <link rel="stylesheet" href="{% static 'css/studio.css' %}?v=1">
+<script>/* waits for a short pause in typing before a filter box re-checks a long list */window.debounce=function(fn,ms){var t;return function(){var a=arguments,c=this;clearTimeout(t);t=setTimeout(function(){fn.apply(c,a)},ms||120)}};</script>
 <script>try{if(localStorage.getItem('studioFx')!=='off')document.documentElement.classList.add('studio')}catch(e){document.documentElement.classList.add('studio')}</script>
 <script src="{% static 'js/studio.js' %}?v=1" defer></script>
 <style>:root { --brand: {{ brand.brand_colour|default:"#2563eb" }}; }</style>
@@ -17,7 +18,7 @@
 <body class="{% if user.is_authenticated %}with-sidebar{% else %}public{% endif %}">
 {% if user.is_authenticated %}
 <aside class="sidebar" id="sidebar">
-  <a class="logo" href="{% url 'post_login' %}">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt=""><span class="logo-text">{{ brand.company_name }}</span>{% else %}<img class="logo-full" src="{% static 'img/stg-logo.png' %}?v=1" alt="{{ brand.company_name }}">{% endif %}</a>
+  <a class="logo" href="{% url 'post_login' %}">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt=""><span class="logo-text">{{ brand.company_name }}</span>{% else %}<picture><source type="image/webp" srcset="{% static 'img/stg-logo-small.webp' %}?v=1"><img class="logo-full" src="{% static 'img/stg-logo.png' %}?v=1" alt="{{ brand.company_name }}"></picture>{% endif %}</a>
   {% with n=request.resolver_match.url_name %}
   {% if user.is_staff %}
   {% if can_see.clients %}<form class="nav-search" action="{% url 'staff_search' %}" role="search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" name="q" id="nav-q" placeholder="Search client, email, login…  ( / )" autocomplete="off" value="{{ nav_query|default:'' }}"></form>{% endif %}
@@ -109,7 +110,7 @@
 </header>
 {% else %}
 <header class="public-bar">
-  <a class="public-logo" href="{% url 'login' %}">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt="">{{ brand.company_name }}{% else %}<img class="public-logo-img" src="{% static 'img/stg-logo.png' %}?v=1" alt="{{ brand.company_name }}">{% endif %}</a>
+  <a class="public-logo" href="{% url 'login' %}">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt="">{{ brand.company_name }}{% else %}<picture><source type="image/webp" srcset="{% static 'img/stg-logo-small.webp' %}?v=1"><img class="public-logo-img" src="{% static 'img/stg-logo.png' %}?v=1" alt="{{ brand.company_name }}"></picture>{% endif %}</a>
   <div><a class="btn small-btn primary" href="{% url 'login' %}">Log in</a><a class="btn small-btn" href="{% url 'register' %}">Open an account</a></div>
 
 </header>
@@ -146,10 +147,13 @@ document.addEventListener('change', function (e) {
     box.querySelectorAll('[data-value]').forEach(function (set) { set.hidden = set.dataset.value !== e.target.value; });
   });
 });
+var filterSymbols = debounce(function (box) {
+  var q = box.value.trim().toUpperCase();
+  box.parentNode.querySelectorAll('.symbol-list code').forEach(function (c) { c.hidden = c.textContent.toUpperCase().indexOf(q) < 0; });
+}, 120);
 document.addEventListener('input', function (e) {
   if (!e.target.classList.contains('symbol-search')) { return; }
-  var q = e.target.value.trim().toUpperCase();
-  e.target.parentNode.querySelectorAll('.symbol-list code').forEach(function (c) { c.hidden = c.textContent.toUpperCase().indexOf(q) < 0; });
+  filterSymbols(e.target);
 });
 </script>
 <script>

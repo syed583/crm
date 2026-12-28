@@ -497,7 +497,9 @@ class IBJourneyTests(TestCase):
         Client.objects.filter(pk=trader.pk).update(kyc_status="approved")
         trader.refresh_from_db()
         acc, _ = open_account(trader, mapping, lev, "live", actor=self.staff)
-        _FAKE_ACCOUNTS[acc.login]["deals"].append(DealInfo(ticket=9001, time=int(time.time()), action=1, entry=1, symbol="EURUSD", volume_lots=1.0, price=1,
+        # the deal happens just after the client joined: a whole second later, because the join time has fractions of a second
+        # (a faster password hasher made this test fail by chance when both fell in the same second)
+        _FAKE_ACCOUNTS[acc.login]["deals"].append(DealInfo(ticket=9001, time=int(time.time()) + 2, action=1, entry=1, symbol="EURUSD", volume_lots=1.0, price=1,
                                                           profit=0, swap=0, commission=0, comment=""))
         run_commissions(days=2, payout=False)
         earned = {c.ib.code: c.amount for c in IBCommission.objects.filter(reference__startswith="deal:9001")}

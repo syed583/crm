@@ -44,7 +44,7 @@
   if (!picker) return;
   function recount() { var n = picker.querySelectorAll('input:checked').length; count.textContent = n ? n + ' item' + (n === 1 ? '' : 's') + ' selected' : 'No items selected'; }
   picker.addEventListener('change', recount);
-  search.addEventListener('input', function () { var t = search.value.trim().toLowerCase(); picker.querySelectorAll('label').forEach(function (l) { l.hidden = t && l.dataset.s.indexOf(t) < 0; }); });
+  search.addEventListener('input', debounce(function () { var t = search.value.trim().toLowerCase(); picker.querySelectorAll('label').forEach(function (l) { l.hidden = t && l.dataset.s.indexOf(t) < 0; }); }, 120));
   search.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
 })();
 </script>

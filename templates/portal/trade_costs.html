@@ -106,7 +106,7 @@
   document.getElementById('gpick-close').addEventListener('click', function(){ setOpen(false); });
   document.addEventListener('click', function(e){ if (!panel.hidden && !document.getElementById('gpick').contains(e.target)) { setOpen(false); } });
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape') { setOpen(false); } });
-  q.addEventListener('input', function(){ var t = q.value.trim().toLowerCase(); rows.forEach(function(r){ r.hidden = !!t && r.textContent.toLowerCase().indexOf(t) < 0; }); refresh(); });
+  q.addEventListener('input', debounce(function(){ var t = q.value.trim().toLowerCase(); rows.forEach(function(r){ r.hidden = !!t && r.textContent.toLowerCase().indexOf(t) < 0; }); refresh(); }, 120));
   q.addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); } });          // Enter in the search box must not submit the form
   document.getElementById('gpick-all').addEventListener('click', function(){ boxes(true).forEach(function(b){ b.checked = true; }); refresh(); });
   document.getElementById('gpick-none').addEventListener('click', function(){ boxes(true).forEach(function(b){ b.checked = false; }); refresh(); });

@@ -7,7 +7,7 @@
 }
 
 stox50.ai {
-	encode gzip
+	encode zstd gzip
 	header {
 		# browsers use https only for a year (HSTS)
 		Strict-Transport-Security "max-age=31536000"

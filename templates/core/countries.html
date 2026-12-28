@@ -7,9 +7,10 @@
   <div class="country-list">{% for name, on in countries %}<label class="check"><input type="checkbox" name="country" value="{{ name }}" {% if on %}checked{% endif %}> {{ name }}</label>{% endfor %}</div>
   <button class="primary">Save</button></form>
 <script>
-document.getElementById('find').addEventListener('input', function () {
-  var q = this.value.trim().toLowerCase();
+var findBox = document.getElementById('find');
+findBox.addEventListener('input', debounce(function () {
+  var q = findBox.value.trim().toLowerCase();
   document.querySelectorAll('.country-list label').forEach(function (l) { l.style.display = l.textContent.toLowerCase().indexOf(q) < 0 ? 'none' : ''; });
-});
+}, 120));
 </script>
 {% endblock %}

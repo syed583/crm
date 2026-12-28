@@ -1,7 +1,7 @@
 # HTTPS for the CRM. Caddy gets and renews the certificate by itself.
 # Replace crm.example.com with your real address. Ports 80 and 443 must be open and the address must point to this server.
 crm.example.com {
-	encode gzip
+	encode zstd gzip
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"

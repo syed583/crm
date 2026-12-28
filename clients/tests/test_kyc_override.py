@@ -150,6 +150,7 @@ class AdminStatusTests(TestCase):
         kyc_sumsub.set_on(False)
         page = self.client.get("/admin/")
         self.assertContains(page, 'id="ops-status"')
+        self.assertNotContains(page, 'id="nav-sidebar"')                         # the start page has no second sidebar, as Django's own
         self.assertContains(page, "RameePay India (INR)")
         self.assertContains(page, "0 of 4 on")
         self.assertContains(page, "Sumsub identity check")

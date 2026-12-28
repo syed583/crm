@@ -248,6 +248,8 @@ SESSION_COOKIE_AGE = int(os.environ.get('CRM_SESSION_HOURS', '8')) * 3600
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 SESSION_SAVE_EVERY_REQUEST = True
 CSRF_COOKIE_HTTPONLY = True
+# A client can send this many deposit and withdrawal requests an hour; more waits (stops a stuck button or a script from filling the queue)
+CRM_MONEY_REQUESTS_PER_HOUR = int(os.environ.get('CRM_MONEY_REQUESTS_PER_HOUR', '10'))
 SESSION_COOKIE_HTTPONLY = True          # a script on the page can never read the sign-in cookie
 SESSION_COOKIE_SAMESITE = 'Lax'         # another site cannot make the browser send it with a form post
 CSRF_COOKIE_SAMESITE = 'Lax'

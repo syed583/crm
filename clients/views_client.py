@@ -1,6 +1,7 @@
 """The client's own pages: register, home, KYC upload, open account, credentials, password reset."""
 
 import logging
+import uuid
 
 from django.conf import settings
 from django.contrib import messages
@@ -396,6 +397,23 @@ def _default_deposit_method(client) -> str:
     return (mine or on[0]).method
 
 
+def _money_gate(request, client):
+    """Refuse a deposit or withdrawal request that is a repeat of the same page (double click, a slow network and a second press,
+    the back button) or one of too many in an hour. Gives back a redirect to send the person to, or None to go on."""
+    from django.core.cache import cache
+    since = timezone.now() - timezone.timedelta(hours=1)
+    recent = client.transactions.filter(requested_at__gte=since, type__in=["deposit", "withdrawal"]).exclude(method="internal").count()
+    if recent >= settings.CRM_MONEY_REQUESTS_PER_HOUR:
+        messages.error(request, "You have sent several requests in the last hour. Please look at the list below, or wait a little before sending another.")
+        return redirect("client_money")
+    key = request.POST.get("request_key", "")[:64]
+    if key and not cache.add(f"money-key:{client.pk}:{key}", 1, 3600):       # add() says no when the key was already used
+        messages.info(request, "We already received this request. You can see it in the list below, so please do not send it again.")
+        return redirect("client_money")
+    request._money_gate_done = True
+    return None
+
+
 @client_required
 def money(request):
     client = request.client
@@ -408,6 +426,9 @@ def money(request):
         form = RequestTransactionForm(data, client=client)
         form.fields["account"].required = False
         if form.is_valid() and opener.is_valid():
+            gate = _money_gate(request, client)
+            if gate:
+                return gate
             try:
                 account, created = open_account(client, opener.cleaned_data["mapping"], opener.cleaned_data["leverage"],
                                                 TradingAccount.Kind.LIVE, actor=None, request=request)
@@ -423,6 +444,9 @@ def money(request):
         form = RequestTransactionForm(data, client=client)
     if request.method == "POST" and not first_deposit and form.is_valid():
         d = form.cleaned_data
+        gate = None if getattr(request, "_money_gate_done", False) else _money_gate(request, client)
+        if gate:
+            return gate
         try:
             tx = request_transaction(client, d["account"], d["type"], Decimal(d["amount"]), method=d["method"],
                                      reference=d["reference"], note=d["note"], promo_code=d.get("promo_code", ""), payout=d.get("payout"), actor=request.user, request=request)
@@ -461,7 +485,7 @@ def money(request):
     }
     initial_type = request.POST.get("type") if request.method == "POST" else request.GET.get("type", "deposit")
     return render(request, "clients/money.html", {
-        "client": client, "form": form,
+        "client": client, "form": form, "request_key": uuid.uuid4().hex,
         "transactions": client.transactions.select_related("account")[:100],
         "has_live": client.accounts.filter(kind="live").exists(), "first_deposit": first_deposit, "opener": opener,
         "live_accounts": live_accounts, "totals": totals,

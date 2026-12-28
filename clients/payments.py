@@ -68,7 +68,9 @@ def gateway_notify(request):
             execute_transaction(tx, actor=None, note=f"Paid by gateway, payment {payment_id}"[:255])
         except (ManagerServiceError, AccountRuleError) as exc:
             problem = f"MT5 did not accept it: {exc}"
-            Transaction.objects.filter(pk=tx.pk).update(status=Transaction.Status.PENDING, staff_note=f"PAID at gateway ({payment_id}), credit by hand: {exc}"[:255])
+            # back to "waiting" so the team can credit it by hand, but never when the team has just completed it themselves
+            Transaction.objects.filter(pk=tx.pk).exclude(status=Transaction.Status.COMPLETED).update(
+                status=Transaction.Status.PENDING, staff_note=f"PAID at gateway ({payment_id}), credit by hand: {exc}"[:255])
     payment.credited, payment.problem = not problem, problem[:255]
     payment.save(update_fields=["credited", "problem"])
     log("gateway_payment" if not problem else "gateway_payment_held", client=tx.client if tx else None,

@@ -328,7 +328,17 @@ def request_transaction(client: Client, account: TradingAccount, type_: str, amo
 
 
 def execute_transaction(tx: Transaction, *, actor, note: str = "", request=None, comment: str = "") -> Transaction:
-    """Staff approve: perform the balance operation on MT5 and record the deal ticket."""
+    """Staff approve: perform the balance operation on MT5 and record the deal ticket.
+
+    Only one decision on a request runs at a time. A second click, a second person, or the payment gateway arriving at the same moment
+    waits here, and then looks at the request as it is now (not as their page showed it), so the money moves once."""
+    from core.locks import only_one
+    with only_one(f"transaction-{tx.pk % 64}"):
+        tx.refresh_from_db(fields=["status"])
+        return _execute_transaction(tx, actor=actor, note=note, request=request, comment=comment)
+
+
+def _execute_transaction(tx: Transaction, *, actor, note: str = "", request=None, comment: str = "") -> Transaction:
     if tx.status != Transaction.Status.PENDING:
         raise AccountRuleError("This transaction was already processed.")
     account = tx.account
@@ -419,13 +429,16 @@ def _after_deposit(tx, *, actor=None, request=None) -> None:
 
 
 def reject_transaction(tx: Transaction, *, actor, note: str, request=None) -> Transaction:
-    if tx.status != Transaction.Status.PENDING:
-        raise AccountRuleError("This transaction was already processed.")
-    tx.status = Transaction.Status.REJECTED
-    tx.reviewed_by, tx.reviewed_at, tx.staff_note = actor, timezone.now(), note[:255]
-    tx.save()
-    log("transaction_rejected", actor=actor, client=tx.client, account=tx.account, request=request, detail=f"#{tx.pk} {note}")
-    return tx
+    from core.locks import only_one
+    with only_one(f"transaction-{tx.pk % 64}"):         # the same lock as an approval: reject and approve cannot both win
+        tx.refresh_from_db(fields=["status"])
+        if tx.status != Transaction.Status.PENDING:
+            raise AccountRuleError("This transaction was already processed.")
+        tx.status = Transaction.Status.REJECTED
+        tx.reviewed_by, tx.reviewed_at, tx.staff_note = actor, timezone.now(), note[:255]
+        tx.save()
+        log("transaction_rejected", actor=actor, client=tx.client, account=tx.account, request=request, detail=f"#{tx.pk} {note}")
+        return tx
 
 
 def staff_post_transaction(account: TradingAccount, type_: str, amount: Decimal, *, method: str, reference: str,

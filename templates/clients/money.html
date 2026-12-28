@@ -22,7 +22,7 @@
 <div class="mny-grid">
   <div class="card mny-card money-form">
     <div class="mny-title"><h2 id="money-title">{% if initial_type == 'withdrawal' %}Withdraw funds{% else %}Deposit funds{% endif %}</h2><span>All amounts in USD</span></div>
-    <form method="post" class="stack" id="money-form">{% csrf_token %}
+    <form method="post" class="stack" id="money-form">{% csrf_token %}<input type="hidden" name="request_key" value="{{ request_key }}">
       <input type="hidden" name="type" id="money-type" value="{{ initial_type }}">
       {{ form.type.errors }}{{ form.non_field_errors }}
 

@@ -14,6 +14,17 @@ from core import breaker, tracing
 from core.breaker import Breaker
 
 
+class _Ctx:
+    def __init__(self, inner):
+        self.inner = inner
+
+    def __enter__(self):
+        return self.inner
+
+    def __exit__(self, *a):
+        return False
+
+
 class FakeClock:
     now = 1000.0
 
@@ -78,6 +89,23 @@ class ServicesUseTheSwitchTests(SimpleTestCase):
             with self.assertRaisesRegex(rameepay.RameePayError, "not answering"):
                 rameepay._post_json("https://x/y", {})
         self.assertEqual(opened.call_count, 5)                # the sixth did not even try
+
+    def test_rameepay_calls_carry_our_own_name_not_pythons(self):
+        seen = {}
+
+        def fake(request, timeout=0):
+            seen.update({k.lower(): v for k, v in request.header_items()})
+            return io.BytesIO(b'{"success": false, "message": "x"}')
+        with mock.patch("urllib.request.urlopen", side_effect=lambda r, timeout=0: _Ctx(fake(r))):
+            rameepay._post_json("https://x/y", {})
+        self.assertEqual(seen["user-agent"], "stg-crm")                      # Cloudflare refuses the default Python-urllib name with 403
+
+    def test_a_blocked_403_says_whose_firewall(self):
+        def blocked(*a, **k):
+            raise urllib.error.HTTPError("https://x", 403, "no", {}, io.BytesIO(b"error code: 1010"))
+        with mock.patch("urllib.request.urlopen", side_effect=blocked):
+            with self.assertRaisesRegex(rameepay.RameePayError, "HTTP 403.*ask RameePay"):
+                rameepay._post_json("https://x/y", {})
 
     def test_a_refusal_is_an_answer_not_a_failure(self):
         def refuse(*a, **k):

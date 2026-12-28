@@ -62,7 +62,9 @@ BREAKER = Breaker("RameePay")
 
 def _post_json(url: str, body: dict, timeout: int = 25) -> dict:
     BREAKER.check(RameePayError, "RameePay")
-    request = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"}, method="POST")
+    # RameePay is behind Cloudflare, which refuses Python's default "Python-urllib" name with HTTP 403 (error 1010): send our own name
+    request = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
+                                     headers={"Content-Type": "application/json", "Accept": "application/json", "User-Agent": "stg-crm"})
     try:
         with urllib.request.urlopen(request, timeout=timeout) as answer:
             out = json.loads(answer.read().decode())
@@ -73,7 +75,8 @@ def _post_json(url: str, body: dict, timeout: int = 25) -> dict:
         try:
             return json.loads(exc.read().decode())
         except ValueError:
-            raise RameePayError(f"RameePay answered with an error (HTTP {exc.code}).") from None
+            hint = " The request was blocked before reaching RameePay (their firewall): ask RameePay to allow this server." if exc.code == 403 else ""
+            raise RameePayError(f"RameePay answered with an error (HTTP {exc.code}).{hint}") from None
     except (urllib.error.URLError, TimeoutError, ValueError):
         BREAKER.bad()
         raise RameePayError("RameePay could not be reached. Nothing was changed; try again.") from None

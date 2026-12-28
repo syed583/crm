@@ -9,6 +9,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{% static 'css/app.css' %}?v=43">
 <link rel="stylesheet" href="{% static 'css/glass.css' %}?v=15">
+<link rel="stylesheet" href="{% static 'css/studio.css' %}?v=1">
+<script>try{if(localStorage.getItem('studioFx')!=='off')document.documentElement.classList.add('studio')}catch(e){document.documentElement.classList.add('studio')}</script>
+<script src="{% static 'js/studio.js' %}?v=1" defer></script>
 <style>:root { --brand: {{ brand.brand_colour|default:"#2563eb" }}; }</style>
 </head>
 <body class="{% if user.is_authenticated %}with-sidebar{% else %}public{% endif %}">

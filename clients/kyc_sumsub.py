@@ -197,9 +197,9 @@ REASONS = {
     "UNFILLED_ID": "The ID is not signed or not filled in.", "REQUESTED_DATA_MISMATCH": "The details entered do not match the document.",
     "INCONSISTENT_PROFILE": "The details given do not agree with each other.", "PROBLEMATIC_APPLICANT_DATA": "Some applicant details are a problem (name, date of birth ...).",
     "AGE_REQUIREMENT_MISMATCH": "The applicant is under the allowed age.", "WRONG_USER_REGION": "The applicant's country is not accepted.",
-    "DUPLICATE": "This person is already registered.", "SANCTIONS": "The person is on a sanctions list.", "PEP": "The person is a politically exposed person.",
-    "ADVERSE_MEDIA": "Negative news was found about the person.", "CRIMINAL": "A criminal record was found.", "BLACKLIST": "The person is on a blacklist.",
-    "BLOCKLIST": "The person is on a blocklist.", "THIRD_PARTY_INVOLVED": "Another person took part in the check.", "SPAM": "Sumsub treated the application as spam.",
+    "DUPLICATE": "This person or company is already registered.", "SANCTIONS": "The person or company is on a sanctions list.", "PEP": "The person is a politically exposed person.",
+    "ADVERSE_MEDIA": "Negative news was found about the person or company.", "CRIMINAL": "A criminal record or case was found.", "BLACKLIST": "The person or company is on a blacklist.",
+    "BLOCKLIST": "The person or company is on a blocklist.", "THIRD_PARTY_INVOLVED": "Another person took part in the check.", "SPAM": "Sumsub treated the application as spam.",
     "ADDITIONAL_DOCUMENT_REQUIRED": "Sumsub needs one more document.", "NOT_ALL_CHECKS_COMPLETED": "Some checks were not completed.",
     "UNSUITABLE_ENV": "The place where the photo was taken is not suitable.", "UNSUPPORTED_LANGUAGE": "The document is in a language Sumsub does not support.",
     "DB_DATA_MISMATCH": "The details do not match official records.", "DB_DATA_NOT_FOUND": "The details were not found in official records.",
@@ -252,7 +252,7 @@ def apply_review(client: Client, review_status: str, result: dict, *, request=No
             prefix = "Please fix and send again: " if client.sumsub_reject_type == "RETRY" else ""
             review_kyc(client, approve=False, reviewer=None, reason=(prefix + client.sumsub_note)[:255], request=request)
         log("sumsub_red", client=client, request=request, detail=f"Sumsub RED ({client.sumsub_reject_type or 'no type'})")
-        return "rejected"
+        return "red, staff approval stands" if by_staff else "rejected"
     return client.sumsub_review_status or "waiting"
 
 

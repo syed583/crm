@@ -10,7 +10,9 @@
       {% else %}<span class="tag warn">Waiting: {{ p.aml_review_status|default:"sent" }}</span>{% endif %}
       <span class="muted small">Applicant {{ p.aml_applicant_id }}{% if p.aml_checked_at %} &middot; checked {{ p.aml_checked_at|date:"j M Y H:i" }}{% endif %}</span>
     </p>
-    {% if p.aml_answer == "RED" %}<p class="small"><strong>Read the hits in Sumsub, then compliance decides.</strong>{% if p.aml_note %} Sumsub says: {{ p.aml_note }}{% endif %}</p>
+    {% if p.aml_answer == "RED" %}<div class="msg error" id="company-aml-why"><strong>Read the hits in Sumsub, then compliance decides.</strong>
+      {% if company_aml.why.comment %}<p style="margin:6px 0 0">Sumsub says: &ldquo;{{ company_aml.why.comment }}&rdquo;</p>{% endif %}
+      {% if company_aml.why.codes %}<ul style="margin:6px 0 0 18px">{% for c in company_aml.why.codes %}<li><strong>{{ c.code }}</strong>: {{ c.meaning }}</li>{% endfor %}</ul>{% endif %}</div>
     {% elif p.aml_note %}<p class="small warn-text">{{ p.aml_note }}</p>{% endif %}
   {% else %}
     <p class="muted small">Not sent to Sumsub yet.{% if p.aml_note %} {{ p.aml_note }}{% endif %}</p>

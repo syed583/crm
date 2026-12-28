@@ -423,7 +423,8 @@ def client_detail(request, pk):
         client.refresh_from_db()
     from . import company_aml
     company = getattr(client, "company", None) if client.entity_type == Client.Entity.COMPANY else None
-    company_box = {"profile": company, "on": company_aml.enabled(), "problem": company_aml.problem(), "switched": company_aml.is_on()} if company else None
+    company_box = {"profile": company, "on": company_aml.enabled(), "problem": company_aml.problem(), "switched": company_aml.is_on(),
+                   "why": kyc_sumsub.explain(company.aml_note) if company and company.aml_answer == "RED" else None} if company else None
     sumsub_box = {"on": kyc_sumsub.person_flow(client), "problem": kyc_sumsub.problem(), "switched": kyc_sumsub.is_on(),
                   "why": kyc_sumsub.explain(client.sumsub_note, client.sumsub_reject_type) if client.sumsub_answer == "RED" else None,
                   "can_override": kyc_sumsub.person_flow(client) and client.sumsub_answer == "RED" and client.kyc_status != Client.KYC.APPROVED}

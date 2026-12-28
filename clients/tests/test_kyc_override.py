@@ -108,6 +108,7 @@ class OverrideTests(TestCase):
         self.amy.refresh_from_db()
         self.assertEqual(self.amy.kyc_status, "approved")
         self.assertTrue(AuditLog.objects.filter(action="sumsub_red_ignored").exists())
+        self.assertEqual(kyc_sumsub.apply_review(self.amy, "completed", RED_ONLY_LABELS["reviewResult"]), "red, staff approval stands")
 
     def test_it_is_refused_without_a_reason_for_other_roles_and_before_any_red(self):
         self.red()

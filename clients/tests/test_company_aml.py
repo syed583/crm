@@ -103,6 +103,7 @@ class CompanyAMLTests(TestCase):
         self.assertEqual(self.profile.aml_answer, "RED")
         self.assertContains(r, "Hits or rejected (RED)")
         self.assertContains(r, "Sanctions list match.")
+        self.assertContains(r, "The person or company is on a sanctions list.")              # the code in plain words
         self.co.refresh_from_db()
         self.assertEqual(self.co.kyc_status, "pending")                                    # RED does not reject either
 
@@ -177,3 +178,25 @@ class CompanyAMLTests(TestCase):
         self.assertFalse(company_aml.is_on())
         self.client.force_login(self.support)
         self.assertEqual(self.client.get(reverse("sumsub_company_settings")).status_code, 302)
+
+    def test_the_company_sees_the_upload_form_and_submitting_does_not_start_sumsub(self):
+        self.co.kyc_status = "not_started"
+        self.co.save()
+        self.client.force_login(self.co.user)
+        fake = Fake()
+        with mock.patch("clients.sumsub._send", fake):
+            page = self.client.get(reverse("client_kyc"))
+            self.assertContains(page, "enctype")
+            self.assertNotContains(page, "Start the verification")
+            from clients.services import submit_kyc
+            try:
+                submit_kyc(self.co, request=None)
+            except Exception:
+                pass                                                                      # missing documents may refuse; what matters is no call went out
+        self.assertEqual(fake.calls, [])
+
+    def test_a_person_with_the_same_setup_still_gets_the_sumsub_page(self):
+        u = get_user_model().objects.create_user("pat@x.io", password="p" * 12, email="pat@x.io")
+        Client.objects.create(user=u, country="India", phone="5551234", terms_accepted_at=__import__("django.utils.timezone", fromlist=["x"]).now())
+        self.client.force_login(u)
+        self.assertContains(self.client.get(reverse("client_kyc")), "Start the verification")

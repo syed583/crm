@@ -166,9 +166,54 @@ def start(client: Client, *, actor=None, request=None, send=None) -> bool:
 
 
 def _reason(result: dict) -> str:
+    """Sumsub's own words first, then its label codes in [brackets] (explain() turns them into plain English). Kept to 255 characters, the labels never cut in half."""
     text = (result.get("clientComment") or result.get("moderationComment") or "").strip()
     labels = ", ".join(str(x) for x in (result.get("rejectLabels") or []))
+    if text and labels:
+        tail = f" [{labels}]"
+        return (text[:255 - len(tail)].rstrip() + tail) if len(tail) < 120 else text[:255]
     return (text or labels or "Sumsub did not pass the check.")[:255]
+
+
+# What Sumsub's reject labels mean, in plain words (our reading of the label names; Sumsub's own comment is always shown first and decides).
+REASONS = {
+    "FORGERY": "The document looks forged or altered.", "FAKE": "The document looks fake.", "GRAPHIC_EDITOR": "The image shows signs of editing.",
+    "DOCUMENT_TEMPLATE": "The document does not match a real ID of that country.", "ID_INVALID": "The ID is not valid.",
+    "BAD_PROOF_OF_ADDRESS": "The proof of address is not acceptable (too old, unreadable, or not an accepted kind).",
+    "BAD_PROOF_OF_IDENTITY": "The ID document is not acceptable.", "BAD_PROOF_OF_PAYMENT": "The proof of payment is not acceptable.",
+    "SELFIE_MISMATCH": "The selfie does not match the photo on the ID.", "BAD_FACE_MATCHING": "The face does not match the photo on the ID.",
+    "BAD_SELFIE": "The selfie is not usable.", "BAD_VIDEO_SELFIE": "The video selfie is not usable.", "FRAUDULENT_LIVENESS": "The liveness check looked like a fake (a photo or a video of a photo).",
+    "FRAUDULENT_PATTERNS": "Sumsub saw patterns it links to fraud.", "LOW_QUALITY": "The photo or scan is too poor to read.", "NOT_READABLE": "The document cannot be read.",
+    "UNSATISFACTORY_PHOTOS": "The photos are not good enough (blur, glare, cut-off corners).", "SCREENSHOTS": "A screenshot was sent instead of a photo of the document.",
+    "BLACK_AND_WHITE": "The document was sent in black and white.", "EXPIRATION_DATE": "The document has expired.", "EXPIRATION": "The document has expired.",
+    "INCOMPLETE_DOCUMENT": "The document is incomplete (a page or side is missing).", "DOCUMENT_PAGE_MISSING": "A page or side of the document is missing.",
+    "DOCUMENT_MISSING": "A required document was not sent.", "DOCUMENT_DAMAGED": "The document is damaged.", "NOT_DOCUMENT": "The file sent is not a document.",
+    "UNFILLED_ID": "The ID is not signed or not filled in.", "REQUESTED_DATA_MISMATCH": "The details entered do not match the document.",
+    "INCONSISTENT_PROFILE": "The details given do not agree with each other.", "PROBLEMATIC_APPLICANT_DATA": "Some applicant details are a problem (name, date of birth ...).",
+    "AGE_REQUIREMENT_MISMATCH": "The applicant is under the allowed age.", "WRONG_USER_REGION": "The applicant's country is not accepted.",
+    "DUPLICATE": "This person is already registered.", "SANCTIONS": "The person is on a sanctions list.", "PEP": "The person is a politically exposed person.",
+    "ADVERSE_MEDIA": "Negative news was found about the person.", "CRIMINAL": "A criminal record was found.", "BLACKLIST": "The person is on a blacklist.",
+    "BLOCKLIST": "The person is on a blocklist.", "THIRD_PARTY_INVOLVED": "Another person took part in the check.", "SPAM": "Sumsub treated the application as spam.",
+    "ADDITIONAL_DOCUMENT_REQUIRED": "Sumsub needs one more document.", "NOT_ALL_CHECKS_COMPLETED": "Some checks were not completed.",
+    "UNSUITABLE_ENV": "The place where the photo was taken is not suitable.", "UNSUPPORTED_LANGUAGE": "The document is in a language Sumsub does not support.",
+    "DB_DATA_MISMATCH": "The details do not match official records.", "DB_DATA_NOT_FOUND": "The details were not found in official records.",
+}
+TYPE_TEXT = {"RETRY": "Sumsub allows another try: the client can fix it and send again.", "FINAL": "Sumsub says this is final: it will not accept another try."}
+
+
+def explain(note: str, reject_type: str = "") -> dict:
+    """Sumsub's saved reason in a form people can read: {"comment": Sumsub's own words, "codes": [{"code", "meaning"}], "type_text"}. Old rows that hold only label codes work too."""
+    import re
+    text = (note or "").strip()
+    codes: list[str] = []
+    m = re.search(r"\s*\[([A-Z0-9_ ,]+)\]\s*$", text)
+    if m:
+        codes = [c.strip() for c in m.group(1).split(",") if c.strip()]
+        text = text[:m.start()].strip()
+    elif text and all(re.fullmatch(r"[A-Z0-9_]+", p.strip()) for p in text.split(",")):
+        codes, text = [p.strip() for p in text.split(",")], ""
+    return {"comment": text, "type_text": TYPE_TEXT.get(reject_type, ""),
+            "codes": [{"code": c, "meaning": REASONS.get(c) or c.replace("_", " ").capitalize() + "."} for c in codes]}
 
 
 def apply_review(client: Client, review_status: str, result: dict, *, request=None) -> str:
@@ -194,7 +239,10 @@ def apply_review(client: Client, review_status: str, result: dict, *, request=No
         _approve(client, request, "Sumsub GREEN: KYC approved")
         return "approved"
     if client.sumsub_answer == "RED":
-        if client.kyc_status in (Client.KYC.PENDING, Client.KYC.APPROVED):
+        by_staff = client.kyc_status == Client.KYC.APPROVED and client.kyc_reviewed_by_id is not None      # a person approved this client: Sumsub's RED does not undo it
+        if by_staff:
+            log("sumsub_red_ignored", client=client, request=request, detail="Sumsub RED arrived after a staff approval; the approval stands")
+        elif client.kyc_status in (Client.KYC.PENDING, Client.KYC.APPROVED):
             prefix = "Please fix and send again: " if client.sumsub_reject_type == "RETRY" else ""
             review_kyc(client, approve=False, reviewer=None, reason=(prefix + client.sumsub_note)[:255], request=request)
         log("sumsub_red", client=client, request=request, detail=f"Sumsub RED ({client.sumsub_reject_type or 'no type'})")

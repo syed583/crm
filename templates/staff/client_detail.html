@@ -138,7 +138,7 @@
     {% include "staff/_sumsub.html" %}
     <h3>Decision</h3>
     {% if sumsub.on %}
-    <p class="small"><strong>Decided automatically by Sumsub.</strong> Its GREEN approves the client, its RED rejects, and nobody on staff can approve. A client who needs another try starts again on their Verification page.</p>
+    <p class="small"><strong>Decided automatically by Sumsub.</strong> Its GREEN approves the client and its RED rejects. After a RED, Owner or Compliance can approve from here with a written reason (above). A client who needs another try starts again on their Verification page.</p>
     {% if not may.kyc %}<p class="muted small">Only Owner or Compliance can reject.</p>{% else %}
     <form method="post" class="stack" data-confirm="Reject this client? They cannot be verified again from their page until you talk to them.">{% csrf_token %}<input type="hidden" name="action" value="review_kyc"><input type="hidden" name="kyc-decision" value="reject">
       <label>Reason for rejecting {{ review_form.reason }}{{ review_form.reason.errors }}</label>

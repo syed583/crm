@@ -11,8 +11,20 @@
     {% else %}
       <p class="muted small">Not started yet. The client starts it from their Verification page; nothing is sent from here.</p>
     {% endif %}
-    {% if client.sumsub_note %}<p class="small {% if client.sumsub_answer == 'RED' %}{% else %}warn-text{% endif %}">{{ client.sumsub_note }}</p>{% endif %}
-    {% if client.sumsub_answer != "GREEN" %}<p class="muted small">Approval comes only from Sumsub's GREEN. Staff cannot approve.</p>{% endif %}
+    {% if sumsub.why %}
+    <div class="msg error" id="sumsub-why"><strong>Why Sumsub rejected this client</strong>
+      {% if sumsub.why.comment %}<p style="margin:6px 0 0">Sumsub says: &ldquo;{{ sumsub.why.comment }}&rdquo;</p>{% endif %}
+      {% if sumsub.why.codes %}<ul style="margin:6px 0 0 18px">{% for c in sumsub.why.codes %}<li><strong>{{ c.code }}</strong>: {{ c.meaning }}</li>{% endfor %}</ul>{% endif %}
+      {% if not sumsub.why.comment and not sumsub.why.codes %}<p style="margin:6px 0 0">Sumsub gave no reason with this answer.</p>{% endif %}
+      {% if sumsub.why.type_text %}<p class="small" style="margin:6px 0 0">{{ sumsub.why.type_text }}</p>{% endif %}</div>
+    {% elif client.sumsub_note %}<p class="small warn-text">{{ client.sumsub_note }}</p>{% endif %}
+    {% if client.sumsub_answer != "GREEN" and not sumsub.can_override %}<p class="muted small">Approval comes from Sumsub's GREEN. Staff can approve against Sumsub only after a RED.</p>{% endif %}
+    {% if sumsub.can_override and may.kyc %}
+    <form method="post" class="stack" id="sumsub-override" data-confirm="Approve this client although Sumsub rejected? Your name and reason are written in the log.">{% csrf_token %}<input type="hidden" name="action" value="kyc_override">
+      <label>Why you approve although Sumsub said RED (kept in the log) <input type="text" name="override_reason" maxlength="200" required minlength="10" placeholder="e.g. checked the passport by video call"></label>
+      <button class="primary">Approve anyway (staff override)</button>
+    </form>
+    {% elif sumsub.can_override %}<p class="muted small">Only Owner or Compliance can approve against Sumsub's RED.</p>{% endif %}
     {% if may.kyc %}
     <form method="post" class="inline-form">{% csrf_token %}
       {% if client.sumsub_applicant_id %}<button class="small-btn" name="action" value="sumsub_refresh">Check Sumsub now</button>{% endif %}

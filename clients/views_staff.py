@@ -160,8 +160,10 @@ def staff_search(request):
 
 @staff_required
 def kyc_queue(request):
+    from . import kyc_sumsub
     clients = Client.objects.filter(kyc_status=Client.KYC.PENDING).select_related("user").order_by("kyc_submitted_at")
-    return render(request, "staff/kyc_queue.html", {"clients": clients})
+    red = Client.objects.filter(sumsub_answer="RED").exclude(kyc_status=Client.KYC.APPROVED).select_related("user").order_by("-sumsub_checked_at")[:100]
+    return render(request, "staff/kyc_queue.html", {"clients": clients, "red": [(c, kyc_sumsub.explain(c.sumsub_note, c.sumsub_reject_type)) for c in red]})
 
 
 def _client_stats(client):
@@ -207,7 +209,7 @@ def client_detail(request, pk):
 
     if request.method == "POST":
         action = request.POST.get("action")
-        needs = {"review_kyc": "kyc", "review_document": "kyc", "scan_document": "kyc", "open_live": "open_account",
+        needs = {"review_kyc": "kyc", "kyc_override": "kyc", "review_document": "kyc", "scan_document": "kyc", "open_live": "open_account",
                  "open_demo": "open_account", "reset_password": "password"}.get(action)
         if needs and not allowed(request.user, needs):
             messages.error(request, refusal(needs))
@@ -271,6 +273,24 @@ def client_detail(request, pk):
                     if opened:
                         messages.success(request, f"Live account {opened.login} was opened automatically. The client sets its password with Reset password.")
                 return redirect("staff_client_detail", pk=pk)
+        elif action == "kyc_override":
+            # Sumsub said RED and the team, knowing the client, approves anyway: Owner or Compliance, with a written reason (kept in the log with Sumsub's own reason)
+            reason = (request.POST.get("override_reason") or "").strip()
+            lacking = onboarding.missing(client)
+            try:
+                if lacking:
+                    raise AccountRuleError("Not approved yet. Still needed: " + ", ".join(lacking) + ".")
+                if client.onboarded_by_id == request.user.pk and not request.user.is_superuser:
+                    raise AccountRuleError("You made this application, so a colleague must approve it.")
+                review_kyc(client, approve=True, reviewer=request.user, reason=reason, request=request, override=True)
+            except AccountRuleError as exc:
+                messages.error(request, str(exc))
+                return redirect("staff_client_detail", pk=pk)
+            messages.success(request, "KYC approved by staff although Sumsub said RED. The reason is written in the log.")
+            opened = onboarding.auto_open_account(client, actor=request.user, request=request)
+            if opened:
+                messages.success(request, f"Live account {opened.login} was opened automatically. The client sets its password with Reset password.")
+            return redirect("staff_client_detail", pk=pk)
         elif action == "review_document":
             doc = get_object_or_404(KYCDocument, pk=safe_int(request.POST.get("doc_id"), 0), client=client)
             f = DocumentReviewForm(request.POST)
@@ -377,7 +397,9 @@ def client_detail(request, pk):
     if request.method == "GET" and kyc_sumsub.needs_refresh(client):     # until the webhook can reach the server, ask Sumsub when the page opens
         kyc_sumsub.refresh(client, request=request)
         client.refresh_from_db()
-    sumsub_box = {"on": kyc_sumsub.enabled(), "problem": kyc_sumsub.problem(), "switched": kyc_sumsub.is_on()}
+    sumsub_box = {"on": kyc_sumsub.enabled(), "problem": kyc_sumsub.problem(), "switched": kyc_sumsub.is_on(),
+                  "why": kyc_sumsub.explain(client.sumsub_note, client.sumsub_reject_type) if client.sumsub_answer == "RED" else None,
+                  "can_override": kyc_sumsub.enabled() and client.sumsub_answer == "RED" and client.kyc_status != Client.KYC.APPROVED}
     from sales.models import Stage
     Stage.ensure_verified()                     # older pipelines get the 'Verified' stage, so an approved client is not shown as 'KYC pending'
     from core import ipcountry

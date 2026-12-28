@@ -1,0 +1,64 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static admin_filters %}
+
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static "admin/css/dashboard.css" %}">{% endblock %}
+{% block coltype %}colMS{% endblock %}
+{% block bodyclass %}{{ block.super }} dashboard{% endblock %}
+{% block nav-breadcrumbs %}{% endblock %}
+
+{% block content %}
+{% if ops %}
+<div class="crm-status" id="ops-status">
+  <div class="crm-status-card">
+    <div class="crm-status-head"><strong>Payments</strong>
+      <span class="crm-pill {% if ops.payments_on == ops.payments_total %}ok{% elif ops.payments_on %}warn{% else %}bad{% endif %}">{{ ops.payments_on }} of {{ ops.payments_total }} on</span></div>
+    {% for g in ops.gateways %}<div class="crm-status-row"><span>{{ g.name }}</span><span class="crm-pill {% if g.ok %}ok{% elif g.warn %}warn{% else %}bad{% endif %}">{{ g.state }}</span>
+      {% if g.why %}<div class="crm-why">{{ g.why }}</div>{% endif %}</div>{% endfor %}
+    <div class="crm-foot"><a href="/settings/gateways/">Payment gateway settings (Owner)</a></div>
+  </div>
+  <div class="crm-status-card">
+    <div class="crm-status-head"><strong>Sumsub identity check</strong>
+      <span class="crm-pill {% if ops.sumsub.ok %}ok{% elif ops.sumsub.warn %}warn{% else %}bad{% endif %}">{{ ops.sumsub.state }}</span></div>
+    {% if ops.sumsub.why %}<div class="crm-why">{{ ops.sumsub.why }}</div>{% endif %}
+    <div class="crm-status-row"><span>Rejected by Sumsub, not yet approved</span><strong>{{ ops.sumsub.red }}</strong></div>
+    <div class="crm-status-row"><span>Waiting for a decision</span><strong>{{ ops.sumsub.waiting }}</strong></div>
+    <div class="crm-foot"><a href="/clients/kyc-queue/">KYC queue (read the reasons, approve from our end)</a></div>
+  </div>
+</div>
+{% endif %}
+<div id="content-main" class="app-list">
+  {% include "admin/app_list.html" with app_list=app_list show_changelinks=True %}
+</div>
+{% endblock %}
+
+{% block sidebar %}
+<div id="content-related">
+    <div class="module" id="recent-actions-module">
+        <h2>{% translate 'Recent actions' %}</h2>
+        <h3>{% translate 'My actions' %}</h3>
+            {% load log %}
+            {% get_admin_log 10 as admin_log for_user user %}
+            {% if not admin_log %}
+            <p>{% translate 'None available' %}</p>
+            {% else %}
+            <ul class="actionlist">
+            {% for entry in admin_log %}
+            <li class="{% if entry.is_addition %}addlink{% endif %}{% if entry.is_change %}changelink{% endif %}{% if entry.is_deletion %}deletelink{% endif %}">
+                {% if entry.is_deletion or not entry.get_admin_url %}
+                    {{ entry.object_repr }}
+                {% else %}
+                    <a href="{{ entry.get_admin_url }}">{{ entry.object_repr }}</a>
+                {% endif %}
+                <br>
+                {% if entry.content_type %}
+                    <span class="mini quiet">{% filter capfirst %}{{ entry.content_type.name }}{% endfilter %}</span>
+                {% else %}
+                    <span class="mini quiet">{% translate 'Unknown content' %}</span>
+                {% endif %}
+            </li>
+            {% endfor %}
+            </ul>
+            {% endif %}
+    </div>
+</div>
+{% endblock %}

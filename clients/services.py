@@ -226,18 +226,28 @@ def accept_documents_with_approval(client: Client, *, actor=None, request=None) 
     return len(ids)
 
 
-def review_kyc(client: Client, *, approve: bool, reviewer, reason: str = "", request=None) -> None:
+def review_kyc(client: Client, *, approve: bool, reviewer, reason: str = "", request=None, override: bool = False) -> None:
+    """override: a person approves although Sumsub answered RED. Allowed only then, with a reason, and written to the log with Sumsub's own reason."""
     from . import kyc_sumsub
-    if approve and kyc_sumsub.enabled() and reviewer is not None:
+    if override:
+        if not approve or reviewer is None:
+            raise AccountRuleError("An override is an approval by a named person.")
+        if not (kyc_sumsub.enabled() and client.sumsub_answer == "RED"):
+            raise AccountRuleError("Staff can approve against Sumsub only when Sumsub's answer is RED.")
+        if len((reason or "").strip()) < 10:
+            raise AccountRuleError("Write why you approve although Sumsub rejected (at least a short sentence).")
+        log("kyc_sumsub_override", actor=reviewer, client=client, request=request,
+            detail=f"Approved by staff although Sumsub said RED ({client.sumsub_reject_type or 'no type'}: {client.sumsub_note[:120]}). Reason: {reason.strip()[:120]}")
+    elif approve and kyc_sumsub.enabled() and reviewer is not None:
         raise AccountRuleError("KYC is approved only by Sumsub's own result. Staff cannot approve a client.")
-    if approve and kyc_sumsub.enabled() and client.sumsub_answer != "GREEN":
+    elif approve and kyc_sumsub.enabled() and client.sumsub_answer != "GREEN":
         raise AccountRuleError("Not approved: Sumsub has not given a green result for this client yet.")
     client.kyc_status = Client.KYC.APPROVED if approve else Client.KYC.REJECTED
     client.kyc_reviewed_at = timezone.now()
     client.kyc_reviewed_by = reviewer
     client.kyc_reject_reason = "" if approve else reason
     client.save(update_fields=["kyc_status", "kyc_reviewed_at", "kyc_reviewed_by", "kyc_reject_reason"])
-    log("kyc_approved" if approve else "kyc_rejected", actor=reviewer, client=client, detail=reason, request=request)
+    log("kyc_approved" if approve else "kyc_rejected", actor=reviewer, client=client, detail=("override: " + reason) if override else reason, request=request)
     if approve:
         accept_documents_with_approval(client, actor=reviewer, request=request)
     _sync_stage(client)

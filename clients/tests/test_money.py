@@ -76,6 +76,35 @@ class MoneyTests(TestCase):
                                                        "method": "bank"}, follow=True)
         self.assertContains(r, "Withdrawals need approved KYC")
 
+    def test_the_client_page_is_in_numbered_steps_with_a_live_summary_and_the_old_ids_still_there(self):
+        page = self.client.get(reverse("client_money"))
+        for text in ("Choose the account", "Payment method", ">Amount<", 'id="sum-amt"', 'id="sum-method"', 'id="money-form"', 'id="money-amount"',
+                     'name="method"', 'big mny-submit', "Add a reference, a note or a promo code"):
+            self.assertContains(page, text)
+        self.assertContains(page, 'data-type="withdrawal"')                          # this client has a real account, so Withdraw is there
+        self.assertContains(page, 'id="payout-step" hidden')                          # the payout box stays hidden until Withdraw is chosen
+        wd = self.client.get(reverse("client_money"), {"type": "withdrawal"})
+        self.assertNotContains(wd, 'id="payout-step" hidden')
+        self.assertContains(wd, "Where should we send it?")
+
+    def test_the_staff_desk_has_status_tabs_with_counts_and_one_decision_box_per_waiting_request(self):
+        for amount in ("10", "20"):
+            self.client.post(reverse("client_money"), {"account": self.account.pk, "type": "deposit", "amount": amount, "method": "bank", "reference": "TAB-" + amount})
+        done = Transaction.objects.get(reference="TAB-10")
+        done.status = Transaction.Status.COMPLETED
+        done.save()
+        self.client.logout(); self.client.force_login(self.staff)
+        page = self.client.get(reverse("staff_transactions"))
+        tabs = {v: n for v, _l, n in page.context["status_tabs"]}
+        self.assertEqual((tabs["pending"], tabs["completed"], page.context["all_count"]), (1, 1, 2))
+        self.assertContains(page, 'href="?status=completed"')
+        self.assertContains(page, "TAB-20")
+        self.assertNotContains(page, "TAB-10")                                       # the default tab is the waiting ones
+        self.assertEqual(page.content.decode().count('name="decision"'), 1)
+        everything = self.client.get(reverse("staff_transactions"), {"status": ""})
+        self.assertContains(everything, "TAB-10")
+        self.assertContains(everything, "TAB-20")
+
     def test_the_client_ib_switch_shows_only_for_someone_who_has_an_ib_profile(self):
         from ib.models import IBProfile
         page = self.client.get(reverse("client_money")).content.decode()

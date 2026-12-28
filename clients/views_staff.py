@@ -515,9 +515,12 @@ def transactions(request):
         "withdrawals": Transaction.objects.filter(type="withdrawal", status="completed").exclude(account__kind="demo").aggregate(s=Sum("amount"))["s"] or 0,
         "pending": Transaction.objects.filter(status="pending").count(),
     }
+    from django.db.models import Count as _Count
+    counts = {r["status"]: r["n"] for r in Transaction.objects.values("status").annotate(n=_Count("id"))}
     return render(request, "staff/transactions.html", {
         "rows": qs[:200], "status": status, "statuses": Transaction.Status.choices, "totals": totals,
         "review_form": ReviewTransactionForm(),
+        "status_tabs": [(v, l, counts.get(v, 0)) for v, l in Transaction.Status.choices], "all_count": sum(counts.values()),
     })
 
 

@@ -1,7 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Deposit / Withdraw - {{ brand.company_name }}{% endblock %}
 {% block content %}
-<div class="page-head"><h1>Deposit and withdraw</h1>
+{% include "core/_money_style.html" %}
+<div class="mny">
+<div class="mny-top">
+  <div><h1>Deposit and withdraw</h1>
+    <p>Add money to your real account, or take it out. Every request is checked by our finance team and you can follow it below.</p></div>
   <div class="seg" role="tablist">
     <button type="button" class="seg-btn {% if initial_type != 'withdrawal' %}active{% endif %}" data-type="deposit">&#8595; Deposit</button>
     {% if not first_deposit %}<button type="button" class="seg-btn {% if initial_type == 'withdrawal' %}active{% endif %}" data-type="withdrawal">&#8593; Withdraw</button>{% endif %}
@@ -15,79 +19,90 @@
   <div class="kpi {% if totals.pending %}warn{% endif %}"><div class="kico"><i class="ic ic-pulse"></i></div><div><div class="num">{{ totals.pending }}</div><div class="lbl">Request{{ totals.pending|pluralize }} waiting for approval</div></div></div>
 </div>
 
-<div class="money-layout">
-  <div class="card money-form">
-    <h2 id="money-title">{% if initial_type == 'withdrawal' %}Withdraw funds{% else %}Deposit funds{% endif %}</h2>
+<div class="mny-grid">
+  <div class="card mny-card money-form">
+    <div class="mny-title"><h2 id="money-title">{% if initial_type == 'withdrawal' %}Withdraw funds{% else %}Deposit funds{% endif %}</h2><span>All amounts in USD</span></div>
     <form method="post" class="stack" id="money-form">{% csrf_token %}
       <input type="hidden" name="type" id="money-type" value="{{ initial_type }}">
       {{ form.type.errors }}{{ form.non_field_errors }}
 
-      {% if first_deposit %}
-      <label>Your real account</label>
-      {% if opener.has_choices %}
-      <p class="muted small">You do not have a real account yet. We open one for you with this deposit: choose its type.</p>
-      <div class="form-cols"><div><label>Account type{{ opener.mapping }}</label>{{ opener.mapping.errors }}</div><div><label>Leverage{{ opener.leverage }}</label>{{ opener.leverage.errors }}</div></div>
-      {% else %}<p class="money-rule warn">A real account cannot be opened right now. Please contact support.</p>{% endif %}
-      {% else %}
-      <label>To / from account</label>
-      <div class="acct-pick">
-        {% for a in live_accounts %}
-        <label class="pick {% if forloop.first %}selected{% endif %}">
-          <input type="radio" name="account" value="{{ a.pk }}" {% if a.pk == selected_account %}checked{% elif forloop.first and not selected_account %}checked{% endif %}>
-          <span class="pick-login">{{ a.login }}</span>
-          <span class="pick-meta">{{ a.product|default:a.group.short_name }} &middot; 1:{{ a.leverage }}</span>
-          <span class="pick-bal">{{ a.last_balance|default:0|floatformat:2 }} <small>USD</small></span>
-        </label>
-        {% endfor %}
-      </div>
-      {{ form.account.errors }}
-      {% endif %}
-
-      <div class="form-cols">
-        <div>
-          <label>Amount (USD)</label>
-          <div class="amount-wrap"><span class="cur">$</span><input type="number" name="amount" id="money-amount" step="0.01" min="1" placeholder="0.00" value="{{ form.amount.value|default:'' }}" required></div>
-          <div class="chips">
-            <button type="button" class="chip" data-amt="100">100</button><button type="button" class="chip" data-amt="250">250</button>
-            <button type="button" class="chip" data-amt="500">500</button><button type="button" class="chip" data-amt="1000">1,000</button>
-            <button type="button" class="chip" data-amt="5000">5,000</button>
-            {% if not first_deposit %}<button type="button" class="chip chip-max" id="chip-max">Max balance</button>{% endif %}
-          </div>
-          {{ form.amount.errors }}
-          <label>Reference <small class="muted">(optional)</small><input type="text" name="reference" maxlength="120" placeholder="bank or payment reference" value="{{ form.reference.value|default:'' }}"></label>
-          <label>Note <small class="muted">(optional)</small><input type="text" name="note" maxlength="255" placeholder="anything our team should know" value="{{ form.note.value|default:'' }}"></label>
-          <label>Promo code <small class="muted">(optional, deposits only)</small><input type="text" name="promo_code" maxlength="30" placeholder="from an offer" value="{{ form.promo_code.value|default:'' }}" style="text-transform:uppercase"></label>
+      <section class="mny-step">
+        <div class="mny-step-h"><span class="n">1</span><h3>{% if first_deposit %}Your real account{% else %}Choose the account{% endif %}</h3>{% if not first_deposit %}<span class="hint">money goes to or comes from this account</span>{% endif %}</div>
+        {% if first_deposit %}
+        {% if opener.has_choices %}
+        <p class="muted small">You do not have a real account yet. We open one for you with this deposit: choose its type.</p>
+        <div class="mny-open"><div><label>Account type{{ opener.mapping }}</label>{{ opener.mapping.errors }}</div><div><label>Leverage{{ opener.leverage }}</label>{{ opener.leverage.errors }}</div></div>
+        {% else %}<p class="money-rule warn">A real account cannot be opened right now. Please contact support.</p>{% endif %}
+        {% else %}
+        <div class="acct-pick">
+          {% for a in live_accounts %}
+          <label class="pick {% if forloop.first %}selected{% endif %}">
+            <input type="radio" name="account" value="{{ a.pk }}" {% if a.pk == selected_account %}checked{% elif forloop.first and not selected_account %}checked{% endif %}>
+            <span class="pick-login">{{ a.login }}</span>
+            <span class="pick-meta">{{ a.product|default:a.group.short_name }} &middot; 1:{{ a.leverage }}</span>
+            <span class="pick-bal">{{ a.last_balance|default:0|floatformat:2 }} <small>USD</small></span>
+          </label>
+          {% endfor %}
         </div>
-        <div>
-          <label>Payment method</label>
-          <div class="method-grid" data-default="{{ default_method }}">
-            {% for value, label in form.method.field.choices %}{% if value not in gateway_methods or value in on_methods %}
-            <label class="method {% if value == method_selected %}selected{% endif %}">
-              <input type="radio" name="method" value="{{ value }}" {% if value == method_selected %}checked{% endif %}>
-              <span class="m-ico m-{{ value }}">{% if value == 'bank' %}&#127974;{% elif value == 'card' %}&#128179;{% elif value == 'crypto' %}&#8383;{% else %}&#8943;{% endif %}</span>
-              <span class="m-name">{{ label }}</span>
-              <span class="m-note">{% if value == 'bank' %}1-2 business days{% elif value == 'card' %}Instant, after review{% elif value == 'crypto' %}USDT / BTC, 30 min{% elif value == 'rameepay' %}Deposits only, paid in rupees{% elif value == 'xlink_vnd' or value == 'xlink_idr' or value == 'xlink_myr' %}Deposits only, paid in local money{% else %}We will contact you{% endif %}</span>
-            </label>
-            {% endif %}{% endfor %}
-          </div>
-          {{ form.method.errors }}
-          <p class="money-rule" id="inr-box" data-rates="{{ gateway_rates }}" hidden></p>
-          <fieldset class="payout" id="payin-extra" hidden>
-            <legend>Details for the payment page</legend>
-            <div class="payout-fields" data-for="xlink_vnd">{% include "clients/_payout_field.html" with f=form.pay_bank_code %}{% include "clients/_payout_field.html" with f=form.pay_account_number %}{% include "clients/_payout_field.html" with f=form.pay_account_name %}</div>
-            <div class="payout-fields" data-for="xlink_idr">{% include "clients/_payout_field.html" with f=form.pay_bank_code %}{% include "clients/_payout_field.html" with f=form.pay_account_name %}{% include "clients/_payout_field.html" with f=form.pay_email %}{% include "clients/_payout_field.html" with f=form.pay_phone %}</div>
-          </fieldset>
-        </div>
-      </div>
+        {{ form.account.errors }}
+        {% endif %}
+      </section>
 
-      <fieldset class="payout" id="payout" {% if initial_type != 'withdrawal' %}hidden{% endif %}>
-        <legend>Where should we send it?</legend>
-        <div class="payout-fields" data-method="bank">{% include "clients/_payout_field.html" with f=form.holder %}{% include "clients/_payout_field.html" with f=form.bank %}{% include "clients/_payout_field.html" with f=form.number %}{% include "clients/_payout_field.html" with f=form.code %}</div>
-        <div class="payout-fields" data-method="crypto">{% include "clients/_payout_field.html" with f=form.asset %}{% include "clients/_payout_field.html" with f=form.network %}{% include "clients/_payout_field.html" with f=form.address %}</div>
-        <div class="payout-fields" data-method="card"><p class="muted small">Card withdrawals go back to the card you deposited with. Never type your card number here.</p></div>
-        <div class="payout-fields" data-method="other">{% include "clients/_payout_field.html" with f=form.details %}</div>
-        <p class="muted small">Check these carefully. They are stored encrypted and only our finance team can read them.</p>
-      </fieldset>
+      <section class="mny-step">
+        <div class="mny-step-h"><span class="n">2</span><h3>Payment method</h3><span class="hint" id="method-hint">how you will pay</span></div>
+        <div class="method-grid" data-default="{{ default_method }}">
+          {% for value, label in form.method.field.choices %}{% if value not in gateway_methods or value in on_methods %}
+          <label class="method {% if value == method_selected %}selected{% endif %}">
+            <input type="radio" name="method" value="{{ value }}" {% if value == method_selected %}checked{% endif %}>
+            <span class="m-ico m-{{ value }}">{% if value == 'bank' %}&#127974;{% elif value == 'card' %}&#128179;{% elif value == 'crypto' %}&#8383;{% elif value == 'rameepay' %}&#8377;{% elif value == 'xlink_vnd' %}&#8363;{% elif value == 'xlink_idr' %}Rp{% elif value == 'xlink_myr' %}RM{% else %}&#8943;{% endif %}</span>
+            <span class="m-name">{{ label }}</span>
+            <span class="m-note">{% if value == 'bank' %}1-2 business days{% elif value == 'card' %}Instant, after review{% elif value == 'crypto' %}USDT / BTC, 30 min{% elif value == 'rameepay' %}Deposits only, paid in rupees{% elif value == 'xlink_vnd' or value == 'xlink_idr' or value == 'xlink_myr' %}Deposits only, paid in local money{% else %}We will contact you{% endif %}</span>
+          </label>
+          {% endif %}{% endfor %}
+        </div>
+        {{ form.method.errors }}
+        <fieldset class="payout" id="payin-extra" hidden>
+          <legend>Details for the payment page</legend>
+          <div class="payout-fields" data-for="xlink_vnd">{% include "clients/_payout_field.html" with f=form.pay_bank_code %}{% include "clients/_payout_field.html" with f=form.pay_account_number %}{% include "clients/_payout_field.html" with f=form.pay_account_name %}</div>
+          <div class="payout-fields" data-for="xlink_idr">{% include "clients/_payout_field.html" with f=form.pay_bank_code %}{% include "clients/_payout_field.html" with f=form.pay_account_name %}{% include "clients/_payout_field.html" with f=form.pay_email %}{% include "clients/_payout_field.html" with f=form.pay_phone %}</div>
+        </fieldset>
+      </section>
+
+      <section class="mny-step">
+        <div class="mny-step-h"><span class="n">3</span><h3>Amount</h3><span class="hint">minimum 1 USD</span></div>
+        <div class="amount-wrap"><span class="cur">$</span><input type="number" name="amount" id="money-amount" step="0.01" min="1" placeholder="0.00" value="{{ form.amount.value|default:'' }}" required></div>
+        <div class="chips">
+          <button type="button" class="chip" data-amt="100">100</button><button type="button" class="chip" data-amt="250">250</button>
+          <button type="button" class="chip" data-amt="500">500</button><button type="button" class="chip" data-amt="1000">1,000</button>
+          <button type="button" class="chip" data-amt="5000">5,000</button>
+          {% if not first_deposit %}<button type="button" class="chip chip-max" id="chip-max">Max balance</button>{% endif %}
+        </div>
+        {{ form.amount.errors }}
+        <p class="money-rule" id="inr-box" data-rates="{{ gateway_rates }}" hidden></p>
+      </section>
+
+      <section class="mny-step" id="payout-step" {% if initial_type != 'withdrawal' %}hidden{% endif %}>
+        <div class="mny-step-h"><span class="n">4</span><h3>Where should we send it?</h3><span class="hint">stored encrypted, only finance can read it</span></div>
+        <fieldset class="payout" id="payout" {% if initial_type != 'withdrawal' %}hidden{% endif %}>
+          <legend>Your payout details</legend>
+          <div class="payout-fields" data-method="bank">{% include "clients/_payout_field.html" with f=form.holder %}{% include "clients/_payout_field.html" with f=form.bank %}{% include "clients/_payout_field.html" with f=form.number %}{% include "clients/_payout_field.html" with f=form.code %}</div>
+          <div class="payout-fields" data-method="crypto">{% include "clients/_payout_field.html" with f=form.asset %}{% include "clients/_payout_field.html" with f=form.network %}{% include "clients/_payout_field.html" with f=form.address %}</div>
+          <div class="payout-fields" data-method="card"><p class="muted small">Card withdrawals go back to the card you deposited with. Never type your card number here.</p></div>
+          <div class="payout-fields" data-method="other">{% include "clients/_payout_field.html" with f=form.details %}</div>
+          <p class="muted small">Check these carefully. They are stored encrypted and only our finance team can read them.</p>
+        </fieldset>
+      </section>
+
+      <section class="mny-step">
+        <details class="mny-more" {% if form.reference.value or form.note.value or form.promo_code.value or form.promo_code.errors or form.reference.errors or form.note.errors %}open{% endif %}>
+          <summary>Add a reference, a note or a promo code (optional)</summary>
+          <div class="mny-more-grid">
+            <label>Reference<input type="text" name="reference" maxlength="120" placeholder="bank or payment reference" value="{{ form.reference.value|default:'' }}"></label>
+            <label>Note<input type="text" name="note" maxlength="255" placeholder="anything our team should know" value="{{ form.note.value|default:'' }}"></label>
+            <label>Promo code <small class="muted">(deposits only)</small><input type="text" name="promo_code" maxlength="30" placeholder="from an offer" value="{{ form.promo_code.value|default:'' }}" style="text-transform:uppercase"></label>
+          </div>
+        </details>
+      </section>
 
       <div class="money-rule" id="rule-deposit">{% if client.kyc_status != 'approved' %}You can deposit now. Verify your identity before you withdraw. <a href="{% url 'client_kyc' %}">Verify now</a>.<br>{% endif %}Deposits are credited to your MT5 account as soon as our finance team confirms the payment. Bonus offers you have claimed are added automatically.</div>
       <div class="money-rule warn" id="rule-withdraw" hidden>
@@ -95,25 +110,30 @@
         {% else %}Withdrawals are available after your identity is verified. <a href="{% url 'client_kyc' %}">Complete verification</a>.{% endif %}
       </div>
 
-      <button class="primary big" id="money-submit">{% if initial_type == 'withdrawal' %}Request withdrawal{% else %}Confirm deposit{% endif %}</button>
+      <button class="primary big mny-submit" id="money-submit">{% if initial_type == 'withdrawal' %}Request withdrawal{% else %}Confirm deposit{% endif %}</button>
     </form>
   </div>
 
-  <aside class="money-side">
-    <div class="card">
+  <aside class="mny-side">
+    <div class="card mny-sum">
+      <h2>Your request</h2>
+      <dl>
+        <div class="row"><dt>Type</dt><dd id="sum-type">{% if initial_type == 'withdrawal' %}Withdrawal{% else %}Deposit{% endif %}</dd></div>
+        <div class="row"><dt>Account</dt><dd id="sum-acct">{% if first_deposit %}New real account{% else %}-{% endif %}</dd></div>
+        <div class="row"><dt>Method</dt><dd id="sum-method">-</dd></div>
+      </dl>
+      <div class="total"><span class="muted">Amount</span><b id="sum-amt">0.00 USD</b></div>
+    </div>
+    <div class="card mny-help">
       <h2>How it works</h2>
       <ol class="steps">
-        <li><b>Choose</b> the account, amount and payment method.</li>
+        <li><b>Choose</b> the account, payment method and amount.</li>
         <li><b>Send</b> the request. You will see it below as <span class="tag warn">Pending</span>.</li>
         <li><b>Finance review</b> checks the payment, usually within one business day.</li>
         <li><b>Done.</b> The amount appears on your MT5 account and the status turns <span class="tag ok-tag">Completed</span>.</li>
       </ol>
-    </div>
-    <div class="card">
-      <h2>Good to know</h2>
       <ul class="tips">
-        <li>All amounts are in USD. Your bank converts at its own rate.</li>
-        <li>Deposits below 1 USD are not accepted.</li>
+        <li>Your bank converts to USD at its own rate.</li>
         <li>Withdrawals cannot exceed the free balance on the account.</li>
         <li>Need help? <a href="{% url 'client_tickets' %}">Chat with support</a>.</li>
       </ul>
@@ -121,19 +141,20 @@
   </aside>
 </div>
 
-<div class="card" style="margin-top:16px">
-  <h2>Your transactions</h2>
+<div class="card" style="margin-top:18px">
+  <div class="mny-list-head"><h2>Your transactions</h2>{% if transactions %}<span class="muted small">latest {{ transactions|length }}</span>{% endif %}</div>
   {% if transactions %}
-  <div class="table-wrap"><table class="grid">
+  <div class="table-wrap"><table class="grid mny-tbl">
     <thead><tr><th>Date</th><th>Account</th><th>Type</th><th class="r">Amount</th><th>Method</th><th>Status</th><th>Note</th></tr></thead>
     {% for t in transactions %}<tr>
       <td class="muted small nowrap">{{ t.requested_at|date:"j M Y H:i" }}</td><td class="mono">{{ t.account.login }}</td>
-      <td><span class="dir {% if t.type == 'withdrawal' or t.type == 'credit_out' %}out{% else %}in{% endif %}">{% if t.type == 'withdrawal' or t.type == 'credit_out' %}&#8593;{% else %}&#8595;{% endif %}</span> {{ t.get_type_display }}</td>
-      <td class="r num {% if t.signed_amount < 0 %}bad{% else %}ok{% endif %}">{{ t.signed_amount|floatformat:2 }} {{ t.currency }}</td><td>{{ t.get_method_display }}</td>
+      <td class="nowrap"><span class="dir {% if t.type == 'withdrawal' or t.type == 'credit_out' %}out{% else %}in{% endif %}">{% if t.type == 'withdrawal' or t.type == 'credit_out' %}&#8593;{% else %}&#8595;{% endif %}</span> {{ t.get_type_display }}</td>
+      <td class="r num nowrap {% if t.signed_amount < 0 %}bad{% else %}ok{% endif %}">{{ t.signed_amount|floatformat:2 }} {{ t.currency }}</td><td>{{ t.get_method_display }}</td>
       <td><span class="tag {% if t.status == 'completed' %}ok-tag{% elif t.status == 'pending' %}warn{% else %}bad{% endif %}">{{ t.get_status_display }}</span></td>
-      <td class="muted small">{{ t.staff_note|default:t.client_note }}{% if t.payout_hint %}<br>to {{ t.payout_hint }}{% endif %}</td></tr>{% endfor %}
+      <td class="muted small">{{ t.staff_note|default:t.client_note }}{% if t.payout_hint %}{% if t.staff_note or t.client_note %}<br>{% endif %}to {{ t.payout_hint }}{% endif %}</td></tr>{% endfor %}
   </table></div>
-  {% else %}<p class="empty">No transactions yet. Your first deposit will appear here.</p>{% endif %}
+  {% else %}<div class="mny-empty"><div class="ico">&#8595;</div><b>No transactions yet</b><p class="small" style="margin:4px 0 0">Your first deposit will appear here.</p></div>{% endif %}
+</div>
 </div>
 
 <script>
@@ -151,24 +172,36 @@
     var gate = {{ gateway_methods|safe }};                                         // a gateway only takes deposits: a withdrawal goes back to bank
     var want = t === 'withdrawal' ? (cur && gate.indexOf(cur.value) >= 0 ? 'bank' : null) : ((!cur || cur.value === 'bank') && grid && grid.dataset.default !== 'bank' ? grid.dataset.default : null);
     if (want) { var r = document.querySelector('.method-grid input[value="' + want + '"]'); if (r) { r.checked = true; document.querySelectorAll('.method-grid .method').forEach(function(l){ l.classList.toggle('selected', l.contains(r)); }); } }
-    showPayout();
+    showPayout(); summary();
   }
   function showPayout(){
     var box = document.getElementById('payout'); if (!box) return;
-    box.hidden = typeInput.value !== 'withdrawal';
+    var wd = typeInput.value === 'withdrawal', step = document.getElementById('payout-step');
+    box.hidden = !wd; if (step) step.hidden = !wd;
     var m = (document.querySelector('.method-grid input:checked') || {}).value || 'bank';
     box.querySelectorAll('.payout-fields').forEach(function(d){ d.hidden = d.dataset.method !== m; });
+  }
+  function summary(){
+    var wd = typeInput.value === 'withdrawal';
+    var set = function(id, v){ var e = document.getElementById(id); if (e) e.textContent = v; };
+    set('sum-type', wd ? 'Withdrawal' : 'Deposit');
+    var a = document.querySelector('.acct-pick input:checked'); if (a) { var l = a.closest('.pick'); set('sum-acct', (l.querySelector('.pick-login') || {}).textContent + ' · ' + (l.querySelector('.pick-meta') || {}).textContent.trim()); }
+    var m = document.querySelector('.method-grid input:checked'); set('sum-method', m ? m.closest('.method').querySelector('.m-name').textContent : '-');
+    var v = parseFloat((document.getElementById('money-amount') || {}).value);
+    set('sum-amt', (v > 0 ? v.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '0.00') + ' USD');
   }
   document.querySelectorAll('.seg-btn').forEach(function(b){ b.addEventListener('click', function(){ setType(b.dataset.type); history.replaceState(null, '', b.dataset.type === 'withdrawal' ? '#withdraw' : '#deposit'); }); });
   function fromHash(){ if (location.hash === '#withdraw') setType('withdrawal'); else if (location.hash === '#deposit') setType('deposit'); }
   fromHash(); window.addEventListener('hashchange', fromHash); showPayout();
   document.querySelectorAll('.method-grid input').forEach(function(r){ r.addEventListener('change', showPayout); });
   var amount = document.getElementById('money-amount');
-  document.querySelectorAll('.chip[data-amt]').forEach(function(c){ c.addEventListener('click', function(){ amount.value = c.dataset.amt; amount.focus(); }); });
+  document.querySelectorAll('.chip[data-amt]').forEach(function(c){ c.addEventListener('click', function(){ amount.value = c.dataset.amt; amount.focus(); summary(); }); });
   function selectedBalance(){ var p = document.querySelector('.acct-pick .pick.selected .pick-bal'); return p ? parseFloat(p.textContent.replace(/,/g, '')) || 0 : 0; }
-  var mx = document.getElementById('chip-max'); if (mx) mx.addEventListener('click', function(){ amount.value = selectedBalance().toFixed(2); });
-  document.querySelectorAll('.acct-pick input').forEach(function(r){ r.addEventListener('change', function(){ document.querySelectorAll('.acct-pick .pick').forEach(function(l){ l.classList.toggle('selected', l.contains(r)); }); }); });
-  document.querySelectorAll('.method-grid input').forEach(function(r){ r.addEventListener('change', function(){ document.querySelectorAll('.method-grid .method').forEach(function(l){ l.classList.toggle('selected', l.contains(r)); }); }); });
+  var mx = document.getElementById('chip-max'); if (mx) mx.addEventListener('click', function(){ amount.value = selectedBalance().toFixed(2); summary(); });
+  document.querySelectorAll('.acct-pick input').forEach(function(r){ r.addEventListener('change', function(){ document.querySelectorAll('.acct-pick .pick').forEach(function(l){ l.classList.toggle('selected', l.contains(r)); }); summary(); }); });
+  document.querySelectorAll('.method-grid input').forEach(function(r){ r.addEventListener('change', function(){ document.querySelectorAll('.method-grid .method').forEach(function(l){ l.classList.toggle('selected', l.contains(r)); }); summary(); }); });
+  if (amount) amount.addEventListener('input', summary);
+  summary();
 })();
 </script>
 <script>

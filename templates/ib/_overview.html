@@ -1,0 +1,33 @@
+<div class="card" id="ib-overview" style="margin-bottom:12px">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+    <h2 style="margin:0">Overview: clients, money and earnings</h2>
+    <form method="get" class="inline-form small">From <input type="date" name="from" value="{{ overview.date_from }}"> to <input type="date" name="to" value="{{ overview.date_to }}"> <button class="small-btn">Show</button>{% if overview.filtered %} <a class="small-btn btn" href="{% url 'staff_ib_detail' ib.pk %}">All time</a>{% endif %}</form>
+  </div>
+  <p class="muted small" style="margin:4px 0 10px">{% if overview.filtered %}Money and earnings in the dates chosen (by the day the client asked or the commission was earned). Client numbers are always all of them.{% else %}All time.{% endif %} Deposits and withdrawals are completed ones on live accounts.</p>
+  <div class="tiles">
+    <div class="tile"><div class="num">{{ overview.clients }}</div><div class="lbl">Clients brought</div><div class="muted small">{{ overview.funded }} deposited &middot; {{ overview.approved }} verified</div></div>
+    <div class="tile"><div class="num">{{ overview.deposits|floatformat:2 }}</div><div class="lbl">Their deposits (USD)</div></div>
+    <div class="tile"><div class="num">{{ overview.withdrawals|floatformat:2 }}</div><div class="lbl">Their withdrawals (USD)</div>{% if overview.waiting_wd %}<div class="muted small">{{ overview.waiting_wd|floatformat:2 }} waiting for approval</div>{% endif %}</div>
+    <div class="tile"><div class="num {% if overview.net < 0 %}bad{% endif %}">{{ overview.net|floatformat:2 }}</div><div class="lbl">Net deposits (USD)</div></div>
+    <div class="tile"><div class="num">{{ overview.earned|floatformat:2 }}</div><div class="lbl">IB earned (USD)</div><div class="muted small">{{ overview.paid|floatformat:2 }} paid &middot; {{ overview.pending|floatformat:2 }} waiting</div></div>
+    <div class="tile"><div class="num">{{ overview.lots|floatformat:2 }}</div><div class="lbl">Lots traded by clients</div></div>
+  </div>
+  <div class="cols" style="margin-top:12px">
+    <div class="card"><h2>IB rate: how this IB earns</h2>
+      <ul class="small" style="margin:0 0 0 18px">{% for line in overview.rate_lines %}<li>{{ line }}</li>{% endfor %}</ul>
+      {% if overview.subs %}<p class="muted small" style="margin-top:8px">{{ overview.subs }} sub-IB(s) under this IB, bringing {{ overview.sub_clients }} more client(s).</p>{% endif %}</div>
+    <div class="card"><h2>What the IB earned, by kind</h2>
+      {% if overview.by_kind %}<table class="plain small">{% for k in overview.by_kind %}<tr><td>{{ k.label }}</td><td class="muted">{{ k.n }} entr{{ k.n|pluralize:"y,ies" }}{% if k.lots %} &middot; {{ k.lots|floatformat:2 }} lots{% endif %}</td><td class="r">{{ k.total|floatformat:2 }}</td></tr>{% endfor %}
+        <tr><td><strong>Total</strong></td><td></td><td class="r"><strong>{{ overview.earned|floatformat:2 }}</strong></td></tr></table>
+      {% else %}<p class="muted small">Nothing earned{% if overview.filtered %} in these dates{% endif %} yet.</p>{% endif %}</div>
+  </div>
+  <div class="card" style="margin-top:12px"><h2>Each client: deposits, withdrawals and what the IB earned from them</h2>
+    {% if overview.rows %}<div class="table-wrap"><table class="grid small" id="ib-clients"><thead><tr><th>Client</th><th>Joined</th><th>KYC</th><th class="r">Deposits</th><th class="r">Withdrawals</th><th class="r">Net</th><th class="r">Lots</th><th class="r">IB earned</th></tr></thead>
+      {% for r in overview.rows %}<tr><td><a href="{% url 'staff_client_detail' r.client.pk %}">{{ r.client }}</a></td><td class="muted">{{ r.client.created_at|date:"j M Y" }}</td><td>{{ r.client.get_kyc_status_display }}</td>
+        <td class="r">{{ r.deposits|floatformat:2 }}</td><td class="r">{{ r.withdrawals|floatformat:2 }}{% if r.waiting_wd %}<div class="muted small">+{{ r.waiting_wd|floatformat:2 }} waiting</div>{% endif %}</td>
+        <td class="r {% if r.net < 0 %}bad{% endif %}">{{ r.net|floatformat:2 }}</td><td class="r">{{ r.lots|floatformat:2 }}</td><td class="r">{{ r.earned|floatformat:2 }}</td></tr>{% endfor %}
+      <tfoot><tr><th colspan="3">Total</th><th class="r">{{ overview.deposits|floatformat:2 }}</th><th class="r">{{ overview.withdrawals|floatformat:2 }}</th><th class="r">{{ overview.net|floatformat:2 }}</th><th class="r">{{ overview.lots|floatformat:2 }}</th><th class="r">{{ overview.earned_from_clients|floatformat:2 }}</th></tr></tfoot></table></div>
+    {% else %}<p class="muted small">No clients yet. A client joins an IB with the IB's link, or staff add one under Clients below.</p>{% endif %}
+    <p class="muted small">"IB earned" per client is this IB's own earning from that client (not the sub-IB difference), so the column may not add up to the total on top.</p>
+  </div>
+</div>

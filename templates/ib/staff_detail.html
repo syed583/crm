@@ -20,6 +20,7 @@
   <div class="sub">Rebate rule: <b>{% if ib.plan %}{{ ib.plan.name }}{% elif ib.parent %}from {{ ib.parent.code }}{% else %}none yet{% endif %}</b> &middot; Sales: <b>{% if ib.client.owner %}{{ ib.client.owner.get_full_name|default:ib.client.owner.username }}{% else %}nobody{% endif %}</b></div></div>
   <div class="grow"><a class="btn" href="{% url 'staff_ibs' %}">&larr; All partners</a> <a class="btn" href="{% url 'staff_ib_tree' %}">Network</a> <a class="btn" href="{% url 'staff_ib_payouts' %}">All payouts</a></div></div>
 {% ib_howto "staff_ib_detail" %}
+{% include "ib/_overview.html" %}
 <div class="tiles"><div class="tile"><div class="num">{{ referrals|length }}</div><div class="lbl">Referred clients</div></div><div class="tile"><div class="num">{{ pending|floatformat:2 }}</div><div class="lbl">Pending</div></div><div class="tile"><div class="num">{{ paid|floatformat:2 }}</div><div class="lbl">Paid</div></div></div>
 <div class="ibt" id="ibt">
   <a href="#onboarding" data-tab="onboarding">Onboarding</a><a href="#rebate" data-tab="rebate">Rebate</a><a href="#network" data-tab="network">Network</a><a href="#clients" data-tab="clients">Clients</a><a href="#money" data-tab="money">Commissions</a><a href="#accounts" data-tab="accounts">Trading accounts</a><a href="#transactions" data-tab="transactions">Deposits &amp; withdrawals</a><a href="#wallet" data-tab="wallet">Wallet</a><a href="#address" data-tab="address">Address</a>

@@ -21,6 +21,7 @@ from mt5.instruments import CATEGORIES
 from mt5.models import MT5Group
 
 from .models import IBCommission, IBPlan, IBProfile, IBSpreadOption, IBTypeRate
+from .overview import overview as ib_overview
 from .rules import guarded
 from .services import (retry_failed_payout, accept_invitation, assign_client, categories, invitation_for, invite_sub_ib, reissue_invitation, reverse_commission, set_parent,
                        max_depth, add_proofs, apply_for_ib, approve_ib, attribute_referral, pay_out, reject_ib, request_payout, run_commissions, set_spread,
@@ -809,6 +810,7 @@ def ib_detail(request, pk):
         "account_choices": openable_mappings("live"), "selected_types": set(ib.account_types.values_list("pk", flat=True)),
         "rule_lines": ib.plan.lines.select_related("group").annotate(n=Count("group__members")) if ib.plan_id else [],
         "old_count": ib.plan.rates.filter(line__isnull=True).count() if ib.plan_id else 0,
+        "overview": ib_overview(ib, request.GET.get("from", ""), request.GET.get("to", "")),
         "ib": ib, "link": referral_link(request, ib), "plans": IBPlan.objects.filter(active=True, owner_ib__isnull=True), "accounts": ib.client.accounts.filter(kind="live"),
         "children": ib.children.select_related("client__user", "plan"), "chain": list(reversed(ib.chain_up())), "available": ib.available_total(),
         "movable_to": [x for x in IBProfile.objects.filter(status="active").select_related("client__user") if x.pk != ib.pk and ib.pk not in {n.pk for n in x.chain_up()}],

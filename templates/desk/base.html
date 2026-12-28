@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{% static 'css/app.css' %}?v=43">
 <link rel="stylesheet" href="{% static 'css/glass.css' %}?v=15">
-<link rel="stylesheet" href="{% static 'css/studio.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'css/studio.css' %}?v=2">
 <script>try{if(localStorage.getItem('studioFx')!=='off')document.documentElement.classList.add('studio')}catch(e){document.documentElement.classList.add('studio')}</script>
 <script src="{% static 'js/studio.js' %}?v=1" defer></script>
 <style>:root { --brand: {{ brand.brand_colour|default:"#2563eb" }}; }</style>
@@ -17,7 +17,7 @@
 <body class="public">
 {% with n=request.resolver_match.url_name %}
 <header class="public-bar">
-  <a class="public-logo" href="{% url 'settlement' %}">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt="">{{ brand.company_name }}{% else %}<picture><source type="image/webp" srcset="{% static 'img/stg-logo-small.webp' %}?v=1"><img class="public-logo-img" src="{% static 'img/stg-logo.png' %}?v=1" alt="{{ brand.company_name }}"></picture>{% endif %} <span class="muted">&middot; Settlement desk</span></a>
+  <a class="public-logo" href="{% url 'settlement' %}">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt="">{{ brand.company_name }}{% else %}<picture><source type="image/webp" srcset="{% static 'img/stg-logo-small.webp' %}?v=1"><img class="public-logo-img" src="{% static 'img/stg-logo.png' %}?v=1" alt="{{ brand.company_name }}" width="1406" height="595"></picture>{% endif %} <span class="muted">&middot; Settlement desk</span></a>
   {% if can_settle %}<div>
     <a class="btn small-btn {% if n == 'settlement' %}primary{% endif %}" href="{% url 'settlement' %}">Settlement</a>
     <a class="btn small-btn {% if n == 'book_sheet' or n == 'pl_sheet' or n == 'pl_sheet_saved' %}primary{% endif %}" href="{% url 'book_sheet' %}">A / B balance sheet</a>

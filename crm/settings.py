@@ -55,6 +55,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    'core.middleware.RequestTimingMiddleware',      # first, so it times everything below
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -73,7 +74,7 @@ MIDDLEWARE = [
 if not DEBUG:
     try:
         import whitenoise  # noqa: F401
-        MIDDLEWARE.insert(1, 'whitenoise.middleware.WhiteNoiseMiddleware')
+        MIDDLEWARE.insert(2, 'whitenoise.middleware.WhiteNoiseMiddleware')
     except ImportError:
         pass
 
@@ -304,3 +305,26 @@ if not DEBUG and sys.argv[1:2] != ['test']:
         raise ImproperlyConfigured("Set CRM_SECRET_KEY to a long random value (at least 40 characters) before running with debug off.")
     if not os.environ.get('CRM_FIELD_KEY', '').strip():
         raise ImproperlyConfigured("Set CRM_FIELD_KEY (it locks bank details and uploaded documents) before running with debug off.")
+
+
+# Logs. Problems go to the console as one JSON line each. Every web request is also written as one JSON line to logs/requests.log
+# (page name, status, milliseconds; no addresses or names), 5 MB a file, the last 5 files kept. CRM_REQUEST_LOG=0 switches the file off.
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {'json': {'()': 'core.jsonlog.JsonFormatter'}},
+    'handlers': {'json_console': {'class': 'logging.StreamHandler', 'formatter': 'json', 'level': 'WARNING'},
+                 'nowhere': {'class': 'logging.NullHandler'}},
+    'root': {'handlers': ['json_console'], 'level': 'WARNING'},
+    'loggers': {'crm.request': {'handlers': ['nowhere'], 'level': 'INFO', 'propagate': False},
+                'django.request': {'level': 'ERROR'}},        # a missing page (404) is not a problem; a server error (500) is
+}
+if os.environ.get('CRM_REQUEST_LOG', '1') == '1' and 'test' not in sys.argv:
+    try:
+        (BASE_DIR / 'logs').mkdir(exist_ok=True)
+        LOGGING['handlers']['request_file'] = {
+            'class': 'logging.handlers.RotatingFileHandler', 'filename': str(BASE_DIR / 'logs' / 'requests.log'), 'maxBytes': 5_000_000,
+            'backupCount': 5, 'encoding': 'utf-8', 'delay': True, 'formatter': 'json'}
+        LOGGING['loggers']['crm.request']['handlers'] = ['request_file']
+    except OSError:
+        pass

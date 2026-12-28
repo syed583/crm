@@ -79,7 +79,7 @@
 </div>
 <div class="card" id="bookcard" style="margin-bottom:12px"><h2>A-book and B-book <span class="muted small">(real accounts in USD; demo and internal are never counted here)</span></h2>
 {% if unset_books %}<p class="msg" style="margin:4px 0"><strong>{{ unset_books }} real group(s) with accounts have no book set</strong>, so their accounts show under "Book not set". <a href="{% url 'group_mapping' %}?kind=live&book=unset">Set each group's book</a></p>{% endif %}
-<div class="table-wrap"><table class="grid"><thead id="bhead"></thead><tbody id="brows"><tr><td class="empty-row">Loading from MT5...</td></tr></tbody></table></div>
+<div class="table-wrap"><table class="grid"><thead id="bhead"></thead><tbody id="brows"><tr><td class="empty-row"><span class="skeleton" style="width:40%"></span> Loading from MT5...</td></tr></tbody></table></div>
 <p class="muted small">Client figures: negative = clients losing. On the B-book the broker holds the other side, so the broker's result there is the opposite sign. {% if period %}Closed P/L counts profit, swap, commission and fees of trades closed between the dates.{% endif %}</p></div>
 <div class="card" id="groupcard" style="display:none;margin-bottom:12px"><h2>Per group <span class="muted small">(balance, equity and floating per group)</span></h2><table class="grid"><thead><tr><th>Group</th><th>Book</th><th class="r">Accounts</th><th class="r">Balance</th><th class="r">Equity</th><th class="r">Open positions</th><th class="r">Floating P/L</th></tr></thead><tbody id="grows"></tbody></table></div>
 <div id="err" class="msg error" style="display:none"></div>
@@ -94,10 +94,10 @@
 </div>
 <div class="card"><h2>Per account <span class="muted small" id="sortnote">(sorted by floating P/L size)</span></h2>
 <div class="table-wrap"><table class="grid"><thead><tr><th>Client</th><th>Login</th><th>Group</th><th>Book</th><th>Product</th><th class="r">Balance</th><th class="r">Credit</th><th class="r">Equity</th><th class="r">Margin</th><th class="r">Free margin</th><th class="r">Margin level</th><th class="r">Open pos.</th><th class="r">Lots</th><th class="r">Floating P/L</th>{% if period %}<th class="r">Closed P/L</th><th class="r">Trades</th>{% endif %}</tr></thead>
-<tbody id="rows"><tr><td colspan="16" class="empty-row">Loading from MT5...</td></tr></tbody></table></div></div>
+<tbody id="rows"><tr><td colspan="16" class="empty-row"><span class="skeleton" style="width:40%"></span> Loading from MT5...</td></tr></tbody></table></div></div>
 <div class="card" style="margin-top:12px"><h2>Open positions <span class="muted small">(largest first)</span></h2>
 <div class="table-wrap"><table class="grid"><thead><tr><th>Client</th><th>Login</th><th>Ticket</th><th>Symbol</th><th>Side</th><th class="r">Lots</th><th class="r">Open</th><th class="r">Current</th><th class="r">Swap</th><th class="r">Profit</th></tr></thead>
-<tbody id="pos"><tr><td colspan="10" class="empty-row">Loading...</td></tr></tbody></table></div></div>
+<tbody id="pos"><tr><td colspan="10" class="empty-row"><span class="skeleton" style="width:30%"></span> Loading...</td></tr></tbody></table></div></div>
 <script>
 (function(){
   var sel = document.getElementById('groupsel');

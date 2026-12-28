@@ -10,6 +10,18 @@
 {% block content %}
 {% if ops %}
 <div class="crm-status" id="ops-status">
+  <div class="crm-status-card" id="speed-card">
+    <div class="crm-status-head"><strong>Speed</strong>
+      <span class="crm-pill {% if not ops.speed.count %}warn{% elif ops.speed.p95 < 1000 %}ok{% elif ops.speed.p95 < 3000 %}warn{% else %}bad{% endif %}">{% if ops.speed.count %}{{ ops.speed.p95 }} ms for 95 of 100{% else %}no pages yet{% endif %}</span></div>
+    <div class="crm-status-row"><span>Pages measured since the last restart</span><strong>{{ ops.speed.count }}</strong></div>
+    <div class="crm-status-row"><span>Median answer</span><strong>{{ ops.speed.p50 }} ms</strong></div>
+    <div class="crm-status-row"><span>Slowest 5 in 100 (p95)</span><strong>{{ ops.speed.p95 }} ms</strong></div>
+    <div class="crm-status-row"><span>Slowest 1 in 100 (p99)</span><strong>{{ ops.speed.p99 }} ms</strong></div>
+    <div class="crm-status-row"><span>Slower than {{ ops.speed.slow_ms }} ms</span><strong>{{ ops.speed.slow }}</strong></div>
+    <div class="crm-status-row"><span>Server errors</span><strong>{{ ops.speed.errors }}</strong></div>
+    {% for w in ops.speed.worst %}<div class="crm-status-row"><span>{{ w.route }} <span class="muted small">({{ w.count }} times)</span></span><strong>{{ w.p95 }} ms</strong></div>{% endfor %}
+    <div class="crm-foot">The last {{ ops.speed.count }} pages of this server. Every page is also written to logsequests.log.</div>
+  </div>
   <div class="crm-status-card">
     <div class="crm-status-head"><strong>Payments</strong>
       <span class="crm-pill {% if ops.payments_on == ops.payments_total %}ok{% elif ops.payments_on %}warn{% else %}bad{% endif %}">{{ ops.payments_on }} of {{ ops.payments_total }} on</span></div>

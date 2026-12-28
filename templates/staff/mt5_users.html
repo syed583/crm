@@ -169,15 +169,15 @@
   <div class="table-wrap"><table class="plain-sum books" id="memos">
     <thead><tr><th></th><th class="r">Spread (memo)<br><span class="small muted">estimated, includes our markup</span></th><th class="r">Slippage (memo)<br><span class="small muted">per client order, legs added up</span></th></tr></thead>
     <tr><th><strong>A-book</strong></th><td class="r" id="spread-a" title="{{ money.a.spread|floatformat:2|intcomma }}">{% if money.trusted %}{{ money.a.spread|usd0 }}{% else %}&ndash;{% endif %}<br><a class="small" href="?{{ book_query }}{% if book_query %}&{% endif %}book=a&memo=spread#memo-detail">symbols and accounts</a></td>
-      <td class="r slip" id="slippage-a" data-live-ignore data-book="a"><span class="val">&hellip;</span><br><span class="sub small muted">reading from the trade bridge</span><br><a class="small" href="?{{ book_query }}{% if book_query %}&{% endif %}book=a&memo=slippage#memo-detail">symbols, accounts and orders</a></td></tr>
+      <td class="r slip" id="slippage-a" data-live-ignore data-book="a"><span class="val"><span class="skeleton"></span></span><br><span class="sub small muted">reading from the trade bridge</span><br><a class="small" href="?{{ book_query }}{% if book_query %}&{% endif %}book=a&memo=slippage#memo-detail">symbols, accounts and orders</a></td></tr>
     <tr><th><strong>B-book</strong></th><td class="r" id="spread-b" title="{{ money.b.spread|floatformat:2|intcomma }}">{% if money.trusted %}{{ money.b.spread|usd0 }}{% else %}&ndash;{% endif %}<br><a class="small" href="?{{ book_query }}{% if book_query %}&{% endif %}book=b&memo=spread#memo-detail">symbols and accounts</a></td>
-      <td class="r slip" id="slippage-b" data-live-ignore data-book="b"><span class="val">&hellip;</span><br><span class="sub small muted">reading from the trade bridge</span><br><span class="small muted" id="b-markup-note">B-book: slippage including markup, pending Tools for Brokers</span><br><a class="small" href="?{{ book_query }}{% if book_query %}&{% endif %}book=b&memo=slippage#memo-detail">symbols, accounts and orders</a></td></tr>
+      <td class="r slip" id="slippage-b" data-live-ignore data-book="b"><span class="val"><span class="skeleton"></span></span><br><span class="sub small muted">reading from the trade bridge</span><br><span class="small muted" id="b-markup-note">B-book: slippage including markup, pending Tools for Brokers</span><br><a class="small" href="?{{ book_query }}{% if book_query %}&{% endif %}book=b&memo=slippage#memo-detail">symbols, accounts and orders</a></td></tr>
   </table></div>
   <div class="flow-h">Company total: slippage and markup <span class="muted small">for information, not added to any total above</span></div>
   <div class="table-wrap"><table class="plain-sum books" id="company-memo">
     <thead><tr><th></th><th class="r">Amount</th><th>Where it comes from</th></tr></thead>
     <tr><th><strong>Slippage</strong><br><span class="muted small">all orders, A-book and B-book legs added</span></th>
-      <td class="r" id="slip-company" data-live-ignore><span class="val">&hellip;</span></td>
+      <td class="r" id="slip-company" data-live-ignore><span class="val"><span class="skeleton"></span></span></td>
       <td class="small muted"><span class="sub" id="slip-company-sub">reading from the trade bridge</span><br>Price when the trade bridge got the order against the price the deal was done at, market orders only. Positive = worse for clients.</td></tr>
     <tr><th><strong>Markup kept over the LP's price: A-book</strong><br><span class="muted small">A-book groups, and the A-book deals of mixed accounts</span></th>
       <td class="r" id="markup-a">{% if money.trusted %}{% include "staff/_signed2.html" with v=money.kept %}{% else %}&ndash;{% endif %}</td>
@@ -201,7 +201,7 @@
       <td>{% if g.side == 'a' %}A-book{% else %}B-book{% endif %}</td>
       <td class="r">{{ g.lots|floatformat:2|intcomma }}</td>
       <td class="r" title="{{ g.spread|floatformat:2|intcomma }}">{% if money.trusted %}{{ g.spread|usd0 }}{% else %}&ndash;{% endif %}</td>
-      <td class="r gslip" data-live-ignore data-side="{{ g.side }}" data-logins="{{ g.logins }}"><span class="val">&hellip;</span><br><span class="sub small muted">reading from the trade bridge</span></td></tr>
+      <td class="r gslip" data-live-ignore data-side="{{ g.side }}" data-logins="{{ g.logins }}"><span class="val"><span class="skeleton"></span></span><br><span class="sub small muted">reading from the trade bridge</span></td></tr>
     {% endfor %}
     {% for side in "ab" %}<tr class="gm-rest" id="rest-{{ side }}" hidden><th><strong>Other accounts</strong><br><span class="muted small">slippage of accounts not in the groups above</span></th>
       <td>{% if side == 'a' %}A-book{% else %}B-book{% endif %}</td><td class="r"></td><td class="r"></td>

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import time
 
 from django.conf import settings
 from django.contrib import messages
@@ -14,6 +15,27 @@ from django.utils.http import url_has_allowed_host_and_scheme
 EXEMPT_NAMES = {"login", "partner_login", "partner_join", "logout", "register", "twofactor_verify", "lead_capture_api", "gateway_notify", "healthz", "legal_page", "password_reset",
                 "password_reset_done", "password_reset_confirm", "password_reset_complete", "partner_invite",
                 "settlement_login", "settlement_logout"}
+
+
+class RequestTimingMiddleware:
+    """Times every page and keeps the figures (core/speed.py). It records only the page's route name, the method, the status and the
+    milliseconds; no address, no query text, no names. A problem in here never changes the answer."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        started = time.perf_counter()
+        response = self.get_response(request)
+        try:
+            if not request.path.startswith("/static/"):
+                from . import speed
+                match = getattr(request, "resolver_match", None)
+                route = (match.url_name if match and match.url_name else "") or "unmatched"
+                speed.record(route, request.method, response.status_code, (time.perf_counter() - started) * 1000)
+        except Exception:
+            pass
+        return response
 
 
 class SecurityHeadersMiddleware:

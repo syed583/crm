@@ -9,16 +9,16 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{% static 'css/app.css' %}?v=43">
 <link rel="stylesheet" href="{% static 'css/glass.css' %}?v=15">
-<link rel="stylesheet" href="{% static 'css/studio.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'css/studio.css' %}?v=2">
 <script>/* waits for a short pause in typing before a filter box re-checks a long list */window.debounce=function(fn,ms){var t;return function(){var a=arguments,c=this;clearTimeout(t);t=setTimeout(function(){fn.apply(c,a)},ms||120)}};</script>
-<script>try{if(localStorage.getItem('studioFx')!=='off')document.documentElement.classList.add('studio')}catch(e){document.documentElement.classList.add('studio')}</script>
+<script>try{if(localStorage.getItem('studioFx')!=='off'){document.documentElement.classList.add('studio');if(!matchMedia('(prefers-reduced-motion: reduce)').matches){var vt=document.createElement('style');vt.textContent='@view-transition{navigation:auto}::view-transition-old(root),::view-transition-new(root){animation-duration:.16s}';document.head.appendChild(vt)}}}catch(e){document.documentElement.classList.add('studio')}</script>
 <script src="{% static 'js/studio.js' %}?v=1" defer></script>
 <style>:root { --brand: {{ brand.brand_colour|default:"#2563eb" }}; }</style>
 </head>
 <body class="{% if user.is_authenticated %}with-sidebar{% else %}public{% endif %}">
 {% if user.is_authenticated %}
 <aside class="sidebar" id="sidebar">
-  <a class="logo" href="{% url 'post_login' %}">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt=""><span class="logo-text">{{ brand.company_name }}</span>{% else %}<picture><source type="image/webp" srcset="{% static 'img/stg-logo-small.webp' %}?v=1"><img class="logo-full" src="{% static 'img/stg-logo.png' %}?v=1" alt="{{ brand.company_name }}"></picture>{% endif %}</a>
+  <a class="logo" href="{% url 'post_login' %}">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt=""><span class="logo-text">{{ brand.company_name }}</span>{% else %}<picture><source type="image/webp" srcset="{% static 'img/stg-logo-small.webp' %}?v=1"><img class="logo-full" src="{% static 'img/stg-logo.png' %}?v=1" alt="{{ brand.company_name }}" width="1406" height="595"></picture>{% endif %}</a>
   {% with n=request.resolver_match.url_name %}
   {% if user.is_staff %}
   {% if can_see.clients %}<form class="nav-search" action="{% url 'staff_search' %}" role="search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" name="q" id="nav-q" placeholder="Search client, email, login…  ( / )" autocomplete="off" value="{{ nav_query|default:'' }}"></form>{% endif %}
@@ -110,7 +110,7 @@
 </header>
 {% else %}
 <header class="public-bar">
-  <a class="public-logo" href="{% url 'login' %}">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt="">{{ brand.company_name }}{% else %}<picture><source type="image/webp" srcset="{% static 'img/stg-logo-small.webp' %}?v=1"><img class="public-logo-img" src="{% static 'img/stg-logo.png' %}?v=1" alt="{{ brand.company_name }}"></picture>{% endif %}</a>
+  <a class="public-logo" href="{% url 'login' %}">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt="">{{ brand.company_name }}{% else %}<picture><source type="image/webp" srcset="{% static 'img/stg-logo-small.webp' %}?v=1"><img class="public-logo-img" src="{% static 'img/stg-logo.png' %}?v=1" alt="{{ brand.company_name }}" width="1406" height="595"></picture>{% endif %}</a>
   <div><a class="btn small-btn primary" href="{% url 'login' %}">Log in</a><a class="btn small-btn" href="{% url 'register' %}">Open an account</a></div>
 
 </header>
@@ -147,6 +147,28 @@ document.addEventListener('change', function (e) {
     box.querySelectorAll('[data-value]').forEach(function (set) { set.hidden = set.dataset.value !== e.target.value; });
   });
 });
+/* a form that posts can be sent once: its buttons are switched off for a moment after pressing (a double click makes no second request).
+   They come back if the page stays (a download, a slow network) or when the person returns with the back button. */
+(function () {
+  function release() {
+    document.querySelectorAll('[data-sent]').forEach(function (b) { b.disabled = false; b.removeAttribute('data-sent'); });
+    document.querySelectorAll('[data-sent-copy]').forEach(function (h) { h.remove(); });
+  }
+  document.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (!f || !f.method || f.method.toLowerCase() !== 'post' || f.target || f.hasAttribute('data-no-guard')) { return; }
+    setTimeout(function () {       /* after the browser has read the form, so the pressed button's own value is still sent */
+      if (e.defaultPrevented) { return; }
+      /* some browsers read the form only after this point, and a switched-off button sends nothing: keep the pressed button's own value */
+      if (e.submitter && e.submitter.name && !e.submitter.disabled) {
+        var h = document.createElement('input'); h.type = 'hidden'; h.name = e.submitter.name; h.value = e.submitter.value; h.setAttribute('data-sent-copy', '1'); f.appendChild(h);
+      }
+      f.querySelectorAll('button:not([type=button]):not([type=reset]), input[type=submit]').forEach(function (b) { if (!b.disabled) { b.disabled = true; b.setAttribute('data-sent', '1'); } });
+      setTimeout(release, 8000);
+    }, 0);
+  });
+  window.addEventListener('pageshow', release);
+})();
 var filterSymbols = debounce(function (box) {
   var q = box.value.trim().toUpperCase();
   box.parentNode.querySelectorAll('.symbol-list code').forEach(function (c) { c.hidden = c.textContent.toUpperCase().indexOf(q) < 0; });

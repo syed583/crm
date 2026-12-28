@@ -529,6 +529,13 @@ class CompanyProfile(models.Model):
     address = models.CharField("Registered address", max_length=255)
     business = models.CharField("What the company does", max_length=200)
     website = models.CharField(max_length=120, blank=True)
+    # Sumsub background check on the company (clients/company_aml.py): sanctions, watchlists, adverse media, ongoing monitoring.
+    # It informs our team; it never approves or rejects the client. Only Sumsub's ids and answers are kept here.
+    aml_applicant_id = models.CharField(max_length=64, blank=True, db_index=True)
+    aml_review_status = models.CharField(max_length=20, blank=True, help_text="Sumsub: init, pending, queued, onHold, completed")
+    aml_answer = models.CharField(max_length=8, blank=True, help_text="Sumsub's screening result: GREEN (no hits) or RED (hits or rejected)")
+    aml_note = models.CharField(max_length=255, blank=True, help_text="Sumsub's reason or labels, or why sending failed")
+    aml_checked_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self) -> str:
         return self.company_name

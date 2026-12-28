@@ -82,6 +82,12 @@ def enabled() -> bool:
     return is_on() and not problem()
 
 
+def person_flow(client: Client) -> bool:
+    """Sumsub's own identity check decides this client. A company is not checked as a person: our team verifies it, and Sumsub only does the
+    background check on the company (clients/company_aml.py)."""
+    return enabled() and client.entity_type != Client.Entity.COMPANY
+
+
 def external_id(client: Client) -> str:
     return f"stg-client-{client.pk}"
 

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Company background check{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Company background check (Sumsub)</h1>
+<p class="muted">Our team verifies a company client itself. When this is <strong>on</strong>, Owner or Compliance can send the company's registered details (name, registration number, country, address, website) to Sumsub from the client page. Sumsub screens it against sanctions, watchlists and adverse media, and keeps watching it if ongoing monitoring is on for the level. The answer is shown to the team; it never approves or rejects the client. Nothing is sent by itself.</p></div>
+<div><a class="btn" href="{% url 'settings_general' %}">Settings</a> <a class="btn" href="{% url 'sumsub_settings' %}">Sumsub identity check</a></div></div>
+
+<div class="card gw-card {% if on and not problem %}gw-on{% endif %}">
+  <div class="gw-head">
+    <div><h2>Company level</h2><p class="muted small" style="margin:0">Level: {{ level|default:"not set" }}</p></div>
+    <div class="gw-state">{% if on and not problem %}<span class="tag ok-tag">ON</span>{% elif on %}<span class="tag warn">On, but not ready</span>{% else %}<span class="tag">OFF</span>{% endif %}</div>
+  </div>
+  <ul class="small">
+    <li>App token and secret key in .env: {% if keys %}<strong>yes</strong>{% else %}<strong>no</strong>{% endif %}</li>
+    <li>Company level name in .env (SUMSUB_COMPANY_LEVEL_NAME): {% if level %}<strong>{{ level }}</strong>{% else %}<strong>missing</strong>{% endif %}</li>
+    <li>In the Sumsub dashboard: Configurations &rarr; Applicant verification &rarr; Company levels &rarr; Create level, KYB type <strong>AML Check</strong>, and turn on ongoing AML monitoring for it.</li>
+    <li>Sumsub's answers arrive on the same webhook address as the identity check (<code>/api/sumsub/webhook/</code>).</li>
+    <li>Companies: {{ companies }} &middot; sent {{ sent }} &middot; no hits (GREEN) {{ green }} &middot; hits or rejected (RED) {{ red }}</li>
+  </ul>
+  {% if problem %}<p class="msg error">{{ problem }}</p>{% endif %}
+  <form method="post" class="inline-form">{% csrf_token %}
+    {% if on %}<button class="btn" name="action" value="off">Switch OFF</button>{% else %}<button class="btn primary" name="action" value="on" {% if problem %}disabled{% endif %}>Switch ON</button>{% endif %}
+  </form>
+</div>
+{% endblock %}

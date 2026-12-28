@@ -177,7 +177,7 @@ def _kyc_automatic(request, client):
 def kyc(request):
     client = request.client
     from . import kyc_sumsub
-    if kyc_sumsub.enabled():
+    if kyc_sumsub.person_flow(client):
         return _kyc_automatic(request, client)
     form = KYCUploadForm(request.POST or None, request.FILES or None)
     if request.method == "POST":
@@ -237,7 +237,7 @@ def kyc(request):
 def _sumsub_face(client) -> bool:
     """Show the button to Sumsub's live face check while Sumsub has the application and has not answered yet."""
     from . import kyc_sumsub
-    return client.kyc_status == Client.KYC.PENDING and bool(client.sumsub_applicant_id) and not client.sumsub_answer and kyc_sumsub.enabled()
+    return client.kyc_status == Client.KYC.PENDING and bool(client.sumsub_applicant_id) and not client.sumsub_answer and kyc_sumsub.person_flow(client)
 
 
 def _consented(request, client, ticked) -> bool:

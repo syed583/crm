@@ -22,6 +22,8 @@
     {% if ops.sumsub.why %}<div class="crm-why">{{ ops.sumsub.why }}</div>{% endif %}
     <div class="crm-status-row"><span>Rejected by Sumsub, not yet approved</span><strong>{{ ops.sumsub.red }}</strong></div>
     <div class="crm-status-row"><span>Waiting for a decision</span><strong>{{ ops.sumsub.waiting }}</strong></div>
+    <div class="crm-status-row"><span>Company background check</span><span class="crm-pill {% if ops.company.ok %}ok{% elif ops.company.warn %}warn{% else %}bad{% endif %}">{{ ops.company.state }}</span>
+      {% if ops.company.why %}<div class="crm-why">{{ ops.company.why }}</div>{% endif %}</div>
     <div class="crm-foot"><a href="/clients/kyc-queue/">KYC queue (read the reasons, approve from our end)</a></div>
   </div>
 </div>

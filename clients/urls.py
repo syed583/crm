@@ -63,6 +63,7 @@ urlpatterns = [
     path("settlement/partners/<int:pk>/", partner_settlement.saved_run, name="partner_settlement_run"),
     path("api/payments/notify/", payments.gateway_notify, name="gateway_notify"),
     path("api/sumsub/webhook/", views_sumsub.webhook, name="sumsub_webhook"),
+    path("settings/sumsub-company/", views_sumsub.company_page, name="sumsub_company_settings"),
     path("client/kyc/face-check/", views_sumsub.face_check, name="client_sumsub_face_check"),
     path("settings/statements/", statement_views.statement_settings, name="statement_settings"),
     path("account/password/", __import__("django.contrib.auth.views", fromlist=["PasswordChangeView"]).PasswordChangeView.as_view(

@@ -204,7 +204,7 @@ def submit_kyc(client: Client, *, request=None) -> None:
     log("kyc_submitted", actor=client.user, client=client, request=request)
     _sync_stage(client)
     from . import kyc_sumsub
-    if kyc_sumsub.enabled():                       # Sumsub is the main check: send it the documents now
+    if kyc_sumsub.person_flow(client):             # Sumsub is the main check: send it the documents now
         kyc_sumsub.start(client, actor=client.user, request=request)
 
 
@@ -232,15 +232,15 @@ def review_kyc(client: Client, *, approve: bool, reviewer, reason: str = "", req
     if override:
         if not approve or reviewer is None:
             raise AccountRuleError("An override is an approval by a named person.")
-        if not (kyc_sumsub.enabled() and client.sumsub_answer == "RED"):
+        if not (kyc_sumsub.person_flow(client) and client.sumsub_answer == "RED"):
             raise AccountRuleError("Staff can approve against Sumsub only when Sumsub's answer is RED.")
         if len((reason or "").strip()) < 10:
             raise AccountRuleError("Write why you approve although Sumsub rejected (at least a short sentence).")
         log("kyc_sumsub_override", actor=reviewer, client=client, request=request,
             detail=f"Approved by staff although Sumsub said RED ({client.sumsub_reject_type or 'no type'}: {client.sumsub_note[:120]}). Reason: {reason.strip()[:120]}")
-    elif approve and kyc_sumsub.enabled() and reviewer is not None:
+    elif approve and kyc_sumsub.person_flow(client) and reviewer is not None:
         raise AccountRuleError("KYC is approved only by Sumsub's own result. Staff cannot approve a client.")
-    elif approve and kyc_sumsub.enabled() and client.sumsub_answer != "GREEN":
+    elif approve and kyc_sumsub.person_flow(client) and client.sumsub_answer != "GREEN":
         raise AccountRuleError("Not approved: Sumsub has not given a green result for this client yet.")
     client.kyc_status = Client.KYC.APPROVED if approve else Client.KYC.REJECTED
     client.kyc_reviewed_at = timezone.now()

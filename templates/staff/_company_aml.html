@@ -1,0 +1,27 @@
+{% if company_aml %}
+<div class="sumsub-box" id="company-aml">
+  <h3>Company background check (Sumsub)</h3>
+  <p class="muted small">Our team verifies the company. Sumsub only screens it (sanctions, watchlists, adverse media) and keeps watching. Its answer does not approve or reject the client.</p>
+  {% with p=company_aml.profile %}
+  {% if p.aml_applicant_id %}
+    <p>
+      {% if p.aml_answer == "GREEN" %}<span class="tag ok-tag">No hits (GREEN)</span>
+      {% elif p.aml_answer == "RED" %}<span class="tag bad">Hits or rejected (RED)</span>
+      {% else %}<span class="tag warn">Waiting: {{ p.aml_review_status|default:"sent" }}</span>{% endif %}
+      <span class="muted small">Applicant {{ p.aml_applicant_id }}{% if p.aml_checked_at %} &middot; checked {{ p.aml_checked_at|date:"j M Y H:i" }}{% endif %}</span>
+    </p>
+    {% if p.aml_answer == "RED" %}<p class="small"><strong>Read the hits in Sumsub, then compliance decides.</strong>{% if p.aml_note %} Sumsub says: {{ p.aml_note }}{% endif %}</p>
+    {% elif p.aml_note %}<p class="small warn-text">{{ p.aml_note }}</p>{% endif %}
+  {% else %}
+    <p class="muted small">Not sent to Sumsub yet.{% if p.aml_note %} {{ p.aml_note }}{% endif %}</p>
+  {% endif %}
+  {% if company_aml.on and may.kyc %}
+  <form method="post" class="inline-form">{% csrf_token %}
+    {% if not p.aml_applicant_id %}<button class="btn primary" name="action" value="company_aml_send" data-confirm="Send this company's registered details to Sumsub for the background check?">Send to Sumsub for the background check</button>
+    {% else %}<button class="btn" name="action" value="company_aml_send">Send again</button> <button class="btn" name="action" value="company_aml_refresh">Check Sumsub now</button>{% endif %}
+  </form>
+  {% elif not company_aml.on %}<p class="muted small">{% if company_aml.switched %}Switched on but not ready: {{ company_aml.problem }}{% else %}Switched off. The Owner turns it on in Settings.{% endif %}</p>
+  {% else %}<p class="muted small">Only Owner or Compliance can send it.</p>{% endif %}
+  {% endwith %}
+</div>
+{% endif %}

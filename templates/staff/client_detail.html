@@ -135,7 +135,7 @@
     {% else %}<div class="empty-state"><div class="e-ico">&#129706;</div><h3>No documents uploaded</h3><p>{% if sumsub.on %}The client verifies on Sumsub's own page; no documents are uploaded to the CRM.{% else %}The client uploads ID, proof of address, a bank statement and a face check from the Verification page.{% endif %}</p></div>{% endif %}
     {% if client.kyc_status == 'pending' or client.kyc_status == 'rejected' or client.kyc_status == 'approved' %}
     <p><a class="btn small-btn" href="{% url 'staff_client_files' client.pk %}">Documents</a> <a class="btn small-btn" href="{% url 'staff_client_application' client.pk %}">Application: declarations{% if client.entity_type == "company" %}, company, owners{% endif %}</a> <span class="muted small">{{ client.get_entity_type_display }}{% if client.onboarded_by %}, made by {{ client.onboarded_by }}{% endif %}</span></p>
-    {% include "staff/_sumsub.html" %}
+    {% if company_aml %}{% include "staff/_company_aml.html" %}{% else %}{% include "staff/_sumsub.html" %}{% endif %}
     <h3>Decision</h3>
     {% if sumsub.on %}
     <p class="small"><strong>Decided automatically by Sumsub.</strong> Its GREEN approves the client and its RED rejects. After a RED, Owner or Compliance can approve from here with a written reason (above). A client who needs another try starts again on their Verification page.</p>

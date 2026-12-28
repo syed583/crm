@@ -106,6 +106,21 @@ def create_applicant(external_user_id: str, level_name: str, info: dict | None =
     raise SumsubError(f"Sumsub could not make the applicant (HTTP {status}{_why(data)}).")
 
 
+def create_company_applicant(external_user_id: str, level_name: str, company: dict, *, send=None) -> str:
+    """Make (or find) a company applicant on a company level. company: companyName, registrationNumber, country (ISO alpha-3), legalAddress, website.
+    Returns Sumsub's applicant id. Written from the public documentation; the first real call is the test."""
+    body = {"externalUserId": external_user_id, "type": "company",
+            "info": {"companyInfo": {k: v for k, v in company.items() if v}}}
+    status, data = call("POST", f"/resources/applicants?levelName={_q(level_name)}", body, send=send)
+    if status in (200, 201) and data.get("id"):
+        return str(data["id"])
+    if status == 409:
+        status, data = call("GET", f"/resources/applicants/-;externalUserId={_q(external_user_id)}/one", send=send)
+        if status == 200 and data.get("id"):
+            return str(data["id"])
+    raise SumsubError(f"Sumsub could not make the company applicant (HTTP {status}{_why(data)}).")
+
+
 def _why(data: dict) -> str:
     """Sumsub's own short reason, if it gave one. It never contains our keys."""
     text = str(data.get("description") or "").strip()

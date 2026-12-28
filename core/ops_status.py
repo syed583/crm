@@ -3,7 +3,7 @@ from __future__ import annotations
 
 
 def ops_status() -> dict:
-    from clients import kyc_sumsub
+    from clients import company_aml, kyc_sumsub
     from clients.models import Client
     from . import gateways
     rows = []
@@ -15,7 +15,10 @@ def ops_status() -> dict:
                      "why": why if state != "ON" else ""})
     sumsub_why = kyc_sumsub.problem()
     sumsub_state = "ON" if kyc_sumsub.enabled() else ("ON, NOT READY" if kyc_sumsub.is_on() else "OFF")
+    company_state = "ON" if company_aml.enabled() else ("ON, NOT READY" if company_aml.is_on() else "OFF")
     return {
+        "company": {"state": company_state, "ok": company_state == "ON", "warn": company_state == "ON, NOT READY",
+                    "why": company_aml.problem() if company_state != "ON" else ""},
         "gateways": rows,
         "payments_on": sum(1 for r in rows if r["ok"]),
         "payments_total": len(rows),

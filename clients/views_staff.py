@@ -251,7 +251,7 @@ def client_detail(request, pk):
                 approve = review_form.cleaned_data["decision"] == "approve"
                 if approve:
                     from . import kyc_sumsub
-                    if kyc_sumsub.enabled():
+                    if kyc_sumsub.person_flow(client):
                         messages.error(request, "KYC is decided by Sumsub automatically. Staff cannot approve a client.")
                         return redirect("staff_client_detail", pk=pk)
                     lacking = onboarding.missing(client)
@@ -366,10 +366,34 @@ def client_detail(request, pk):
             except ManagerServiceError as exc:
                 messages.error(request, f"Could not reach MT5: {exc}")
             return redirect("staff_client_detail", pk=pk)
+        elif action in ("company_aml_send", "company_aml_refresh"):
+            from . import company_aml
+            if not allowed(request.user, "kyc"):
+                messages.error(request, refusal("kyc"))
+            elif client.entity_type != Client.Entity.COMPANY or not hasattr(client, "company"):
+                messages.error(request, "This client has no company details to check.")
+            elif not company_aml.enabled():
+                messages.error(request, "The company background check is off. The Owner switches it on in Settings > Company background check.")
+            elif action == "company_aml_send":
+                if company_aml.send(client, actor=request.user, request=request):
+                    messages.success(request, "Company sent to Sumsub for the background check. The result shows here; it does not decide KYC.")
+                else:
+                    client.company.refresh_from_db()
+                    messages.error(request, client.company.aml_note or "Not sent to Sumsub.")
+            else:
+                outcome = company_aml.refresh(client, request=request)
+                client.company.refresh_from_db()
+                if outcome == "error":
+                    messages.error(request, client.company.aml_note)
+                else:
+                    messages.info(request, f"Sumsub background check: {outcome}.")
+            return redirect("staff_client_detail", pk=pk)
         elif action in ("sumsub_start", "sumsub_refresh"):
             from . import kyc_sumsub
             if not allowed(request.user, "kyc"):
                 messages.error(request, refusal("kyc"))
+            elif client.entity_type == Client.Entity.COMPANY:
+                messages.error(request, "A company is verified by our team. Use Company background check (Sumsub) for it.")
             elif not kyc_sumsub.enabled():
                 messages.error(request, "Sumsub is off. The Owner switches it on in Settings > Sumsub identity check.")
             elif action == "sumsub_start":
@@ -397,9 +421,12 @@ def client_detail(request, pk):
     if request.method == "GET" and kyc_sumsub.needs_refresh(client):     # until the webhook can reach the server, ask Sumsub when the page opens
         kyc_sumsub.refresh(client, request=request)
         client.refresh_from_db()
-    sumsub_box = {"on": kyc_sumsub.enabled(), "problem": kyc_sumsub.problem(), "switched": kyc_sumsub.is_on(),
+    from . import company_aml
+    company = getattr(client, "company", None) if client.entity_type == Client.Entity.COMPANY else None
+    company_box = {"profile": company, "on": company_aml.enabled(), "problem": company_aml.problem(), "switched": company_aml.is_on()} if company else None
+    sumsub_box = {"on": kyc_sumsub.person_flow(client), "problem": kyc_sumsub.problem(), "switched": kyc_sumsub.is_on(),
                   "why": kyc_sumsub.explain(client.sumsub_note, client.sumsub_reject_type) if client.sumsub_answer == "RED" else None,
-                  "can_override": kyc_sumsub.enabled() and client.sumsub_answer == "RED" and client.kyc_status != Client.KYC.APPROVED}
+                  "can_override": kyc_sumsub.person_flow(client) and client.sumsub_answer == "RED" and client.kyc_status != Client.KYC.APPROVED}
     from sales.models import Stage
     Stage.ensure_verified()                     # older pipelines get the 'Verified' stage, so an approved client is not shown as 'KYC pending'
     from core import ipcountry
@@ -425,7 +452,7 @@ def client_detail(request, pk):
         "client": client,
         "ib_chain": _ib_chain(client), "active_ibs": _active_ibs(),
         "may": permissions_of(request.user),
-        "sumsub": sumsub_box,
+        "sumsub": sumsub_box, "company_aml": company_box,
         "blocked_country": is_blocked(client.country),
         "timeline": timeline(client=client),
         "activity_form": ActivityForm(initial={"type": "call", "direction": "out"}),

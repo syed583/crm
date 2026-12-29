@@ -71,12 +71,17 @@ def _drawdown_check(sub: Subscription, equity: float, execute: bool = True) -> b
 
 
 def _follower_lots(sub: Subscription, master_lots: float, master_equity: float, follower_equity: float) -> float:
-    if sub.mode == Subscription.Mode.RATIO:
+    if sub.mode == Subscription.Mode.FIXED:
+        lots = float(sub.fixed_lot)
+    elif sub.mode == Subscription.Mode.RATIO:
         lots = master_lots * float(sub.ratio)
     else:
-        lots = master_lots * (follower_equity / master_equity) if master_equity > 0 else 0.0
+        lots = master_lots * (follower_equity / master_equity) * float(sub.risk_pct) / 100 if master_equity > 0 else 0.0
     lots = min(lots, float(sub.max_lot))
-    return max(round(lots, 2), 0.0)
+    size = max(round(lots, 2), 0.0)
+    if size <= 0 and lots > 0 and sub.min_lot_floor:     # a small account next to a big one: the broker's smallest trade instead of none
+        size = min(0.01, float(sub.max_lot))
+    return size
 
 
 LOOK_BACK = 30 * 86400   # how far back master deals are read, so a close is not missed while the copier was off

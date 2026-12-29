@@ -136,12 +136,26 @@ def strategies(request):
                 s = get_object_or_404(Strategy, pk=safe_int(request.POST.get("strategy_id"), 0), status="active", public=True)
                 acc = get_object_or_404(TradingAccount, pk=safe_int(request.POST.get("account_id"), 0), client=client)
                 follow(s, client, acc, mode=request.POST.get("mode", "equity"), ratio=_dec(request.POST.get("ratio"), "1"),
-                       max_lot=_dec(request.POST.get("max_lot"), "5"), max_drawdown_pct=_dec(request.POST.get("max_drawdown"), "0"), request=request)
+                       max_lot=_dec(request.POST.get("max_lot"), "5"), max_drawdown_pct=_dec(request.POST.get("max_drawdown"), "0"),
+                       fixed_lot=_dec(request.POST.get("fixed_lot"), "0.01"), risk_pct=_dec(request.POST.get("risk_pct"), "100"),
+                       min_lot_floor=request.POST.get("min_lot_floor") == "on", request=request)
                 messages.success(request, f"Account {acc.login} now copies {s.name}.")
             elif action == "unfollow":
                 sub = get_object_or_404(Subscription, pk=safe_int(request.POST.get("subscription_id"), 0), client=client)
                 unfollow(sub, actor=request.user, request=request)
                 messages.success(request, "Copying stopped. Open positions stay open; close them yourself if you wish.")
+            elif action == "lower_fee":
+                s = get_object_or_404(Strategy, pk=safe_int(request.POST.get("strategy_id"), 0), client=client)
+                new_fee = _commission(request.POST.get("fee"), str(s.performance_fee_pct))
+                if new_fee >= s.performance_fee_pct:
+                    raise AccountRuleError("You can lower your commission here. To raise it, contact us: followers have agreed to the current one.")
+                old_fee, s.performance_fee_pct = s.performance_fee_pct, new_fee
+                s.save(update_fields=["performance_fee_pct"])
+                log("strategy_terms_changed", actor=request.user, client=client, account=s.account, request=request, detail=f"{s.name}: commission {new_fee}% (trader lowered it from {old_fee}%)")
+                text = f"The commission of {s.name} is now {new_fee}% of profit (it was {old_fee}%), from the next collection."
+                for sub in s.subscriptions.filter(status="active").select_related("client", "account"):
+                    alerts.notice(sub.client, text, sub.account)
+                messages.success(request, f"Your commission is now {new_fee}% of your followers' profit.")
             elif action == "create":
                 acc = get_object_or_404(TradingAccount, pk=safe_int(request.POST.get("account_id"), 0), client=client)
                 create_strategy(client, acc, name=request.POST.get("name", ""), description=request.POST.get("description", ""),

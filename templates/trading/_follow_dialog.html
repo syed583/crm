@@ -8,9 +8,15 @@
     </ul>
     {% if accounts %}
     <label>Copy with <select name="account_id">{% for a in accounts %}<option value="{{ a.pk }}">{{ a.login }}</option>{% endfor %}</select></label>
-    <label>Sizing <select name="mode"><option value="equity">Proportional to equity</option><option value="ratio">Fixed ratio</option></select></label>
-    <div class="two"><label>Ratio <input type="text" name="ratio" value="1"></label><label>Max lot <input type="text" name="max_lot" value="5"></label></div>
-    <label>Stop if equity falls <input type="text" name="max_drawdown" value="20">%</label>
+    <label>How big is each copied trade? <select name="mode" id="fd-mode">
+      <option value="equity">Same risk as the trader, by my equity (recommended)</option>
+      <option value="fixed">Fixed lot: every trade the same size</option>
+      <option value="ratio">Multiplier of the trader's lots</option></select></label>
+    <div class="two" id="fd-equity"><label>My risk, % of the trader's relative size <input type="text" name="risk_pct" value="100" inputmode="decimal"></label><label class="fd-check"><input type="checkbox" name="min_lot_floor"> If my share is under 0.01 lot, copy 0.01 lot</label></div>
+    <div class="two" id="fd-fixed" hidden><label>Lot for every trade <input type="text" name="fixed_lot" value="0.01" inputmode="decimal"></label></div>
+    <div class="two" id="fd-ratio" hidden><label>Multiplier (0.1 = a tenth of the trader's lots) <input type="text" name="ratio" value="1" inputmode="decimal"></label></div>
+    <div class="two"><label>Biggest single trade, lots <input type="text" name="max_lot" value="5" inputmode="decimal"></label><label>Stop if equity falls % <input type="text" name="max_drawdown" value="20" inputmode="decimal"></label></div>
+    <p class="muted small" id="fd-example"></p>
     <div class="st-dialog-actions"><button type="button" class="btn" id="fd-cancel">Cancel</button><button class="primary">Start copying</button></div>
     {% else %}<p class="empty">Open a real account first.</p><div class="st-dialog-actions"><button type="button" class="btn" id="fd-cancel">Close</button></div>{% endif %}
   </form>
@@ -30,5 +36,25 @@
     });
   });
   document.getElementById('fd-cancel').addEventListener('click', function () { dlg.close(); });
+  // a worked example that follows the choice: a trader with 100,000 and a follower with 500
+  var mode = document.getElementById('fd-mode'), box = {equity: 'fd-equity', fixed: 'fd-fixed', ratio: 'fd-ratio'}, ex = document.getElementById('fd-example');
+  var risk = dlg.querySelector('[name=risk_pct]'), floor = dlg.querySelector('[name=min_lot_floor]'), fixed = dlg.querySelector('[name=fixed_lot]'), ratio = dlg.querySelector('[name=ratio]');
+  function lots(n) { return (Math.round(n * 100) / 100).toFixed(2); }
+  function show() {
+    Object.keys(box).forEach(function (k) { document.getElementById(box[k]).hidden = (k !== mode.value); });
+    var m = mode.value, t;
+    if (m === 'equity') {
+      var r = (parseFloat(risk.value) || 0) / 100, big = 10 * 500 / 100000 * r, small = 0.5 * 500 / 100000 * r;
+      t = 'Example: the trader has 100,000 and you have 500. The trader opens 10 lots: you copy ' + lots(big) + ' lot. The trader opens 0.5 lot: your share is ' + (small).toFixed(4) + ' lot, so ' +
+          (small >= 0.005 ? 'you copy ' + lots(small) + ' lot.' : (floor.checked ? 'you copy 0.01 lot (a little more risk than your share).' : 'the trade is skipped (the smallest trade is 0.01 lot). Tick the box above to copy 0.01 lot instead.'));
+    } else if (m === 'fixed') {
+      t = 'Example: every trade you copy is ' + lots(parseFloat(fixed.value) || 0) + ' lot, whether the trader opens 0.5 lot or 50 lots. Watch your equity: a big trade by the trader can still hurt a small account.';
+    } else {
+      t = 'Example: the trader opens 10 lots and your multiplier is ' + (parseFloat(ratio.value) || 0) + ': you copy ' + lots(10 * (parseFloat(ratio.value) || 0)) + ' lot. Your equity is not looked at, so choose a small multiplier for a small account (500 next to 100,000: 0.005).';
+    }
+    ex.textContent = t + ' The commission is taken only from profit, never from a loss.';
+  }
+  [mode, risk, floor, fixed, ratio].forEach(function (el) { el.addEventListener('input', show); el.addEventListener('change', show); });
+  show();
 })();
 </script>

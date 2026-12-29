@@ -201,6 +201,7 @@ class Subscription(models.Model):
     class Mode(models.TextChoices):
         RATIO = "ratio", "Fixed ratio of the master's volume"
         EQUITY = "equity", "Proportional to equity"
+        FIXED = "fixed", "Fixed lot"
 
     strategy = models.ForeignKey(Strategy, on_delete=models.PROTECT, related_name="subscriptions")
     client = models.ForeignKey(Client, on_delete=models.CASCADE, related_name="subscriptions")
@@ -208,6 +209,9 @@ class Subscription(models.Model):
     mode = models.CharField(max_length=8, choices=Mode.choices, default=Mode.EQUITY)
     ratio = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal("1.00"), help_text="Used in ratio mode: 0.5 = half the master's lots")
     max_lot = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal("5.00"))
+    fixed_lot = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal("0.01"), help_text="Used in fixed-lot mode: every copied trade has this size")
+    risk_pct = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal("100"), help_text="Used in equity mode: 100 = same size relative to equity as the trader, 50 = half, 200 = double")
+    min_lot_floor = models.BooleanField(default=False, help_text="When the proportional size is below 0.01 lot, copy 0.01 lot instead of skipping the trade")
     max_drawdown_pct = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0"), help_text="Stop copying when the follower's equity falls this % below its peak since following; 0 = off")
     start_equity = models.FloatField(null=True, blank=True)
     peak_equity = models.FloatField(null=True, blank=True)

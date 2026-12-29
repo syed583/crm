@@ -155,7 +155,20 @@ def create_strategy(client: Client, account: TradingAccount, *, name: str, descr
     return s
 
 
-def follow(strategy: Strategy, client: Client, account: TradingAccount, *, mode: str, ratio: Decimal, max_lot: Decimal, max_drawdown_pct: Decimal = Decimal("0"), request=None) -> Subscription:
+def follow(strategy: Strategy, client: Client, account: TradingAccount, *, mode: str, ratio: Decimal, max_lot: Decimal, max_drawdown_pct: Decimal = Decimal("0"), fixed_lot: Decimal = Decimal("0.01"),
+           risk_pct: Decimal = Decimal("100"), min_lot_floor: bool = False, request=None) -> Subscription:
+    if mode not in Subscription.Mode.values:
+        raise AccountRuleError("Choose how the size of each copied trade is set.")
+    if not Decimal("0") <= max_drawdown_pct <= 100:
+        raise AccountRuleError("The loss limit must be between 0 and 100 percent.")
+    if mode == Subscription.Mode.FIXED and not Decimal("0.01") <= fixed_lot <= max(max_lot, Decimal("0.01")):
+        raise AccountRuleError("The fixed lot must be at least 0.01 and not more than your max lot.")
+    if mode == Subscription.Mode.RATIO and ratio <= 0:
+        raise AccountRuleError("The ratio must be above 0.")
+    if mode == Subscription.Mode.EQUITY and not Decimal("1") <= risk_pct <= Decimal("500"):
+        raise AccountRuleError("Risk must be between 1 and 500 percent.")
+    if max_lot < Decimal("0.01"):
+        raise AccountRuleError("The max lot must be at least 0.01.")
     if strategy.status != Strategy.Status.ACTIVE:
         raise AccountRuleError("This strategy is not active.")
     if strategy.max_followers and strategy.subscriptions.filter(status="active").exclude(account=account).count() >= strategy.max_followers:
@@ -175,7 +188,7 @@ def follow(strategy: Strategy, client: Client, account: TradingAccount, *, mode:
         settled = max([d.ticket for d in svc.deals(account.login, int(time.time()) - 86400, int(time.time()) + 86400)] or [0])
     if Decimal(str(state.equity)) < strategy.min_follow_equity:
         raise AccountRuleError(f"Equity must be at least {strategy.min_follow_equity} to follow.")
-    fresh = {"client": client, "mode": mode, "ratio": ratio, "max_lot": max_lot, "status": Subscription.Status.ACTIVE,
+    fresh = {"client": client, "mode": mode, "ratio": ratio, "max_lot": max_lot, "fixed_lot": fixed_lot, "risk_pct": risk_pct, "min_lot_floor": min_lot_floor, "status": Subscription.Status.ACTIVE,
              "stopped_at": None, "last_master_deal": last, "max_drawdown_pct": max_drawdown_pct, "start_equity": state.equity,
              "peak_equity": state.equity, "stop_reason": ""}
     # following again keeps what was not yet charged and the losses still to be made back
@@ -185,7 +198,7 @@ def follow(strategy: Strategy, client: Client, account: TradingAccount, *, mode:
     strategy.save(update_fields=["stat_followers"])
     on = switched_on()
     log("strategy_followed", actor=client.user, client=client, account=account, request=request,
-        detail=f"{strategy.name} {mode} x{ratio}" + ("" if on else " (copying is OFF: turn it on on the Copy trading page)"))
+        detail=f"{strategy.name} {mode} " + (f"{fixed_lot} lot" if mode == "fixed" else f"x{ratio}" if mode == "ratio" else f"risk {risk_pct}%") + (", min 0.01 lot" if min_lot_floor else "") + ("" if on else " (copying is OFF: turn it on on the Copy trading page)"))
     alerts.notice(client, f"You now copy {strategy.name} with account {account.login}. Commission: {strategy.performance_fee_pct}% of your profit on copied trades only."
                   + ("" if on else " Copying is switched off by the broker at the moment, so no trades are copied yet."), account)
     alerts.notice(strategy.client, f"A new follower started copying {strategy.name}. Followers now: {strategy.stat_followers}.", strategy.account)

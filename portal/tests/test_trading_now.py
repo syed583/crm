@@ -41,3 +41,16 @@ class TradingNowTests(TestCase):
 
     def test_login_is_needed(self):
         self.assertEqual(self.client.get(reverse("trading_now")).status_code, 302)
+
+
+@override_settings(CRM_MT5_FAKE="1", CRM_REQUIRE_2FA=False)
+class TradingNowAdminOnlyTests(TestCase):
+    def test_a_client_cannot_open_it_or_its_feed(self):
+        from clients.models import Client
+        u = get_user_model().objects.create_user("plain", password="p" * 12, first_name="Plain")
+        Client.objects.create(user=u, country="AE", kyc_status="approved")
+        self.client.force_login(u)
+        for name in ("trading_now", "live_pnl_json"):
+            r = self.client.get(reverse(name))
+            self.assertIn(r.status_code, (302, 403), name)
+            self.assertNotContains(r, "Users trading now", status_code=r.status_code)

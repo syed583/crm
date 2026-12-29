@@ -117,3 +117,23 @@ class CopyTermsTests(TestCase):
         self.client.post(reverse("client_strategies"), {**data, "fee": "35"})
         self.assertEqual((Strategy.objects.get(name="Mine").performance_fee_pct, Strategy.objects.get(name="Mine").status), (Decimal("35"), "pending"))
         self.assertContains(self.client.get(reverse("client_strategies")), "Contact us")
+
+
+@override_settings(CRM_MT5_FAKE="1")
+class StaffTraderListTests(CopyTermsTests):
+    """The admin Copy trading page lists every trader like the client page (profit, return, drawdown, win rate, chart)."""
+
+    def test_trader_rows_show_figures_and_chart(self):
+        self.s.stat_total_profit, self.s.stat_avg_daily, self.s.stat_return_total = 1234.5, 10.0, 12.0
+        self.s.stat_max_dd, self.s.stat_win_rate, self.s.stat_trades_90d = 5.5, 60.0, 20
+        self.s.stat_curve = [0, 2, 1, 4, 6]
+        self.s.save()
+        self.client.force_login(self.staff)
+        page = self.client.get(reverse("staff_strategies"))
+        self.assertContains(page, "Social Traders")
+        self.assertContains(page, "+1234.50 USD")
+        self.assertContains(page, "+12.00%")
+        self.assertContains(page, "5.50%")
+        self.assertContains(page, "<svg viewBox=\"0 0 400 90\"")
+        self.assertContains(page, 'id="strategy-%d"' % self.s.pk)      # the terms card the row links to
+        self.assertContains(page, "Save terms")                         # approval and terms still there

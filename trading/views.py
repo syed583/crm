@@ -253,8 +253,15 @@ def staff_strategies(request):
         elif action == "stats":
             messages.success(request, f"{refresh_strategy_stats()} strategies refreshed.")
         return redirect("staff_strategies")
+    strategies = list(Strategy.objects.select_related("account", "client__user"))
+    ranked = sorted((s for s in strategies if s.ranked and s.status == "active"), key=lambda s: -s.stat_return_total)
+    for number, s in enumerate(ranked, 1):
+        s.rank = number                         # the same rank the clients see
+    for s in strategies:
+        s.spark = _spark(s.stat_curve or [])    # only for the list at the top: no change to the data
+    strategies = ranked + sorted((s for s in strategies if s not in ranked), key=lambda s: (s.status != "active", s.trader_name.lower()))
     return render(request, "trading/staff_strategies.html", {
-        "strategies": Strategy.objects.select_related("account", "client__user"),
+        "strategies": strategies,
         "subs": Subscription.objects.select_related("strategy", "account", "client__user")[:200],
         "events": CopyEvent.objects.select_related("subscription__account")[:100],
         "problems": FeeSettlement.objects.exclude(error="").select_related("subscription__account", "subscription__strategy").order_by("-created_at")[:20],

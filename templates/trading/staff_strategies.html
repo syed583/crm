@@ -1,11 +1,60 @@
 {% extends "base.html" %}
 {% block title %}Copy trading{% endblock %}
 {% block content %}
+<style>
+/* the admin page is narrower than the client page (menu on the left), so the trader rows use two lines until the screen is wide */
+.st-staff .st-row { grid-template-columns:minmax(250px,1fr) minmax(0,1.7fr) 150px; grid-template-areas:"who nums act" "who chart act"; gap:12px 22px; }
+.st-staff .st-who { grid-area:who; align-items:flex-start; } .st-staff .st-nums { grid-area:nums; } .st-staff .st-chart { grid-area:chart; } .st-staff .st-actions { grid-area:act; align-self:center; }
+.st-staff .st-metrics span { white-space:normal; } .st-staff .st-chart svg { height:70px; } .st-staff .st-profit { font-size:26px; }
+.st-staff .st-name { overflow-wrap:anywhere; } .st-staff .st-metrics { grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px 16px; } .st-staff .st-metrics span { font-size:12px; } .st-staff .st-btn { padding:8px 10px; font-size:14px; } .st-staff .st-avatar { width:52px; height:52px; font-size:22px; }
+@media (max-width:1500px) { .st-staff .st-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (min-width:1700px) { .st-staff .st-row { grid-template-columns:minmax(210px,1.1fr) minmax(280px,1.5fr) minmax(160px,1fr) 150px; grid-template-areas:"who nums chart act"; } .st-staff .st-chart svg { height:92px; } }
+@media (max-width:1000px) { .st-staff .st-row { grid-template-columns:1fr; grid-template-areas:"who" "nums" "chart" "act"; } }
+</style>
 <div class="page-head"><div><h1>Copy trading</h1><p class="muted">Copying is {% if on %}<span class="tag ok-tag">ON</span>: a trader's trades are placed on followers' accounts within a few seconds.{% else %}<span class="tag warn">OFF</span>: no new trades are copied.{% endif %} A trader's commission is taken only from a follower's profit on copied trades, never on a loss, and a loss is made back first. It is collected automatically every few days (Settings); the broker share stays with the broker, the rest goes to the trader.</p></div>
 <div>{% if not on %}<form method="post" class="inline-form" data-confirm="Real trades will be placed on followers' accounts. Turn copying on?">{% csrf_token %}<input type="hidden" name="action" value="copying_on"><button class="primary">Turn copying on</button></form>{% elif not forced %}<form method="post" class="inline-form" data-confirm="Stop copying new trades?">{% csrf_token %}<input type="hidden" name="action" value="copying_off"><button>Turn copying off</button></form>{% endif %} <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="stats"><button>Refresh stats</button></form> <form method="post" class="inline-form" data-confirm="Charge copy trading fees now?">{% csrf_token %}<input type="hidden" name="action" value="settle"><button>Settle fees</button></form></div></div>
 {% if engine_missing %}<div class="msg error">Copying is on, but the copy engine has not run in the last 2 minutes, so nothing is being copied. On the live server it is the Windows service STG-CRM-Copier: install or start it, then reload this page.</div>{% endif %}
+{% if strategies %}
+<div class="card st-card st-staff" style="margin-bottom:14px">
+  <div class="st-list-head">
+    <div><h2>Social Traders</h2><p class="muted small">Every client who offers a strategy, with the same figures clients see (closed trades, last 90 days). Approval and terms are further down.</p></div>
+  </div>
+  {% for s in strategies %}
+  <div class="st-row">
+    <div class="st-who">
+      <span class="st-avatar" style="--h:{{ s.avatar_hue }}">{{ s.trader_name|slice:":1"|upper }}</span>
+      <div class="st-id">
+        <div class="st-name">{{ s.trader_name }}</div>
+        <div class="st-badges">{% if s.rank %}<span class="st-rank" title="Rank">{{ s.rank }}</span>{% endif %}{% if s.client.kyc_status == 'approved' %}<span class="st-verified" title="Identity verified">&#10003;</span>{% endif %}<span class="st-risk r-{{ s.risk_level }}">{{ s.get_risk_level_display }} risk</span> <span class="tag {% if s.status == 'active' %}ok-tag{% elif s.status == 'pending' %}warn{% endif %}">{{ s.get_status_display }}</span></div>
+        <div class="st-sub">MT5 {{ s.account.login }} &middot; {{ s.style_label }}{% if s.stat_markets %} &middot; {{ s.stat_markets }}{% endif %}</div>
+        <a class="st-strategy" href="#strategy-{{ s.pk }}">{{ s.name }}</a>
+      </div>
+    </div>
+    <div class="st-nums">
+      <div class="st-label">Total profit</div>
+      <div class="st-profit {% if s.stat_total_profit < 0 %}neg{% endif %}">{% if s.stat_total_profit > 0 %}+{% endif %}{{ s.stat_total_profit|floatformat:2 }} USD</div>
+      <div class="st-metrics">
+        <div><span>Avg daily profit</span><b class="{% if s.stat_avg_daily < 0 %}neg{% else %}pos{% endif %}">{% if s.stat_avg_daily > 0 %}+{% endif %}{{ s.stat_avg_daily|floatformat:2 }}</b></div>
+        <div><span>Return (total)</span>{% if s.stat_return_total is not None %}<b class="{% if s.stat_return_total < 0 %}neg{% else %}pos{% endif %}">{% if s.stat_return_total > 0 %}+{% endif %}{{ s.stat_return_total|floatformat:2 }}%</b>{% else %}<b>&mdash;</b>{% endif %}</div>
+        <div><span>Max drawdown</span>{% if s.stat_trades_90d %}<b class="neg">{{ s.stat_max_dd|floatformat:2 }}%</b>{% else %}<b>&mdash;</b>{% endif %}</div>
+        <div><span>Win rate</span><b>{{ s.stat_win_rate|floatformat:2 }}%</b></div>
+      </div>
+    </div>
+    <div class="st-chart" style="--c:{% if s.spark and not s.spark.up %}#e11d48{% else %}#16a34a{% endif %}">
+      <span class="st-label">Return</span>
+      {% if s.spark %}<svg viewBox="0 0 400 90" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="sg{{ s.pk }}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--c)" stop-opacity=".28"/><stop offset="1" stop-color="var(--c)" stop-opacity="0"/></linearGradient></defs><path d="{{ s.spark.area }}" fill="url(#sg{{ s.pk }})"/><path d="{{ s.spark.line }}" fill="none" stroke="var(--c)" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>{% else %}<div class="st-nochart">Not enough history yet</div>{% endif %}
+    </div>
+    <div class="st-actions">
+      <a class="st-btn view" href="{% url 'staff_client_detail' s.client.pk %}">Open client</a>
+      <a class="st-btn" href="#strategy-{{ s.pk }}">Terms and approval</a>
+      <span class="muted small" style="text-align:center">{{ s.stat_followers }} follower{{ s.stat_followers|pluralize }}</span>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
 {% for s in strategies %}
-<div class="card" style="margin-bottom:12px">
+<div class="card" id="strategy-{{ s.pk }}" style="margin-bottom:12px">
   <div class="page-head" style="margin-bottom:6px"><div><h2>{{ s.name }} <span class="tag {% if s.status == 'active' %}ok-tag{% elif s.status == 'pending' %}warn{% endif %}">{{ s.get_status_display }}</span> <span class="tag">{{ s.get_risk_level_display }} risk</span>{% if not s.public %} <span class="tag">private</span>{% endif %}</h2>
     <p class="muted small">Owner <a href="{% url 'staff_client_detail' s.client.pk %}">{{ s.client }}</a> &middot; login {{ s.account.login }} &middot; 30-day return {{ s.stat_return_30d }}% &middot; {{ s.stat_trades_30d }} trades &middot; win rate {{ s.stat_win_rate }}% &middot; {{ s.stat_followers }} follower{{ s.stat_followers|pluralize }}{% if s.max_followers %} of {{ s.max_followers }}{% endif %}</p></div>
     <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="strategy_id" value="{{ s.pk }}">{% if s.status != 'active' %}<button class="small-btn primary" name="action" value="approve">Approve</button>{% else %}<button class="small-btn" name="action" value="pause">Pause</button>{% endif %}</form></div>

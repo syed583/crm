@@ -290,6 +290,10 @@ class ManagerService:
         """Delete a login on the server. Callers check first that it is a demo account."""
         raise NotImplementedError
 
+    def set_trading(self, login: int, allowed: bool) -> None:
+        """Allow or stop NEW trading for a login (the MT5 'trade disabled' right). Open positions stay open; nothing else on the account changes."""
+        raise NotImplementedError
+
     def update_user(self, login: int, *, name: str, email: str, phone: str, country: str, leverage: int) -> None:
         """Change an account's details on the server."""
         raise NotImplementedError
@@ -375,7 +379,7 @@ class FakeManagerService(ManagerService):
         if not acc:
             return None
         return UserInfo(login=login, name=acc["name"], email=acc["email"], group=acc["group"], leverage=acc["leverage"],
-                        country="", phone="", comment="", rights=355, registration=acc.get("registration", 0), last_access=0,
+                        country="", phone="", comment="", rights=acc.get("rights", 355), registration=acc.get("registration", 0), last_access=0,
                         balance=acc["balance"], equity=acc["balance"] + acc["credit"], credit=acc["credit"])
 
     @staticmethod
@@ -393,6 +397,12 @@ class FakeManagerService(ManagerService):
 
     def move_account(self, login: int, group: str) -> None:
         _FAKE_ACCOUNTS[login]["group"] = group
+
+    def set_trading(self, login: int, allowed: bool) -> None:
+        if login not in _FAKE_ACCOUNTS:
+            raise ManagerServiceError(f"Fake backend has no account {login}")
+        rights = _FAKE_ACCOUNTS[login].get("rights", 355)
+        _FAKE_ACCOUNTS[login]["rights"] = rights & ~4 if allowed else rights | 4
 
     def delete_account(self, login: int) -> None:
         if login not in _FAKE_ACCOUNTS:
@@ -617,6 +627,17 @@ class LiveManagerService(ManagerService):
         user.Name, user.EMail, user.Phone, user.Country, user.Leverage = name[:128], email[:64], phone[:32], country[:32], int(leverage)
         if not self.manager.UserUpdate(user):
             raise ManagerServiceError("The server refused the change: " + self._last_error())
+
+    def set_trading(self, login: int, allowed: bool) -> None:
+        user = self.manager.UserRequest(int(login))
+        if user is False or user is None:
+            raise ManagerServiceError("Could not read the account: " + self._last_error())
+        rights = int(getattr(user, "Rights", 0) or 0)
+        new = rights & ~4 if allowed else rights | 4          # bit 4 = trade disabled; every other right is kept as it is
+        if new != rights:
+            user.Rights = new
+            if not self.manager.UserUpdate(user):
+                raise ManagerServiceError("The server refused the change: " + self._last_error())
 
     def move_account(self, login: int, group: str) -> None:
         user = self.manager.UserRequest(int(login))

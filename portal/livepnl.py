@@ -15,12 +15,13 @@ import time
 from collections import defaultdict
 
 from django.http import JsonResponse
+from django.views.decorators.http import require_POST
 from django.shortcuts import render
 from django.utils import timezone
 
 from core.parsing import safe_int
 from clients.models import TradingAccount
-from core.decorators import money_role_required
+from core.decorators import money_role_required, role_required
 from mt5.manager_service import ManagerServiceError, get_manager_service
 from mt5.models import GroupMapping, MT5Group
 
@@ -237,6 +238,63 @@ def trading_now(request):
     """Every MT5 user with an open trade right now, in the CRM or not (the data comes from the Live P/L feed; nothing is written)."""
     from core.models import has_role
     return render(request, "portal/trading_now.html", {"interval": min(safe_int(request.GET.get("every"), 10, 5), 3600), "is_owner": has_role(request.user, "Owner")})
+
+
+@money_role_required
+def trading_now_json(request):
+    """The Live P/L feed (users with open trades) plus, for each user, whether MT5 trading is allowed and whether the client may log in to the CRM."""
+    data = compute("all")
+    if not data["error"] and data["rows"]:
+        from clients.models import Client
+        state = {}
+        try:
+            with get_manager_service() as svc:
+                state = {u.login: u for u in svc.users_in_group("*")}
+        except ManagerServiceError as exc:
+            data["error"] = str(exc)
+        ids = [r["client_id"] for r in data["rows"] if r.get("client_id")]
+        active = {c.pk: c.user.is_active for c in Client.objects.filter(pk__in=ids).select_related("user")}
+        for r in data["rows"]:
+            u = state.get(r["login"])
+            r["mt5_trading"] = None if u is None else not u.trade_disabled
+            r["crm_login"] = active.get(r.get("client_id"))
+    return JsonResponse(data)
+
+
+@role_required("Owner")
+@require_POST
+def trading_now_toggle(request):
+    """Disable or enable one user: stop (or allow) new trading on MT5 and block (or allow) the client's CRM login. Owner only; open positions are never touched."""
+    from clients.models import log
+    login = safe_int(request.POST.get("login"), 0, 1)
+    action = request.POST.get("action")
+    if not login or action not in ("disable", "enable"):
+        return JsonResponse({"ok": False, "message": "Nothing was done: the login or the action is not valid."}, status=400)
+    allowed = action == "enable"
+    account = TradingAccount.objects.filter(login=login).select_related("client__user", "group").first()
+    group_name = account.group.name if account else ""
+    try:
+        with get_manager_service() as svc:
+            info = svc.user_info(login)
+            if info is None:
+                return JsonResponse({"ok": False, "message": f"Login {login} was not found on the MT5 server. Nothing was changed."}, status=404)
+            group_name = info.group
+            mapping = GroupMapping.objects.filter(group__name=group_name).first()
+            if mapping and mapping.kind in ("coverage", "internal"):
+                return JsonResponse({"ok": False, "message": f"{login} is in a {mapping.kind} group ({_short(group_name)}), not a client group. It cannot be disabled here."}, status=400)
+            svc.set_trading(login, allowed)
+    except ManagerServiceError as exc:
+        return JsonResponse({"ok": False, "message": f"MT5 refused: {exc}. Nothing was changed."}, status=502)
+    crm = ""
+    if account and not account.client.user.is_staff:
+        user = account.client.user
+        if user.is_active != allowed:
+            user.is_active = allowed
+            user.save(update_fields=["is_active"])
+        crm = ", CRM login " + ("allowed" if allowed else "blocked")
+    log("trading_enabled" if allowed else "trading_disabled", actor=request.user, client=account.client if account else None, account=account, request=request,
+        detail=f"login {login} ({_short(group_name)}): MT5 new trading {'allowed' if allowed else 'stopped'}{crm}")
+    return JsonResponse({"ok": True, "message": f"Login {login}: new trading on MT5 " + ("allowed" if allowed else "stopped") + (crm or ".")})
 
 
 @money_role_required

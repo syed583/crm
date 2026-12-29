@@ -15,16 +15,16 @@
     <label class="small"><input type="checkbox" id="tn-new"> Show only users who are not in the CRM</label>
     <label class="small"><input type="checkbox" id="tn-idle"> Also show users with no open trade</label>
     <label class="small">Find <input type="search" id="tn-q" placeholder="login, name, group"></label>
-    <span class="muted small" id="tn-status">Loading from MT5...</span>
+    <span class="muted small" id="tn-status">Loading from MT5...</span> <strong class="small" id="tn-msg"></strong>
   </div>
   <div class="msg error" id="tn-error" hidden></div>
-  <div class="table-wrap"><table class="grid" id="tn-table"><thead><tr><th>Login</th><th>User</th><th>CRM</th><th>Group</th><th class="r">Trades</th><th class="r">Lots</th><th class="r">Balance</th><th class="r">Equity</th><th class="r">Floating P/L</th><th></th></tr></thead>
-  <tbody id="tn-rows"><tr><td colspan="10" class="empty-row"><span class="skeleton" style="width:40%"></span> Loading from MT5...</td></tr></tbody></table></div>
+  <div class="table-wrap"><table class="grid" id="tn-table"><thead><tr><th>Login</th><th>User</th><th>CRM</th><th>Group</th><th class="r">Trades</th><th class="r">Lots</th><th class="r">Balance</th><th class="r">Equity</th><th class="r">Floating P/L</th><th>MT5</th><th>Login</th>{% if is_owner %}<th></th>{% endif %}</tr></thead>
+  <tbody id="tn-rows"><tr><td colspan="12" class="empty-row"><span class="skeleton" style="width:40%"></span> Loading from MT5...</td></tr></tbody></table></div>
 </div>
-<style>.tn-bar { display:flex; gap:18px; align-items:center; flex-wrap:wrap; padding:4px 2px 12px; } .tn-bar label { margin:0; display:flex; gap:8px; align-items:center; } #tn-table td.r, #tn-table th.r { text-align:right; font-variant-numeric:tabular-nums; } #tn-table td, #tn-table th { padding-left:7px; padding-right:7px; font-size:13px; white-space:nowrap; } #tn-table td:nth-child(2) { white-space:normal; min-width:120px; } .tn-new td { background:#fffbeb; }</style>
+<style>.tn-bar { display:flex; gap:18px; align-items:center; flex-wrap:wrap; padding:4px 2px 12px; } .tn-bar label { margin:0; display:flex; gap:8px; align-items:center; } #tn-table td.r, #tn-table th.r { text-align:right; font-variant-numeric:tabular-nums; } #tn-table td, #tn-table th { padding-left:4px; padding-right:4px; font-size:12.5px; white-space:nowrap; } #tn-table td:nth-child(2) { white-space:normal; min-width:120px; } .tn-new td { background:#fffbeb; }</style>
 <script>
 (function () {
-  var URL_JSON = "{% url 'live_pnl_json' %}?scope=all", CLIENT = "{% url 'staff_client_detail' 0 %}", IMPORT = {% if is_owner %}"{% url 'staff_mt5_import' %}"{% else %}""{% endif %}, EVERY = {{ interval }} * 1000;
+  var URL_JSON = "{% url 'trading_now_json' %}", TOGGLE = "{% url 'trading_now_toggle' %}", OWNER = {% if is_owner %}true{% else %}false{% endif %}, CSRF = "{{ csrf_token }}", CLIENT = "{% url 'staff_client_detail' 0 %}", IMPORT = {% if is_owner %}"{% url 'staff_mt5_import' %}"{% else %}""{% endif %}, EVERY = {{ interval }} * 1000;
   var rowsBox = document.getElementById('tn-rows'), data = null;
   function money(n) { return (Number(n) || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
   function cell(tr, text, cls) { var td = document.createElement('td'); td.textContent = text; if (cls) { td.className = cls; } tr.appendChild(td); return td; }
@@ -44,7 +44,7 @@
     var usd = trading.filter(function (r) { return (r.currency || 'USD') === 'USD' && r.kind !== 'demo'; });
     document.getElementById('k-float').textContent = money(usd.reduce(function (s, r) { return s + r.floating; }, 0));
     rowsBox.textContent = '';
-    if (!shown.length) { var e = document.createElement('tr'); var t = cell(e, 'Nobody is trading right now.', 'empty-row'); t.colSpan = 10; rowsBox.appendChild(e); }
+    if (!shown.length) { var e = document.createElement('tr'); var t = cell(e, 'Nobody is trading right now.', 'empty-row'); t.colSpan = 12; rowsBox.appendChild(e); }
     shown.forEach(function (r) {
       var tr = document.createElement('tr'); if (!r.in_crm) { tr.className = 'tn-new'; }
       cell(tr, r.login);
@@ -55,10 +55,28 @@
       cell(tr, r.group || r.group_full).title = r.group_full || '';
       cell(tr, r.positions, 'r'); cell(tr, money(r.lots), 'r'); cell(tr, money(r.balance), 'r'); cell(tr, money(r.equity), 'r');
       cell(tr, money(r.floating), 'r ' + (r.floating < 0 ? 'neg' : (r.floating > 0 ? 'pos' : '')));
-      var act = cell(tr, '');
-      if (!r.in_crm && IMPORT) { var i = document.createElement('a'); i.className = 'small-btn btn'; i.href = IMPORT; i.textContent = 'Import'; act.appendChild(i); }
+      var st = cell(tr, ''); var s1 = document.createElement('span'); s1.className = 'tag ' + (r.mt5_trading === false ? 'bad' : (r.mt5_trading ? 'ok-tag' : '')); s1.textContent = r.mt5_trading === false ? 'Stopped' : (r.mt5_trading ? 'Allowed' : '?'); st.appendChild(s1);
+      var lg = cell(tr, ''); if (r.crm_login === null || r.crm_login === undefined) { lg.textContent = '-'; } else { var s2 = document.createElement('span'); s2.className = 'tag ' + (r.crm_login ? 'ok-tag' : 'bad'); s2.textContent = r.crm_login ? 'Allowed' : 'Blocked'; lg.appendChild(s2); }
+      if (OWNER) {
+        var ta = cell(tr, ''); var off = r.mt5_trading === false || r.crm_login === false;
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'small-btn'; b.textContent = off ? 'Enable' : 'Disable';
+        b.addEventListener('click', function () { toggle(r, off ? 'enable' : 'disable', b); }); ta.appendChild(b);
+        if (!r.in_crm && IMPORT) { ta.appendChild(document.createTextNode(' ')); var i = document.createElement('a'); i.className = 'small-btn btn'; i.href = IMPORT; i.textContent = 'Import'; ta.appendChild(i); }
+      }
       rowsBox.appendChild(tr);
     });
+  }
+  function toggle(r, action, btn) {
+    var who = r.client || ('login ' + r.login);
+    var text = action === 'disable'
+      ? 'Disable ' + who + ' (login ' + r.login + ', group ' + (r.group_full || r.group) + ')?\n\nNew trading on MT5 will be stopped' + (r.in_crm ? ' and the client will not be able to log in to the CRM' : '') + '. Open trades stay open and keep running: close them yourself if needed.'
+      : 'Enable ' + who + ' (login ' + r.login + ')?\n\nNew trading on MT5 will be allowed again' + (r.in_crm ? ' and the client can log in to the CRM again' : '') + '.';
+    if (!window.confirm(text)) { return; }
+    btn.disabled = true;
+    var body = new URLSearchParams({login: r.login, action: action});
+    fetch(TOGGLE, {method: 'POST', credentials: 'same-origin', headers: {'X-CSRFToken': CSRF, 'Content-Type': 'application/x-www-form-urlencoded'}, body: body})
+      .then(function (x) { return x.json(); }).then(function (d) { document.getElementById('tn-msg').textContent = d.message; if (!d.ok) { window.alert(d.message); } load(); })
+      .catch(function () { window.alert('Could not reach the CRM. Nothing was changed.'); btn.disabled = false; });
   }
   function load() {
     fetch(URL_JSON, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {

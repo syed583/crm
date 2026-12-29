@@ -32,7 +32,7 @@
   {% for c in page %}
   <tr>
     <td><div class="cl-who"><div class="cl-av">{{ c.full_name|default:c.user.username|slice:":2"|upper }}</div>
-      <div><b><a href="{% url 'staff_client_detail' c.pk %}">{{ c.full_name|default:c.user.username }}</a></b><span title="Client ID: type this number in the search box">ID {{ c.pk }}</span><span>{{ c.email }}</span><span>{{ c.phone|default:"-" }}</span></div></div></td>
+      <div><b><a href="{% url 'staff_client_detail' c.pk %}">{{ c.full_name|default:c.user.username }}</a></b><span title="Client ID: type this number in the search box">ID {{ c.pk }}</span><span title="{{ c.email }}">{{ c.email }}</span><span>{{ c.phone|default:"-" }}</span></div></div></td>
     <td class="cl-country">{% if c.country %}{% if c.flag %}<i class="flag">{{ c.flag }}</i>{% endif %}{{ c.country }}{% else %}-{% endif %}</td>
     <td>{% for l in c.live_logins %}<span class="cl-login">{{ l }}</span>{% empty %}<span class="muted">-</span>{% endfor %}{% if c.more_logins %} <span class="cl-small">+{{ c.more_logins }}</span>{% endif %}</td>
     <td><span class="cl-pill {{ c.kyc_status }}">{{ c.get_kyc_status_display }}</span></td>

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Live P/L: {{ selection }}{% endblock %}
 {% block content %}
+<style>/* 16 columns: a little less side padding so the table fits its box at 1366 px */ #rows, .table-wrap table.grid th, .table-wrap table.grid td { padding-left:7px; padding-right:7px; }</style>
 <div data-live-off hidden></div>
 <div class="page-head"><div><h1>Live P/L <span class="tag big {% if scope == "group" or scope == "folder" %}ok-tag{% endif %}" title="current selection">{{ selection }}</span> <span class="muted small" id="stamp"></span></h1>
 <p class="muted">Balance, credit, equity, floating profit and open positions straight from MT5, refreshed every <span id="every">{{ interval }}</span> s after the previous answer arrives (each refresh is two or three MT5 requests, about a second). Floating P/L is the clients' unrealised profit (negative = clients losing).</p></div>

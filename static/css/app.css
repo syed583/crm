@@ -978,3 +978,9 @@ html { scrollbar-gutter: stable; }                       /* the page does not sh
   animation: skeleton-shimmer 1.3s linear infinite; }
 @keyframes skeleton-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+
+/* ---- one look for search boxes and badges on every screen ---- */
+main input[type=search] { padding:8px 10px; border:1px solid #d9dfe9; border-radius:10px; background:#fff; font:inherit; font-size:13px; color:var(--ink); box-sizing:border-box; }
+.tag { display:inline-block; box-sizing:border-box; font-size:12px; line-height:18px; padding:2px 9px; border:1px solid transparent; }
+.tag.big { font-size:13px; line-height:20px; padding:4px 12px; }
+.cl-pill { box-sizing:border-box; border:1px solid transparent; }

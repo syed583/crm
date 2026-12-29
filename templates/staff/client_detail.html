@@ -6,6 +6,7 @@
   <div class="p-avatar">{{ client.full_name|default:client.user.username|slice:":1"|upper }}</div>
   <div class="p-main">
     <div class="p-title"><h1>{{ client.full_name|default:client.user.username }}</h1>
+      <span class="tag" title="Client ID: type this number in the search box">Client ID {{ client.pk }}</span>
       <span class="tag {% if client.kyc_status == 'approved' %}ok-tag{% elif client.kyc_status == 'pending' %}warn{% elif client.kyc_status == 'rejected' %}bad{% endif %}">Identity (KYC): {{ client.get_kyc_status_display }}</span>
       {% if client.ib %}<a class="tag" href="{% url 'staff_ib_detail' client.ib.pk %}">Partner {{ client.ib.code }}</a>{% endif %}
       {% if client.imported_from_mt5 %}<span class="tag" title="Brought in from the MT5 server">Imported from MT5{% if client.invited_at %}, invited {{ client.invited_at|date:"j M Y" }}{% else %}, not invited yet{% endif %}</span>{% endif %}</div>
@@ -24,6 +25,7 @@
     </div>
   </div>
   <div class="p-actions">
+    {% if can_money %}<a class="btn primary" href="?pay=deposit#accounts">+ Deposit</a><a class="btn" href="?pay=withdrawal#accounts">&minus; Withdraw</a>{% endif %}
     {% if client.phone %}<a class="btn" href="tel:{{ client.phone }}">Call</a><a class="btn" href="https://wa.me/{{ phone_digits }}" target="_blank" rel="noopener">WhatsApp</a>{% endif %}
     <a class="btn" href="mailto:{{ client.email }}">Email</a>
   </div>
@@ -174,7 +176,7 @@
         <label>MT5 group <span class="muted small">(any demo group)</span> {{ demo_form.mapping }}</label>{% include "clients/_symbol_sets.html" with sets=demo_symbols select_id=demo_form.mapping.id_for_label %}<label>Leverage {{ demo_form.leverage }}</label>{% include "clients/_leverage_limit.html" with sets=demo_symbols group_id=demo_form.mapping.id_for_label leverage_id=demo_form.leverage.id_for_label %}<button>Open demo account</button></form>
       {% else %}<p class="muted small">No demo group is open for new accounts. The server currently has no group mapped as Demo.</p>{% endif %}
     </div>
-    <div class="card">
+    <div class="card" id="post-money">
       <h2>Post a deposit, withdrawal, credit or bonus</h2>
       {% if accounts %}
       <p class="muted small">Executes on MT5 immediately and is recorded as a completed transaction. Use this for money that has arrived by bank transfer or for manual corrections. Choose <em>Internal / manual</em> only for corrections and transfers: that method triggers no offers or IB commission.</p>
@@ -207,6 +209,7 @@
   }
   tabs.forEach(function(t){ t.addEventListener('click', function(){ show(t.dataset.tab); history.replaceState(null, '', '#' + t.dataset.tab); }); });
   show((location.hash || '#overview').slice(1));
+  if (/[?&]pay=/.test(location.search)) { var m = document.getElementById('post-money'); if (m) { m.scrollIntoView({block: 'center'}); m.style.outline = '2px solid #2563eb'; m.style.outlineOffset = '3px'; } }
   window.addEventListener('hashchange', function(){ show(location.hash.slice(1)); });
 })();
 </script>

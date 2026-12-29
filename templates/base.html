@@ -19,7 +19,7 @@
   <a class="logo" href="{% url 'post_login' %}">{% if brand.logo_url %}<img src="{{ brand.logo_url }}" alt=""><span class="logo-text">{{ brand.company_name }}</span>{% else %}<picture><source type="image/webp" srcset="{% static 'img/stg-logo-small.webp' %}?v=1"><img class="logo-full" src="{% static 'img/stg-logo.png' %}?v=1" alt="{{ brand.company_name }}" width="1406" height="595"></picture>{% endif %}</a>
   {% with n=request.resolver_match.url_name %}
   {% if user.is_staff %}
-  {% if can_see.clients %}<form class="nav-search" action="{% url 'staff_search' %}" role="search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" name="q" id="nav-q" placeholder="Search client, email, login…  ( / )" autocomplete="off" value="{{ nav_query|default:'' }}"></form>{% endif %}
+  {% if can_see.clients %}<form class="nav-search" action="{% url 'staff_search' %}" role="search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" name="q" id="nav-q" placeholder="Client ID, name, email, login…  ( / )" autocomplete="off" value="{{ nav_query|default:'' }}"></form>{% endif %}
   <nav>
     {% if not settlement_only %}<div class="nav-group">Overview</div>
     <a href="{% url 'dashboard' %}" class="{% if n == 'dashboard' %}active{% endif %}"><i class="ic ic-home"></i>Dashboard</a>

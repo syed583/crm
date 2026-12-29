@@ -34,6 +34,13 @@ CLIENT_PAGE_SIZES = (15, 25, 50, 100)
 CLIENT_SORTS = {"name": ("user__first_name", "user__last_name"), "country": ("country",), "status": ("kyc_status",), "registered": ("created_at",)}
 
 
+def _can_money(user) -> bool:
+    """Who gets the quick Deposit and Withdraw buttons: the same people who may post money at all (Owner or Finance, with full access to the money area)."""
+    from core.access import level
+    from core.models import MONEY_ROLES, has_role
+    return has_role(user, *MONEY_ROLES) and level(user, "money") == "full"
+
+
 @staff_required
 def client_list(request):
     from django.core.paginator import Paginator
@@ -52,6 +59,9 @@ def client_list(request):
             digits = "".join(ch for ch in q if ch.isdigit())
             if q.isdigit():
                 cond |= Q(accounts__login=int(q))
+            number = q.lstrip("#")
+            if number.isdigit() and len(number) <= 18:        # the client ID (shown as "ID 42" on the list and the client page)
+                cond |= Q(pk=int(number))
             if len(digits) >= 5:
                 cond |= Q(phone__contains=digits)
             qs = qs.filter(cond).distinct()
@@ -101,7 +111,7 @@ def client_list(request):
         keep_sort.pop(k, None)
     return render(request, "staff/clients.html", {
         "form": form, "page": page, "pages": pages, "total": page.paginator.count, "per": per, "sizes": CLIENT_PAGE_SIZES,
-        "sort": sort, "descending": descending, "query": keep.urlencode(), "query_sort": keep_sort.urlencode(),
+        "sort": sort, "descending": descending, "query": keep.urlencode(), "query_sort": keep_sort.urlencode(), "can_money": _can_money(request.user),
         "filtered": any(request.GET.get(k) for k in ("q", "kyc", "kind", "owner", "date_from", "date_to")),
         "pending": Client.objects.filter(kyc_status=Client.KYC.PENDING).count(),
     })
@@ -155,7 +165,7 @@ def staff_search(request):
                 lead_cond |= Q(phone__contains=digits)
             out["leads"] = list(Lead.objects.filter(lead_cond)[:15])
     out["nothing"] = len(q) >= 2 and not (out["clients"] or out["accounts"] or out["leads"])
-    return render(request, "staff/search.html", {**out, "nav_query": q})
+    return render(request, "staff/search.html", {**out, "nav_query": q, "can_money": _can_money(request.user)})
 
 
 @staff_required
@@ -203,6 +213,7 @@ def _active_ibs():
 @staff_required
 def client_detail(request, pk):
     client = get_object_or_404(Client.objects.select_related("user"), pk=pk)
+    pay = request.GET.get("pay") if request.GET.get("pay") in ("deposit", "withdrawal") else ""      # the quick Deposit / Withdraw buttons preselect the type
     review_form = KYCReviewForm(prefix="kyc")
     live_form = OpenAccountForm(kind=TradingAccount.Kind.LIVE, prefix="live", staff=True)       # staff choose from every group
     demo_form = OpenAccountForm(kind=TradingAccount.Kind.DEMO, prefix="demo", staff=True)
@@ -473,7 +484,8 @@ def client_detail(request, pk):
         "doc_statuses": KYCDocument.Status.choices,
         "creds": creds,
         "fake_backend": using_fake_backend(),
-        "money_form": StaffTransactionForm(client=client, prefix="tx"),
+        "money_form": StaffTransactionForm(client=client, prefix="tx", initial={"type": pay} if pay else None),
+        "can_money": _can_money(request.user), "pay": pay,
         "transactions": client.transactions.select_related("account")[:20],
         "stats": _client_stats(client),
         "managers": _managers(), "can_set_manager": has_role(request.user, "Owner", "Admin"),

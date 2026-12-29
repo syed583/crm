@@ -29,6 +29,7 @@ urlpatterns = [
     path("books/summary/", summary.summary, name="summary"),
     path("reports/live-pnl/", livepnl.live_pnl, name="live_pnl"),
     path("reports/live-pnl.json", livepnl.live_pnl_json, name="live_pnl_json"),
+    path("clients/trading-now/", livepnl.trading_now, name="trading_now"),
     path("reports/trade-costs/", tradecosts.trade_costs, name="trade_costs"),
     path("reports/bridge/", bridge.bridge_status, name="bridge_status"),
     path("reports/lp/", lp.lp_eod, name="lp_eod"),

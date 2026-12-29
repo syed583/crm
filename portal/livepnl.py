@@ -233,6 +233,13 @@ def live_pnl(request):
 
 
 @money_role_required
+def trading_now(request):
+    """Every MT5 user with an open trade right now, in the CRM or not (the data comes from the Live P/L feed; nothing is written)."""
+    from core.models import has_role
+    return render(request, "portal/trading_now.html", {"interval": min(safe_int(request.GET.get("every"), 10, 5), 3600), "is_owner": has_role(request.user, "Owner")})
+
+
+@money_role_required
 def live_pnl_json(request):
     from clients.views_staff import _period_from
     scope = request.GET.get("scope") if request.GET.get("scope") in SCOPES else DEFAULT_SCOPE

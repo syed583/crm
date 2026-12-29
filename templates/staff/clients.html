@@ -4,7 +4,7 @@
 {% block content %}
 {% include "staff/_listkit.html" %}
 <div class="cl-head">
-  <div><h1>Clients</h1><p class="muted">{{ total }} client{{ total|pluralize }}{% if filtered %} found{% endif %}. {% if pending %}<a href="{% url 'staff_kyc_queue' %}">{{ pending }} waiting for KYC review</a>.{% endif %} <a href="{% url 'staff_mt5_users' %}">All MT5 accounts on the server</a></p></div>
+  <div><h1>Clients</h1><p class="muted">{{ total }} client{{ total|pluralize }}{% if filtered %} found{% endif %}. {% if pending %}<a href="{% url 'staff_kyc_queue' %}">{{ pending }} waiting for KYC review</a>.{% endif %} <a href="{% url 'staff_mt5_users' %}">All MT5 accounts on the server</a>{% if can_money %} &middot; <a href="{% url 'trading_now' %}"><strong>Users trading now</strong></a> (also those not in the CRM){% endif %}</p></div>
   <form method="get" class="cl-per" id="per-form">Rows per page
     {% for k, v in request.GET.items %}{% if k != 'per' and k != 'page' %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
     <select name="per" onchange="this.form.submit()">{% for n in sizes %}<option value="{{ n }}" {% if n == per %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></form>

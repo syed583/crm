@@ -30,7 +30,7 @@ class OwnerSidebar(TestCase):
         self.assertEqual(list(g), ["Overview", "Accounting", "Sales", "Clients", "MT5", "Products", "Admin"])
         self.assertEqual(g["Overview"], ["Dashboard", "Reports", "Team report"])
         self.assertEqual(g["Accounting"], ["Deposits & withdrawals", "Wallets", "LP coverage (EOD)"])          # Settlement and the A / B sheet are added for staff who may settle
-        self.assertEqual(g["Clients"], ["Clients", "KYC queue", "Support", "Telegram alerts"])
+        self.assertEqual(g["Clients"], ["Clients", "Trading now", "KYC queue", "Support", "Telegram alerts"])
         self.assertEqual(g["MT5"], ["All MT5 accounts", "Live P/L", "Trade costs", "Bridge (A-book)", "Symbols by group", "MT5 check", "Group mapping", "MT5 groups"])
         self.assertEqual(g["Products"][:3], ["IB partners", "Copy trading", "PAMM"])
         self.assertEqual(g["Admin"], ["Team & access", "Login countries", "Settings", "Database admin"])

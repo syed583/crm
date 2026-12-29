@@ -37,7 +37,7 @@
     {% if can_see.sales %}<a href="{% url 'leads' %}" class="{% if n == 'leads' or n == 'kanban' or n == 'lead_detail' or n == 'lead_new' or n == 'lead_import' %}active{% endif %}"><i class="ic ic-funnel"></i>Leads &amp; pipeline</a>{% endif %}
     {% if can_see.sales %}<a href="{% url 'tasks' %}" class="{% if n == 'tasks' %}active{% endif %}"><i class="ic ic-check"></i>Tasks</a>{% endif %}
     <div class="nav-group">Clients</div>
-    {% if can_see.clients %}<a href="{% url 'staff_clients' %}" class="{% if n == 'staff_clients' or n == 'staff_client_detail' or n == 'staff_account_detail' %}active{% endif %}"><i class="ic ic-users"></i>Clients</a>{% endif %}
+    {% if can_see.clients %}<a href="{% url 'staff_clients' %}" class="{% if n == 'staff_clients' or n == 'staff_client_detail' or n == 'staff_account_detail' %}active{% endif %}"><i class="ic ic-users"></i>Clients</a>{% endif %}{% if can_money %}{% if can_see.books %}<a href="{% url 'trading_now' %}" class="{% if n == 'trading_now' %}active{% endif %}"><i class="ic ic-pulse"></i>Trading now</a>{% endif %}{% endif %}
     {% if can_see.kyc %}<a href="{% url 'staff_kyc_queue' %}" class="{% if n == 'staff_kyc_queue' %}active{% endif %}"><i class="ic ic-id"></i>KYC queue</a>{% endif %}
     {% if can_see.support %}<a href="{% url 'staff_tickets' %}" class="{% if n == 'staff_tickets' or n == 'staff_ticket' %}active{% endif %}"><i class="ic ic-chat"></i>Support<span class="nav-badge" id="support-badge" {% if not support_waiting %}hidden{% endif %}>{{ support_waiting }}</span></a>{% endif %}
     <a href="{% url 'telegram_page' %}" class="{% if n == 'telegram_page' %}active{% endif %}"><i class="ic ic-chat"></i>Telegram alerts</a>

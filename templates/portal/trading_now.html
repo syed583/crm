@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Trading now{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Trading now</h1>
+<p class="muted">Every MT5 user who has an open trade right now, read from the MT5 manager, whether or not they are registered in the CRM. Updates every {{ interval }} seconds. Nothing here changes anything on MT5.</p></div>
+<div><a class="btn" href="{% url 'staff_clients' %}">All clients</a> <a class="btn" href="{% url 'live_pnl' %}">Live P/L</a>{% if is_owner %} <a class="btn primary" href="{% url 'staff_mt5_import' %}">Import into the CRM</a>{% endif %}</div></div>
+<div class="kpi-row" id="tn-kpis">
+  <div class="kpi"><div><div class="num" id="k-users">-</div><div class="lbl">Users trading now</div></div></div>
+  <div class="kpi"><div><div class="num" id="k-crm">-</div><div class="lbl">In the CRM</div></div></div>
+  <div class="kpi warn"><div><div class="num" id="k-new">-</div><div class="lbl">Not in the CRM yet</div></div></div>
+  <div class="kpi"><div><div class="num" id="k-float">-</div><div class="lbl">Floating P/L (USD accounts)</div></div></div>
+</div>
+<div class="card" style="margin-top:12px">
+  <div class="tn-bar">
+    <label class="small"><input type="checkbox" id="tn-new"> Show only users who are not in the CRM</label>
+    <label class="small"><input type="checkbox" id="tn-idle"> Also show users with no open trade</label>
+    <label class="small">Find <input type="search" id="tn-q" placeholder="login, name, group"></label>
+    <span class="muted small" id="tn-status">Loading from MT5...</span>
+  </div>
+  <div class="msg error" id="tn-error" hidden></div>
+  <div class="table-wrap"><table class="grid" id="tn-table"><thead><tr><th>Login</th><th>User</th><th>CRM</th><th>Group</th><th class="r">Trades</th><th class="r">Lots</th><th class="r">Balance</th><th class="r">Equity</th><th class="r">Floating P/L</th><th></th></tr></thead>
+  <tbody id="tn-rows"><tr><td colspan="10" class="empty-row"><span class="skeleton" style="width:40%"></span> Loading from MT5...</td></tr></tbody></table></div>
+</div>
+<style>.tn-bar { display:flex; gap:18px; align-items:center; flex-wrap:wrap; padding:4px 2px 12px; } .tn-bar label { margin:0; display:flex; gap:8px; align-items:center; } #tn-table td.r, #tn-table th.r { text-align:right; font-variant-numeric:tabular-nums; } #tn-table td, #tn-table th { padding-left:7px; padding-right:7px; font-size:13px; white-space:nowrap; } #tn-table td:nth-child(2) { white-space:normal; min-width:120px; } .tn-new td { background:#fffbeb; }</style>
+<script>
+(function () {
+  var URL_JSON = "{% url 'live_pnl_json' %}?scope=all", CLIENT = "{% url 'staff_client_detail' 0 %}", IMPORT = {% if is_owner %}"{% url 'staff_mt5_import' %}"{% else %}""{% endif %}, EVERY = {{ interval }} * 1000;
+  var rowsBox = document.getElementById('tn-rows'), data = null;
+  function money(n) { return (Number(n) || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+  function cell(tr, text, cls) { var td = document.createElement('td'); td.textContent = text; if (cls) { td.className = cls; } tr.appendChild(td); return td; }
+  function draw() {
+    if (!data) { return; }
+    var onlyNew = document.getElementById('tn-new').checked, idle = document.getElementById('tn-idle').checked, q = document.getElementById('tn-q').value.trim().toLowerCase();
+    var all = (data.rows || []).filter(function (r) { return !r.error; });
+    var trading = all.filter(function (r) { return r.positions > 0; });
+    var shown = all.filter(function (r) {
+      if (!idle && !r.positions) { return false; }
+      if (onlyNew && r.in_crm) { return false; }
+      return !q || (String(r.login) + ' ' + (r.client || '') + ' ' + (r.group_full || '')).toLowerCase().indexOf(q) >= 0;
+    }).sort(function (a, b) { return (b.positions > 0) - (a.positions > 0) || Math.abs(b.floating) - Math.abs(a.floating); });
+    document.getElementById('k-users').textContent = trading.length;
+    document.getElementById('k-crm').textContent = trading.filter(function (r) { return r.in_crm; }).length;
+    document.getElementById('k-new').textContent = trading.filter(function (r) { return !r.in_crm; }).length;
+    var usd = trading.filter(function (r) { return (r.currency || 'USD') === 'USD' && r.kind !== 'demo'; });
+    document.getElementById('k-float').textContent = money(usd.reduce(function (s, r) { return s + r.floating; }, 0));
+    rowsBox.textContent = '';
+    if (!shown.length) { var e = document.createElement('tr'); var t = cell(e, 'Nobody is trading right now.', 'empty-row'); t.colSpan = 10; rowsBox.appendChild(e); }
+    shown.forEach(function (r) {
+      var tr = document.createElement('tr'); if (!r.in_crm) { tr.className = 'tn-new'; }
+      cell(tr, r.login);
+      var who = cell(tr, '');
+      if (r.in_crm && r.client_id) { var a = document.createElement('a'); a.href = CLIENT.replace(/0\/$/, r.client_id + '/'); a.textContent = r.client || ('Client ' + r.client_id); who.appendChild(a); }
+      else { who.textContent = r.client || '(no name on MT5)'; }
+      var crm = cell(tr, ''); var tag = document.createElement('span'); tag.className = 'tag ' + (r.in_crm ? 'ok-tag' : 'warn'); tag.textContent = r.in_crm ? 'In the CRM' : 'Not in CRM'; crm.appendChild(tag);
+      cell(tr, r.group || r.group_full).title = r.group_full || '';
+      cell(tr, r.positions, 'r'); cell(tr, money(r.lots), 'r'); cell(tr, money(r.balance), 'r'); cell(tr, money(r.equity), 'r');
+      cell(tr, money(r.floating), 'r ' + (r.floating < 0 ? 'neg' : (r.floating > 0 ? 'pos' : '')));
+      var act = cell(tr, '');
+      if (!r.in_crm && IMPORT) { var i = document.createElement('a'); i.className = 'small-btn btn'; i.href = IMPORT; i.textContent = 'Import'; act.appendChild(i); }
+      rowsBox.appendChild(tr);
+    });
+  }
+  function load() {
+    fetch(URL_JSON, {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
+      data = d; var err = document.getElementById('tn-error'); err.hidden = !d.error; err.textContent = d.error ? 'Could not read the MT5 server: ' + d.error : '';
+      document.getElementById('tn-status').textContent = 'Updated ' + d.at + ' (' + d.seconds + ' s)'; draw();
+    }).catch(function () { document.getElementById('tn-status').textContent = 'Could not refresh. Trying again...'; });
+  }
+  ['tn-new', 'tn-idle'].forEach(function (id) { document.getElementById(id).addEventListener('change', draw); });
+  document.getElementById('tn-q').addEventListener('input', window.debounce ? window.debounce(draw, 150) : draw);
+  load(); setInterval(function () { if (!document.hidden) { load(); } }, EVERY);
+})();
+</script>
+{% endblock %}

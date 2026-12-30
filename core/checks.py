@@ -15,5 +15,5 @@ def staff_2fa_check(app_configs, **kwargs):
 def redis_check(app_configs, **kwargs):
     if getattr(settings, "CRM_REDIS_URL", "") and not getattr(settings, "CRM_REDIS_ACTIVE", False):
         return [Warning("CRM_REDIS_URL is set but the redis package is not installed, so the built-in memory is used.",
-                        hint="Run: .venv\Scripts\pip install redis, then restart STG-CRM.", id="core.W002")]
+                        hint=r"Run: .venv\Scripts\pip install redis, then restart STG-CRM.", id="core.W002")]
     return []

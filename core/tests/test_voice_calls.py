@@ -152,6 +152,36 @@ class CallPagesTests(TestCase):
         Setting.set("calls_enabled", "0")
         self.assertNotContains(self.client.get(reverse("client_home")), "call_client.js")
 
+    def test_the_address_the_agent_calls_is_the_one_the_clients_page_registers(self):
+        """If these two ever differ, every call says "offline" even though the client has the CRM open."""
+        self.client.force_login(self.ann.user)
+        page = self.client.get(reverse("client_home")).content.decode()
+        registered = page.split('data-peer-id="')[1].split('"')[0]
+        self.client.force_login(self.sales)
+        called = self.client.post(reverse("call_start"), {"client_id": self.ann.pk}).json()["peerId"]
+        self.assertEqual(registered, called)
+
+    def test_every_client_page_can_receive_a_call(self):
+        """A client sitting on any page of the app must be reachable, not only on the dashboard."""
+        self.client.force_login(self.ann.user)
+        for name in ("client_home", "client_wallet", "client_profile", "client_money", "client_summary", "client_documents",
+                     "client_events", "client_terminal", "client_kyc", "client_tickets"):
+            page = self.client.get(reverse(name))
+            if page.status_code != 200:                                  # a page that sends the client elsewhere is not a page they sit on
+                continue
+            self.assertContains(page, 'id="crm-call-root"', msg_prefix=name)
+            self.assertContains(page, "js/call_client.js", msg_prefix=name)
+
+    def test_the_status_pill_and_its_reasons_are_in_the_script(self):
+        """The client sees "Ready to receive calls" or the reason it is not ready."""
+        from django.contrib.staticfiles import finders
+        js = open(finders.find("js/call_client.js"), encoding="utf-8").read()
+        for text in ("Ready to receive calls", "Cannot receive calls: ", "Calls: connecting..."):
+            self.assertIn(text, js)
+        service = open(finders.find("js/callService.js"), encoding="utf-8").read()
+        self.assertIn("another tab or device", service)                 # same login open twice: the second one is told why
+        self.assertIn("[calls] ", service)                              # errors go to the console
+
     def test_staff_pages_do_not_ring(self):
         self.client.force_login(self.sales)
         self.assertNotContains(self.client.get(reverse("staff_clients")), "call_client.js")

@@ -56,7 +56,7 @@
     if (typeof root.Peer === "undefined") { o.onStatus("offline", "Call library not loaded"); if (o.onError) { o.onError({ type: "library" }); } return; }
     this._drop();
     o.onStatus("connecting", "Connecting...");
-    var p = this.peer = new root.Peer(o.peerId, { config: { iceServers: ICE_SERVERS } });
+    var p = this.peer = new root.Peer(o.peerId, { debug: 1, config: { iceServers: ICE_SERVERS } });      // debug 1: PeerJS errors go to the console
     var lastErr = "";
     p.on("open", function () { if (p !== self.peer) { return; } lastErr = ""; o.onStatus("ready", "Ready"); if (o.onReady) { o.onReady(); } });
     p.on("call", function (c) { if (p === self.peer && o.onCall) { o.onCall(c); } });
@@ -81,6 +81,7 @@
     p.on("error", function (err) {
       if (p !== self.peer) { return; }
       lastErr = err && err.type;
+      if (root.console) { console.warn("[calls] " + lastErr + (err && err.message ? ": " + err.message : "")); }
       if (lastErr !== "peer-unavailable") { o.onStatus("offline", "Offline"); }
       if (o.onError) { o.onError(err); }
     });

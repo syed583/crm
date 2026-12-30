@@ -14,7 +14,19 @@
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) { e.className = cls; } if (text) { e.textContent = text; } return e; }
 
   // ---- UI (built here so no page needs extra markup) ----
-  var dot = el("span", "cc-dot off"); dot.title = "Calls: connecting"; document.body.appendChild(dot);
+  // Small status pill at the bottom left: tells the client (and you) whether this page can receive calls. Tap it to try again.
+  var dot = el("div", "cc-chip off"); dot.setAttribute("role", "status");
+  var dotText = el("span", "cc-chip-text", "Calls: connecting..."); dot.appendChild(el("span", "cc-pip")); dot.appendChild(dotText);
+  document.body.appendChild(dot);
+  var lastProblem = "", isReady = false;
+  function paint(kind, text) {
+    isReady = kind === "ready";
+    if (isReady) { lastProblem = ""; }
+    var msg = isReady ? "Calls: Ready to receive calls" : (lastProblem ? "Cannot receive calls: " + lastProblem : "Calls: " + text);
+    dot.className = "cc-chip " + (isReady ? "on" : (lastProblem ? "err" : "wait")); dotText.textContent = msg;
+    if (window.console) { console.info("[calls] " + msg); }
+  }
+  dot.addEventListener("click", function () { if (!isReady) { lastProblem = ""; paint("connecting", "Connecting..."); session.start(); } });
   var toast = el("div", "cc-toast"); toast.setAttribute("role", "status"); document.body.appendChild(toast);
   var audio = el("audio"); audio.autoplay = true; audio.setAttribute("playsinline", ""); document.body.appendChild(audio);
 
@@ -73,10 +85,10 @@
   // ---- Peer session ----
   var session = new C.PeerSession({
     peerId: rootEl.getAttribute("data-peer-id"),
-    onStatus: function (kind, text) { dot.className = "cc-dot " + (kind === "ready" ? "on" : "off"); dot.title = "Calls: " + (kind === "ready" ? "ready to receive calls" : text.toLowerCase()); },
+    onStatus: function (kind, text) { paint(kind, text); },
     onError: function (err) {
-      // Another tab of this client already holds the address, or the network is down: stay quiet, it retries by itself.
-      if (err && err.type === "library") { dot.title = "Calls: " + C.peerMessage(err); }
+      // It retries by itself; the pill keeps the reason on screen meanwhile.
+      lastProblem = C.peerMessage(err); paint("offline", "Offline");
     },
     onCall: onCall,
     onConnection: function (conn) {

@@ -98,6 +98,8 @@ class Setting(models.Model):
         "ib_hold_days": "0",
         "usd_inr_rate": "100",
         "demo_start_balance": "10000",  # practice money every new demo account starts with, USD (0 = none)
+        "call_caller_name": "STG Markets",     # the broker name a client sees on an incoming call
+        "calls_enabled": "1",                  # voice calls inside the CRM (0 = off)
         "demo_cleanup": "live_opened",  # the demo account is removed when the client opens a live account (Settings > General can change it)
     }
 

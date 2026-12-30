@@ -41,7 +41,7 @@ class RequestTimingMiddleware:
 class SecurityHeadersMiddleware:
     """Headers every page carries: what the browser may do with the page, and no stored copy of a signed-in page."""
 
-    POLICY = "camera=(self), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"     # the camera is for the ID photo
+    POLICY = "camera=(self), microphone=(self), geolocation=(), payment=(), usb=(), interest-cohort=()"     # the camera is for the ID photo, the microphone for voice calls
     CSP = "frame-ancestors 'none'; base-uri 'self'; object-src 'none'"                                   # the parts that need no change to the pages
 
     def __init__(self, get_response):

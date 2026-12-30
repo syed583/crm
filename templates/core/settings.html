@@ -40,6 +40,13 @@
   <label>Warn when a KYC document expires within (days) <input type="text" name="kyc_expiry_alert_days" value="{{ vals.kyc_expiry_alert_days }}"></label>
   <button class="primary">Save</button>
 </form>
+<form method="post" action="{% url 'call_settings' %}" class="card stack">{% csrf_token %}
+  <h2>Voice calls</h2>
+  <p class="muted">Agents call a client from the Clients page. The client sees this name on the incoming call, and the call needs the client to have the CRM open.</p>
+  <label>Caller name shown to the client <input type="text" name="call_caller_name" maxlength="60" value="{{ vals.call_caller_name }}" placeholder="STG Markets"></label>
+  <label class="check"><input type="checkbox" name="calls_enabled" value="1" {% if vals.calls_enabled != "0" %}checked{% endif %}> Voice calls switched on</label>
+  <button class="primary">Save</button>
+</form>
 <div class="card">
   <h2>More settings</h2>
   <ul>

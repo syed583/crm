@@ -26,6 +26,7 @@
   </div>
   <div class="p-actions">
     {% if can_money %}<a class="btn primary" href="?pay=deposit#accounts">+ Deposit</a><a class="btn" href="?pay=withdrawal#accounts">&minus; Withdraw</a>{% endif %}
+    {% if calls_on and can_see.clients %}<a class="btn primary" href="{% url 'call_panel' client.pk %}" onclick="return crmOpenCall(this.href)" title="Voice call inside the CRM: the client's app rings">Call in app</a>{% endif %}
     {% if client.phone %}<a class="btn" href="tel:{{ client.phone }}">Call</a><a class="btn" href="https://wa.me/{{ phone_digits }}" target="_blank" rel="noopener">WhatsApp</a>{% endif %}
     <a class="btn" href="mailto:{{ client.email }}">Email</a>
   </div>

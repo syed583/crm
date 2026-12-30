@@ -122,6 +122,8 @@
 </main>
 {% include "_confirm.html" %}
 {% if user.is_staff and not settlement_only %}<script>
+/* Call button: the call window opens beside the CRM and stays open while the agent keeps working (a blocked pop-up opens in this tab) */
+window.crmOpenCall = function (url) { var w = window.open(url, 'crmcall', 'popup=yes,width=420,height=380'); if (w) { w.focus(); return false; } return true; };
 setInterval(function () {
   if (document.hidden) { return; }
   fetch('{% url 'support_waiting' %}', {credentials: 'same-origin'}).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
@@ -210,6 +212,9 @@ document.addEventListener('input', function (e) {
 </script>
 <script src="{% static 'js/searchselect.js' %}?v=2"></script>
 {% if user.is_authenticated %}<script src="{% static 'js/autorefresh.js' %}?v=1" defer></script>{% endif %}
+{% if call_peer_id %}<link rel="stylesheet" href="{% static 'css/calls.css' %}?v=1"><div id="crm-call-root" data-peer-id="{{ call_peer_id }}" hidden></div>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR" crossorigin="anonymous" defer></script>
+<script src="{% static 'js/callService.js' %}?v=1" defer></script><script src="{% static 'js/call_client.js' %}?v=1" defer></script>{% endif %}
 <script>
 /* a number too long for its box gets a smaller font, step by step, down to 12px; short numbers keep their size */
 (function(){

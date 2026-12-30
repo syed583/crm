@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, legal, telegram_views, health, gateway_check
+from . import views, legal, telegram_views, health, gateway_check, calls
 
 urlpatterns = [
     path("healthz/", health.healthz, name="healthz"),
@@ -24,4 +24,8 @@ urlpatterns = [
     path("settings/login-countries/", views.login_countries, name="login_countries"),
     path("settings/countries/", views.country_access, name="country_access"),
     path("settings/users/", views.staff_users, name="staff_users"),
+    path("calls/panel/<int:client_id>/", calls.call_panel, name="call_panel"),
+    path("calls/start.json", calls.call_start, name="call_start"),
+    path("calls/log.json", calls.call_log, name="call_log"),
+    path("settings/calls/", calls.call_settings, name="call_settings"),
 ]

@@ -41,7 +41,8 @@
   var talk = el("div", "cc-overlay"); talk.hidden = true;
   var talkWho = el("div", "cc-who"), talkTimer = el("div", "cc-timer", "Connecting..."), endBtn = el("button", "cc-btn cc-decline", "End");
   endBtn.type = "button";
-  [talkWho, talkTimer, endBtn].forEach(function (n) { talk.appendChild(n); });
+  var soundBtn = el("button", "cc-btn cc-sound", "Tap to hear"); soundBtn.type = "button"; soundBtn.hidden = true;     // shown only if the browser blocks sound
+  [talkWho, talkTimer, soundBtn, endBtn].forEach(function (n) { talk.appendChild(n); });
   document.body.appendChild(talk);
 
   var toastTimer = null;
@@ -85,6 +86,7 @@
   // ---- Peer session ----
   var session = new C.PeerSession({
     peerId: rootEl.getAttribute("data-peer-id"),
+    iceServers: C.parseIce(rootEl.getAttribute("data-ice")),
     onStatus: function (kind, text) { paint(kind, text); },
     onError: function (err) {
       // It retries by itself; the pill keeps the reason on screen meanwhile.
@@ -145,29 +147,26 @@
     }
     if (!incoming || incoming.call !== call) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }   // caller hung up meanwhile
     incoming = null; ring.hidden = true;
-    active = { call: call, stream: stream, tick: null };
+    var a = active = { call: call, stream: stream, tick: null, watch: null };
     talkWho.textContent = name; talkTimer.textContent = "Connecting..."; talk.hidden = false;
     call.answer(stream);
-    call.on("stream", function (remote) {
-      audio.srcObject = remote; audio.play().catch(function () { /* already allowed by the tap */ });
-      if (!active) { return; }
-      var t0 = Date.now(); clearInterval(active.tick);
-      talkTimer.textContent = "00:00";
-      active.tick = setInterval(function () { talkTimer.textContent = C.fmt(Math.floor((Date.now() - t0) / 1000)); }, 500);
+    call.on("stream", function (remote) { audio.srcObject = remote; C.playRemote(audio, soundBtn); });
+    // The timer starts only when the audio path between the two networks is really open.
+    a.watch = C.watchIce(call.peerConnection, {
+      onUp: function () {
+        if (active !== a) { return; }
+        var t0 = Date.now(); talkTimer.textContent = "00:00"; C.playRemote(audio, soundBtn);
+        a.tick = setInterval(function () { talkTimer.textContent = C.fmt(Math.floor((Date.now() - t0) / 1000)); }, 500);
+      },
+      onDown: function (why) { if (active === a) { endActive(C.iceMessage(why)); } }
     });
     call.on("close", function () { endActive("The call ended."); });
     call.on("error", function (err) { endActive("Call error: " + (err && err.message || err)); });
-    try {
-      var pc = call.peerConnection;
-      pc.addEventListener("iceconnectionstatechange", function () {
-        if (pc.iceConnectionState === "failed") { endActive("The connection failed. This network may block direct audio."); }
-      });
-    } catch (e) { /* not available */ }
   }
 
   function endActive(msg) {
     if (!active) { return; }
-    var a = active; active = null; clearInterval(a.tick);
+    var a = active; active = null; clearInterval(a.tick); if (a.watch) { a.watch.stop(); }
     a.stream.getTracks().forEach(function (t) { t.stop(); });
     audio.srcObject = null;
     session.send(a.call.peer, { t: "end" });
@@ -178,6 +177,7 @@
   answerBtn.addEventListener("click", answer);
   declineBtn.addEventListener("click", decline);
   endBtn.addEventListener("click", function () { endActive("The call ended."); });
+  soundBtn.addEventListener("click", function () { C.playRemote(audio, soundBtn); });
   // Leaving the page ends a running call: ask first.
   window.addEventListener("beforeunload", function (e) { if (active) { e.preventDefault(); e.returnValue = ""; } });
   window.addEventListener("pagehide", function () { if (active) { session.send(active.call.peer, { t: "end" }); } session.stop(); });

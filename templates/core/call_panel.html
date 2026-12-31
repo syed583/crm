@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Call {{ client.full_name|default:client.user.username }} - {{ brand.company_name }}</title>
 <link rel="icon" href="{% static 'img/favicon.png' %}">
-<link rel="stylesheet" href="{% static 'css/calls.css' %}?v=2">
+<link rel="stylesheet" href="{% static 'css/calls.css' %}?v=3">
 </head>
 <body class="cc-panel-page">
-<main class="cc-panel" id="crm-call-panel" data-client-id="{{ client.pk }}" data-csrf="{{ csrf_token }}" data-start-url="{% url 'call_start' %}" data-log-url="{% url 'call_log' %}">
+<main class="cc-panel" id="crm-call-panel" data-client-id="{{ client.pk }}" data-csrf="{{ csrf_token }}" data-start-url="{% url 'call_start' %}" data-log-url="{% url 'call_log' %}" data-ice="{{ ice_json }}">
   <h1>{{ client.full_name|default:client.user.username }}</h1>
   <p class="cc-sub">Client {{ client.pk }} &middot; the client sees &ldquo;{{ caller_name }}&rdquo;</p>
   {% if blocked %}
@@ -21,10 +21,11 @@
       <button type="button" id="cc-again" disabled>Call again</button>
       <button type="button" id="cc-close" class="cc-quiet">Close</button>
     </div>
+    <div class="cc-row"><button type="button" id="cc-sound" class="cc-quiet" hidden>Tap to hear the client</button></div>
     <audio id="cc-audio" autoplay playsinline></audio>
     <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR" crossorigin="anonymous"></script>
-    <script src="{% static 'js/callService.js' %}?v=2"></script>
-    <script src="{% static 'js/call_agent.js' %}?v=2"></script>
+    <script src="{% static 'js/callService.js' %}?v=3"></script>
+    <script src="{% static 'js/call_agent.js' %}?v=3"></script>
   {% endif %}
 </main>
 </body>

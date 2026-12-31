@@ -28,7 +28,7 @@ def crm(request):
         from .notifications import unread_count
         unread = unread_count(user)
     client_new = 0
-    call_peer = ""
+    call_peer = call_ice = ""
     has_ib = False
     trdgo_on = False
     if user and user.is_authenticated and not user.is_staff and getattr(user, "client", None):
@@ -38,6 +38,7 @@ def crm(request):
         trdgo_on = trdgo.configured()
         from . import calls
         call_peer = calls.peer_id(user.pk) if calls.calls_enabled() else ""      # the client's own call address, for the incoming-call script
+        call_ice = calls.ice_json(user.pk) if call_peer else ""
         has_ib = user.client.__class__.objects.filter(pk=user.client.pk, ib__isnull=False).exists()      # the Client | IB switch is only for someone who has an IB profile
     return {
         "brand": vals,
@@ -49,6 +50,7 @@ def crm(request):
         "client_unread": client_new,
         "has_ib": has_ib,
         "call_peer_id": call_peer,
+        "call_ice": call_ice,
         "calls_on": Setting.get("calls_enabled") != "0",
         "trdgo_on": trdgo_on,
         "roles": user_roles(user) if user else set(),

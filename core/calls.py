@@ -6,8 +6,12 @@ and writes who called whom to the audit log. Nothing is stored (no model, no mig
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
+import json
+import os
+import time
 
 from django.conf import settings
 from django.contrib import messages
@@ -31,6 +35,33 @@ def peer_id(user_id: int) -> str:
     uid = int(user_id)
     mac = hmac.new(settings.SECRET_KEY.encode(), f"crm-voice-call:v1:{uid}".encode(), hashlib.sha256).hexdigest()[:20]
     return f"crm-user-{uid}-{mac}"
+
+
+def ice_servers(user_id: int) -> list:
+    """Relay (TURN) servers for the audio, from .env. Empty when none is set up: then only direct connections work.
+
+    CRM_TURN_URLS        comma list, e.g. turn:turn.example.com:3478?transport=udp,turn:turn.example.com:3478?transport=tcp
+    CRM_TURN_SECRET      the shared secret of a coturn server (use-auth-secret): each user gets a login that expires in a day
+    CRM_TURN_USERNAME / CRM_TURN_CREDENTIAL   instead, one fixed login (any TURN provider)
+    The secret itself never leaves the server."""
+    urls = [u.strip() for u in os.environ.get("CRM_TURN_URLS", "").split(",") if u.strip()]
+    if not urls:
+        return []
+    secret = os.environ.get("CRM_TURN_SECRET", "").strip()
+    if secret:
+        username = f"{int(time.time()) + 86400}:{int(user_id)}"
+        credential = base64.b64encode(hmac.new(secret.encode(), username.encode(), hashlib.sha1).digest()).decode()
+        return [{"urls": urls, "username": username, "credential": credential}]
+    username, credential = os.environ.get("CRM_TURN_USERNAME", "").strip(), os.environ.get("CRM_TURN_CREDENTIAL", "").strip()
+    if username and credential:
+        return [{"urls": urls, "username": username, "credential": credential}]
+    return []
+
+
+def ice_json(user_id: int) -> str:
+    """The relay list as text for a page attribute ("" when there is none)."""
+    servers = ice_servers(user_id)
+    return json.dumps(servers) if servers else ""
 
 
 def caller_name() -> str:
@@ -58,7 +89,7 @@ def call_panel(request, client_id: int):
         raise Http404("No such client")
     blocked = "" if calls_enabled() else "Voice calls are switched off in Settings."
     blocked = blocked or _refusal(client)
-    return render(request, "core/call_panel.html", {"client": client, "blocked": blocked, "caller_name": caller_name()})
+    return render(request, "core/call_panel.html", {"client": client, "blocked": blocked, "caller_name": caller_name(), "ice_json": ice_json(request.user.pk)})
 
 
 @role_required(*ROLES)

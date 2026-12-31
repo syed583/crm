@@ -31,6 +31,7 @@
     var c = cur; cur = null;
     clearTimeout(c.timeout); clearInterval(c.tick);
     var wasConnected = c.state === "connected";
+    if (c.watch) { c.watch.stop(); }
     if (c.ctrl && c.ctrl.open) { try { c.ctrl.send({ t: wasConnected ? "end" : "cancel" }); } catch (e) { /* ignore */ } }
     try { if (c.call) { c.call.close(); } } catch (e) { /* ignore */ }
     try { if (c.ctrl) { c.ctrl.close(); } } catch (e) { /* ignore */ }
@@ -65,32 +66,35 @@
       if (d.t === "ringing" && c.state === "connecting") { c.state = "ringing"; show("Ringing...", ""); }
       if (d.t === "declined") { finish("The client declined the call.", "", "declined"); }
       if (d.t === "busy") { finish("The client is busy on another call.", "", "busy"); }
-      if (d.t === "end" && c.state === "connected") { finish("Ended", "", "connected"); }
+      if (d.t === "end" && (c.state === "connected" || c.state === "answered")) { finish("Ended", "", "connected"); }
     });
     c.ctrl.on("close", function () { if (cur === c && c.state !== "connected") { finish("Ended", "", "cancelled"); } });
 
     // The audio call. The caller name is shown on the client's ring screen.
     c.call = p.call(target, stream, { metadata: { callerName: info.callerName } });
     c.call.on("stream", function (remote) {
-      if (cur !== c) { return; }
-      clearTimeout(c.timeout); c.state = "connected"; c.t0 = Date.now();
-      var a = $("cc-audio"); a.srcObject = remote; a.play().catch(function () { /* allowed by the click */ });
-      show("Connected 00:00", "ok");
-      c.tick = setInterval(function () { show("Connected " + C.fmt(Math.floor((Date.now() - c.t0) / 1000)), "ok"); }, 500);
+      // The client answered. Only when the audio path is really open does it count as connected (see watchIce).
+      if (cur !== c || c.watch) { return; }
+      clearTimeout(c.timeout); c.state = "answered"; show("Connecting audio...", "");
+      var a = $("cc-audio"); a.srcObject = remote; C.playRemote(a, $("cc-sound"));
+      c.watch = C.watchIce(c.call.peerConnection, {
+        onUp: function () {
+          if (cur !== c) { return; }
+          c.state = "connected"; c.t0 = Date.now(); C.playRemote(a, $("cc-sound"));
+          show("Connected 00:00", "ok");
+          c.tick = setInterval(function () { show("Connected " + C.fmt(Math.floor((Date.now() - c.t0) / 1000)), "ok"); }, 500);
+        },
+        onDown: function (why) { if (cur === c) { finish(C.iceMessage(why), "error", c.state === "connected" ? "connected" : "failed"); } }
+      });
     });
     c.call.on("close", function () { if (cur === c) { finish("Ended", "", c.state === "connected" ? "connected" : "cancelled"); } });
     c.call.on("error", function (err) { if (cur === c) { finish("Call error: " + (err && err.message || err), "error", "failed"); } });
-    try {
-      var pc = c.call.peerConnection;
-      pc.addEventListener("iceconnectionstatechange", function () {
-        if (cur === c && pc.iceConnectionState === "failed") { finish("The connection failed. This network may block direct audio (a TURN server is needed).", "error", "failed"); }
-      });
-    } catch (e) { /* not available */ }
-    c.timeout = setTimeout(function () { if (cur === c && c.state !== "connected") { finish("No answer.", "", "no_answer"); } }, NO_ANSWER_MS);
+    c.timeout = setTimeout(function () { if (cur === c && c.state !== "connected" && c.state !== "answered") { finish("No answer.", "", "no_answer"); } }, NO_ANSWER_MS);
   }
 
   // The agent window's own peer: its address can be random, only the client's is fixed.
   var session = new C.PeerSession({
+    iceServers: C.parseIce(box.getAttribute("data-ice")),
     peerId: "crm-staff-" + Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 8),
     onStatus: function (kind) {
       ready = kind === "ready"; $("cc-again").disabled = !ready || !!cur;
@@ -113,6 +117,7 @@
 
   $("cc-end").addEventListener("click", function () { finish("Ended", "", cur && cur.state === "connected" ? "connected" : "cancelled"); });
   $("cc-again").addEventListener("click", startCall);
+  $("cc-sound").addEventListener("click", function () { C.playRemote($("cc-audio"), $("cc-sound")); });
   $("cc-close").addEventListener("click", function () { window.close(); });
   window.addEventListener("beforeunload", function (e) { if (cur) { e.preventDefault(); e.returnValue = ""; } });
   window.addEventListener("pagehide", function () { if (cur) { finish("Ended", "", cur.state === "connected" ? "connected" : "cancelled"); } session.stop(); });

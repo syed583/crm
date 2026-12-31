@@ -16,6 +16,7 @@
 .cc-timer { font-size: 44px; font-variant-numeric: tabular-nums; margin: 16px 0 36px; }
 .cc-actions { display: flex; gap: 28px; margin-top: 44px; }
 .cc-btn { font: inherit; font-weight: 600; font-size: 18px; border: 0; border-radius: 40px; padding: 16px 0; width: 130px; cursor: pointer; color: #fff; }
+.cc-sound { background: #2f6fed; margin-bottom: 18px; width: auto; padding: 14px 24px; }
 .cc-answer { background: #1fa855; } .cc-decline { background: #d83a3a; }
 .cc-pulse { width: 96px; height: 96px; border-radius: 50%; background: #1fa855; margin-bottom: 18px; animation: cc-pulse 1.2s infinite; }
 @keyframes cc-pulse { 0% { box-shadow: 0 0 0 0 rgba(31,168,85,.7); } 100% { box-shadow: 0 0 0 36px rgba(31,168,85,0); } }

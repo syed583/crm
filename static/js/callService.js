@@ -13,6 +13,43 @@
     // ------------------------------------------------------------------------
   ];
 
+  // Relay servers the CRM hands to the page (data-ice, JSON). Added to the list above; empty when none is set up.
+  function parseIce(text) {
+    try { var l = JSON.parse(text || "[]"); return Array.isArray(l) ? l : []; } catch (e) { return []; }
+  }
+
+  /* Watches the real audio path (ICE) of a call. PeerJS says "stream" as soon as the other side answers, which is BEFORE the
+     two networks are connected, so "stream" alone must not be shown as "Connected".
+     cb.onUp() once audio can flow; cb.onDown("failed"|"lost") when it cannot (never came up in 15 s, failed, or lost for 8 s). */
+  function watchIce(pc, cb) {
+    var up = false, done = false, lostTimer = null, startTimer = null;
+    function down(why) { if (done) { return; } done = true; clearTimeout(lostTimer); clearTimeout(startTimer); cb.onDown(why); }
+    function check() {
+      if (done) { return; }
+      var s = pc.iceConnectionState;
+      if (s === "connected" || s === "completed") {
+        clearTimeout(lostTimer); lostTimer = null;
+        if (!up) { up = true; clearTimeout(startTimer); cb.onUp(); }
+      } else if (s === "failed") { down(up ? "lost" : "failed"); }
+      else if (s === "disconnected" && !lostTimer) { lostTimer = setTimeout(function () { down(up ? "lost" : "failed"); }, 8000); }
+    }
+    pc.addEventListener("iceconnectionstatechange", check);
+    startTimer = setTimeout(function () { if (!up) { down("failed"); } }, 15000);
+    check();
+    return { stop: function () { done = true; clearTimeout(lostTimer); clearTimeout(startTimer); try { pc.removeEventListener("iceconnectionstatechange", check); } catch (e) { /* ignore */ } } };
+  }
+
+  function iceMessage(why) {
+    return why === "lost" ? "The connection was lost." :
+      "Could not connect the audio. One of the two networks blocks direct calls (a relay server is needed).";
+  }
+
+  // Plays the other side's voice. If the browser blocks sound until a tap, shows the button.
+  function playRemote(audio, button) {
+    var p = audio.play();
+    if (p && p.then) { p.then(function () { if (button) { button.hidden = true; } }, function () { if (button) { button.hidden = false; } }); }
+  }
+
   function fmt(sec) { var m = Math.floor(sec / 60), s = sec % 60; return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s; }
 
   function micMessage(e) {
@@ -56,7 +93,7 @@
     if (typeof root.Peer === "undefined") { o.onStatus("offline", "Call library not loaded"); if (o.onError) { o.onError({ type: "library" }); } return; }
     this._drop();
     o.onStatus("connecting", "Connecting...");
-    var p = this.peer = new root.Peer(o.peerId, { debug: 1, config: { iceServers: ICE_SERVERS } });      // debug 1: PeerJS errors go to the console
+    var p = this.peer = new root.Peer(o.peerId, { debug: 1, config: { iceServers: ICE_SERVERS.concat(o.iceServers || []) } });      // debug 1: PeerJS errors go to the console
     var lastErr = "";
     p.on("open", function () { if (p !== self.peer) { return; } lastErr = ""; o.onStatus("ready", "Ready"); if (o.onReady) { o.onReady(); } });
     p.on("call", function (c) { if (p === self.peer && o.onCall) { o.onCall(c); } });
@@ -107,5 +144,5 @@
     if (c && c.open) { try { c.send(msg); } catch (e) { /* ignore */ } }
   };
 
-  root.CrmCalls = { ICE_SERVERS: ICE_SERVERS, fmt: fmt, micMessage: micMessage, peerMessage: peerMessage, PeerSession: PeerSession };
+  root.CrmCalls = { ICE_SERVERS: ICE_SERVERS, parseIce: parseIce, watchIce: watchIce, iceMessage: iceMessage, playRemote: playRemote, fmt: fmt, micMessage: micMessage, peerMessage: peerMessage, PeerSession: PeerSession };
 })(window);

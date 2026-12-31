@@ -44,6 +44,54 @@ class CallAddressTests(TestCase):
 
 
 @override_settings(CRM_REQUIRE_2FA=False)
+class RelayServerTests(TestCase):
+    """The relay (TURN) server is what lets a phone on mobile data and a laptop hear each other."""
+
+    def env(self, **kw):
+        from unittest import mock
+        base = {"CRM_TURN_URLS": "", "CRM_TURN_SECRET": "", "CRM_TURN_USERNAME": "", "CRM_TURN_CREDENTIAL": ""}
+        return mock.patch.dict("os.environ", {**base, **kw})
+
+    def test_nothing_is_sent_when_no_relay_is_set_up(self):
+        with self.env():
+            self.assertEqual(calls.ice_servers(5), [])
+            self.assertEqual(calls.ice_json(5), "")
+
+    def test_a_shared_secret_gives_each_user_a_login_that_expires(self):
+        import base64, hashlib, hmac, time
+        with self.env(CRM_TURN_URLS="turn:t.example.com:3478?transport=udp, turn:t.example.com:3478?transport=tcp", CRM_TURN_SECRET="s3cret"):
+            (srv,) = calls.ice_servers(5)
+        self.assertEqual(len(srv["urls"]), 2)
+        stamp, uid = srv["username"].split(":")
+        self.assertEqual(uid, "5")
+        self.assertGreater(int(stamp), time.time() + 80000)                    # about a day
+        want = base64.b64encode(hmac.new(b"s3cret", srv["username"].encode(), hashlib.sha1).digest()).decode()
+        self.assertEqual(srv["credential"], want)                              # what coturn checks
+
+    def test_a_fixed_login_works_and_half_a_login_is_ignored(self):
+        with self.env(CRM_TURN_URLS="turn:t.example.com:3478", CRM_TURN_USERNAME="u", CRM_TURN_CREDENTIAL="p"):
+            self.assertEqual(calls.ice_servers(5), [{"urls": ["turn:t.example.com:3478"], "username": "u", "credential": "p"}])
+        with self.env(CRM_TURN_URLS="turn:t.example.com:3478", CRM_TURN_USERNAME="u"):
+            self.assertEqual(calls.ice_servers(5), [])
+
+    def test_pages_get_the_relay_but_never_the_secret(self):
+        ann = make_client("ann")
+        sales = make_staff("sally", "Sales")
+        with self.env(CRM_TURN_URLS="turn:t.example.com:3478", CRM_TURN_SECRET="s3cret-value"):
+            self.client.force_login(ann.user)
+            page = self.client.get(reverse("client_home"))
+            self.assertContains(page, "turn:t.example.com:3478")
+            self.assertNotContains(page, "s3cret-value")
+            self.client.force_login(sales)
+            panel = self.client.get(reverse("call_panel", args=[ann.pk]))
+            self.assertContains(panel, "turn:t.example.com:3478")
+            self.assertNotContains(panel, "s3cret-value")
+        with self.env():
+            self.client.force_login(ann.user)
+            self.assertContains(self.client.get(reverse("client_home")), 'data-ice=""')
+
+
+@override_settings(CRM_REQUIRE_2FA=False)
 class CallStartTests(TestCase):
     def setUp(self):
         self.sales = make_staff("sally", "Sales")
@@ -181,6 +229,19 @@ class CallPagesTests(TestCase):
         service = open(finders.find("js/callService.js"), encoding="utf-8").read()
         self.assertIn("another tab or device", service)                 # same login open twice: the second one is told why
         self.assertIn("[calls] ", service)                              # errors go to the console
+
+    def test_connected_is_shown_only_when_the_audio_path_is_open(self):
+        """A call that says Connected but carries no voice (and cannot be ended) was this: "stream" arrives before the networks connect."""
+        from django.contrib.staticfiles import finders
+        read = lambda p: open(finders.find(p), encoding="utf-8").read()
+        service, agent, client = read("js/callService.js"), read("js/call_agent.js"), read("js/call_client.js")
+        self.assertIn("function watchIce", service)
+        self.assertIn("iceconnectionstatechange", service)
+        self.assertIn("Could not connect the audio", service)
+        self.assertIn("C.watchIce(", agent)
+        self.assertIn("C.watchIce(", client)
+        self.assertNotIn('c.state = "connected"; c.t0 = Date.now();\n      var a = $("cc-audio")', agent)      # no longer set on "stream"
+        self.assertIn("Tap to hear", client)
 
     def test_staff_pages_do_not_ring(self):
         self.client.force_login(self.sales)

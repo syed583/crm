@@ -233,3 +233,18 @@ class SettingChange(models.Model):
 
     def __str__(self) -> str:
         return f"{self.key}: {self.old_value} -> {self.new_value}"
+
+
+class PushSubscription(models.Model):
+    """A browser or phone that agreed to get a "<broker> is calling" notification while the CRM is closed (Web Push)."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="push_subscriptions")
+    endpoint = models.CharField(max_length=700, unique=True)        # the browser's own push address
+    p256dh = models.CharField(max_length=200)                       # public key and secret the message is locked with
+    auth = models.CharField(max_length=100)
+    user_agent = models.CharField(max_length=200, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_sent = models.DateTimeField(null=True, blank=True)         # keeps an agent from flooding one person with calls
+
+    def __str__(self) -> str:
+        return f"push for {self.user_id}"

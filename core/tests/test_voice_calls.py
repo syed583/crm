@@ -1,5 +1,8 @@
 """Voice calls inside the CRM: who may call, the client's call address, the caller name, the audit log and the pages that carry the scripts."""
 
+import json
+import os
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.test import TestCase, override_settings
@@ -147,6 +150,9 @@ class CallStartTests(TestCase):
         self.assertEqual(r.status_code, 200)
         row = AuditLog.objects.get(action="voice_call_connected")
         self.assertEqual((row.client, row.detail), (self.ann, "75 s"))
+        self.client.post(reverse("call_log"), {"client_id": self.ann.pk, "outcome": "screen_shared", "seconds": "40"})
+        shared = AuditLog.objects.get(action="voice_call_screen_shared")
+        self.assertEqual((shared.client, shared.detail), (self.ann, "40 s"))
         self.client.post(reverse("call_log"), {"client_id": self.ann.pk, "outcome": "no_answer"})
         self.assertTrue(AuditLog.objects.filter(action="voice_call_no_answer").exists())
         for bad in ({"client_id": self.ann.pk, "outcome": "made_up"}, {"client_id": "x", "outcome": "connected"}, {"client_id": 99999, "outcome": "connected"}):
@@ -243,6 +249,31 @@ class CallPagesTests(TestCase):
         self.assertNotIn('c.state = "connected"; c.t0 = Date.now();\n      var a = $("cc-audio")', agent)      # no longer set on "stream"
         self.assertIn("Tap to hear", client)
 
+    def test_the_caller_hears_ringing_and_the_client_is_told_to_tap_for_the_ringtone(self):
+        from django.contrib.staticfiles import finders
+        read = lambda p: open(finders.find(p), encoding="utf-8").read()
+        self.assertIn("Ringback", read("js/callService.js"))
+        agent = read("js/call_agent.js")
+        self.assertIn("ringback.unlock()", agent)                        # inside the click, or the browser keeps it silent
+        self.assertIn("ringback.start()", agent)
+        self.assertIn("ringback.stop()", agent)
+        self.assertIn("turn the ringtone on", read("js/call_client.js"))
+
+    def test_screen_sharing_is_asked_by_the_agent_and_decided_by_the_client(self):
+        from django.contrib.staticfiles import finders
+        read = lambda p: open(finders.find(p), encoding="utf-8").read()
+        agent, client = read("js/call_agent.js"), read("js/call_client.js")
+        self.assertIn('t: "screen-ask"', agent)
+        self.assertIn("askedScreen", agent)                              # a screen is accepted only after we asked
+        self.assertIn("call.peer !== c.target", agent)                   # and only from the client we are talking to
+        self.assertIn("getDisplayMedia", client)                         # the browser's own picker, after the person's tap
+        self.assertIn('why: "unsupported"', client)                      # phones: say so instead of failing quietly
+        self.assertIn("Not now", client)
+        self.client.force_login(self.sales)
+        panel = self.client.get(reverse("call_panel", args=[self.ann.pk]))
+        self.assertContains(panel, 'id="cc-screen"')
+        self.assertContains(panel, 'id="cc-video"')
+
     def test_staff_pages_do_not_ring(self):
         self.client.force_login(self.sales)
         self.assertNotContains(self.client.get(reverse("staff_clients")), "call_client.js")
@@ -279,3 +310,219 @@ class CallSettingsTests(TestCase):
         self.client.force_login(sales)
         self.client.post(reverse("call_settings"), {"call_caller_name": "Hijack", "calls_enabled": "1"})
         self.assertEqual(calls.caller_name(), "STG Markets")
+
+
+# ---------------------------------------------------------------- notifications while the CRM is closed
+
+def _vapid_env():
+    """A throwaway key pair, as make_vapid_keys would write."""
+    import base64
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    key = ec.generate_private_key(ec.SECP256R1())
+    b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+    return {"CRM_VAPID_PUBLIC_KEY": b64(key.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)),
+            "CRM_VAPID_PRIVATE_KEY": b64(key.private_numbers().private_value.to_bytes(32, "big"))}
+
+
+def _device_keys():
+    """What a browser would hand over when the person turns notifications on."""
+    import base64, os
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    key = ec.generate_private_key(ec.SECP256R1())
+    b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+    pub = key.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    auth = os.urandom(16)
+    return key, auth, {"p256dh": b64(pub), "auth": b64(auth)}
+
+
+@override_settings(CRM_REQUIRE_2FA=False)
+class PushTests(TestCase):
+    def setUp(self):
+        from unittest import mock
+        self.ann = make_client("ann")
+        self.bob = make_client("bob")
+        self.sales = make_staff("sally", "Sales")
+        self.env = mock.patch.dict("os.environ", _vapid_env())
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    def subscribe(self, endpoint="https://push.example.com/abc", keys=None):
+        _, _, k = _device_keys()
+        body = {"endpoint": endpoint, "keys": keys or k}
+        return self.client.post(reverse("call_push_subscribe"), json.dumps(body), content_type="application/json")
+
+    def test_the_key_is_given_only_to_a_client_and_only_when_set_up(self):
+        self.client.force_login(self.ann.user)
+        d = self.client.get(reverse("call_push_key")).json()
+        self.assertTrue(d["enabled"])
+        self.assertEqual(d["publicKey"], os.environ["CRM_VAPID_PUBLIC_KEY"])              # the public half only; the private one never leaves the server
+        self.assertNotIn(os.environ["CRM_VAPID_PRIVATE_KEY"], json.dumps(d))
+        self.client.force_login(self.sales)
+        self.assertEqual(self.client.get(reverse("call_push_key")).json(), {"enabled": False, "publicKey": ""})
+        from unittest import mock
+        with mock.patch.dict("os.environ", {"CRM_VAPID_PRIVATE_KEY": ""}):
+            self.client.force_login(self.ann.user)
+            self.assertFalse(self.client.get(reverse("call_push_key")).json()["enabled"])
+        self.client.logout()
+        self.assertEqual(self.client.get(reverse("call_push_key")).status_code, 302)
+
+    def test_a_client_turns_notifications_on_and_off_for_this_device(self):
+        from core.models import PushSubscription
+        self.client.force_login(self.ann.user)
+        self.assertEqual(self.subscribe().status_code, 200)
+        self.assertEqual(PushSubscription.objects.get().user, self.ann.user)
+        self.subscribe()                                                            # the same device again: no duplicate
+        self.assertEqual(PushSubscription.objects.count(), 1)
+        self.client.force_login(self.bob.user)                                      # a shared device, another login: it moves to them
+        self.subscribe()
+        self.assertEqual(PushSubscription.objects.get().user, self.bob.user)
+        self.client.force_login(self.ann.user)                                      # one person cannot remove another's
+        self.client.post(reverse("call_push_unsubscribe"), json.dumps({"endpoint": "https://push.example.com/abc"}), content_type="application/json")
+        self.assertEqual(PushSubscription.objects.count(), 1)
+        self.client.force_login(self.bob.user)
+        self.client.post(reverse("call_push_unsubscribe"), json.dumps({"endpoint": "https://push.example.com/abc"}), content_type="application/json")
+        self.assertEqual(PushSubscription.objects.count(), 0)
+
+    def test_bad_subscriptions_are_refused(self):
+        from core.models import PushSubscription
+        self.client.force_login(self.ann.user)
+        _, _, good = _device_keys()
+        for body in ({"endpoint": "http://push.example.com/x", "keys": good},                 # not https
+                     {"endpoint": "https://push.example.com/" + "a" * 800, "keys": good},     # too long
+                     {"endpoint": "https://push.example.com/x", "keys": {"p256dh": "x", "auth": "y"}},
+                     {"endpoint": "https://push.example.com/x"}, {"keys": good}):
+            r = self.client.post(reverse("call_push_subscribe"), json.dumps(body), content_type="application/json")
+            self.assertEqual(r.status_code, 400)
+        self.assertEqual(self.client.post(reverse("call_push_subscribe"), "not json", content_type="application/json").status_code, 400)
+        self.client.force_login(self.sales)                                          # staff do not get calls
+        self.assertEqual(self.subscribe().status_code, 400)
+        self.assertEqual(PushSubscription.objects.count(), 0)
+
+    def test_the_agent_can_notify_only_an_active_client_and_it_is_logged(self):
+        from unittest import mock
+        self.client.force_login(self.sales)
+        with mock.patch("core.push.send_call_push", return_value=2) as send:
+            r = self.client.post(reverse("call_notify"), {"client_id": self.ann.pk})
+        self.assertEqual(r.json(), {"ok": True, "sent": 2, "enabled": True})
+        send.assert_called_once_with(self.ann.user, "STG Markets")
+        self.assertEqual(AuditLog.objects.get(action="voice_call_push").detail, "2 device(s)")
+        self.assertEqual(self.client.get(reverse("call_notify")).status_code, 405)
+        self.assertEqual(self.client.post(reverse("call_notify"), {"client_id": 9999}).status_code, 404)
+        self.ann.user.is_active = False; self.ann.user.save()
+        self.assertEqual(self.client.post(reverse("call_notify"), {"client_id": self.ann.pk}).status_code, 400)
+        self.client.force_login(self.bob.user)
+        self.assertIn(self.client.post(reverse("call_notify"), {"client_id": self.ann.pk}).status_code, (302, 403))
+        StaffAccess.objects.create(user=self.sales, limits={"clients": "view"})
+        self.client.force_login(self.sales)
+        self.assertEqual(self.client.post(reverse("call_notify"), {"client_id": self.bob.pk}).status_code, 403)
+
+    def test_the_message_really_arrives_locked_to_the_device_and_signed(self):
+        """A local server stands in for the push service; the device's own key opens what it receives."""
+        import http.server, threading, http_ece
+        from core import push
+        from core.models import PushSubscription
+        got = {}
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                got["headers"] = dict(self.headers)
+                got["body"] = self.rfile.read(int(self.headers["Content-Length"]))
+                self.send_response(201); self.end_headers()
+            def log_message(self, *a):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close); self.addCleanup(server.shutdown)
+        key, auth, keys = _device_keys()
+        PushSubscription.objects.create(user=self.ann.user, endpoint=f"http://127.0.0.1:{server.server_port}/push", **keys)
+        self.assertEqual(push.send_call_push(self.ann.user, "Acme Capital"), 1)
+        text = http_ece.decrypt(got["body"], private_key=key, auth_secret=auth, version="aes128gcm")
+        self.assertEqual(json.loads(text)["title"], "Acme Capital is calling")
+        h = {k.lower(): v for k, v in got["headers"].items()}
+        self.assertTrue(h["authorization"].startswith("vapid "))                      # proves who sent it
+        self.assertEqual(h["content-encoding"], "aes128gcm")
+        self.assertEqual((h["ttl"], h["urgency"]), ("60", "high"))
+        self.assertIsNotNone(PushSubscription.objects.get().last_sent)
+        got.clear()
+        self.assertEqual(push.send_call_push(self.ann.user, "Acme Capital"), 1)       # a second call within seconds is not sent again
+        self.assertEqual(got, {})
+
+    def test_a_removed_device_is_forgotten_and_trouble_never_breaks_the_call(self):
+        from unittest import mock
+        from pywebpush import WebPushException
+        from core import push
+        from core.models import PushSubscription
+        _, _, k = _device_keys()
+        PushSubscription.objects.create(user=self.ann.user, endpoint="https://push.example.com/gone", **k)
+        PushSubscription.objects.create(user=self.ann.user, endpoint="https://push.example.com/slow", **k)
+        gone = mock.Mock(status_code=410)
+        def fake(**kw):
+            if kw["subscription_info"]["endpoint"].endswith("gone"):
+                raise WebPushException("gone", response=gone)
+            raise OSError("network down")
+        with mock.patch("pywebpush.webpush", side_effect=fake):
+            self.assertEqual(push.send_call_push(self.ann.user, "STG Markets"), 0)
+        self.assertEqual(list(PushSubscription.objects.values_list("endpoint", flat=True)), ["https://push.example.com/slow"])
+
+    def test_nothing_is_sent_when_the_keys_are_missing(self):
+        from unittest import mock
+        from core import push
+        from core.models import PushSubscription
+        _, _, k = _device_keys()
+        PushSubscription.objects.create(user=self.ann.user, endpoint="https://push.example.com/x", **k)
+        with mock.patch.dict("os.environ", {"CRM_VAPID_PRIVATE_KEY": ""}), mock.patch("pywebpush.webpush") as w:
+            self.assertEqual(push.send_call_push(self.ann.user, "STG Markets"), 0)
+        w.assert_not_called()
+
+    def test_the_key_command_writes_once_and_never_prints_the_private_key(self):
+        import io, tempfile
+        from pathlib import Path
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / ".env").write_text("CRM_SECRET_KEY=abc\nCRM_VAPID_PUBLIC_KEY=\n", encoding="utf-8")
+            out = io.StringIO()
+            with override_settings(BASE_DIR=tmp):
+                call_command("make_vapid_keys", stdout=out)
+                text = (Path(tmp) / ".env").read_text(encoding="utf-8")
+                private = [l for l in text.splitlines() if l.startswith("CRM_VAPID_PRIVATE_KEY=")][0].split("=", 1)[1]
+                self.assertIn("CRM_SECRET_KEY=abc", text)                              # the rest of .env is kept
+                self.assertGreater(len(private), 40)
+                self.assertNotIn(private, out.getvalue())
+                self.assertEqual(text.count("CRM_VAPID_PUBLIC_KEY="), 1)
+                with self.assertRaises(CommandError):                                  # never replaces working keys
+                    call_command("make_vapid_keys", stdout=io.StringIO())
+
+    def test_service_worker_manifest_and_page_links(self):
+        sw = self.client.get(reverse("call_sw"))
+        self.assertEqual(sw.status_code, 200)
+        self.assertEqual(sw["Service-Worker-Allowed"], "/")
+        self.assertIn("javascript", sw["Content-Type"])
+        self.assertContains(sw, "showNotification")
+        self.assertNotContains(sw, "caches.")                                            # caches nothing
+        self.assertNotContains(sw, '"fetch"')                                            # and answers no requests
+        m = self.client.get(reverse("call_manifest"))
+        self.assertEqual(json.loads(m.content)["display"], "standalone")
+        self.client.force_login(self.ann.user)
+        page = self.client.get(reverse("client_home"))
+        self.assertContains(page, reverse("call_manifest"))
+        self.assertContains(page, f'data-sw="{reverse("call_sw")}"')
+        self.client.force_login(self.sales)
+        self.assertNotContains(self.client.get(reverse("staff_clients")), "call.webmanifest")
+
+    def test_the_agent_window_notifies_then_waits_and_the_client_has_a_button(self):
+        from django.contrib.staticfiles import finders
+        read = lambda p: open(finders.find(p), encoding="utf-8").read()
+        agent, client = read("js/call_agent.js"), read("js/call_client.js")
+        self.assertIn("NOTIFY_URL", agent)
+        self.assertIn("They have not turned on call notifications", agent)
+        self.assertIn("Waiting for the client to open the CRM", agent)
+        self.assertIn("c.waitUntil", agent)
+        self.assertIn("Turn on call notifications", client)
+        self.assertIn("requestPermission", client)
+        self.assertIn("Home Screen", client)                                              # the iPhone note
+        self.client.force_login(self.sales)
+        self.assertContains(self.client.get(reverse("call_panel", args=[self.ann.pk])), reverse("call_notify"))

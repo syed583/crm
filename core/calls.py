@@ -15,18 +15,22 @@ import time
 
 from django.conf import settings
 from django.contrib import messages
-from django.http import Http404, JsonResponse
+from django.contrib.auth.decorators import login_required
+from django.contrib.staticfiles import finders
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
-from django.views.decorators.http import require_POST
+from django.utils.html import strip_tags
+from django.views.decorators.http import require_GET, require_POST
 
 from clients.models import Client, log
 
 from .decorators import role_required
-from .models import ROLE_OWNER, ROLES, Setting
+from . import push
+from .models import ROLE_OWNER, ROLES, PushSubscription, Setting
 
 DEFAULT_CALLER_NAME = "STG Markets"
 # what the agent's call window may report back after a call (written to the audit log)
-OUTCOMES = {"connected", "offline", "no_answer", "declined", "busy", "cancelled", "failed"}
+OUTCOMES = {"connected", "offline", "no_answer", "declined", "busy", "cancelled", "failed", "screen_shared"}
 
 
 def peer_id(user_id: int) -> str:
@@ -123,7 +127,7 @@ def call_log(request):
         client, seconds = None, 0
     if client is None or outcome not in OUTCOMES:
         return JsonResponse({"ok": False}, status=400)
-    log(f"voice_call_{outcome}", actor=request.user, client=client, request=request, detail=f"{seconds} s" if outcome == "connected" else "")
+    log(f"voice_call_{outcome}", actor=request.user, client=client, request=request, detail=f"{seconds} s" if outcome in ("connected", "screen_shared") else "")
     return JsonResponse({"ok": True})
 
 
@@ -140,3 +144,91 @@ def call_settings(request):
     log("settings_changed", actor=request.user, request=request, detail="call_caller_name, calls_enabled")
     messages.success(request, "Voice call settings saved.")
     return redirect("settings_general")
+
+
+# ---- Call notifications while the CRM is closed (Web Push) ----
+
+@role_required(*ROLES)
+@require_POST
+def call_notify(request):
+    """The agent's window found the client offline: send a "<name> is calling" notification to their devices."""
+    if not calls_enabled():
+        return JsonResponse({"ok": False, "sent": 0}, status=400)
+    try:
+        client = Client.objects.select_related("user").filter(pk=int(request.POST.get("client_id", ""))).first()
+    except ValueError:
+        client = None
+    if client is None or _refusal(client):
+        return JsonResponse({"ok": False, "sent": 0}, status=404 if client is None else 400)
+    sent = push.send_call_push(client.user, caller_name())
+    log("voice_call_push", actor=request.user, client=client, request=request, detail=f"{sent} device(s)")
+    return JsonResponse({"ok": True, "sent": sent, "enabled": push.push_enabled()})
+
+
+def _client_only(request):
+    """Only a signed-in client may set up notifications for themselves."""
+    user = request.user
+    return user.is_authenticated and not user.is_staff and getattr(user, "client", None) is not None
+
+
+@login_required
+@require_GET
+def push_key(request):
+    on = _client_only(request) and calls_enabled() and push.push_enabled()
+    return JsonResponse({"enabled": bool(on), "publicKey": push.public_key() if on else ""})
+
+
+@login_required
+@require_POST
+def push_subscribe(request):
+    """The client's browser agreed to notifications: remember its push address (this device, this user)."""
+    if not _client_only(request) or not push.push_enabled():
+        return JsonResponse({"ok": False}, status=400)
+    try:
+        data = json.loads(request.body or b"{}")
+        endpoint, keys = str(data["endpoint"]), data["keys"]
+        p256dh, auth = str(keys["p256dh"]), str(keys["auth"])
+    except (ValueError, KeyError, TypeError):
+        return JsonResponse({"ok": False}, status=400)
+    if not endpoint.startswith("https://") or len(endpoint) > 700 or not (20 < len(p256dh) <= 200) or not (8 < len(auth) <= 100):
+        return JsonResponse({"ok": False}, status=400)
+    PushSubscription.objects.update_or_create(
+        endpoint=endpoint, defaults={"user": request.user, "p256dh": p256dh, "auth": auth, "user_agent": request.META.get("HTTP_USER_AGENT", "")[:200]})
+    return JsonResponse({"ok": True})
+
+
+@login_required
+@require_POST
+def push_unsubscribe(request):
+    """Turned off by the person, or they logged out on this device."""
+    try:
+        endpoint = str(json.loads(request.body or b"{}")["endpoint"])
+    except (ValueError, KeyError, TypeError):
+        return JsonResponse({"ok": False}, status=400)
+    PushSubscription.objects.filter(user=request.user, endpoint=endpoint).delete()
+    return JsonResponse({"ok": True})
+
+
+@require_GET
+def call_sw(request):
+    """The service worker must be served from the site root to cover every page. It only shows the notification; it caches nothing."""
+    path = finders.find("js/call_sw.js")
+    if not path:
+        raise Http404("missing")
+    with open(path, encoding="utf-8") as fh:
+        response = HttpResponse(fh.read(), content_type="application/javascript")
+    response["Service-Worker-Allowed"] = "/"
+    response["Cache-Control"] = "no-cache"
+    return response
+
+
+@require_GET
+def call_manifest(request):
+    """Lets the client add the CRM to the phone's home screen (iPhone only allows notifications to an app added that way)."""
+    name = strip_tags(Setting.get("company_name") or "CRM")[:40]
+    data = {
+        "name": name, "short_name": name[:12], "start_url": "/client/", "scope": "/", "display": "standalone",
+        "background_color": "#0b1d3f", "theme_color": "#0b1d3f",
+        "icons": [{"src": "/static/img/stg-mark.png", "sizes": "256x256", "type": "image/png", "purpose": "any"}],
+    }
+    return HttpResponse(json.dumps(data), content_type="application/manifest+json")

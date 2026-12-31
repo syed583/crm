@@ -50,6 +50,30 @@
     if (p && p.then) { p.then(function () { if (button) { button.hidden = true; } }, function () { if (button) { button.hidden = false; } }); }
   }
 
+  /* The tone the caller hears while the other side rings (two notes, 1 s on, 2 s off). Web Audio, no sound files.
+     unlock() must run inside a click or tap: browsers keep sound off until the person has touched the page. */
+  function Ringback() { this.ctx = null; this.timer = null; }
+  Ringback.prototype.unlock = function () {
+    if (!this.ctx) { var AC = root.AudioContext || root.webkitAudioContext; if (AC) { this.ctx = new AC(); } }
+    if (this.ctx && this.ctx.state === "suspended") { this.ctx.resume(); }
+  };
+  Ringback.prototype.start = function () {
+    var self = this; this.stop();
+    if (!this.ctx) { return; }
+    function tone() {
+      var t = self.ctx.currentTime;
+      [440, 480].forEach(function (f) {
+        var o = self.ctx.createOscillator(), g = self.ctx.createGain();
+        o.type = "sine"; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.05);
+        g.gain.setValueAtTime(0.12, t + 0.9); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.0);
+        o.connect(g); g.connect(self.ctx.destination); o.start(t); o.stop(t + 1.05);
+      });
+    }
+    tone(); this.timer = setInterval(tone, 3000);
+  };
+  Ringback.prototype.stop = function () { clearInterval(this.timer); this.timer = null; };
+
   function fmt(sec) { var m = Math.floor(sec / 60), s = sec % 60; return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s; }
 
   function micMessage(e) {
@@ -144,5 +168,5 @@
     if (c && c.open) { try { c.send(msg); } catch (e) { /* ignore */ } }
   };
 
-  root.CrmCalls = { ICE_SERVERS: ICE_SERVERS, parseIce: parseIce, watchIce: watchIce, iceMessage: iceMessage, playRemote: playRemote, fmt: fmt, micMessage: micMessage, peerMessage: peerMessage, PeerSession: PeerSession };
+  root.CrmCalls = { Ringback: Ringback, ICE_SERVERS: ICE_SERVERS, parseIce: parseIce, watchIce: watchIce, iceMessage: iceMessage, playRemote: playRemote, fmt: fmt, micMessage: micMessage, peerMessage: peerMessage, PeerSession: PeerSession };
 })(window);

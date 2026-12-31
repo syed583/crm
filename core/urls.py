@@ -28,4 +28,10 @@ urlpatterns = [
     path("calls/start.json", calls.call_start, name="call_start"),
     path("calls/log.json", calls.call_log, name="call_log"),
     path("settings/calls/", calls.call_settings, name="call_settings"),
+    path("calls/notify.json", calls.call_notify, name="call_notify"),
+    path("calls/push/key.json", calls.push_key, name="call_push_key"),
+    path("calls/push/subscribe.json", calls.push_subscribe, name="call_push_subscribe"),
+    path("calls/push/unsubscribe.json", calls.push_unsubscribe, name="call_push_unsubscribe"),
+    path("call-sw.js", calls.call_sw, name="call_sw"),
+    path("call.webmanifest", calls.call_manifest, name="call_manifest"),
 ]

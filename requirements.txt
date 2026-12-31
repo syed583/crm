@@ -6,6 +6,7 @@ python-dotenv>=1.0       # optional: loads a local .env file
 # CRM web app
 django>=5.2
 cryptography>=42          # encrypts bank and wallet details
+pywebpush>=2.0            # call notifications while the CRM is closed (Web Push, free)
 psycopg[binary]>=3.2      # only needed when CRM_DB_ENGINE=postgres
 waitress>=3.0             # the web server that runs the CRM on Windows
 whitenoise>=6.7           # serves the CSS and scripts when debug is off

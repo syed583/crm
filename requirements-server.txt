@@ -8,6 +8,7 @@ asgiref==3.13.0
 sqlparse==0.6.1
 tzdata==2026.2
 cryptography==50.0.2
+pywebpush==2.5.0                 # call notifications while the CRM is closed (Web Push, free)
 cffi==2.0.0
 pycparser==3.0
 psycopg[binary]==3.3.10

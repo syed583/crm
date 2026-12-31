@@ -39,7 +39,8 @@
   var ringActions = el("div", "cc-actions"), declineBtn = el("button", "cc-btn cc-decline", "Decline"), answerBtn = el("button", "cc-btn cc-answer", "Answer");
   declineBtn.type = answerBtn.type = "button";
   ringActions.appendChild(declineBtn); ringActions.appendChild(answerBtn);
-  [ringPulse, ringWhat, ringWho, ringActions].forEach(function (n) { ring.appendChild(n); });
+  var ringHint = el("div", "cc-what", "Tap the screen once to hear the ringtone"); ringHint.hidden = true;
+  [ringPulse, ringWhat, ringWho, ringHint, ringActions].forEach(function (n) { ring.appendChild(n); });
   document.body.appendChild(ring);
 
   var talk = el("div", "cc-overlay"); talk.hidden = true;
@@ -88,15 +89,15 @@
   }
 
   // ---- Ringtone (Web Audio) and vibration ----
+  C.mediaSession();
+  function soundIsOn() { if (!soundOn) { soundOn = true; ringHint.hidden = true; paint(lastKind, lastText); } }
   function unlockAudio() {
-    if (!audioCtx) { var AC = window.AudioContext || window.webkitAudioContext; if (AC) { audioCtx = new AC(); } }
-    if (audioCtx && audioCtx.state === "suspended") { audioCtx.resume(); }
-    if (audioCtx && audioCtx.state !== "suspended" && !soundOn) { soundOn = true; paint(lastKind, lastText); }
-    else if (audioCtx && !soundOn) { audioCtx.addEventListener("statechange", function () { if (audioCtx.state === "running" && !soundOn) { soundOn = true; paint(lastKind, lastText); } }); }
+    if (!audioCtx) { var AC = window.AudioContext || window.webkitAudioContext; if (AC) { audioCtx = new AC(); audioCtx.addEventListener("statechange", function () { if (audioCtx.state === "running") { soundIsOn(); } }); } }
+    if (audioCtx && audioCtx.state === "suspended") { var r = audioCtx.resume(); if (r && r.then) { r.then(function () { if (audioCtx.state === "running") { soundIsOn(); } }, function () { /* needs another tap */ }); } }
+    else if (audioCtx && audioCtx.state === "running") { soundIsOn(); }
   }
-  document.addEventListener("pointerdown", unlockAudio);     // browsers allow sound only after a tap on the page
-  document.addEventListener("keydown", unlockAudio);
-  document.addEventListener("touchstart", unlockAudio, { passive: true });
+  // iPhone only accepts a real tap (click / touchend) for this; computers accept any of them.
+  ["pointerdown", "click", "touchend", "keydown"].forEach(function (ev) { document.addEventListener(ev, unlockAudio, true); });
   function beep() {
     if (!audioCtx) { return; }
     if (audioCtx.state === "suspended") { audioCtx.resume(); }
@@ -157,7 +158,7 @@
     incoming = { call: call, name: name, timer: setTimeout(function () { missed(); }, RING_TIMEOUT_MS) };
     call.on("close", function () { if (incoming && incoming.call === call) { missed(); } });
     call.on("error", function () { if (incoming && incoming.call === call) { missed(); } });
-    ringWho.textContent = name + " is calling"; ring.hidden = false; notify("");
+    ringWho.textContent = name + " is calling"; ring.hidden = false; notify(""); ringHint.hidden = soundOn;
     startRing(name); session.send(call.peer, { t: "ringing" });
   }
 
@@ -180,6 +181,7 @@
   async function answer() {
     if (!incoming) { return; }
     var call = incoming.call, name = incoming.name;
+    C.unlockElement(audio); unlockAudio();                                                      // inside the tap: iPhone then lets the voice play by itself
     clearTimeout(incoming.timer); stopRing();
     var stream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }               // microphone asked only now
@@ -211,7 +213,7 @@
     stopShare(false); mic.reset();
     var a = active; active = null; clearInterval(a.tick); if (a.watch) { a.watch.stop(); }
     a.stream.getTracks().forEach(function (t) { t.stop(); });
-    audio.srcObject = null;
+    audio.srcObject = null; audio.removeAttribute("src");
     session.send(a.call.peer, { t: "end" });
     try { a.call.close(); } catch (e) { /* ignore */ }
     talk.hidden = true; bar.hidden = true; shareBox.hidden = true; document.body.classList.remove("cc-with-bar"); notify(msg || "The call ended.", "info");

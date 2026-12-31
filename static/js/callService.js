@@ -50,6 +50,21 @@
     if (p && p.then) { p.then(function () { if (button) { button.hidden = true; } }, function () { if (button) { button.hidden = false; } }); }
   }
 
+  /* iPhone and iPad: sound is allowed only for an element that was started inside a tap (click / touchend; not pointerdown or touchstart),
+     and a promise that waits for the microphone has already lost the tap. So the tap itself plays a short silence on the element; after
+     that the call's voice may start on it by itself. */
+  var SILENCE = "data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSADAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==";
+  function unlockElement(audio) {
+    try {
+      audio.muted = false; audio.src = SILENCE;
+      var p = audio.play();
+      var clear = function () { try { if (!audio.srcObject) { audio.pause(); audio.removeAttribute("src"); } } catch (e) { /* ignore */ } };   // never touches a call already playing
+      if (p && p.then) { p.then(clear, clear); } else { clear(); }
+    } catch (e) { /* ignore */ }
+  }
+  // Safari 16.4+: treat the page as media playback, so the phone's silent switch does not mute the ringtone and the voice.
+  function mediaSession() { try { if (root.navigator && root.navigator.audioSession) { root.navigator.audioSession.type = "playback"; } } catch (e) { /* ignore */ } }
+
   /* The tone the caller hears while the other side rings (two notes, 1 s on, 2 s off). Web Audio, no sound files.
      unlock() must run inside a click or tap: browsers keep sound off until the person has touched the page. */
   function Ringback() { this.ctx = null; this.timer = null; }
@@ -197,5 +212,5 @@
     if (c && c.open) { try { c.send(msg); } catch (e) { /* ignore */ } }
   };
 
-  root.CrmCalls = { MicState: MicState, Ringback: Ringback, ICE_SERVERS: ICE_SERVERS, parseIce: parseIce, watchIce: watchIce, iceMessage: iceMessage, playRemote: playRemote, fmt: fmt, micMessage: micMessage, peerMessage: peerMessage, PeerSession: PeerSession };
+  root.CrmCalls = { unlockElement: unlockElement, mediaSession: mediaSession, MicState: MicState, Ringback: Ringback, ICE_SERVERS: ICE_SERVERS, parseIce: parseIce, watchIce: watchIce, iceMessage: iceMessage, playRemote: playRemote, fmt: fmt, micMessage: micMessage, peerMessage: peerMessage, PeerSession: PeerSession };
 })(window);

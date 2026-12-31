@@ -215,7 +215,7 @@ document.addEventListener('input', function (e) {
 {% if user.is_authenticated %}<script src="{% static 'js/autorefresh.js' %}?v=1" defer></script>{% endif %}
 {% if call_peer_id %}<link rel="stylesheet" href="{% static 'css/calls.css' %}?v=7"><div id="crm-call-root" data-peer-id="{{ call_peer_id }}" data-ice="{{ call_ice }}" data-csrf="{{ csrf_token }}" data-push-key="{% url 'call_push_key' %}" data-push-sub="{% url 'call_push_subscribe' %}" data-push-unsub="{% url 'call_push_unsubscribe' %}" data-sw="{% url 'call_sw' %}" hidden></div>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR" crossorigin="anonymous" defer></script>
-<script src="{% static 'js/callService.js' %}?v=5" defer></script><script src="{% static 'js/call_client.js' %}?v=7" defer></script>{% endif %}
+<script src="{% static 'js/callService.js' %}?v=6" defer></script><script src="{% static 'js/call_client.js' %}?v=9" defer></script>{% endif %}
 <script>
 /* a number too long for its box gets a smaller font, step by step, down to 12px; short numbers keep their size */
 (function(){

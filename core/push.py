@@ -47,40 +47,51 @@ def push_enabled() -> bool:
     return True
 
 
+def _payload(caller_name: str) -> str:
+    return json.dumps({"title": f"{caller_name} is calling", "body": "Tap to open the app and answer.", "url": "/client/?incoming=1"})
+
+
+def _send_one(sub, payload: str):
+    """Send to one device. Returns (ok, status code or None, short reason from the push service). Never raises."""
+    from pywebpush import WebPushException, webpush
+    try:
+        webpush(
+            subscription_info={"endpoint": sub.endpoint, "keys": {"p256dh": sub.p256dh, "auth": sub.auth}},
+            data=payload,
+            vapid_private_key=_private_key(),
+            vapid_claims={"sub": _subject()},
+            ttl=60,                                      # a call is worthless after a minute
+            headers={"Urgency": "high"},
+            timeout=8,
+        )
+        return True, 201, ""
+    except WebPushException as exc:
+        resp = getattr(exc, "response", None)
+        return False, getattr(resp, "status_code", None), str(getattr(resp, "text", "") or "")[:150]
+    except Exception as exc:                             # network trouble must never break the call window
+        return False, None, type(exc).__name__
+
+
 def send_call_push(user, caller_name: str) -> int:
     """Notify every device of this user. Returns how many were reached. Dead subscriptions are removed."""
     if not push_enabled():
         return 0
-    from pywebpush import WebPushException, webpush
-
     from .models import PushSubscription
 
-    payload = json.dumps({"title": f"{caller_name} is calling", "body": "Tap to open the app and answer.", "url": "/client/?incoming=1"})
+    payload = _payload(caller_name)
     sent = 0
     now = timezone.now()
     for sub in PushSubscription.objects.filter(user=user):
         if sub.last_sent and (now - sub.last_sent).total_seconds() < MIN_GAP_SECONDS:
             sent += 1                                    # one went out a moment ago; it is still on their screen
             continue
-        try:
-            webpush(
-                subscription_info={"endpoint": sub.endpoint, "keys": {"p256dh": sub.p256dh, "auth": sub.auth}},
-                data=payload,
-                vapid_private_key=_private_key(),
-                vapid_claims={"sub": _subject()},
-                ttl=60,                                  # a call is worthless after a minute
-                headers={"Urgency": "high"},
-                timeout=8,
-            )
+        ok, code, why = _send_one(sub, payload)
+        if ok:
             sub.last_sent = now
             sub.save(update_fields=["last_sent"])
             sent += 1
-        except WebPushException as exc:
-            code = getattr(getattr(exc, "response", None), "status_code", None)
-            if code in (404, 410):                       # the person removed the permission or the browser: forget this device
-                sub.delete()
-            else:
-                log.warning("call push failed (%s)", code or type(exc).__name__)
-        except Exception as exc:                         # network trouble must never break the call window
-            log.warning("call push failed (%s)", type(exc).__name__)
+        elif code in (404, 410):                         # the person removed the permission or the browser: forget this device
+            sub.delete()
+        else:
+            log.warning("call push failed (%s %s)", code or "error", why)
     return sent

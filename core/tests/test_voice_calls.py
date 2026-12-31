@@ -292,6 +292,45 @@ class CallPagesTests(TestCase):
         for ident in ("cc-mute", "cc-hold", "cc-line"):
             self.assertContains(panel, f'id="{ident}"')
 
+    def test_iphone_sound_is_unlocked_inside_the_tap(self):
+        from django.contrib.staticfiles import finders
+        read = lambda p: open(finders.find(p), encoding="utf-8").read()
+        service, client, agent = read("js/callService.js"), read("js/call_client.js"), read("js/call_agent.js")
+        self.assertIn("function unlockElement", service)
+        self.assertIn("audioSession", service)                                   # the silent switch must not mute a call
+        # answer() waits for the microphone, so the voice element is unlocked before that wait
+        body = client[client.index("async function answer()"):]
+        self.assertLess(body.index("C.unlockElement(audio)"), body.index("await navigator.mediaDevices.getUserMedia"))
+        self.assertIn("C.unlockElement($(\"cc-audio\"))", agent)
+        for ev in ('"click"', '"touchend"'):                                      # iPhone does not accept pointerdown / touchstart
+            self.assertIn(ev, client)
+        self.assertIn("Tap the screen once to hear the ringtone", client)
+
+    def test_push_test_command_shows_the_answer_of_each_device(self):
+        import io
+        from unittest import mock
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+        from pywebpush import WebPushException
+        from core.models import PushSubscription
+        _, _, k = _device_keys()
+        PushSubscription.objects.create(user=self.ann.user, endpoint="https://web.push.apple.com/abc", **k)
+        PushSubscription.objects.create(user=self.ann.user, endpoint="https://fcm.googleapis.com/fcm/send/xyz", **k)
+        bad = mock.Mock(status_code=403, text="BadJwtToken")
+        def fake(**kw):
+            if "apple" in kw["subscription_info"]["endpoint"]:
+                raise WebPushException("no", response=bad)
+        out = io.StringIO()
+        with mock.patch.dict("os.environ", _vapid_env()), mock.patch("pywebpush.webpush", side_effect=fake):
+            call_command("push_test", self.ann.pk, stdout=out)
+        text = out.getvalue()
+        self.assertIn("web.push.apple.com: REFUSED (status 403) BadJwtToken", text)
+        self.assertIn("fcm.googleapis.com: accepted", text)
+        self.assertEqual(PushSubscription.objects.count(), 2)                      # a test never deletes anything
+        self.assertNotIn(k["auth"], text)
+        with mock.patch.dict("os.environ", _vapid_env()), self.assertRaises(CommandError):
+            call_command("push_test", 99999, stdout=io.StringIO())
+
     def test_the_call_window_repeats_the_notification_while_waiting(self):
         from django.contrib.staticfiles import finders
         agent = open(finders.find("js/call_agent.js"), encoding="utf-8").read()

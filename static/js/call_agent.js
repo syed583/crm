@@ -92,6 +92,7 @@
 
   async function startCall() {
     if (cur || busyStarting || !ready) { return; }
+    C.unlockElement($("cc-audio")); C.mediaSession();
     ringback.unlock();                                         // inside the click, so the browser lets the ringback tone play
     busyStarting = true; shownResult = false; buttons(true); show("Connecting...", ""); note("");
     var info;

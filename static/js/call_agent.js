@@ -13,12 +13,22 @@
   var ready = false, busyStarting = false, shownResult = false;      // shownResult: the last message shown is a call result, keep it on screen
   var screenCall = null, screenT0 = 0;       // the client's shared screen, while it is being shown
   var ringback = new C.Ringback();
+  // Mute and hold (the buttons only show while the call is connected)
+  var mic = new C.MicState({
+    stream: function () { return cur && cur.stream; }, audio: $("cc-audio"),
+    send: function (m) { if (cur && cur.ctrl && cur.ctrl.open) { try { cur.ctrl.send(m); } catch (e) { /* ignore */ } } },
+    onChange: function (s) {
+      $("cc-mute").textContent = s.muted ? "Unmute" : "Mute"; $("cc-mute").classList.toggle("on", s.muted);
+      $("cc-hold").textContent = s.holdMine ? "Resume" : "Hold"; $("cc-hold").classList.toggle("on", s.holdMine);
+      $("cc-line").textContent = s.line("The client");
+    }
+  });
 
   function show(text, kind) { var s = $("cc-state"); s.textContent = text; s.className = "cc-state " + (kind || ""); }
   function note(text) { $("cc-note").textContent = text || ""; }
   function buttons(running) {
     $("cc-end").hidden = !running; $("cc-again").hidden = running; $("cc-again").disabled = !ready;
-    if (!running) { $("cc-screen").hidden = true; }
+    if (!running) { $("cc-screen").hidden = true; $("cc-live").hidden = true; }
   }
 
   function report(outcome, seconds) {            // tell the CRM how the call ended (audit log); never blocks the call
@@ -66,7 +76,7 @@
   // Clean up everything and show the final message.
   function finish(text, kind, outcome) {
     if (!cur) { return; }
-    var c = cur; stopView(false); cur = null;
+    var c = cur; stopView(false); mic.reset(); cur = null;
     ringback.stop();
     clearTimeout(c.timeout); clearInterval(c.tick); clearTimeout(c.retry); clearInterval(c.waitTick);
     var wasConnected = c.state === "connected";
@@ -113,6 +123,7 @@
     c.ctrl = p.connect(target, { reliable: true });
     c.ctrl.on("data", function (d) {
       if (!live() || !d) { return; }
+      if (mic.onMessage(d)) { return; }
       if (d.t === "ringing" && (c.state === "connecting" || c.state === "waiting")) { c.state = "ringing"; show("Ringing...", ""); }
       if (d.t === "declined") { finish("The client declined the call.", "", "declined"); }
       if (d.t === "busy") { finish("The client is busy on another call.", "", "busy"); }
@@ -138,7 +149,7 @@
         onUp: function () {
           if (cur !== c) { return; }
           c.state = "connected"; c.t0 = Date.now(); C.playRemote(a, $("cc-sound"));
-          show("Connected 00:00", "ok"); $("cc-screen").hidden = false;
+          show("Connected 00:00", "ok"); $("cc-screen").hidden = false; $("cc-live").hidden = false;
           c.tick = setInterval(function () { show("Connected " + C.fmt(Math.floor((Date.now() - c.t0) / 1000)), "ok"); }, 500);
         },
         onDown: function (why) { if (cur === c) { finish(C.iceMessage(why), "error", c.state === "connected" ? "connected" : "failed"); } }
@@ -162,7 +173,7 @@
       } catch (e) { c.sent = 0; }
       if (cur !== c) { return; }
       if (!c.sent) { finish("User is offline or not reachable. They have not turned on call notifications.", "error", "offline"); return; }
-      c.waitUntil = Date.now() + 60000;
+      c.waitUntil = Date.now() + 60000; c.pushAt = Date.now(); c.pushes = 1;
       c.waitTick = setInterval(function () {
         if (cur !== c || c.state !== "waiting") { return; }
         show("Offline. Notification sent. Waiting for the client to open the CRM... " + Math.max(0, Math.round((c.waitUntil - Date.now()) / 1000)) + " s", "");
@@ -171,6 +182,14 @@
     if (!c.sent) { finish("User is offline or not reachable.", "error", "offline"); return; }
     ringback.stop(); c.state = "waiting";
     if (Date.now() > c.waitUntil) { finish("The client did not open the CRM in time. A notification was sent.", "", "offline"); return; }
+    // Ring again: a repeated notification plays its sound and vibration again, about every 9 seconds, like a phone that keeps ringing.
+    if (Date.now() - c.pushAt > 9000 && c.pushes < 6) {
+      c.pushAt = Date.now(); c.pushes++;
+      try {
+        fetch(NOTIFY_URL, { method: "POST", credentials: "same-origin", headers: { "X-CSRFToken": CSRF, "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({ client_id: CLIENT_ID, again: "1" }) });
+      } catch (e) { /* ignore */ }
+    }
     clearTimeout(c.retry); c.retry = setTimeout(function () { dial(c); }, 3000);
   }
 
@@ -201,6 +220,8 @@
   $("cc-end").addEventListener("click", function () { finish("Ended", "", cur && cur.state === "connected" ? "connected" : "cancelled"); });
   $("cc-again").addEventListener("click", startCall);
   $("cc-screen").addEventListener("click", askScreen);
+  $("cc-mute").addEventListener("click", function () { mic.toggleMute(); });
+  $("cc-hold").addEventListener("click", function () { mic.toggleHold(); });
   $("cc-stopview").addEventListener("click", function () { stopView(true); note("You stopped viewing the client's screen."); });
   $("cc-fs").addEventListener("click", function () { var v = $("cc-video"); if (v.requestFullscreen) { v.requestFullscreen(); } });
   $("cc-sound").addEventListener("click", function () { C.playRemote($("cc-audio"), $("cc-sound")); });

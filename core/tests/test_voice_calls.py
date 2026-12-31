@@ -274,6 +274,33 @@ class CallPagesTests(TestCase):
         self.assertContains(panel, 'id="cc-screen"')
         self.assertContains(panel, 'id="cc-video"')
 
+    def test_mute_and_hold_like_a_phone_on_both_sides(self):
+        from django.contrib.staticfiles import finders
+        read = lambda p: open(finders.find(p), encoding="utf-8").read()
+        service, agent, client = read("js/callService.js"), read("js/call_agent.js"), read("js/call_client.js")
+        self.assertIn("function MicState", service)
+        self.assertIn("t.enabled = on", service)                         # mute and hold switch the microphone off, nothing else
+        self.assertIn("holdTheirs", service)                             # the held side goes quiet too
+        self.assertIn("this.o.audio.muted = this.holdMine", service)     # and the one holding stops hearing
+        for js in (agent, client):
+            self.assertIn("new C.MicState", js)
+            self.assertIn("mic.onMessage(d)", js)
+            self.assertIn("mic.reset()", js)                             # a new call never starts muted or on hold
+        self.assertIn('"Resume"', client)
+        self.client.force_login(self.sales)
+        panel = self.client.get(reverse("call_panel", args=[self.ann.pk]))
+        for ident in ("cc-mute", "cc-hold", "cc-line"):
+            self.assertContains(panel, f'id="{ident}"')
+
+    def test_the_call_window_repeats_the_notification_while_waiting(self):
+        from django.contrib.staticfiles import finders
+        agent = open(finders.find("js/call_agent.js"), encoding="utf-8").read()
+        self.assertIn('again: "1"', agent)
+        self.assertIn("c.pushes < 6", agent)                             # a few repeats, not a flood
+        sw = open(finders.find("js/call_sw.js"), encoding="utf-8").read()
+        self.assertIn("renotify: true", sw)
+        self.assertIn("silent: false", sw)
+
     def test_staff_pages_do_not_ring(self):
         self.client.force_login(self.sales)
         self.assertNotContains(self.client.get(reverse("staff_clients")), "call_client.js")
@@ -408,6 +435,9 @@ class PushTests(TestCase):
         self.assertEqual(r.json(), {"ok": True, "sent": 2, "enabled": True})
         send.assert_called_once_with(self.ann.user, "STG Markets")
         self.assertEqual(AuditLog.objects.get(action="voice_call_push").detail, "2 device(s)")
+        with mock.patch("core.push.send_call_push", return_value=1):                          # the window's repeats are not logged again
+            self.client.post(reverse("call_notify"), {"client_id": self.ann.pk, "again": "1"})
+        self.assertEqual(AuditLog.objects.filter(action="voice_call_push").count(), 1)
         self.assertEqual(self.client.get(reverse("call_notify")).status_code, 405)
         self.assertEqual(self.client.post(reverse("call_notify"), {"client_id": 9999}).status_code, 404)
         self.ann.user.is_active = False; self.ann.user.save()

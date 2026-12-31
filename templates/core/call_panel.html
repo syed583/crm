@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Call {{ client.full_name|default:client.user.username }} - {{ brand.company_name }}</title>
 <link rel="icon" href="{% static 'img/favicon.png' %}">
-<link rel="stylesheet" href="{% static 'css/calls.css' %}?v=6">
+<link rel="stylesheet" href="{% static 'css/calls.css' %}?v=7">
 </head>
 <body class="cc-panel-page">
 <main class="cc-panel" id="crm-call-panel" data-client-id="{{ client.pk }}" data-csrf="{{ csrf_token }}" data-start-url="{% url 'call_start' %}" data-log-url="{% url 'call_log' %}" data-notify-url="{% url 'call_notify' %}" data-ice="{{ ice_json }}">
@@ -21,6 +21,8 @@
       <button type="button" id="cc-again" disabled>Call</button>
       <button type="button" id="cc-close" class="cc-quiet">Close</button>
     </div>
+    <div class="cc-row" id="cc-live" hidden><button type="button" id="cc-mute" class="cc-quiet">Mute</button><button type="button" id="cc-hold" class="cc-quiet">Hold</button></div>
+    <div id="cc-line" class="cc-line" role="status"></div>
     <div class="cc-row"><button type="button" id="cc-sound" class="cc-quiet" hidden>Tap to hear the client</button>
       <button type="button" id="cc-screen" class="cc-blue" hidden title="The client gets a request and chooses whether to share">Ask client to share screen</button></div>
     <div id="cc-note" class="cc-note" role="status"></div>
@@ -30,8 +32,8 @@
     </div>
     <audio id="cc-audio" autoplay playsinline></audio>
     <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR" crossorigin="anonymous"></script>
-    <script src="{% static 'js/callService.js' %}?v=4"></script>
-    <script src="{% static 'js/call_agent.js' %}?v=5"></script>
+    <script src="{% static 'js/callService.js' %}?v=5"></script>
+    <script src="{% static 'js/call_agent.js' %}?v=6"></script>
   {% endif %}
 </main>
 </body>

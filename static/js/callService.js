@@ -74,6 +74,35 @@
   };
   Ringback.prototype.stop = function () { clearInterval(this.timer); this.timer = null; };
 
+  /* Mute and hold, like a phone.
+     Mute: our microphone is not sent. Hold: we stop hearing the other side and sending ours, and the other side is told so its
+     microphone goes quiet too (nothing from their room reaches us while we hold). Resume undoes it.
+     o: { stream() -> our MediaStream, audio: the <audio> that plays the other side, send(msg), onChange(state) } */
+  function MicState(o) { this.o = o; this.muted = this.holdMine = this.holdTheirs = this.peerMuted = false; }
+  MicState.prototype.apply = function () {
+    var s = this.o.stream(), on = !(this.muted || this.holdMine || this.holdTheirs);
+    if (s) { s.getAudioTracks().forEach(function (t) { t.enabled = on; }); }
+    this.o.audio.muted = this.holdMine;
+    this.o.onChange(this);
+  };
+  MicState.prototype.toggleMute = function () { this.muted = !this.muted; this.o.send({ t: "mute", on: this.muted }); this.apply(); };
+  MicState.prototype.toggleHold = function () { this.holdMine = !this.holdMine; this.o.send({ t: "hold", on: this.holdMine }); this.apply(); };
+  // A mute / hold message from the other side. Returns true when it was one.
+  MicState.prototype.onMessage = function (d) {
+    if (d && d.t === "hold") { this.holdTheirs = !!d.on; this.apply(); return true; }
+    if (d && d.t === "mute") { this.peerMuted = !!d.on; this.o.onChange(this); return true; }
+    return false;
+  };
+  MicState.prototype.reset = function () { this.muted = this.holdMine = this.holdTheirs = this.peerMuted = false; this.o.audio.muted = false; this.o.onChange(this); };
+  // The line shown under the timer.
+  MicState.prototype.line = function (other) {
+    if (this.holdMine) { return "Call on hold. Press Resume to talk."; }
+    if (this.holdTheirs) { return other + " put the call on hold."; }
+    if (this.muted) { return "You are muted."; }
+    if (this.peerMuted) { return other + " is muted."; }
+    return "";
+  };
+
   function fmt(sec) { var m = Math.floor(sec / 60), s = sec % 60; return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s; }
 
   function micMessage(e) {
@@ -168,5 +197,5 @@
     if (c && c.open) { try { c.send(msg); } catch (e) { /* ignore */ } }
   };
 
-  root.CrmCalls = { Ringback: Ringback, ICE_SERVERS: ICE_SERVERS, parseIce: parseIce, watchIce: watchIce, iceMessage: iceMessage, playRemote: playRemote, fmt: fmt, micMessage: micMessage, peerMessage: peerMessage, PeerSession: PeerSession };
+  root.CrmCalls = { MicState: MicState, Ringback: Ringback, ICE_SERVERS: ICE_SERVERS, parseIce: parseIce, watchIce: watchIce, iceMessage: iceMessage, playRemote: playRemote, fmt: fmt, micMessage: micMessage, peerMessage: peerMessage, PeerSession: PeerSession };
 })(window);

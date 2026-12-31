@@ -18,6 +18,9 @@
 .cc-actions { display: flex; gap: 28px; margin-top: 44px; }
 .cc-btn { font: inherit; font-weight: 600; font-size: 18px; border: 0; border-radius: 40px; padding: 16px 0; width: 130px; cursor: pointer; color: #fff;
           display: inline-flex; align-items: center; justify-content: center; text-align: center; }
+.cc-overlay .cc-quiet.on { background: #e0a100; color: #1a1a1a; }
+.cc-line-big { font-size: 17px; color: #ffd36b; min-height: 24px; margin: 0 0 14px; }
+.cc-talkrow { display: flex; gap: 14px; justify-content: center; margin: 0 0 6px; }
 .cc-sound { background: #2f6fed; margin-bottom: 18px; width: auto; padding: 14px 24px; }
 .cc-quiet { background: rgba(255,255,255,.16); width: auto; padding: 12px 22px; font-size: 16px; margin-bottom: 14px; }
 .cc-sharebox { background: rgba(255,255,255,.1); border-radius: 14px; padding: 18px; margin: 0 0 22px; max-width: 420px; }
@@ -30,7 +33,7 @@
 .cc-bar-who { font-weight: 700; } .cc-bar-timer { font-variant-numeric: tabular-nums; opacity: .85; }
 .cc-bar-share { background: #d83a3a; border-radius: 10px; padding: 2px 8px; font-size: 12px; }
 .cc-bar-btn { font: inherit; font-size: 13px; border: 0; border-radius: 8px; padding: 5px 12px; background: rgba(255,255,255,.2); color: #fff; cursor: pointer; }
-.cc-bar-timer { margin-right: auto; } .cc-bar-end { background: #d83a3a; }
+.cc-bar-timer { margin-right: auto; } .cc-bar-line { color: #ffd36b; font-size: 12px; } .cc-bar-btn.on { background: #e0a100; color: #1a1a1a; } .cc-bar-end { background: #d83a3a; }
 body.cc-with-bar { padding-top: 46px; }
 .cc-answer { background: #1fa855; } .cc-decline { background: #d83a3a; }
 .cc-pulse { width: 96px; height: 96px; border-radius: 50%; background: #1fa855; margin-bottom: 18px; animation: cc-pulse 1.2s infinite; }
@@ -50,6 +53,8 @@ body.cc-panel-page { margin: 0; min-height: 100vh; background: #f2f5fa; color: #
 .cc-panel button.cc-end { background: #d83a3a; } .cc-panel button.cc-quiet { background: #e3e8f2; color: #14213d; }
 .cc-panel.wide { max-width: 1040px; }
 .cc-panel button.cc-blue { background: #2f6fed; }
+.cc-panel button.cc-quiet.on { background: #e0a100; color: #1a1a1a; }
+.cc-line { font-size: 15px; font-weight: 600; color: #8a5a00; min-height: 20px; margin-top: 12px; }
 .cc-note { font-size: 14px; color: #5b6478; min-height: 20px; margin-top: 12px; }
 .cc-screenbox video { width: 100%; max-height: 68vh; background: #000; border-radius: 10px; margin-top: 12px; }
 .cc-blocked { background: #fff0cc; color: #6b4700; border-radius: 10px; padding: 14px; font-size: 15px; }

@@ -14,7 +14,7 @@ from django.conf import settings
 from django.utils import timezone
 
 log = logging.getLogger(__name__)
-MIN_GAP_SECONDS = 15          # at most one notification per device in this time
+MIN_GAP_SECONDS = 8           # at most one notification per device in this time (the call window repeats it every 9 s while waiting)
 
 
 def public_key() -> str:

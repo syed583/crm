@@ -7,8 +7,8 @@ self.addEventListener("push", function (event) {
   try { d = event.data ? event.data.json() : {}; } catch (e) { d = {}; }
   event.waitUntil(self.registration.showNotification(d.title || "Incoming call", {
     body: d.body || "Tap to open the app and answer.",
-    tag: "crm-call", renotify: true, requireInteraction: true,
-    vibrate: [500, 300, 500, 300, 500],
+    tag: "crm-call", renotify: true, requireInteraction: true, silent: false,      // same tag + renotify: every repeat sounds and vibrates again
+    vibrate: [600, 250, 600, 250, 600, 250, 600],
     icon: "/static/img/stg-mark.png",
     data: { url: d.url || "/client/?incoming=1" }
   }));

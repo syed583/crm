@@ -53,15 +53,31 @@
   var shareYes = el("button", "cc-btn cc-answer", "Share my screen"), shareNo = el("button", "cc-btn cc-decline", "Not now");
   shareYes.type = shareNo.type = "button"; shareRow.appendChild(shareNo); shareRow.appendChild(shareYes);
   shareBox.appendChild(shareText); shareBox.appendChild(shareRow);
-  [talkWho, talkTimer, shareBox, soundBtn, minBtn, endBtn].forEach(function (n) { talk.appendChild(n); });
+  var muteBtn = el("button", "cc-btn cc-quiet", "Mute"), holdBtn = el("button", "cc-btn cc-quiet", "Hold"); muteBtn.type = holdBtn.type = "button";
+  var talkRow = el("div", "cc-talkrow"); talkRow.appendChild(muteBtn); talkRow.appendChild(holdBtn);
+  var talkLine = el("div", "cc-line-big");
+  [talkWho, talkTimer, talkLine, talkRow, shareBox, soundBtn, minBtn, endBtn].forEach(function (n) { talk.appendChild(n); });
   document.body.appendChild(talk);
 
   // The call as a thin bar at the top: the client can look at the CRM while the agent guides them.
   var bar = el("div", "cc-bar"); bar.hidden = true;
   var barWho = el("span", "cc-bar-who"), barTimer = el("span", "cc-bar-timer", "Connecting..."), barShare = el("span", "cc-bar-share", "Sharing your screen");
+  var barLine = el("span", "cc-bar-line");
+  var barMute = el("button", "cc-bar-btn", "Mute"), barHold = el("button", "cc-bar-btn", "Hold");
   var barStop = el("button", "cc-bar-btn", "Stop sharing"), barOpen = el("button", "cc-bar-btn", "Open"), barEnd = el("button", "cc-bar-btn cc-bar-end", "End");
-  barShare.hidden = barStop.hidden = true; barStop.type = barOpen.type = barEnd.type = "button";
-  [barWho, barTimer, barShare, barStop, barOpen, barEnd].forEach(function (n) { bar.appendChild(n); });
+  barShare.hidden = barStop.hidden = true; barStop.type = barOpen.type = barEnd.type = barMute.type = barHold.type = "button";
+  [barWho, barTimer, barLine, barShare, barMute, barHold, barStop, barOpen, barEnd].forEach(function (n) { bar.appendChild(n); });
+  // Mute and hold, like a phone (see MicState in callService.js)
+  var mic = new C.MicState({
+    stream: function () { return active && active.stream; }, audio: audio,
+    send: function (m) { if (active) { session.send(active.call.peer, m); } },
+    onChange: function (s) {
+      var line = s.line("The agent");
+      muteBtn.textContent = barMute.textContent = s.muted ? "Unmute" : "Mute"; holdBtn.textContent = barHold.textContent = s.holdMine ? "Resume" : "Hold";
+      [muteBtn, barMute].forEach(function (b) { b.classList.toggle("on", s.muted); }); [holdBtn, barHold].forEach(function (b) { b.classList.toggle("on", s.holdMine); });
+      talkLine.textContent = barLine.textContent = line;
+    }
+  });
   document.body.appendChild(bar);
   function setTimer(text) { talkTimer.textContent = text; barTimer.textContent = text; }
 
@@ -124,6 +140,7 @@
       });
       conn.on("data", function (d) {
         if (!d) { return; }
+        if (active && active.call.peer === conn.peer && mic.onMessage(d)) { return; }
         if (d.t === "cancel" && incoming && incoming.call.peer === conn.peer) { missed(); }
         if (d.t === "end" && active && active.call.peer === conn.peer) { endActive("The call ended."); }
         if (d.t === "screen-ask" && active && active.call.peer === conn.peer) { askShare(conn.peer); }
@@ -191,7 +208,7 @@
 
   function endActive(msg) {
     if (!active) { return; }
-    stopShare(false);
+    stopShare(false); mic.reset();
     var a = active; active = null; clearInterval(a.tick); if (a.watch) { a.watch.stop(); }
     a.stream.getTracks().forEach(function (t) { t.stop(); });
     audio.srcObject = null;
@@ -238,6 +255,8 @@
   declineBtn.addEventListener("click", decline);
   endBtn.addEventListener("click", function () { endActive("The call ended."); });
   soundBtn.addEventListener("click", function () { C.playRemote(audio, soundBtn); });
+  muteBtn.addEventListener("click", function () { mic.toggleMute(); }); barMute.addEventListener("click", function () { mic.toggleMute(); });
+  holdBtn.addEventListener("click", function () { mic.toggleHold(); }); barHold.addEventListener("click", function () { mic.toggleHold(); });
   minBtn.addEventListener("click", minimise); barOpen.addEventListener("click", expand);
   barEnd.addEventListener("click", function () { endActive("The call ended."); });
   barStop.addEventListener("click", function () { stopShare(true); notify("You stopped sharing your screen.", "info"); });

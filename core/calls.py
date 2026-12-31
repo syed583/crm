@@ -161,7 +161,8 @@ def call_notify(request):
     if client is None or _refusal(client):
         return JsonResponse({"ok": False, "sent": 0}, status=404 if client is None else 400)
     sent = push.send_call_push(client.user, caller_name())
-    log("voice_call_push", actor=request.user, client=client, request=request, detail=f"{sent} device(s)")
+    if not request.POST.get("again"):                       # the window repeats the notification so it keeps "ringing"; log the call once
+        log("voice_call_push", actor=request.user, client=client, request=request, detail=f"{sent} device(s)")
     return JsonResponse({"ok": True, "sent": sent, "enabled": push.push_enabled()})
 
 

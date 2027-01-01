@@ -20,8 +20,8 @@ from mt5.importer import import_groups
 from mt5.models import GroupMapping, LeverageOption
 from mt5.tests.test_importer import SAMPLE
 
-KEY = "k" * 32
-ENV = {"RAMEEPAY_AGENT_CODE": "AGENT1", "RAMEEPAY_ACCESS_KEY": KEY}
+KEY = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"       # made-up test keys
+ENV = {"RAMEEPAY_AGENT_CODE": "TESTAGENT1234", "RAMEEPAY_ENCRYPTION_KEY": KEY, "RAMEEPAY_SIGNING_KEY": "ff" * 32}
 
 
 class RateMathTests(SimpleTestCase):
@@ -92,12 +92,12 @@ class DepositTests(TestCase):
         Setting.set("gateway_rameepay_on", "1")          # the Owner has switched RameePay on
 
     def fake_post(self, url="https://pay.example/page/1", fail=None):
-        def post(endpoint, body):
+        def post(endpoint, body, headers=None):
             self.sent.append((endpoint, body))
             if fail:
                 raise fail
-            amount = rp.decode(KEY, body["reqData"])
-            return {"success": True, "data": rp.encode(KEY, {"success": True, "url": url, "orderid": "R123", "merchantid": amount["orderid"]})}
+            amount = rp.decode(KEY, body["payload"])
+            return {"success": True, "payload": rp.encode(KEY, {"success": True, "statusCode": 1000, "url": url, "orderid": "R123", "merchantid": amount["orderid"]})}
         return post
 
     def deposit(self, amount="50", method="rameepay", **extra):
@@ -110,8 +110,8 @@ class DepositTests(TestCase):
         order = RameePayOrder.objects.get()
         self.assertEqual((order.usd_amount, order.rate, order.inr_amount), (Decimal("50.00"), Decimal("100.0000"), Decimal("5000.00")))
         endpoint, body = self.sent[0]
-        self.assertEqual(endpoint, "https://apis.rameepay.io/order/generate")
-        sent = rp.decode(KEY, body["reqData"])
+        self.assertEqual(endpoint, "https://apis.rameepay.io/v2/order/generate")
+        sent = rp.decode(KEY, body["payload"])
         self.assertEqual((sent["amount"], sent["orderid"], sent["note"]), (5000.0, order.orderid, f"Deposit {order.transaction_id}"))
         self.assertTrue(sent["rurl"].endswith(reverse("client_money")))
         tx = order.transaction
@@ -141,7 +141,7 @@ class DepositTests(TestCase):
         self.assertFalse(RameePayOrder.objects.exists())
 
     def test_when_rameepay_is_not_set_up_it_is_hidden_and_a_forced_request_is_closed(self):
-        with mock.patch.dict(os.environ, {"RAMEEPAY_AGENT_CODE": "", "RAMEEPAY_ACCESS_KEY": ""}):
+        with mock.patch.dict(os.environ, {"RAMEEPAY_AGENT_CODE": "", "RAMEEPAY_ENCRYPTION_KEY": "", "RAMEEPAY_SIGNING_KEY": ""}):
             self.assertNotContains(self.client.get(reverse("client_money")), 'value="rameepay"')
             r = self.deposit("50")
             self.assertContains(r, "This payment method is not available")

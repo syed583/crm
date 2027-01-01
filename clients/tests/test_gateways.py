@@ -21,7 +21,7 @@ from mt5.tests.test_importer import SAMPLE
 
 ENV = {"XLINK_BASE_URL": "https://api.stage.example.test/api/v1", "XLINK_SHOP_ID_VND": "123", "XLINK_SHOP_ID_IDR": "124", "XLINK_SHOP_ID_MYR": "125",
        "XLINK_API_KEY_VND": "k-vnd", "XLINK_API_KEY_IDR": "k-idr", "XLINK_API_KEY_MYR": "k-myr",
-       "XLINK_METHOD_ID_VND": "m-vnd", "XLINK_METHOD_ID_IDR": "m-idr", "XLINK_METHOD_ID_MYR": "m-myr", "RAMEEPAY_AGENT_CODE": "", "RAMEEPAY_ACCESS_KEY": ""}
+       "XLINK_METHOD_ID_VND": "m-vnd", "XLINK_METHOD_ID_IDR": "m-idr", "XLINK_METHOD_ID_MYR": "m-myr", "RAMEEPAY_AGENT_CODE": "", "RAMEEPAY_ENCRYPTION_KEY": "", "RAMEEPAY_SIGNING_KEY": ""}
 
 
 class RateMathTests(SimpleTestCase):

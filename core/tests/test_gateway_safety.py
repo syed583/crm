@@ -144,8 +144,10 @@ class RameePayTestButtonTests(TestCase):
 
     def test_each_kind_of_failure_gets_a_plain_hint(self):
         for text, hint in (("RameePay could not be reached. Nothing was changed; try again.", "cannot reach RameePay"),
-                           ("RameePay is not set up: put the agent code and the 32-character access key in .env.", "RAMEEPAY_AGENT_CODE"),
-                           ("The answer from RameePay could not be read. Check the access key.", "Copy the access key again"),
+                           ("RameePay is not set up: put the agent code, the Encryption Key and the Signing Key (64 characters each) in .env.", "RAMEEPAY_SIGNING_KEY"),
+                           ("The answer from RameePay could not be read. Check the Encryption Key.", "Copy it again"),
+                           ("RameePay did not accept the agent code, keys or signature. Copy them again.", "Regenerating keys there replaces both"),
+                           ("RameePay says the clock is out of sync (more than 5 minutes).", "date and time to automatic"),
                            ("IP not allowed", "ask RameePay support")):
             with mock.patch("clients.rameepay.balance", side_effect=rameepay.RameePayError(text)):
                 r = self.press()

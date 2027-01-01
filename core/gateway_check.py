@@ -11,10 +11,13 @@ from .decorators import role_required
 from .models import ROLE_OWNER
 
 HINTS = (
-    ("not set up", "Put RAMEEPAY_AGENT_CODE and the 32-character RAMEEPAY_ACCESS_KEY in C:\\crm\\.env and restart STG-CRM."),
+    ("not set up", "Put RAMEEPAY_AGENT_CODE, RAMEEPAY_ENCRYPTION_KEY and RAMEEPAY_SIGNING_KEY (each key is 64 characters, from the seller portal's APIs page) in C:\\crm\\.env and restart STG-CRM."),
     ("could not be reached", "This server cannot reach RameePay. Check the server's internet and firewall (outgoing must be allowed), and ask RameePay "
                              "whether they only accept calls from an allowed server address; if so, give them this server's public address."),
-    ("Check the access key", "RameePay answered, but the key does not open its answer. Copy the access key again from the RameePay seller portal into .env."),
+    ("did not accept the agent code", "Copy the agent code, the Encryption Key and the Signing Key again from the RameePay seller portal (APIs page) into .env. Regenerating keys there replaces both."),
+    ("Check the Encryption Key", "RameePay answered, but the Encryption Key does not open its answer. Copy it again from the RameePay seller portal into .env."),
+    ("clock is out of sync", "Set this server's date and time to automatic (internet time), then press the button again."),
+    ("IP not allowed", "Please ask RameePay support to allow this server's public address."),
     ("not answering", "Calls to RameePay are paused for a minute after several failures in a row. Wait a minute and press the button again."),
 )
 

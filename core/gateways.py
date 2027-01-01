@@ -43,7 +43,7 @@ def problem(gw: Gateway) -> str:
     from clients import rameepay, xlink
     if gw.key == "rameepay":
         if not rameepay.configured():
-            return "The agent code and access key are not in .env yet."
+            return "The agent code, Encryption Key and Signing Key are not in .env yet."
     elif not xlink.configured(gw.currency):
         return f"The {gw.currency} shop id, API key and payment method id are not all in .env yet."
     if rates.rate_for(gw.currency) is None:
